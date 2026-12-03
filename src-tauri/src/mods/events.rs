@@ -50,10 +50,6 @@ events! {
     HDR_COMPLETE = "hdr-complete";
     HDR_PROGRESS = "hdr-progress";
     IMAGE_METADATA_LOADED = "image-metadata-loaded";
-    INDEXING_ERROR = "indexing-error";
-    INDEXING_FINISHED = "indexing-finished";
-    INDEXING_PROGRESS = "indexing-progress";
-    INDEXING_STARTED = "indexing-started";
     NEGATIVE_BATCH_PROGRESS = "negative-batch-progress";
     OPEN_WITH_FILE = "open-with-file";
     PANORAMA_COMPLETE = "panorama-complete";

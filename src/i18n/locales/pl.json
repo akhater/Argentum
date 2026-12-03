@@ -1135,7 +1135,6 @@
     },
     "search": {
       "noResults": "Nie znaleziono wyników",
-      "noResultsAiHint": " Aby uzyskać dokładniejsze wyszukiwanie, włącz automatyczne tagowanie w Ustawieniach.",
       "noResultsDesc": "Nie można znaleźć obrazu na podstawie nazwy pliku lub tagów."
     },
     "sort": {
@@ -1167,12 +1166,6 @@
       "version": "Wersja {{version}}",
       "welcomeBack": "Witaj ponownie!",
       "welcomeBackDesc": "Kontynuuj w miejscu, w którym skończyłeś, lub rozpocznij nową sesję."
-    },
-    "status": {
-      "downloading": "Pobieranie {{status}}...",
-      "indexing": "Indeksowanie obrazów... ({{current}}/{{total}})",
-      "moment": "Może to chwilę potrwać.",
-      "processing": "Przetwarzanie obrazów..."
     },
     "thumbnailFit": {
       "fillSquare": "Wypełnij kwadrat",
@@ -1573,15 +1566,9 @@
       "logsButton": "Otwórz",
       "logsDesc": "Zobacz plik dziennika aplikacji w celu rozwiązywania problemów. Plik znajduje się w:",
       "modals": {
-        "aiMessage": "Czy na pewno chcesz usunąć wszystkie tagi generowane przez AI z wszystkich obrazów w otwartym folderze i jego podfolderach?\n\nTo nie wpłynie na tagi dodane przez użytkownika. Tej akcji nie można cofnąć.",
-        "allMessage": "Czy na pewno chcesz usunąć wszystkie tagi generowane przez AI i dodane przez użytkownika z wszystkich obrazów w otwartym folderze i jego podfolderach?\n\nTej akcji nie można cofnąć.",
         "cacheMessage": "Czy na pewno chcesz wyczyścić pamięć podręczną miniatur?\n\nWszystkie miniatury będą musiały zostać wygenerowane ponownie, co może zająć dużo czasu przy dużych folderach.",
-        "confirmAiTitle": "Potwierdź usunięcie tagów AI",
-        "confirmAllTitle": "Potwierdź usunięcie wszystkich tagów",
         "confirmCacheTitle": "Potwierdź wyczyszczenie pamięci",
         "confirmClear": "Wyczyść",
-        "confirmClearAi": "Wyczyść tagi AI",
-        "confirmClearAll": "Wyczyść wszystkie tagi",
         "confirmClearCache": "Wyczyść pamięć podręczną",
         "confirmDeleteAllEdits": "Usuń wszystkie edycje",
         "confirmResetLayout": "Zresetuj układ",
@@ -1595,19 +1582,7 @@
       "resetLayoutDesc": "Przywraca domyślny układ paneli, podziałów bocznych, wysokości oraz przełączników paneli.",
       "resetLayoutTitle": "Zresetuj układ obszaru roboczego",
       "statuses": {
-        "aiSuccess": "Zaktualizowano {{count}} plików. Tagi AI usunięte.",
-        "aiSuccess_few": "Zaktualizowano {{count}} pliki. Tagi AI usunięte.",
-        "aiSuccess_many": "Zaktualizowano {{count}} plików. Tagi AI usunięte.",
-        "aiSuccess_one": "Zaktualizowano {{count}} plik. Tagi AI usunięte.",
-        "aiSuccess_other": "Zaktualizowano {{count}} plików. Tagi AI usunięte.",
-        "allSuccess": "Zaktualizowano {{count}} plików. Wszystkie tagi bezkolorowe usunięte.",
-        "allSuccess_few": "Zaktualizowano {{count}} pliki. Wszystkie tagi bezkolorowe usunięte.",
-        "allSuccess_many": "Zaktualizowano {{count}} plików. Wszystkie tagi bezkolorowe usunięte.",
-        "allSuccess_one": "Zaktualizowano {{count}} plik. Wszystkie tagi bezkolorowe usunięte.",
-        "allSuccess_other": "Zaktualizowano {{count}} plików. Wszystkie tagi bezkolorowe usunięte.",
         "cacheSuccess": "Pamięć podręczna miniatur została wyczyszczona pomyślnie.",
-        "clearingAi": "Usuwanie tagów AI ze wszystkich plików sidecar...",
-        "clearingAll": "Usuwanie wszystkich tagów z plików sidecar...",
         "clearingCache": "Czyszczenie pamięci podręcznej miniatur...",
         "deleting": "Usuwanie plików sidecar, proszę czekać...",
         "failedToGetPath": "Nie można uzyskać ścieżki pliku dziennika.",
@@ -1870,34 +1845,6 @@
       "workerThreads": "Liczba wątków miniatur",
       "workerThreadsDesc": "Liczba równoległych procesów do generowania miniaturek. Wyższe wartości znacząco przyśpieszają wczytywanie biblioteki, ale zużywają więcej RAM i CPU."
     },
-    "tagging": {
-      "addCustomPlaceholder": "Dodaj własne tagi AI (oddzielone przecinkiem)...",
-      "addCustomTooltip": "Dodaj tag AI",
-      "addShortcutTooltip": "Dodaj skrót",
-      "addShortcutsPlaceholder": "Dodaj skróty (oddzielone przecinkiem)...",
-      "aiTagging": "Tagowanie przez AI",
-      "aiTaggingDesc": "Włącza automatyczne tagowanie przy użyciu modelu AI (CLIP). Wymaga to pobrania dodatkowego modelu AI i wpłynie na wydajność podczas przeglądania folderów. Tagi ułatwią późniejsze wyszukiwanie.",
-      "amount": "Ilość",
-      "automaticAiTagging": "Automatyczne tagowanie AI",
-      "clearAiTagsButton": "Wyczyść",
-      "clearAiTagsDesc": "Ta opcja usunie wszystkie tagi wygenerowane przez AI z plików .agdata w otwartym folderze i jego podfolderach. Ręczne tagi użytkownika zostaną zachowane.",
-      "clearAiTagsTitle": "Wyczyść tagi AI",
-      "clearAllTagsDesc": "To usunie wszystkie tagi dodane przez użytkownika i wygenerowane przez AI z plików .agdata w otwartym folderze i jego podfolderach. Etykiety kolorów zostaną zachowane.",
-      "clearAllTagsTitle": "Wyczyść wszystkie tagi",
-      "clearCustomTooltip": "Wyczyść listę tagów AI",
-      "clearShortcutsTooltip": "Wyczyść listę skrótów do tagów",
-      "customList": "Niestandardowa lista tagów AI",
-      "customListDesc": "Jeżeli ją podasz, sztuczna inteligencja wygeneruje TYLKO tagi obecne na tej liście, omijając domyślną listę Argentum. Tagowanie działa jedynie w języku angielskim.",
-      "maxAiTags": "Maksymalna liczba tagów AI",
-      "maxAiTagsDesc": "Maksymalna liczba wygenerowanych tagów na jeden obraz.",
-      "noCustomTags": "Brak własnych tagów (używana domyślna lista)",
-      "noShortcuts": "Brak dodanych skrótów",
-      "removeCustomTooltip": "Usuń tag \"{{tag}}\"",
-      "removeShortcutTooltip": "Usuń skrót \"{{shortcut}}\"",
-      "shortcuts": "Skróty do tagowania",
-      "shortcutsDesc": "Lista tagów, które będą widoczne jako szybkie skróty w menu kontekstowym tagowania.",
-      "title": "Tagowanie"
-    },
     "thanks": {
       "description": "Ogromne podziękowania dla następujących projektów, które były niezwykle ważne przy tworzeniu RapidRAW:",
       "list": {
@@ -1927,7 +1874,8 @@
     "title": "Ustawienia",
     "tooltips": {
       "goHome": "Przejdź do strony głównej"
-    }
+    },
+    "sliderAmount": "Ilość"
   },
   "tethering": {
     "aperture": "Przysłona",

@@ -63,15 +63,3 @@ describe('Clear sidecars', () => {
     expect(button(page('processing'), title)).toEqual({ found: true, enabled: false });
   });
 });
-
-// Only the page without a Modern section has them, and the Modern window always gives one.
-describe('Clear tags', () => {
-  for (const title of [en.settings.tagging.clearAllTagsTitle, en.settings.tagging.clearAiTagsTitle]) {
-    it(`${title} can be pressed with a folder open, not without`, () => {
-      setLibrary('D:\\Photos\\Trip');
-      expect(button(page(), title)).toEqual({ found: true, enabled: true });
-      setLibrary(null);
-      expect(button(page(), title)).toEqual({ found: true, enabled: false });
-    });
-  }
-});

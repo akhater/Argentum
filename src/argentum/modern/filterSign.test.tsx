@@ -48,14 +48,11 @@ const emptyGrid = () =>
   renderToStaticMarkup(
     <MainLibrary
       activePath={null}
-      aiModelDownloadStatus={null}
       appSettings={null}
       currentFolderPath="D:\Photos"
       groupBadgeInfo={null}
       imageList={[]}
       imageRatings={{}}
-      indexingProgress={{ current: 0, total: 0 }}
-      isIndexing={false}
       libraryViewMode={LibraryViewMode.Flat}
       multiSelectedPaths={[]}
       onClearSelection={noop}

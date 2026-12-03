@@ -1081,7 +1081,6 @@
     },
     "search": {
       "noResults": "Keine Ergebnisse gefunden",
-      "noResultsAiHint": " Für eine umfassendere Suche aktivieren Sie das automatische Tagging in den Einstellungen.",
       "noResultsDesc": "Es konnte kein Bild basierend auf Dateinamen oder Tags gefunden werden."
     },
     "sort": {
@@ -1113,12 +1112,6 @@
       "version": "Version {{version}}",
       "welcomeBack": "Willkommen zurück!",
       "welcomeBackDesc": "Sitzung fortsetzen oder neu starten."
-    },
-    "status": {
-      "downloading": "Wird heruntergeladen {{status}}...",
-      "indexing": "Bilder werden indiziert... ({{current}}/{{total}})",
-      "moment": "Das kann einen Moment dauern.",
-      "processing": "Bilder werden verarbeitet..."
     },
     "thumbnailFit": {
       "fillSquare": "Quadrat füllen",
@@ -1505,15 +1498,9 @@
       "logsButton": "Öffnen",
       "logsDesc": "Zeigen Sie die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
       "modals": {
-        "aiMessage": "Sind Sie sicher, dass Sie alle KI-generierten Tags von allen Bildern im geöffneten Ordner und seinen Unterordnern entfernen möchten?\n\nBenutzerdefinierte Tags sind nicht betroffen. Diese Aktion kann nicht rückgängig gemacht werden.",
-        "allMessage": "Sind Sie sicher, dass Sie alle KI-generierten und benutzerdefinierten Tags von allen Bildern im geöffneten Ordner und seinen Unterordnern entfernen möchten?\n\nDiese Aktion kann nicht rückgängig gemacht werden.",
         "cacheMessage": "Sind Sie sicher, dass Sie den Miniaturbild-Cache löschen möchten?\n\nAlle Miniaturbilder müssen neu generiert werden, was bei großen Ordnern dauern kann.",
-        "confirmAiTitle": "KI-Tags löschen bestätigen",
-        "confirmAllTitle": "Alle Tags löschen bestätigen",
         "confirmCacheTitle": "Cache löschen bestätigen",
         "confirmClear": "Löschen",
-        "confirmClearAi": "KI-Tags löschen",
-        "confirmClearAll": "Alle Tags löschen",
         "confirmClearCache": "Cache löschen",
         "confirmDeleteAllEdits": "Alle Bearbeitungen löschen",
         "confirmResetLayout": "Layout zurücksetzen",
@@ -1527,15 +1514,7 @@
       "resetLayoutDesc": "Setzt Panel-Docks, seitliche Teiler, Höhen und Panel-Umschalter auf das Standard-Layout zurück.",
       "resetLayoutTitle": "Arbeitsbereich-Layout zurücksetzen",
       "statuses": {
-        "aiSuccess": "{{count}} Dateien aktualisiert. KI-Tags entfernt.",
-        "aiSuccess_one": "{{count}} Datei aktualisiert. KI-Tags entfernt.",
-        "aiSuccess_other": "{{count}} Dateien aktualisiert. KI-Tags entfernt.",
-        "allSuccess": "{{count}} Dateien aktualisiert. Alle nicht-farbigen Tags entfernt.",
-        "allSuccess_one": "{{count}} Datei aktualisiert. Alle nicht-farbigen Tags entfernt.",
-        "allSuccess_other": "{{count}} Dateien aktualisiert. Alle nicht-farbigen Tags entfernt.",
         "cacheSuccess": "Miniaturbild-Cache erfolgreich gelöscht.",
-        "clearingAi": "KI-Tags aus allen Filialdateien löschen...",
-        "clearingAll": "Alle Tags aus Filialdateien löschen...",
         "clearingCache": "Miniaturbild-Cache löschen...",
         "deleting": "Filialdateien werden gelöscht, bitte warten...",
         "failedToGetPath": "Protokolldateipfad konnte nicht abgerufen werden.",
@@ -1796,34 +1775,6 @@
       "workerThreads": "Miniaturbild-Worker-Threads",
       "workerThreadsDesc": "Anzahl der parallelen Threads zur Generierung von Miniaturbildern. Höhere Werte beschleunigen das Laden der Bibliothek, nutzen aber mehr CPU & RAM."
     },
-    "tagging": {
-      "addCustomPlaceholder": "Benutzerdefinierte KI-Tags hinzufügen (kommagetrennt)...",
-      "addCustomTooltip": "KI-Tag hinzufügen",
-      "addShortcutTooltip": "Shortcut hinzufügen",
-      "addShortcutsPlaceholder": "Shortcuts hinzufügen (kommagetrennt)...",
-      "aiTagging": "KI-Tagging",
-      "aiTaggingDesc": "Aktiviert automatisches Bild-Tagging mit einem KI-Modell (CLIP). Dies lädt ein zusätzliches Modell herunter und beeinträchtigt die Leistung beim Durchsuchen.",
-      "amount": "Betrag",
-      "automaticAiTagging": "Automatisches KI-Tagging",
-      "clearAiTagsButton": "Löschen",
-      "clearAiTagsDesc": "Dies entfernt alle KI-generierten Tags aus Ihren .agdata-Dateien. Benutzerdefinierte Tags bleiben erhalten.",
-      "clearAiTagsTitle": "KI-Tags löschen",
-      "clearAllTagsDesc": "Dies entfernt alle KI-generierten und benutzerdefinierten Tags aus Ihren .agdata-Dateien. Farbmarkierungen bleiben erhalten.",
-      "clearAllTagsTitle": "Alle Tags löschen",
-      "clearCustomTooltip": "KI-Tag-Liste löschen",
-      "clearShortcutsTooltip": "Shortcut-Tag-Liste löschen",
-      "customList": "Benutzerdefinierte KI-Tag-Liste",
-      "customListDesc": "Falls angegeben, verwendet die KI NUR Tags aus dieser Liste. Tagging funktioniert nur auf Englisch.",
-      "maxAiTags": "Maximale KI-Tags",
-      "maxAiTagsDesc": "Die maximale Anzahl an Tags, die pro Bild generiert werden.",
-      "noCustomTags": "Keine benutzerdefinierten KI-Tags (Interne Liste wird verwendet)",
-      "noShortcuts": "Keine Shortcuts hinzugefügt",
-      "removeCustomTooltip": "Tag \"{{tag}}\" entfernen",
-      "removeShortcutTooltip": "Shortcut \"{{shortcut}}\" entfernen",
-      "shortcuts": "Tagging-Shortcuts",
-      "shortcutsDesc": "Eine Liste von Tags, die als Shortcuts im Kontextmenü erscheinen.",
-      "title": "Tagging"
-    },
     "thanks": {
       "description": "Ein großes Dankeschön an die folgenden Projekte, die für die Entwicklung von RapidRAW sehr wichtig waren:",
       "list": {
@@ -1853,7 +1804,8 @@
     "title": "Einstellungen",
     "tooltips": {
       "goHome": "Zur Startseite"
-    }
+    },
+    "sliderAmount": "Betrag"
   },
   "tethering": {
     "aperture": "Blende",

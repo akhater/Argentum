@@ -8,9 +8,6 @@ import {
   Trash2,
   Wifi,
   WifiOff,
-  Plus,
-  X,
-  Bookmark,
   Scaling,
   Image as ImageIcon,
   Mouse,
@@ -425,10 +422,6 @@ export default function SettingsPanel({
   const [clearMessage, setClearMessage] = useState('');
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [cacheClearMessage, setCacheClearMessage] = useState('');
-  const [isClearingAiTags, setIsClearingAiTags] = useState(false);
-  const [aiTagsClearMessage, setAiTagsClearMessage] = useState('');
-  const [isClearingTags, setIsClearingTags] = useState(false);
-  const [tagsClearMessage, setTagsClearMessage] = useState('');
   const [confirmModalState, setConfirmModalState] = useState<ConfirmModalState>({
     confirmText: t('settings.data.modals.confirmClear'),
     confirmVariant: 'primary',
@@ -443,8 +436,6 @@ export default function SettingsPanel({
 
   const [aiProvider, setAiProvider] = useState(appSettings?.aiProvider || 'cpu');
   const [aiConnectorAddress, setAiConnectorAddress] = useState<string>(appSettings?.aiConnectorAddress || '');
-  const [newShortcut, setNewShortcut] = useState('');
-  const [newAiTag, setNewAiTag] = useState('');
 
   const [lensModels, setLensModels] = useState<string[]>([]);
   const [tempLensMaker, setTempLensMaker] = useState<string>('');
@@ -544,9 +535,6 @@ export default function SettingsPanel({
       window.removeEventListener('resize', updateDpr);
     };
   }, []);
-
-  const customAiTags = Array.from(new Set<string>(appSettings?.customAiTags || []));
-  const taggingShortcuts = Array.from(new Set<string>(appSettings?.taggingShortcuts || []));
 
   useEffect(() => {
     if (appSettings?.aiConnectorAddress !== aiConnectorAddress) {
@@ -742,69 +730,6 @@ export default function SettingsPanel({
     });
   };
 
-  const executeClearAiTags = async () => {
-    setIsClearingAiTags(true);
-    setAiTagsClearMessage(t('settings.data.statuses.clearingAi'));
-    try {
-      const count: number = await invoke(Invokes.ClearAiTags, { rootPath: openFolder });
-      setAiTagsClearMessage(t('settings.data.statuses.aiSuccess', { count }));
-      onLibraryRefresh();
-    } catch (err: any) {
-      console.error('Failed to clear AI tags:', err);
-      setAiTagsClearMessage(`Error: ${err}`);
-    } finally {
-      setTimeout(() => {
-        setIsClearingAiTags(false);
-        setAiTagsClearMessage('');
-      }, EXECUTE_TIMEOUT_MS);
-    }
-  };
-
-  const handleClearAiTags = () => {
-    setConfirmModalState({
-      confirmText: t('settings.data.modals.confirmClearAi'),
-      confirmVariant: 'destructive',
-      isOpen: true,
-      message: t('settings.data.modals.aiMessage'),
-      onConfirm: executeClearAiTags,
-      title: t('settings.data.modals.confirmAiTitle'),
-    });
-  };
-
-  const executeClearTags = async () => {
-    setIsClearingTags(true);
-    setTagsClearMessage(t('settings.data.statuses.clearingAll'));
-    try {
-      const count: number = await invoke(Invokes.ClearAllTags, { rootPath: openFolder });
-      setTagsClearMessage(t('settings.data.statuses.allSuccess', { count }));
-      onLibraryRefresh();
-    } catch (err: any) {
-      console.error('Failed to clear tags:', err);
-      setTagsClearMessage(`Error: ${err}`);
-    } finally {
-      setTimeout(() => {
-        setIsClearingTags(false);
-        setTagsClearMessage('');
-      }, EXECUTE_TIMEOUT_MS);
-    }
-  };
-
-  const handleClearTags = () => {
-    setConfirmModalState({
-      confirmText: t('settings.data.modals.confirmClearAll'),
-      confirmVariant: 'destructive',
-      isOpen: true,
-      message: t('settings.data.modals.allMessage'),
-      onConfirm: executeClearTags,
-      title: t('settings.data.modals.confirmAllTitle'),
-    });
-  };
-
-  const shortcutTagVariants = {
-    visible: { opacity: 1, scale: 1, transition: { type: 'spring', stiffness: 500, damping: 30 } },
-    exit: { opacity: 0, scale: 0.8, transition: { duration: 0.15 } },
-  };
-
   const executeClearCache = async () => {
     setIsClearingCache(true);
     setCacheClearMessage(t('settings.data.statuses.clearingCache'));
@@ -852,56 +777,6 @@ export default function SettingsPanel({
 
   const closeConfirmModal = () => {
     setConfirmModalState({ ...confirmModalState, isOpen: false });
-  };
-
-  const handleAddShortcut = () => {
-    const parsedTags = newShortcut
-      .split(',')
-      .map((t) => t.trim().toLowerCase())
-      .filter((t) => t.length > 0);
-
-    if (parsedTags.length > 0) {
-      const uniqueShortcuts = Array.from(new Set([...taggingShortcuts, ...parsedTags])).sort();
-      onSettingsChange({ ...appSettings, taggingShortcuts: uniqueShortcuts });
-    }
-    setNewShortcut('');
-  };
-
-  const handleRemoveShortcut = (shortcutToRemove: string) => {
-    const uniqueShortcuts = taggingShortcuts.filter((s) => s !== shortcutToRemove);
-    onSettingsChange({ ...appSettings, taggingShortcuts: uniqueShortcuts });
-  };
-
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleAddShortcut();
-    }
-  };
-
-  const handleAddAiTag = () => {
-    const parsedTags = newAiTag
-      .split(',')
-      .map((t) => t.trim().toLowerCase())
-      .filter((t) => t.length > 0);
-
-    if (parsedTags.length > 0) {
-      const uniqueTags = Array.from(new Set([...customAiTags, ...parsedTags])).sort();
-      onSettingsChange({ ...appSettings, customAiTags: uniqueTags });
-    }
-    setNewAiTag('');
-  };
-
-  const handleRemoveAiTag = (tagToRemove: string) => {
-    const uniqueTags = customAiTags.filter((t) => t !== tagToRemove);
-    onSettingsChange({ ...appSettings, customAiTags: uniqueTags });
-  };
-
-  const handleAiTagInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleAddAiTag();
-    }
   };
 
   const handleKeybindSave = (action: string, combo: string[]) => {
@@ -1236,232 +1111,6 @@ export default function SettingsPanel({
                       </div>
                     </div>
                   )}
-
-                  {!modern && (
-                    <div className="p-6 bg-surface rounded-xl shadow-md">
-                      <Text variant={TextVariants.title} color={TextColors.accent} className="mb-8">
-                        {t('settings.tagging.title')}
-                      </Text>
-                      <div className="space-y-8">
-                        <div className="space-y-4">
-                          <SettingItem
-                            description={t('settings.tagging.aiTaggingDesc')}
-                            label={t('settings.tagging.aiTagging')}
-                          >
-                            <Switch
-                              checked={appSettings?.enableAiTagging ?? false}
-                              id="ai-tagging-toggle"
-                              label={t('settings.tagging.automaticAiTagging')}
-                              onChange={(checked) => onSettingsChange({ ...appSettings, enableAiTagging: checked })}
-                            />
-                          </SettingItem>
-
-                          <AnimatePresence>
-                            {(appSettings?.enableAiTagging ?? false) && (
-                              <motion.div
-                                initial={{ height: 0, opacity: 0 }}
-                                animate={{ height: 'auto', opacity: 1 }}
-                                exit={{ height: 0, opacity: 0 }}
-                                transition={{ duration: 0.3, ease: 'easeInOut' }}
-                                className="overflow-hidden"
-                              >
-                                <div className="pl-4 border-l-2 border-border-color ml-1 space-y-8">
-                                  <SettingItem
-                                    label={t('settings.tagging.maxAiTags')}
-                                    description={t('settings.tagging.maxAiTagsDesc')}
-                                  >
-                                    <Slider
-                                      label={t('settings.tagging.amount')}
-                                      min={1}
-                                      max={20}
-                                      step={1}
-                                      value={appSettings?.aiTagCount ?? 10}
-                                      defaultValue={10}
-                                      onChange={(e: any) =>
-                                        onSettingsChange({ ...appSettings, aiTagCount: parseInt(e.target.value) })
-                                      }
-                                    />
-                                  </SettingItem>
-
-                                  <SettingItem
-                                    label={t('settings.tagging.customList')}
-                                    description={t('settings.tagging.customListDesc')}
-                                  >
-                                    <div>
-                                      <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
-                                        <AnimatePresence>
-                                          {customAiTags.length > 0 ? (
-                                            customAiTags.map((tag: string) => (
-                                              <motion.div
-                                                key={tag}
-                                                layout
-                                                variants={shortcutTagVariants}
-                                                initial={false}
-                                                animate="visible"
-                                                exit="exit"
-                                                onClick={() => handleRemoveAiTag(tag)}
-                                                data-tooltip={t('settings.tagging.removeCustomTooltip', { tag })}
-                                                className="flex items-center gap-1 bg-surface px-2 py-1 rounded-sm group cursor-pointer"
-                                              >
-                                                <Text variant={TextVariants.label} color={TextColors.primary}>
-                                                  {tag}
-                                                </Text>
-                                                <span className="rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
-                                                  <X size={14} />
-                                                </span>
-                                              </motion.div>
-                                            ))
-                                          ) : (
-                                            <motion.span
-                                              key="no-ai-tags-placeholder"
-                                              initial={{ opacity: 0 }}
-                                              animate={{ opacity: 1 }}
-                                              exit={{ opacity: 0 }}
-                                              transition={{ duration: 0.2 }}
-                                            >
-                                              <Text className="px-1 select-none italic">
-                                                {t('settings.tagging.noCustomTags')}
-                                              </Text>
-                                            </motion.span>
-                                          )}
-                                        </AnimatePresence>
-                                      </div>
-                                      <div className="flex items-center gap-2">
-                                        <div className="relative flex-1">
-                                          <Input
-                                            type="text"
-                                            value={newAiTag}
-                                            onChange={(e) => setNewAiTag(e.target.value)}
-                                            onKeyDown={handleAiTagInputKeyDown}
-                                            placeholder={t('settings.tagging.addCustomPlaceholder')}
-                                            className="pr-10"
-                                            bgClassName="bg-bg-primary"
-                                          />
-                                          <button
-                                            onClick={handleAddAiTag}
-                                            className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface"
-                                            data-tooltip={t('settings.tagging.addCustomTooltip')}
-                                          >
-                                            <Plus size={18} />
-                                          </button>
-                                        </div>
-                                        <button
-                                          onClick={() => onSettingsChange({ ...appSettings, customAiTags: [] })}
-                                          disabled={customAiTags.length === 0}
-                                          className="p-2 text-text-secondary hover:text-red-400 hover:bg-surface rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary disabled:hover:bg-transparent"
-                                          data-tooltip={t('settings.tagging.clearCustomTooltip')}
-                                        >
-                                          <Trash2 size={18} />
-                                        </button>
-                                      </div>
-                                    </div>
-                                  </SettingItem>
-                                </div>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-
-                        <SettingItem
-                          label={t('settings.tagging.shortcuts')}
-                          description={t('settings.tagging.shortcutsDesc')}
-                        >
-                          <div>
-                            <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
-                              <AnimatePresence>
-                                {taggingShortcuts.length > 0 ? (
-                                  taggingShortcuts.map((shortcut: string) => (
-                                    <motion.div
-                                      key={shortcut}
-                                      layout
-                                      variants={shortcutTagVariants}
-                                      initial={false}
-                                      animate="visible"
-                                      exit="exit"
-                                      onClick={() => handleRemoveShortcut(shortcut)}
-                                      data-tooltip={t('settings.tagging.removeShortcutTooltip', { shortcut })}
-                                      className="flex items-center gap-1 bg-surface px-2 py-1 rounded-sm group cursor-pointer"
-                                    >
-                                      <Text variant={TextVariants.label} color={TextColors.primary}>
-                                        {shortcut}
-                                      </Text>
-                                      <span className="rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
-                                        <X size={14} />
-                                      </span>
-                                    </motion.div>
-                                  ))
-                                ) : (
-                                  <motion.span
-                                    key="no-shortcuts-placeholder"
-                                    initial={{ opacity: 0 }}
-                                    animate={{ opacity: 1 }}
-                                    exit={{ opacity: 0 }}
-                                    transition={{ duration: 0.2 }}
-                                    className="text-sm text-text-secondary italic px-1 select-none"
-                                  >
-                                    {t('settings.tagging.noShortcuts')}
-                                  </motion.span>
-                                )}
-                              </AnimatePresence>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <div className="relative flex-1">
-                                <Input
-                                  type="text"
-                                  value={newShortcut}
-                                  onChange={(e) => setNewShortcut(e.target.value)}
-                                  onKeyDown={handleInputKeyDown}
-                                  placeholder={t('settings.tagging.addShortcutsPlaceholder')}
-                                  className="pr-10"
-                                  bgClassName="bg-bg-primary"
-                                />
-                                <button
-                                  onClick={handleAddShortcut}
-                                  className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface"
-                                  data-tooltip={t('settings.tagging.addShortcutTooltip')}
-                                >
-                                  <Plus size={18} />
-                                </button>
-                              </div>
-                              <button
-                                onClick={() => onSettingsChange({ ...appSettings, taggingShortcuts: [] })}
-                                disabled={taggingShortcuts.length === 0}
-                                className="p-2 text-text-secondary hover:text-red-400 hover:bg-surface rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary disabled:hover:bg-transparent"
-                                data-tooltip={t('settings.tagging.clearShortcutsTooltip')}
-                              >
-                                <Trash2 size={18} />
-                              </button>
-                            </div>
-                          </div>
-                        </SettingItem>
-
-                        <div className="pt-8 border-t border-border-color">
-                          <div className="space-y-8">
-                            <DataActionItem
-                              buttonAction={handleClearAiTags}
-                              buttonText={t('settings.tagging.clearAiTagsButton')}
-                              description={t('settings.tagging.clearAiTagsDesc')}
-                              disabled={!openFolder}
-                              icon={<Trash2 size={16} className="mr-2" />}
-                              isProcessing={isClearingAiTags}
-                              message={aiTagsClearMessage}
-                              title={t('settings.tagging.clearAiTagsTitle')}
-                            />
-                            <DataActionItem
-                              buttonAction={handleClearTags}
-                              buttonText={t('settings.tagging.clearAiTagsButton')}
-                              description={t('settings.tagging.clearAllTagsDesc')}
-                              disabled={!openFolder}
-                              icon={<Trash2 size={16} className="mr-2" />}
-                              isProcessing={isClearingTags}
-                              message={tagsClearMessage}
-                              title={t('settings.tagging.clearAllTagsTitle')}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </motion.div>
               )}
               {(cat === 'about' || cat === 'gear' || cat === 'general' || cat === 'ai') && <div data-argentum={cat} />}
@@ -1784,7 +1433,7 @@ export default function SettingsPanel({
                         description={t('settings.processing.preprocessing.highlightRecoveryDesc')}
                       >
                         <Slider
-                          label={t('settings.tagging.amount')}
+                          label={t('settings.sliderAmount')}
                           min={1}
                           max={10}
                           step={0.1}
@@ -1803,7 +1452,7 @@ export default function SettingsPanel({
                         description={t('settings.processing.preprocessing.colorNrDesc')}
                       >
                         <Slider
-                          label={t('settings.tagging.amount')}
+                          label={t('settings.sliderAmount')}
                           min={0}
                           max={1.0}
                           step={0.05}
@@ -1821,7 +1470,7 @@ export default function SettingsPanel({
                         description={t('settings.processing.preprocessing.sharpeningDesc')}
                       >
                         <Slider
-                          label={t('settings.tagging.amount')}
+                          label={t('settings.sliderAmount')}
                           min={0}
                           max={1.0}
                           step={0.05}

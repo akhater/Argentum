@@ -1086,7 +1086,6 @@
     },
     "search": {
       "noResults": "No s'han trobat resultats",
-      "noResultsAiHint": " Per a una cerca més completa, activeu l'etiquetatge automàtic a Configuració.",
       "noResultsDesc": "No s'ha pogut trobar una imatge basada en el nom de fitxer o les etiquetes."
     },
     "sort": {
@@ -1118,12 +1117,6 @@
       "version": "Versió {{version}}",
       "welcomeBack": "Benvingut/da de nou!",
       "welcomeBackDesc": "Continueu on ho vau deixar o inicieu una nova sessió."
-    },
-    "status": {
-      "downloading": "S'està baixant {{status}}...",
-      "indexing": "S'estan indexant les imatges... ({{current}}/{{total}})",
-      "moment": "Això pot trigar un moment.",
-      "processing": "S'estan processant les imatges..."
     },
     "thumbnailFit": {
       "fillSquare": "Omplir el quadrat",
@@ -1510,15 +1503,9 @@
       "logsButton": "Obrir",
       "logsDesc": "Consulteu el fitxer de registre de l'aplicació per solucionar problemes. El registre es troba a:",
       "modals": {
-        "aiMessage": "Esteu segur que voleu eliminar totes les etiquetes generades per IA de totes les imatges de la carpeta oberta i les seves subcarpetes?\n\nAixò no afectarà les etiquetes afegides pels usuaris. Aquesta acció no es pot desfer.",
-        "allMessage": "Esteu segur que voleu eliminar totes les etiquetes generades per IA i les afegides pels usuaris de totes les imatges de la carpeta oberta i les seves subcarpetes?\n\nAquesta acció no es pot desfer.",
         "cacheMessage": "Esteu segur que voleu esborrar la memòria cau de miniatures?\n\nTotes les miniatures s'hauran de tornar a generar, la qual cosa pot ser lent en carpetes grans.",
-        "confirmAiTitle": "Confirmar eliminació d'etiquetes d'IA",
-        "confirmAllTitle": "Confirmar eliminació de totes les etiquetes",
         "confirmCacheTitle": "Confirmar eliminació de la memòria cau",
         "confirmClear": "Esborrar",
-        "confirmClearAi": "Esborrar etiquetes d'IA",
-        "confirmClearAll": "Esborrar totes les etiquetes",
         "confirmClearCache": "Esborrar memòria cau",
         "confirmDeleteAllEdits": "Eliminar totes les edicions",
         "confirmResetLayout": "Restablir disseny",
@@ -1532,15 +1519,7 @@
       "resetLayoutDesc": "Restaura els acoblaments de panells, els separadors laterals, les alçades i els commutadors de panells a la seva disposició predeterminada.",
       "resetLayoutTitle": "Restablir el disseny de l'espai de treball",
       "statuses": {
-        "aiSuccess": "{{count}} fitxers actualitzats. S'han eliminat les etiquetes d'IA.",
-        "aiSuccess_one": "{{count}} fitxer actualitzat. S'han eliminat les etiquetes d'IA.",
-        "aiSuccess_other": "{{count}} fitxers actualitzats. S'han eliminat les etiquetes d'IA.",
-        "allSuccess": "{{count}} fitxers actualitzats. S'han eliminat totes les etiquetes no relacionades amb el color.",
-        "allSuccess_one": "{{count}} fitxer actualitzat. S'han eliminat totes les etiquetes no relacionades amb el color.",
-        "allSuccess_other": "{{count}} fitxers actualitzats. S'han eliminat totes les etiquetes no relacionades amb el color.",
         "cacheSuccess": "La memòria cau de miniatures s'ha esborrat correctament.",
-        "clearingAi": "S'estan esborrant les etiquetes d'IA de tots els fitxers sidecar...",
-        "clearingAll": "S'estan esborrant totes les etiquetes dels fitxers sidecar...",
         "clearingCache": "S'està esborrant la memòria cau de miniatures...",
         "deleting": "S'estan suprimint els fitxers sidecar, espereu si us plau...",
         "failedToGetPath": "No s'ha pogut recuperar el camí del fitxer de registre.",
@@ -1801,34 +1780,6 @@
       "workerThreads": "Fils de treball per a les miniatures",
       "workerThreadsDesc": "Nombre de fils paral·lels utilitzats per generar miniatures. Valors més alts acceleren la càrrega de la biblioteca, però fan servir més CPU i RAM."
     },
-    "tagging": {
-      "addCustomPlaceholder": "Afegir etiquetes d'IA personalitzades (separades per comes)...",
-      "addCustomTooltip": "Afegir etiqueta d'IA",
-      "addShortcutTooltip": "Afegir drecera",
-      "addShortcutsPlaceholder": "Afegir dreceres (separades per comes)...",
-      "aiTagging": "Etiquetatge per IA",
-      "aiTaggingDesc": "Activa l'etiquetatge automàtic d'imatges utilitzant un model d'IA (CLIP). Això baixarà un model addicional i afectarà el rendiment en navegar per les carpetes. Les etiquetes s'utilitzen per cercar dins una carpeta.",
-      "amount": "Quantitat",
-      "automaticAiTagging": "Etiquetatge automàtic per IA",
-      "clearAiTagsButton": "Esborrar",
-      "clearAiTagsDesc": "Això eliminarà totes les etiquetes generades per IA dels vostres fitxers .agdata de la carpeta oberta i les seves subcarpetes. Es mantindran les etiquetes afegides pels usuaris.",
-      "clearAiTagsTitle": "Esborrar etiquetes d'IA",
-      "clearAllTagsDesc": "Això eliminarà totes les etiquetes generades per IA i les afegides pels usuaris dels vostres fitxers .agdata de la carpeta oberta i les seves subcarpetes. Es mantindran les etiquetes de color.",
-      "clearAllTagsTitle": "Esborrar totes les etiquetes",
-      "clearCustomTooltip": "Esborrar la llista d'etiquetes d'IA",
-      "clearShortcutsTooltip": "Esborrar la llista d'etiquetes de drecera",
-      "customList": "Llista d'etiquetes d'IA personalitzada",
-      "customListDesc": "Si s'especifica, la IA NOMÉS utilitzarà les etiquetes d'aquesta llista, ignorant la llista integrada a Argentum. L'etiquetatge només funciona en anglès.",
-      "maxAiTags": "Màxim d'etiquetes d'IA",
-      "maxAiTagsDesc": "El nombre màxim d'etiquetes que es generaran per imatge.",
-      "noCustomTags": "Cap etiqueta d'IA personalitzada (S'utilitza la llista integrada)",
-      "noShortcuts": "No s'han afegit dreceres",
-      "removeCustomTooltip": "Eliminar etiqueta \"{{tag}}\"",
-      "removeShortcutTooltip": "Eliminar drecera \"{{shortcut}}\"",
-      "shortcuts": "Dreceres d'etiquetatge",
-      "shortcutsDesc": "Una llista d'etiquetes que apareixeran com a dreceres al menú contextual d'etiquetatge.",
-      "title": "Etiquetatge"
-    },
     "thanks": {
       "description": "Un enorme agraïment als projectes següents que van ser molt importants per al desenvolupament de RapidRAW:",
       "list": {
@@ -1858,7 +1809,8 @@
     "title": "Configuració",
     "tooltips": {
       "goHome": "Anar a l'inici"
-    }
+    },
+    "sliderAmount": "Quantitat"
   },
   "tethering": {
     "aperture": "Obertura",

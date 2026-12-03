@@ -1,10 +1,9 @@
-//! What Settings > Data's "Clear sidecars" and the tagging page's "Clear tags"
-//! buttons may touch, and how cleared files leave. Ours.
+//! What Settings > Data's "Clear sidecars" button may touch, and how cleared
+//! files leave. Ours.
 //!
-//! RapidRAW (`src-tauri/src/file_management.rs` `clear_all_sidecars`,
-//! `src-tauri/src/tagging.rs` `clear_all_tags`, @ 1.6.6) walked every root
-//! folder, which was safe when roots were folders added by hand; Argentum's
-//! roots are whole disks, so the buttons now take the open folder, and this
+//! RapidRAW (`src-tauri/src/file_management.rs` `clear_all_sidecars`, @ 1.6.6)
+//! walked every root folder, which was safe when roots were folders added by hand; Argentum's
+//! roots are whole disks, so the button now takes the open folder, and this
 //! refuses a disk itself in case anything still sends one. A cleared sidecar
 //! goes to the Recycle Bin or Trash and nowhere else: unlike a library delete
 //! (`recycle`), which asks before deleting a file the bin refuses, a file the

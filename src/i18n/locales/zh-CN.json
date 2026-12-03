@@ -1077,7 +1077,6 @@
     },
     "search": {
       "noResults": "未找到结果",
-      "noResultsAiHint": " 如需更全面的搜索，请在设置中启用自动标签。",
       "noResultsDesc": "无法根据文件名或标签找到图像。"
     },
     "sort": {
@@ -1109,12 +1108,6 @@
       "version": "版本 {{version}}",
       "welcomeBack": "欢迎回来！",
       "welcomeBackDesc": "继续上次的进度或开始新会话。"
-    },
-    "status": {
-      "downloading": "下载中 {{status}}...",
-      "indexing": "索引图像中...（{{current}}/{{total}}）",
-      "moment": "这可能需要一些时间。",
-      "processing": "处理图像中..."
     },
     "thumbnailFit": {
       "fillSquare": "填充正方形",
@@ -1501,15 +1494,9 @@
       "logsButton": "打开",
       "logsDesc": "查看应用程序的日志文件以进行故障排除。日志文件位于：",
       "modals": {
-        "aiMessage": "您确定要从打开的文件夹及其子文件夹中的所有图像中移除所有 AI 生成的标签吗？\n\n这不会影响用户添加的标签。此操作无法撤销。",
-        "allMessage": "您确定要从打开的文件夹及其子文件夹中的所有图像中移除所有 AI 生成和用户添加的标签吗？\n\n此操作无法撤销。",
         "cacheMessage": "您确定要清除缩略图缓存吗？\n\n所有缩略图将需要重新生成，对于大型文件夹可能会很慢。",
-        "confirmAiTitle": "确认删除 AI 标签",
-        "confirmAllTitle": "确认删除所有标签",
         "confirmCacheTitle": "确认删除缓存",
         "confirmClear": "清除",
-        "confirmClearAi": "清除 AI 标签",
-        "confirmClearAll": "清除所有标签",
         "confirmClearCache": "清除缓存",
         "confirmDeleteAllEdits": "删除所有编辑",
         "confirmResetLayout": "重置布局",
@@ -1523,15 +1510,7 @@
       "resetLayoutDesc": "将面板停靠区、侧边分割条、高度和面板切换器恢复为默认布局。",
       "resetLayoutTitle": "重置工作区布局",
       "statuses": {
-        "aiSuccess": "{{count}} 个文件已更新。AI 标签已移除。",
-        "aiSuccess_one": "{{count}} 个文件已更新。AI 标签已移除。",
-        "aiSuccess_other": "{{count}} 个文件已更新。AI 标签已移除。",
-        "allSuccess": "{{count}} 个文件已更新。所有非颜色标签已移除。",
-        "allSuccess_one": "{{count}} 个文件已更新。所有非颜色标签已移除。",
-        "allSuccess_other": "{{count}} 个文件已更新。所有非颜色标签已移除。",
         "cacheSuccess": "缩略图缓存已成功清除。",
-        "clearingAi": "正在从所有附属文件中清除 AI 标签...",
-        "clearingAll": "正在从附属文件中清除所有标签...",
         "clearingCache": "正在清除缩略图缓存...",
         "deleting": "正在删除附属文件，请稍候...",
         "failedToGetPath": "无法获取日志文件路径。",
@@ -1792,34 +1771,6 @@
       "workerThreads": "缩略图工作线程数",
       "workerThreadsDesc": "用于生成缩略图的并行线程数。较高的值可加快图库加载速度，但会占用更多 CPU 和内存。"
     },
-    "tagging": {
-      "addCustomPlaceholder": "添加自定义 AI 标签（逗号分隔）...",
-      "addCustomTooltip": "添加 AI 标签",
-      "addShortcutTooltip": "添加快捷方式",
-      "addShortcutsPlaceholder": "添加快捷方式（逗号分隔）...",
-      "aiTagging": "AI 标签",
-      "aiTaggingDesc": "使用 AI（CLIP）模型启用自动图像标签。这将下载额外的模型，并在浏览文件夹时影响性能。标签用于搜索文件夹。",
-      "amount": "数量",
-      "automaticAiTagging": "自动 AI 标签",
-      "clearAiTagsButton": "清除",
-      "clearAiTagsDesc": "这将从打开的文件夹及其子文件夹中的 .agdata 文件中移除所有 AI 生成的标签。用户添加的标签将被保留。",
-      "clearAiTagsTitle": "清除 AI 标签",
-      "clearAllTagsDesc": "这将从打开的文件夹及其子文件夹中的 .agdata 文件中移除所有 AI 生成和用户添加的标签。颜色标签将被保留。",
-      "clearAllTagsTitle": "清除所有标签",
-      "clearCustomTooltip": "清除 AI 标签列表",
-      "clearShortcutsTooltip": "清除快捷方式标签列表",
-      "customList": "自定义 AI 标签列表",
-      "customListDesc": "如果提供，AI 将仅使用此列表中的标签，覆盖 Argentum 内置的标签列表。标签功能仅支持英文。",
-      "maxAiTags": "最大 AI 标签数",
-      "maxAiTagsDesc": "每张图像生成的最大标签数量。",
-      "noCustomTags": "无自定义 AI 标签（使用内置列表）",
-      "noShortcuts": "未添加快捷方式",
-      "removeCustomTooltip": "移除标签 \"{{tag}}\"",
-      "removeShortcutTooltip": "移除快捷方式 \"{{shortcut}}\"",
-      "shortcuts": "标签快捷方式",
-      "shortcutsDesc": "将出现在标签上下文菜单中作为快捷方式的标签列表。",
-      "title": "标签"
-    },
     "thanks": {
       "description": "衷心感谢以下项目，它们在 RapidRAW 的开发过程中非常重要：",
       "list": {
@@ -1849,7 +1800,8 @@
     "title": "设置",
     "tooltips": {
       "goHome": "返回首页"
-    }
+    },
+    "sliderAmount": "数量"
   },
   "tethering": {
     "aperture": "光圈",

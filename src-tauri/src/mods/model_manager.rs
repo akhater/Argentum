@@ -12,9 +12,9 @@
 //! models folder (or the entry's own folder in it), and only after checking
 //! each is a bare name, is not a link, and resolves to something directly
 //! inside that folder. The settings page sends an id, never a path, so nothing
-//! it says can name a file outside the list. A file two entries list (CLIP's
-//! word list, Photo tagging's and the Text mask's) stays while the other entry
-//! has all its files.
+//! it says can name a file outside the list. A file two entries list (the
+//! EfficientSAM3 encoder, the Text mask's and the Face mask's) stays while the
+//! other entry has all its files.
 //!
 //! Leftovers: only what `leftovers` lists — what no entry claims, such as a
 //! half-finished download, a temporary file a feature left, a model a removed
@@ -214,8 +214,8 @@ fn complete(dir: &Path, model: &Model) -> bool {
 }
 
 /// A file of `model`'s that another entry lists too and has all of its own
-/// files for, like CLIP's word list while Photo tagging is downloaded beside
-/// the Text mask. It is that entry's as much as this one's: deleting `model`
+/// files for, like the EfficientSAM3 encoder while the Face mask is downloaded
+/// beside the Text mask. It is that entry's as much as this one's: deleting `model`
 /// leaves it, and it alone does not make `model` look downloaded.
 fn kept_for_another(dir: &Path, model: &Model, path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
@@ -790,30 +790,30 @@ mod tests {
     fn deleting_removes_that_entry_and_nothing_else() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
-        write(dir, "clip_model.onnx", 10);
-        write(dir, "clip_tokenizer.json", 10);
+        write(dir, "sam_vit_b_01ec64_encoder.onnx", 10);
+        write(dir, "sam_vit_b_01ec64_decoder.onnx", 10);
         write(dir, "u2net.onnx", 10);
         write(dir, "unrelated.txt", 10);
 
-        assert_eq!(delete(dir, "tagging", false), Ok(Outcome::Deleted));
-        assert!(!dir.join("clip_model.onnx").exists());
-        assert!(!dir.join("clip_tokenizer.json").exists());
+        assert_eq!(delete(dir, "subject", false), Ok(Outcome::Deleted));
+        assert!(!dir.join("sam_vit_b_01ec64_encoder.onnx").exists());
+        assert!(!dir.join("sam_vit_b_01ec64_decoder.onnx").exists());
         assert!(dir.join("u2net.onnx").exists());
         assert!(dir.join("unrelated.txt").exists());
 
-        assert_eq!(delete(dir, "tagging", false), Ok(Outcome::NotThere));
+        assert_eq!(delete(dir, "subject", false), Ok(Outcome::NotThere));
         assert!(delete(dir, "../unrelated.txt", false).is_err());
         assert!(delete(dir, "unrelated.txt", false).is_err());
     }
 
-    /// CLIP's word list is Photo tagging's and the Text mask's: deleting one
+    /// The EfficientSAM3 encoder is the Face mask's and the Text mask's: deleting one
     /// leaves it while the other has all its files, and it alone does not make
     /// the deleted one look downloaded.
     #[test]
     fn a_file_two_entries_list_stays_for_the_one_still_whole() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
-        for id in ["tagging", model_catalog::TEXT_MASKS] {
+        for id in [model_catalog::FACE_MASKS, model_catalog::TEXT_MASKS] {
             for file in model_catalog::find(id).unwrap().stored.files() {
                 sized(dir, file.name, file.bytes);
             }
@@ -825,12 +825,12 @@ mod tests {
             delete(dir, model_catalog::TEXT_MASKS, false),
             Ok(Outcome::Deleted)
         );
-        assert!(dir.join("clip_tokenizer.json").exists());
-        assert!(!dir.join("efficientsam3_ev_m_decoder.onnx").exists());
+        assert!(dir.join("efficientsam3_ev_m_decoder.onnx").exists());
+        assert!(!dir.join("clip_tokenizer.json").exists());
         let listing = list(dir);
         assert_eq!(text(&listing), OnDisk::Missing);
         assert_eq!(
-            status(&listing, "tagging").unwrap().on_disk,
+            status(&listing, model_catalog::FACE_MASKS).unwrap().on_disk,
             OnDisk::Downloaded
         );
         assert_eq!(
@@ -838,9 +838,12 @@ mod tests {
             Ok(Outcome::NotThere)
         );
 
-        // Nothing else has it whole now, so it goes with Photo tagging.
-        assert_eq!(delete(dir, "tagging", false), Ok(Outcome::Deleted));
-        assert!(!dir.join("clip_tokenizer.json").exists());
+        // Nothing else has it whole now, so it goes with the Face mask.
+        assert_eq!(
+            delete(dir, model_catalog::FACE_MASKS, false),
+            Ok(Outcome::Deleted)
+        );
+        assert!(!dir.join("efficientsam3_ev_m_decoder.onnx").exists());
     }
 
     #[test]

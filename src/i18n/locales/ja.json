@@ -1077,7 +1077,6 @@
     },
     "search": {
       "noResults": "結果が見つかりません",
-      "noResultsAiHint": " より包括的な検索を行うには、設定で自動タグ付けを有効にしてください。",
       "noResultsDesc": "ファイル名またはタグに基づく画像が見つかりませんでした。"
     },
     "sort": {
@@ -1109,12 +1108,6 @@
       "version": "バージョン {{version}}",
       "welcomeBack": "おかえりなさい！",
       "welcomeBackDesc": "前回の続きから始めるか、新しいセッションを開始します。"
-    },
-    "status": {
-      "downloading": "{{status}}をダウンロード中...",
-      "indexing": "画像をインデックス中... ({{current}}/{{total}})",
-      "moment": "これにはしばらく時間がかかる場合があります。",
-      "processing": "画像を処理中..."
     },
     "thumbnailFit": {
       "fillSquare": "正方形にフィット",
@@ -1501,15 +1494,9 @@
       "logsButton": "開く",
       "logsDesc": "トラブルシューティングのためにアプリのログファイルを表示します。ログの場所:",
       "modals": {
-        "aiMessage": "本当に開いているフォルダとそのサブフォルダ内の画像から、AI生成されたタグをすべて削除しますか？\n\n手動で追加したタグには影響しません。この操作は取り消せません。",
-        "allMessage": "本当に開いているフォルダとそのサブフォルダ内の画像から、AI生成および手動追加されたタグをすべて削除しますか？\n\nこの操作は取り消せません。",
         "cacheMessage": "本当にサムネイルキャッシュを削除しますか？\n\nすべてのサムネイルが再生成されるため、大きなフォルダでは時間がかかる場合があります。",
-        "confirmAiTitle": "AIタグ削除の確認",
-        "confirmAllTitle": "全タグ削除の確認",
         "confirmCacheTitle": "キャッシュ削除の確認",
         "confirmClear": "削除",
-        "confirmClearAi": "AIタグを削除",
-        "confirmClearAll": "すべてのタグを削除",
         "confirmClearCache": "キャッシュを削除",
         "confirmDeleteAllEdits": "すべての編集を削除",
         "confirmResetLayout": "レイアウトをリセット",
@@ -1523,15 +1510,7 @@
       "resetLayoutDesc": "パネルのドック、サイドスプリッター、高さ、パネル切り替えボタンをデフォルトの配置に復元します。",
       "resetLayoutTitle": "ワークスペースレイアウトのリセット",
       "statuses": {
-        "aiSuccess": "{{count}} 件のファイルを更新しました。AIタグを削除しました。",
-        "aiSuccess_one": "{{count}} 件のファイルを更新しました。AIタグを削除しました。",
-        "aiSuccess_other": "{{count}} 件のファイルを更新しました。AIタグを削除しました。",
-        "allSuccess": "{{count}} 件のファイルを更新しました。カラーラベル以外のタグをすべて削除しました。",
-        "allSuccess_one": "{{count}} 件のファイルを更新しました。カラーラベル以外のタグをすべて削除しました。",
-        "allSuccess_other": "{{count}} 件のファイルを更新しました。カラーラベル以外のタグをすべて削除しました。",
         "cacheSuccess": "サムネイルキャッシュを正常に削除しました。",
-        "clearingAi": "すべてのサイドカーファイルからAIタグを削除中...",
-        "clearingAll": "サイドカーファイルからすべてのタグを削除中...",
         "clearingCache": "サムネイルキャッシュを削除中...",
         "deleting": "サイドカーファイルを削除しています。しばらくお待ちください...",
         "failedToGetPath": "ログファイルのパスを取得できませんでした。",
@@ -1792,34 +1771,6 @@
       "workerThreads": "サムネイルワーカー数",
       "workerThreadsDesc": "サムネイル作成に使用する並行スレッドの数。値を大きくするとライブラリのロードが速くなりますが、CPUとメモリを多く使用します。"
     },
-    "tagging": {
-      "addCustomPlaceholder": "カスタムAIタグを入力（カンマ区切り）...",
-      "addCustomTooltip": "AIタグを追加",
-      "addShortcutTooltip": "ショートカットを追加",
-      "addShortcutsPlaceholder": "ショートカットを入力（カンマ区切り）...",
-      "aiTagging": "AIタグ付け",
-      "aiTaggingDesc": "AI（CLIP）モデルを使用した自動画像タグ付けを有効にします。追加のモデルがダウンロードされ、フォルダ閲覧時のパフォーマンスに影響します。タグはフォルダ内検索に使用されます。",
-      "amount": "適用度",
-      "automaticAiTagging": "自動AIタグ付け",
-      "clearAiTagsButton": "クリア",
-      "clearAiTagsDesc": "開いているフォルダとそのサブフォルダ内にある .agdata ファイルから、AI生成されたタグを削除します。手動で追加したタグは維持されます。",
-      "clearAiTagsTitle": "AIタグをクリア",
-      "clearAllTagsDesc": "開いているフォルダとそのサブフォルダ内にある .agdata ファイルから、すべてのタグ（AI生成および手動）を削除します。カラーラベルは維持されます。",
-      "clearAllTagsTitle": "すべてのタグをクリア",
-      "clearCustomTooltip": "AIタグリストをクリア",
-      "clearShortcutsTooltip": "ショートカットリストをクリア",
-      "customList": "カスタムAIタグリスト",
-      "customListDesc": "タグを指定した場合、AIはリスト内のタグのみを使用し、Argentumの内蔵リストは使用されません。タグ付け機能は英語のみ対応しています。",
-      "maxAiTags": "最大AIタグ数",
-      "maxAiTagsDesc": "画像ごとに生成されるAIタグの最大数。",
-      "noCustomTags": "カスタムAIタグなし（内蔵リストを使用中）",
-      "noShortcuts": "ショートカット未登録",
-      "removeCustomTooltip": "タグ「{{tag}}」を削除",
-      "removeShortcutTooltip": "ショートカット「{{shortcut}}」を削除",
-      "shortcuts": "タグ用ショートカット",
-      "shortcutsDesc": "タグコンテキストメニューにショートカットとして表示されるタグのリスト。",
-      "title": "タグ付け"
-    },
     "thanks": {
       "description": "RapidRAWの開発において、非常に重要な役割を果たしてくれた以下のプロジェクトに心より感謝いたします:",
       "list": {
@@ -1849,7 +1800,8 @@
     "title": "設定",
     "tooltips": {
       "goHome": "ホームへ移動"
-    }
+    },
+    "sliderAmount": "適用度"
   },
   "tethering": {
     "aperture": "絞り",

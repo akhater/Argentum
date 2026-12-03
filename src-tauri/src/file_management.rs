@@ -3272,65 +3272,6 @@ pub fn get_thumb_cache_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
     Ok(thumb_cache_dir)
 }
 
-pub fn get_cache_key_hash(path_str: &str) -> Option<String> {
-    let (_, sidecar_path) = parse_virtual_path(path_str);
-
-    // Read as the thumbnail itself reads it, so the two keys always agree.
-    let adjustments_bytes = crate::exif_processing::peek_sidecar(&sidecar_path)
-        .map(|meta| serde_json::to_vec(&meta.adjustments).unwrap_or_default())
-        .unwrap_or_default();
-
-    compute_thumbnail_cache_hash(path_str, &adjustments_bytes)
-}
-
-pub fn get_cached_or_generate_thumbnail_image(
-    path_str: &str,
-    app_handle: &AppHandle,
-    gpu_context: Option<&GpuContext>,
-) -> Result<DynamicImage> {
-    let thumb_cache_dir = get_thumb_cache_dir(app_handle).map_err(|e| anyhow::anyhow!(e))?;
-    let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    let target_width_small = settings.small_thumbnail_resolution.unwrap_or(480);
-    let target_width_medium = settings.medium_thumbnail_resolution.unwrap_or(1280);
-    let generate = || {
-        require_on_this_disk(&parse_virtual_path(path_str).0).map_err(|e| anyhow::anyhow!(e))?;
-        generate_thumbnail_data(path_str, gpu_context, None, app_handle)
-    };
-
-    if let Some(cache_hash) = get_cache_key_hash(path_str) {
-        let cache_path = thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash));
-
-        if cache_path.exists() {
-            if let Ok(image) = image::open(&cache_path) {
-                return Ok(image);
-            }
-            eprintln!(
-                "Could not open cached thumbnail, regenerating: {:?}",
-                cache_path
-            );
-        }
-
-        let thumb_image = generate()?;
-        if let (Ok(small_data), Ok(medium_data)) = (
-            encode_thumbnail(&thumb_image, target_width_small),
-            encode_thumbnail(&thumb_image, target_width_medium),
-        ) {
-            let _ = fs::write(
-                thumb_cache_dir.join(format!("{}_small.jpg", cache_hash)),
-                &small_data,
-            );
-            let _ = fs::write(
-                thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash)),
-                &medium_data,
-            );
-        }
-
-        Ok(thumb_image)
-    } else {
-        generate()
-    }
-}
-
 pub fn generate_filename_from_template(
     template: &str,
     original_path: &std::path::Path,

@@ -1108,7 +1108,6 @@
     },
     "search": {
       "noResults": "Aucun résultat trouvé",
-      "noResultsAiHint": " Pour une recherche plus complète, activez le marquage automatique dans les paramètres.",
       "noResultsDesc": "Impossible de trouver une image correspondant à ce nom de fichier ou à ces étiquettes."
     },
     "sort": {
@@ -1140,12 +1139,6 @@
       "version": "Version {{version}}",
       "welcomeBack": "Bon retour !",
       "welcomeBackDesc": "Reprenez là où vous vous étiez arrêté ou commencez une nouvelle session."
-    },
-    "status": {
-      "downloading": "Téléchargement {{status}}...",
-      "indexing": "Indexation des images... ({{current}}/{{total}})",
-      "moment": "Cela peut prendre un instant.",
-      "processing": "Traitement des images..."
     },
     "thumbnailFit": {
       "fillSquare": "Remplir le carré",
@@ -1538,15 +1531,9 @@
       "logsButton": "Ouvrir",
       "logsDesc": "Affichez le fichier journal de l'application pour le dépannage. Le journal est situé sous :",
       "modals": {
-        "aiMessage": "Êtes-vous sûr de vouloir supprimer toutes les étiquettes générées par l'IA de toutes les images du dossier ouvert et de ses sous-dossiers ?\n\nCeci n'affectera pas les étiquettes ajoutées par l'utilisateur. Cette action ne peut pas être annulée.",
-        "allMessage": "Êtes-vous sûr de vouloir supprimer toutes les étiquettes générées par l'IA et celles ajoutées par l'utilisateur de toutes les images du dossier ouvert et de ses sous-dossiers ?\n\nCette action ne peut pas être annulée.",
         "cacheMessage": "Êtes-vous sûr de vouloir effacer le cache des miniatures ?\n\nToutes les miniatures devront être régénérées, ce qui peut être lent pour les grands dossiers.",
-        "confirmAiTitle": "Confirmer la suppression des étiquettes IA",
-        "confirmAllTitle": "Confirmer la suppression de toutes les étiquettes",
         "confirmCacheTitle": "Confirmer la suppression du cache",
         "confirmClear": "Effacer",
-        "confirmClearAi": "Effacer les étiquettes IA",
-        "confirmClearAll": "Effacer toutes les étiquettes",
         "confirmClearCache": "Effacer le cache",
         "confirmDeleteAllEdits": "Supprimer toutes les retouches",
         "confirmResetLayout": "Réinitialiser la disposition",
@@ -1560,17 +1547,7 @@
       "resetLayoutDesc": "Restaure les panneaux ancrés, les séparateurs latéraux, les hauteurs et les sélecteurs de panneaux à leur disposition par défaut.",
       "resetLayoutTitle": "Réinitialiser la disposition de l'espace de travail",
       "statuses": {
-        "aiSuccess": "{{count}} fichiers mis à jour. Étiquettes IA supprimées.",
-        "aiSuccess_many": "{{count}} fichiers mis à jour. Étiquettes IA supprimées.",
-        "aiSuccess_one": "{{count}} fichier mis à jour. Étiquettes IA supprimées.",
-        "aiSuccess_other": "{{count}} fichiers mis à jour. Étiquettes IA supprimées.",
-        "allSuccess": "{{count}} fichiers mis à jour. Toutes les étiquettes non colorées ont été supprimées.",
-        "allSuccess_many": "{{count}} fichiers mis à jour. Toutes les étiquettes non colorées ont été supprimées.",
-        "allSuccess_one": "{{count}} fichier mis à jour. Toutes les étiquettes non colorées ont été supprimées.",
-        "allSuccess_other": "{{count}} fichiers mis à jour. Toutes les étiquettes non colorées ont été supprimées.",
         "cacheSuccess": "Cache des miniatures effacé avec succès.",
-        "clearingAi": "Suppression des étiquettes IA de tous les fichiers annexes...",
-        "clearingAll": "Suppression de toutes les étiquettes des fichiers annexes...",
         "clearingCache": "Effacement du cache des miniatures...",
         "deleting": "Suppression des fichiers annexes, veuillez patienter...",
         "failedToGetPath": "Impossible de récupérer le chemin du fichier journal.",
@@ -1832,34 +1809,6 @@
       "workerThreads": "Threads de traitement des miniatures",
       "workerThreadsDesc": "Nombre de threads parallèles utilisés pour générer des miniatures. Des valeurs plus élevées accélèrent le chargement de la bibliothèque mais utilisent plus de CPU et de RAM."
     },
-    "tagging": {
-      "addCustomPlaceholder": "Ajouter des étiquettes IA perso. (séparées par des virgules)...",
-      "addCustomTooltip": "Ajouter une étiquette IA",
-      "addShortcutTooltip": "Ajouter un raccourci",
-      "addShortcutsPlaceholder": "Ajouter des raccourcis (séparés par des virgules)...",
-      "aiTagging": "Marquage IA",
-      "aiTaggingDesc": "Active le marquage automatique des images à l'aide d'un modèle IA (CLIP). Ceci téléchargera un modèle supplémentaire et aura un impact sur les performances lors de la navigation dans les dossiers. Les étiquettes sont utilisées pour rechercher dans un dossier.",
-      "amount": "Quantité",
-      "automaticAiTagging": "Marquage IA automatique",
-      "clearAiTagsButton": "Effacer",
-      "clearAiTagsDesc": "Ceci supprimera toutes les étiquettes générées par l'IA de vos fichiers .agdata du dossier ouvert et de ses sous-dossiers. Les étiquettes ajoutées par l'utilisateur seront conservées.",
-      "clearAiTagsTitle": "Effacer les étiquettes IA",
-      "clearAllTagsDesc": "Ceci supprimera toutes les étiquettes générées par l'IA et celles ajoutées par l'utilisateur de vos fichiers .agdata du dossier ouvert et de ses sous-dossiers. Les étiquettes de couleur seront conservées.",
-      "clearAllTagsTitle": "Effacer toutes les étiquettes",
-      "clearCustomTooltip": "Effacer la liste d'étiquettes IA",
-      "clearShortcutsTooltip": "Effacer la liste d'étiquettes de raccourcis",
-      "customList": "Liste d'étiquettes IA personnalisée",
-      "customListDesc": "Si renseignée, l'IA utilisera UNIQUEMENT les étiquettes de cette liste, ignorant la liste intégrée de Argentum. Le marquage ne fonctionne qu'en anglais.",
-      "maxAiTags": "Maximum d'étiquettes IA",
-      "maxAiTagsDesc": "Le nombre maximum d'étiquettes à générer par image.",
-      "noCustomTags": "Aucune étiquette IA personnalisée (Utilisation de la liste intégrée)",
-      "noShortcuts": "Aucun raccourci ajouté",
-      "removeCustomTooltip": "Supprimer l'étiquette \"{{tag}}\"",
-      "removeShortcutTooltip": "Supprimer le raccourci \"{{shortcut}}\"",
-      "shortcuts": "Raccourcis de marquage",
-      "shortcutsDesc": "Une liste d'étiquettes qui apparaîtront comme raccourcis dans le menu contextuel de marquage.",
-      "title": "Marquage"
-    },
     "thanks": {
       "description": "Un grand merci aux projets suivants qui ont été très importants dans le développement de RapidRAW :",
       "list": {
@@ -1889,7 +1838,8 @@
     "title": "Paramètres",
     "tooltips": {
       "goHome": "Aller à l'accueil"
-    }
+    },
+    "sliderAmount": "Quantité"
   },
   "tethering": {
     "aperture": "Ouverture",

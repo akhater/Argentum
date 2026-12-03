@@ -74,7 +74,6 @@ mod preset_converter;
 mod raw_processing;
 mod relight;
 mod tagging;
-mod tagging_utils;
 mod white_balance;
 mod window_customizer;
 
@@ -128,7 +127,6 @@ pub use adjustment_utils::*;
 pub use app_settings::*;
 pub use app_state::*;
 pub use launch_request::*;
-use tagging_utils::{candidates, hierarchy};
 
 #[cfg(target_os = "macos")]
 extern "C" fn force_exit(_signal: libc::c_int) {
@@ -2351,7 +2349,6 @@ fn run_app() {
             panorama_result: Arc::new(Mutex::new(None)),
             focus_stack_result: Arc::new(Mutex::new(None)),
             denoise_result: Arc::new(Mutex::new(None)),
-            indexing_task_handle: Mutex::new(None),
             lut_cache: Mutex::new(mods::lut_cache::LutCache::default()),
             initial_file_path: Mutex::new(None),
             pending_edit_session: Mutex::new(None),
@@ -2482,9 +2479,6 @@ fn run_app() {
             file_management::set_rating_for_paths,
             file_management::set_flag_for_paths,
             file_management::create_virtual_copy,
-            tagging::start_background_indexing,
-            tagging::clear_ai_tags,
-            tagging::clear_all_tags,
             tagging::add_tag_for_paths,
             tagging::remove_tag_for_paths,
             culling::cull_images,

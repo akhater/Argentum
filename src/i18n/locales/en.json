@@ -1082,7 +1082,6 @@
     },
     "search": {
       "noResults": "No Results Found",
-      "noResultsAiHint": " For a more comprehensive search, enable automatic tagging in Settings.",
       "noResultsDesc": "Could not find an image based on filename or tags."
     },
     "sort": {
@@ -1114,12 +1113,6 @@
       "version": "Version {{version}}",
       "welcomeBack": "Welcome back!",
       "welcomeBackDesc": "Continue where you left off or start a new session."
-    },
-    "status": {
-      "downloading": "Downloading {{status}}...",
-      "indexing": "Indexing images... ({{current}}/{{total}})",
-      "moment": "This may take a moment.",
-      "processing": "Processing images..."
     },
     "thumbnailFit": {
       "fillSquare": "Fill Square",
@@ -1507,15 +1500,9 @@
       "logsButton": "Open",
       "logsDesc": "View the application's log file for troubleshooting. The log is located at:",
       "modals": {
-        "aiMessage": "Are you sure you want to remove all AI-generated tags from every image in the open folder and its subfolders?\n\nThis will not affect user-added tags. This action cannot be undone.",
-        "allMessage": "Are you sure you want to remove all AI-generated and user-added tags from every image in the open folder and its subfolders?\n\nThis action cannot be undone.",
         "cacheMessage": "Are you sure you want to clear the thumbnail cache?\n\nAll thumbnails will need to be regenerated, which may be slow for large folders.",
-        "confirmAiTitle": "Confirm AI Tag Deletion",
-        "confirmAllTitle": "Confirm All Tag Deletion",
         "confirmCacheTitle": "Confirm Cache Deletion",
         "confirmClear": "Clear",
-        "confirmClearAi": "Clear AI Tags",
-        "confirmClearAll": "Clear All Tags",
         "confirmClearCache": "Clear Cache",
         "confirmDeleteAllEdits": "Delete All Edits",
         "confirmResetLayout": "Reset Layout",
@@ -1529,15 +1516,7 @@
       "resetLayoutDesc": "Restore panel docks, side splitters, heights, and panel switchers to the default layout.",
       "resetLayoutTitle": "Reset Workspace Layout",
       "statuses": {
-        "aiSuccess": "{{count}} files updated. AI tags removed.",
-        "aiSuccess_one": "{{count}} file updated. AI tags removed.",
-        "aiSuccess_other": "{{count}} files updated. AI tags removed.",
-        "allSuccess": "{{count}} files updated. All non-color tags removed.",
-        "allSuccess_one": "{{count}} file updated. All non-color tags removed.",
-        "allSuccess_other": "{{count}} files updated. All non-color tags removed.",
         "cacheSuccess": "Thumbnail cache cleared successfully.",
-        "clearingAi": "Clearing AI tags from all sidecar files...",
-        "clearingAll": "Clearing all tags from sidecar files...",
         "clearingCache": "Clearing thumbnail cache...",
         "deleting": "Deleting sidecar files, please wait...",
         "failedToGetPath": "Could not retrieve log file path.",
@@ -1798,34 +1777,6 @@
       "workerThreads": "Thumbnail Worker Threads",
       "workerThreadsDesc": "Number of parallel threads used to generate thumbnails. Higher values speed up library loading but use more CPU & RAM."
     },
-    "tagging": {
-      "addCustomPlaceholder": "Add custom AI tags (comma separated)...",
-      "addCustomTooltip": "Add AI tag",
-      "addShortcutTooltip": "Add Shortcut",
-      "addShortcutsPlaceholder": "Add shortcuts (comma separated)...",
-      "aiTagging": "AI Tagging",
-      "aiTaggingDesc": "Enables automatic image tagging using an AI (CLIP) model. This will download an additional model and impact performance while browsing folders. Tags are used for searching a folder.",
-      "amount": "Amount",
-      "automaticAiTagging": "Automatic AI Tagging",
-      "clearAiTagsButton": "Clear",
-      "clearAiTagsDesc": "This will remove all AI-generated tags from your .agdata files in the open folder and its subfolders. User-added tags will be kept.",
-      "clearAiTagsTitle": "Clear AI Tags",
-      "clearAllTagsDesc": "This will remove all AI-generated and user-added tags from your .agdata files in the open folder and its subfolders. Color labels will be kept.",
-      "clearAllTagsTitle": "Clear All Tags",
-      "clearCustomTooltip": "Clear AI Tag List",
-      "clearShortcutsTooltip": "Clear Shortcuts Tag List",
-      "customList": "Custom AI Tag List",
-      "customListDesc": "If provided, the AI will ONLY use tags from this list, overriding Argentum’s built-in list. Tagging works only in English.",
-      "maxAiTags": "Maximum AI Tags",
-      "maxAiTagsDesc": "The maximum number of tags to generate per image.",
-      "noCustomTags": "No custom AI tags (Using built-in list)",
-      "noShortcuts": "No shortcuts added",
-      "removeCustomTooltip": "Remove tag \"{{tag}}\"",
-      "removeShortcutTooltip": "Remove shortcut \"{{shortcut}}\"",
-      "shortcuts": "Tagging Shortcuts",
-      "shortcutsDesc": "A list of tags that will appear as shortcuts in the tagging context menu.",
-      "title": "Tagging"
-    },
     "thanks": {
       "description": "A huge thank you to the following projects that were very important in the development of RapidRAW:",
       "list": {
@@ -1855,7 +1806,8 @@
     "title": "Settings",
     "tooltips": {
       "goHome": "Go to Home"
-    }
+    },
+    "sliderAmount": "Amount"
   },
   "tethering": {
     "aperture": "Aperture",

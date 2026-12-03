@@ -16,8 +16,6 @@ export interface AiTask {
 
 interface ProcessState {
   exportState: ExportState;
-  isIndexing: boolean;
-  indexingProgress: Progress;
   thumbnails: Record<string, string>;
   mediumThumbnails: Record<string, string>;
   thumbnailProgress: Progress;
@@ -45,8 +43,6 @@ const MAX_PREVIEW_CACHE_SIZE = 10;
 
 export const useProcessStore = create<ProcessState>((set, get) => ({
   exportState: { errorMessage: '', progress: { current: 0, total: 0 }, status: Status.Idle },
-  isIndexing: false,
-  indexingProgress: { current: 0, total: 0 },
   thumbnails: {},
   mediumThumbnails: {},
   thumbnailProgress: { current: 0, total: 0 },
