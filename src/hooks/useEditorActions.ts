@@ -33,6 +33,7 @@ import { findMasksAgain } from '../argentum/selection/findAgain';
 import { fileNameOf } from '../argentum/paths';
 import { stillOpen } from '../argentum/stillOpen';
 import { screenDpr, transformScaleForZoom } from '../argentum/zoomScale';
+import { errorReason } from '../utils/errors';
 
 // Argentum: the history step lives with the History rules, where undo flushes it.
 export { debouncedSetHistory };
@@ -41,7 +42,7 @@ export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustme
   trackSave(
     invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }).catch((err) => {
       console.error('Auto-save failed:', err);
-      toast.error(`Failed to save changes: ${err}`);
+      toast.error(`Failed to save changes: ${errorReason(err)}`);
     }),
   );
 }, EDIT_SAVE_AFTER_MS);
@@ -165,7 +166,7 @@ export function useEditorActions() {
         activeTools: mergeActiveTools(prev, autoAdjustments),
       }));
     } catch (err) {
-      toast.error(`Failed to apply auto adjustments: ${err}`);
+      toast.error(`Failed to apply auto adjustments: ${errorReason(err)}`);
     }
   }, [setAdjustments]);
 
@@ -187,7 +188,7 @@ export function useEditorActions() {
       setEditor({ liveRotation: null, isStraightenActive: false });
       setAdjustments((prev: Adjustments) => withRotation(prev, loadedImage, rotation));
     } catch (err) {
-      toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) }));
+      toast.error(t('editor.crop.autoStraightenFailed', { error: errorReason(err) }));
     } finally {
       setEditor({ isAutoStraightening: false });
     }
@@ -256,7 +257,7 @@ export function useEditorActions() {
           activeTools: setToolActive(getActiveTools(prev), 'lut', true),
         }));
       } catch (err) {
-        toast.error(`Failed to load LUT: ${err}`);
+        toast.error(`Failed to load LUT: ${errorReason(err)}`);
       }
     },
     [setAdjustments],
@@ -302,7 +303,7 @@ export function useEditorActions() {
             setEditor({ adjustments: resetData });
           }
         })
-        .catch((err) => toast.error(`Failed to reset adjustments: ${err}`));
+        .catch((err) => toast.error(`Failed to reset adjustments: ${errorReason(err)}`));
     },
     [setEditor],
   );
@@ -326,7 +327,7 @@ export function useEditorActions() {
 
     invoke('apply_auto_lens_correction_to_paths', { paths: pathsToUpdate })
       .then(() => reloadAdjustmentsForPaths(pathsToUpdate))
-      .catch((err) => toast.error(`Failed to apply auto lens correction: ${err}`));
+      .catch((err) => toast.error(`Failed to apply auto lens correction: ${errorReason(err)}`));
   }, []);
 
   const handleAutoStraightenPaths = useCallback(
@@ -341,7 +342,7 @@ export function useEditorActions() {
       batchPaths.forEach((p) => globalImageCache.delete(p));
       invoke(Invokes.ApplyAutoStraightenToPaths, { paths: batchPaths })
         .then(() => reloadAdjustmentsForPaths(batchPaths))
-        .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) })));
+        .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: errorReason(err) })));
     },
     [handleAutoStraighten, t],
   );
@@ -371,7 +372,7 @@ export function useEditorActions() {
           sourceAdjustments = INITIAL_ADJUSTMENTS;
         }
       } catch (err) {
-        toast.error(`Failed to load metadata for copying: ${err}`);
+        toast.error(`Failed to load metadata for copying: ${errorReason(err)}`);
         return;
       }
     }
@@ -457,7 +458,7 @@ export function useEditorActions() {
               .catch((err) => console.error('Failed to reload the pasted lens fields:', err));
           }
         })
-        .catch((err) => toast.error(`Failed to paste adjustments: ${err}`));
+        .catch((err) => toast.error(`Failed to paste adjustments: ${errorReason(err)}`));
 
       setProcess({ isPasted: true });
     },

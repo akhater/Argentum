@@ -14,6 +14,7 @@ import { useUIStore } from '../store/useUIStore';
 import { Invokes, ImageFile, ImageFlag } from '../components/ui/AppProperties';
 import FilterExitToast from './FilterExitToast';
 import { fileNameOf, physicalPathOf } from './paths';
+import { errorReason } from '../utils/errors';
 
 // RapidRAW 4eb6b2da: src/hooks/useLibraryActions.ts
 export interface MetadataSnapshot {
@@ -85,7 +86,7 @@ export const restoreMetadata = (snapshot: Map<string, MetadataSnapshot>) => {
     for (const [color, paths] of colorGroups) await invoke(Invokes.SetColorLabelForPaths, { paths, color });
   })().catch((err) => {
     console.error(err);
-    toast.error(`Failed to undo: ${err}`);
+    toast.error(`Failed to undo: ${errorReason(err)}`);
   });
 };
 

@@ -1895,6 +1895,16 @@
       "saturation": "Sättigung",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "Der Datenträger ist voll.",
+        "gpuMemory": "GPU-Speicher erschöpft.",
+        "missingFile": "Die Datei fehlt.",
+        "missingFolder": "Der Ordner fehlt.",
+        "offline": "Keine Internetverbindung.",
+        "permission": "Zugriff verweigert."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "Vorgabe löschen",
       "heading": "Export-Vorgaben",

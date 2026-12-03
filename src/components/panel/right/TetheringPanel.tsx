@@ -42,6 +42,7 @@ import CompositionOverlays from '../editor/overlays/CompositionOverlays';
 import type { OverlayMode } from '../right/CropPanel';
 import { IconAperture, IconShutter, IconIso } from '../editor/ExifIcons';
 import { useTetheringStore, CameraSetting } from '../../../store/useTetheringStore';
+import { errorReason } from '../../../utils/errors';
 
 const iconProps = {
   width: 14,
@@ -339,7 +340,7 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
         }
       } catch (e) {
         if (!silent) {
-          toast.error(t('tethering.toasts.detectionFailed', { err: String(e) }));
+          toast.error(t('tethering.toasts.detectionFailed', { err: errorReason(e) }));
         }
       } finally {
         setTethering({ isDetecting: false });
@@ -420,7 +421,7 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
         onImageSelect(filePath, true);
       }
     } catch (e) {
-      toast.error(t('tethering.toasts.captureFailed', { err: String(e) }));
+      toast.error(t('tethering.toasts.captureFailed', { err: errorReason(e) }));
       fetchSettings();
     } finally {
       setTethering({ isCapturing: false });

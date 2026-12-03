@@ -1967,6 +1967,16 @@
       "saturation": "Насыщенность",
       "saturationAbbreviation": "Нас:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "Диск заполнен.",
+        "gpuMemory": "Недостаточно памяти GPU.",
+        "missingFile": "Файл отсутствует.",
+        "missingFolder": "Папка отсутствует.",
+        "offline": "Нет подключения к интернету.",
+        "permission": "Доступ запрещен."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "Удалить пресет",
       "heading": "Пресеты экспорта",

@@ -1891,6 +1891,16 @@
       "saturation": "饱和度",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "磁盘已满。",
+        "gpuMemory": "显存不足。",
+        "missingFile": "文件不存在。",
+        "missingFolder": "文件夹不存在。",
+        "offline": "无网络连接。",
+        "permission": "权限被拒绝。"
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "删除预设",
       "heading": "导出预设",

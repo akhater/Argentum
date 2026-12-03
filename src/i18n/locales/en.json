@@ -1897,6 +1897,16 @@
       "saturation": "Saturation",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "The disk is full.",
+        "gpuMemory": "Out of GPU memory.",
+        "missingFile": "The file is missing.",
+        "missingFolder": "The folder is missing.",
+        "offline": "No internet connection.",
+        "permission": "Permission denied."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "Delete preset",
       "heading": "Export Presets",

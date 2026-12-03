@@ -1891,6 +1891,16 @@
       "saturation": "飽和度",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "磁碟已滿。",
+        "gpuMemory": "GPU 記憶體不足。",
+        "missingFile": "檔案不存在。",
+        "missingFolder": "資料夾不存在。",
+        "offline": "沒有網路連線。",
+        "permission": "權限遭拒。"
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "刪除預設",
       "heading": "匯出預設",

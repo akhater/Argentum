@@ -1931,6 +1931,16 @@
       "saturation": "Saturação",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "O disco está cheio.",
+        "gpuMemory": "Memória da GPU esgotada.",
+        "missingFile": "O arquivo não foi encontrado.",
+        "missingFolder": "A pasta não foi encontrada.",
+        "offline": "Sem conexão com a internet.",
+        "permission": "Permissão negada."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "Excluir predefinição",
       "heading": "Predefinições de Exportação",

@@ -13,6 +13,7 @@ import { getImageFlag } from '../utils/imageFlags';
 import { showFilterExitToast, snapshotMetadata } from '../argentum/filterExitUndo';
 import { nearestThatStays } from '../argentum/nearestPhoto';
 import { physicalPathOf } from '../argentum/paths';
+import { errorReason } from '../utils/errors';
 
 const resolveTargetPaths = (paths?: string[]) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();
@@ -137,7 +138,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     invoke(Invokes.SetRatingForPaths, { paths: pathsToRate, rating: finalRating }).catch((err) => {
       console.error(err);
-      toast.error(`Failed to apply rating: ${err}`);
+      toast.error(`Failed to apply rating: ${errorReason(err)}`);
     });
   }, []);
 
@@ -153,7 +154,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     invoke(Invokes.SetFlagForPaths, { paths: expandedPaths, flag }).catch((err) => {
       console.error(err);
-      toast.error(`Failed to update flag: ${err}`);
+      toast.error(`Failed to update flag: ${errorReason(err)}`);
     });
   }, []);
 
@@ -200,7 +201,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         })),
       );
     } catch (err) {
-      toast.error(`Failed to set color label: ${err}`);
+      toast.error(`Failed to set color label: ${errorReason(err)}`);
     }
   }, []);
 
@@ -268,7 +269,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         }
       });
     } catch (err) {
-      toast.error(`Failed to update metadata: ${err}`);
+      toast.error(`Failed to update metadata: ${errorReason(err)}`);
     }
   }, []);
 
@@ -453,7 +454,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       });
       setLibrary({ pinnedFolderTrees: trees });
     } catch (err) {
-      toast.error(`Failed to refresh pinned folders: ${err}`);
+      toast.error(`Failed to refresh pinned folders: ${errorReason(err)}`);
     }
   }, []);
 

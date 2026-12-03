@@ -27,6 +27,7 @@ import RelightPart from '../../argentum/effects/RelightPart';
 import FogPart from '../../argentum/effects/FogPart';
 import { useAgTranslation } from '../../argentum/locales';
 import { useTheirText } from '../../argentum/effects/theirText';
+import { errorReason } from '../../utils/errors';
 
 // Argentum: the LUT block moved to the Looks tab (argentum/looks/LooksPanel.tsx).
 interface EffectsPanelProps {
@@ -168,7 +169,7 @@ export default function EffectsPanel({
         lensBlurDepthMap: b64,
       }));
     } catch (e: any) {
-      toast.error(`Failed to generate depth map: ${e}`);
+      toast.error(`Failed to generate depth map: ${errorReason(e)}`);
       setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, lensBlurEnabled: false }));
     } finally {
       setIsGeneratingDepth(false);

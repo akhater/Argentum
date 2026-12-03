@@ -1900,6 +1900,16 @@
       "saturation": "Saturació",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "El disc és ple.",
+        "gpuMemory": "Memòria de GPU insuficient.",
+        "missingFile": "Falta el fitxer.",
+        "missingFolder": "Falta la carpeta.",
+        "offline": "No hi ha connexió a Internet.",
+        "permission": "Permís denegat."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "Eliminar ajust preestablert",
       "heading": "Ajustos d'exportació",

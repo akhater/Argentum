@@ -1930,6 +1930,16 @@
       "saturation": "Saturation",
       "saturationAbbreviation": "S :"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "Le disque est plein.",
+        "gpuMemory": "Mémoire GPU insuffisante.",
+        "missingFile": "Le fichier est introuvable.",
+        "missingFolder": "Le dossier est introuvable.",
+        "offline": "Pas de connexion Internet.",
+        "permission": "Autorisation refusée."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "Supprimer le paramètre prédéfini",
       "heading": "Paramètres d'exportation",

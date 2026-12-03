@@ -1967,6 +1967,16 @@
       "saturation": "Nasycenie",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "Dysk jest pełny.",
+        "gpuMemory": "Brak pamięci GPU.",
+        "missingFile": "Brak pliku.",
+        "missingFolder": "Brak folderu.",
+        "offline": "Brak połączenia z internetem.",
+        "permission": "Brak uprawnień."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "Usuń preset",
       "heading": "Presety eksportu",

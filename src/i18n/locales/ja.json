@@ -1891,6 +1891,16 @@
       "saturation": "彩度",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "ディスクがいっぱいです。",
+        "gpuMemory": "GPU メモリが不足しています。",
+        "missingFile": "ファイルが見つかりません。",
+        "missingFolder": "フォルダが見つかりません。",
+        "offline": "インターネットに接続されていません。",
+        "permission": "アクセスが拒否されました。"
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "プリセットを削除",
       "heading": "書き出しプリセット",

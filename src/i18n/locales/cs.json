@@ -1900,6 +1900,16 @@
       "saturation": "Sytost",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "Disk je plný.",
+        "gpuMemory": "Nedostatek paměti GPU.",
+        "missingFile": "Soubor chybí.",
+        "missingFolder": "Složka chybí.",
+        "offline": "Žádné připojení k internetu.",
+        "permission": "Přístup odepřen."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "Smazat preset",
       "heading": "Exportovat preset",

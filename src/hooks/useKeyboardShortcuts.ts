@@ -26,6 +26,7 @@ import {
   type ZoomShortcut,
   type ZoomView,
 } from '../argentum/zoomScale';
+import { errorReason } from '../utils/errors';
 
 interface KeyboardShortcutsProps {
   sortedImageList: Array<ImageFile>;
@@ -74,7 +75,7 @@ export const useKeyboardShortcuts = ({
       await navigator.clipboard.writeText(physicalPaths.join('\n'));
     } catch (err) {
       console.error('Failed to copy image path to clipboard', err);
-      toast.error(`Failed to copy path: ${err}`);
+      toast.error(`Failed to copy path: ${errorReason(err)}`);
     }
   }, []);
 

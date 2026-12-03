@@ -1869,6 +1869,16 @@
       "saturation": "Verzadiging",
       "saturationAbbreviation": "V:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "De schijf is vol.",
+        "gpuMemory": "Onvoldoende GPU-geheugen.",
+        "missingFile": "Het bestand ontbreekt.",
+        "missingFolder": "De map ontbreekt.",
+        "offline": "Geen internetverbinding.",
+        "permission": "Toegang geweigerd."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "Voorinstelling verwijderen",
       "heading": "Exportvoorinstellingen",
