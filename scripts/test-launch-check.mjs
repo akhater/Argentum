@@ -39,7 +39,10 @@ test("26.48.1's start fails: a panic, a crash log and an exit", () => {
 });
 
 test('an abort is named by its signal', () => {
-  assert.match(verdict({ readyMs: 900, exit: { code: null, signal: 'SIGABRT' }, panics: [], crashLog: null })[0], /signal SIGABRT/);
+  assert.match(
+    verdict({ readyMs: 900, exit: { code: null, signal: 'SIGABRT' }, panics: [], crashLog: null })[0],
+    /signal SIGABRT/,
+  );
 });
 
 test('a start that never calls in fails', () => {
