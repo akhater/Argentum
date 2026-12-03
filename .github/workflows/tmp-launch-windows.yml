@@ -1,0 +1,12 @@
+name: Throwaway Windows launch check
+on: pull_request
+jobs:
+  windows:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: windows-latest
+      target: ''
+      asset-prefix: 'tmp'
+    secrets: inherit
