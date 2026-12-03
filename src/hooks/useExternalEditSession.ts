@@ -80,6 +80,8 @@ export function useExternalEditSession(
       status: Status.Exporting,
       progress: { current: 0, total: 1 },
       errorMessage: '',
+      destination: session.output,
+      isOriginalFolder: false,
     });
 
     try {

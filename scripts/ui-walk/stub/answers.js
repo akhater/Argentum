@@ -276,6 +276,16 @@ const AG = {
   list_ai_models: () => ({ models: [], totalBytes: 0, otherBytes: 0, other: [], downloading: null }),
   tiff_bit_depth: () => 16,
   folder_photo_count: ({ path }) => (path === DEMO_FOLDER ? PHOTOS.length : 0),
+  // A one-photo export's name, the template's photo name filled in (the dates are the backend's).
+  export_file_stem: ({ path, filenameTemplate }) =>
+    (filenameTemplate ?? '{original_filename}_edited').replace(
+      '{original_filename}',
+      path
+        .split(/[\\/]/)
+        .pop()
+        .replace(/\?vc=.*$/, '')
+        .replace(/\.[^.]*$/, ''),
+    ),
 };
 
 /** The answer to one call; a promise that rejects for an `ag` name the stub does not route. */

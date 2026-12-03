@@ -101,6 +101,10 @@ export interface ExportState {
   errorMessage: string;
   progress: Progress;
   status: Status;
+  /** Where the running export writes: a folder, or the file of a one-photo export. */
+  destination?: string | null;
+  /** Each photo exports beside its original. */
+  isOriginalFolder?: boolean;
 }
 
 export interface FileFormat {

@@ -217,6 +217,11 @@ export type ExportPreset = { id: string, name: string, fileFormat: string, jpegQ
 dpi?: number | null, enableResize: boolean, resizeMode: string, resizeValue: number, dontEnlarge: boolean, keepMetadata: boolean, stripGps: boolean, filenameTemplate: string, enableWatermark: boolean, watermarkPath?: string | null, watermarkAnchor?: string | null, watermarkScale: number, watermarkSpacing: number, watermarkOpacity: number, exportMasks?: boolean | null, preserveFolders?: boolean | null, enablePad?: boolean | null, padRatioWidth?: number | null, padRatioHeight?: number | null, padColor?: string | null, enableBorder?: boolean | null, borderBasis?: string | null, borderHorizontalPercent?: number | null, borderVerticalPercent?: number | null, borderColor?: string | null, lastExportPath?: string | null, destinationType?: string | null, subfolder?: string | null, tiffBitDepth?: number | null, preserveTimestamps?: boolean | null, };
 
 /**
+ * A photo or virtual copy exported alone, and the file naming template.
+ */
+export type ExportStemArgs = { path: string, filenameTemplate: string | null, };
+
+/**
  * A Face mask: the parts to draw, the edit's geometry, and the frame.
  */
 export type FaceMaskArgs = { 
@@ -982,6 +987,7 @@ export interface AgCommands {
   download_selection_models: { args: Record<string, never>; answer: null };
   download_text_mask_models: { args: Record<string, never>; answer: null };
   editor_layout_panels: { args: Record<string, never>; answer: LayoutPanels | null };
+  export_file_stem: { args: ExportStemArgs; answer: string };
   export_pixel_limit: { args: Record<string, never>; answer: number };
   face_mask: { args: FaceMaskArgs; answer: Selection };
   face_mask_models_status: { args: Record<string, never>; answer: ModelsStatus };

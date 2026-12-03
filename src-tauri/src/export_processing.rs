@@ -22,10 +22,7 @@ use tauri::Manager;
 
 use crate::AppState;
 use crate::exif_processing;
-use crate::file_management::{
-    generate_filename_from_template, parse_virtual_path, read_file_mapped, sidecar_for,
-    split_virtual_path,
-};
+use crate::file_management::{parse_virtual_path, read_file_mapped, sidecar_for, split_virtual_path};
 use crate::formats::is_raw_file;
 use crate::image_loader::{composite_patches_on_image, load_and_composite, load_base_image_from_bytes};
 use crate::image_processing::{
@@ -1594,22 +1591,11 @@ pub(crate) async fn export_images_impl(
                     looks_missing_clone.fetch_add(1, Ordering::SeqCst);
                 }
                 let is_raw = is_raw_file(&source_path_str);
-                let original_path = std::path::Path::new(&source_path_str);
-                let file_date = exif_processing::get_creation_date_from_path(original_path);
-
-                let filename_template = export_settings
-                    .filename_template
-                    .as_deref()
-                    .unwrap_or("{original_filename}_edited");
-
-                let new_stem = export_batch::with_copy_suffix(
-                    generate_filename_from_template(
-                        filename_template,
-                        original_path,
-                        global_index + 1,
-                        total_paths,
-                        &file_date,
-                    ),
+                let new_stem = export_batch::export_file_stem(
+                    export_settings.filename_template.as_deref(),
+                    std::path::Path::new(&source_path_str),
+                    global_index + 1,
+                    total_paths,
                     copy_number,
                 );
 
