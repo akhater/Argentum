@@ -71,6 +71,8 @@ pub mod events;
 pub mod export_at_size;
 pub mod export_batch;
 pub mod export_limits;
+#[cfg(test)]
+mod export_memory_check;
 pub mod export_metadata;
 pub mod export_precision;
 pub mod face_mask;
@@ -85,6 +87,7 @@ pub mod gpu_pipelines;
 pub mod gpu_runtime;
 pub mod gpu_setup_mark;
 pub mod gpu_size_limit;
+pub mod gpu_upload;
 #[cfg(test)]
 mod gpu_tests;
 pub mod hdr_transfer;

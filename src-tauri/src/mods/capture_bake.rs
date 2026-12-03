@@ -16,7 +16,6 @@
 use anyhow::{Context, Result, anyhow};
 use image::{DynamicImage, Rgb32FImage};
 use serde_json::Value;
-use wgpu::util::{DeviceExt, TextureDataOrder};
 
 use super::sharpen::{self, MAX_LOCAL};
 use super::sharpen_gpu::{self, Job, MaskView, Target};
@@ -52,28 +51,15 @@ pub fn capture(
     // Not a RAW to the engine: the pixels are sRGB-encoded, and is_raw false
     // is what makes the shader and the threshold linearise them first.
     let thresholds = sharpen::thresholds(&params, &dynamic, 0, false);
-    let texels = crate::gpu_processing::to_rgba_f16(&dynamic);
-    drop(dynamic);
-    let input = context.device.create_texture_with_data(
+    // RapidRAW 83c62cb7: in strips (`gpu_upload`), not a whole half-float copy.
+    let input = super::gpu_upload::upload(
+        &context.device,
         &context.queue,
-        &wgpu::TextureDescriptor {
-            label: Some("Capture before enlarging"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba16Float,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        },
-        TextureDataOrder::MipMajor,
-        bytemuck::cast_slice(&texels),
+        &dynamic,
+        "Capture before enlarging",
+        wgpu::TextureUsages::TEXTURE_BINDING,
     );
-    drop(texels);
+    drop(dynamic);
     let view = input.create_view(&Default::default());
     let job = Job {
         src: &view,

@@ -78,6 +78,7 @@
 //! it is the first thing to look at rather than the first thing to dismiss.
 
 use image::{DynamicImage, GenericImageView, ImageBuffer, Rgba};
+#[cfg(test)]
 use wgpu::util::{DeviceExt, TextureDataOrder};
 
 use crate::AppState;
@@ -580,25 +581,15 @@ fn render_on(
     // f16 on the way in, as upstream uploads it. See the note at the top of this
     // file: the flare pass samples this texture through a filtering sampler, and
     // a filtered Rgba32Float needs a device feature we do not require.
-    let texels = crate::gpu_processing::to_rgba_f16(base_image);
-    let input_texture = context.device.create_texture_with_data(
+    // RapidRAW 83c62cb7: in strips (`gpu_upload`). The whole-photo copy this
+    // replaces stayed alive until the float readback, 8 bytes a pixel on top
+    // of its 16.
+    let input_texture = super::gpu_upload::upload(
+        &context.device,
         &context.queue,
-        &wgpu::TextureDescriptor {
-            label: Some("High Precision Export Input"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba16Float,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        },
-        TextureDataOrder::MipMajor,
-        bytemuck::cast_slice(&texels),
+        base_image,
+        "High Precision Export Input",
+        wgpu::TextureUsages::TEXTURE_BINDING,
     );
     let input_view = input_texture.create_view(&Default::default());
 
