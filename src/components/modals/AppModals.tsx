@@ -21,7 +21,6 @@ const HdrModal = lazy(() => import('./HdrModal'));
 const FocusStackModal = lazy(() => import('./FocusStackModal'));
 const NegativeConversionModal = lazy(() => import('./NegativeConversionModal'));
 const DenoiseModal = lazy(() => import('./DenoiseModal'));
-const CullingModal = lazy(() => import('./CullingModal'));
 const CollageModal = lazy(() => import('./CollageModal'));
 
 export interface AppModalsProps {
@@ -66,7 +65,6 @@ export default function AppModals(props: AppModalsProps) {
     focusStackModalState,
     negativeModalState,
     denoiseModalState,
-    cullingModalState,
     collageModalState,
     setUI,
   } = useUIStore(
@@ -83,7 +81,6 @@ export default function AppModals(props: AppModalsProps) {
       focusStackModalState: state.focusStackModalState,
       negativeModalState: state.negativeModalState,
       denoiseModalState: state.denoiseModalState,
-      cullingModalState: state.cullingModalState,
       collageModalState: state.collageModalState,
       setUI: state.setUI,
     })),
@@ -144,8 +141,6 @@ export default function AppModals(props: AppModalsProps) {
   const closeNegative = () =>
     setUI((state) => ({ negativeModalState: { ...state.negativeModalState, isOpen: false } }));
   const closeDenoise = () => setUI((state) => ({ denoiseModalState: { ...state.denoiseModalState, isOpen: false } }));
-  const closeCulling = () =>
-    setUI({ cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] } });
   const closeCollage = () => setUI({ collageModalState: { isOpen: false, sourceImages: [] } });
 
   return (
@@ -283,32 +278,6 @@ export default function AppModals(props: AppModalsProps) {
         onSave={props.handleSaveRename}
       />
       <ConfirmModal {...confirmModalState} onClose={closeConfirmModal} />
-      <LazyDialog isOpen={cullingModalState.isOpen} onClose={closeCulling}>
-        <CullingModal
-          isOpen={cullingModalState.isOpen}
-          onClose={closeCulling}
-          progress={cullingModalState.progress}
-          suggestions={cullingModalState.suggestions}
-          error={cullingModalState.error}
-          imagePaths={cullingModalState.pathsToCull}
-          thumbnails={thumbnails}
-          onApply={(action, paths) => {
-            if (action === 'reject') {
-              props.handleSetFlag(ImageFlag.Reject, paths);
-            } else if (action === 'rate_zero') {
-              props.handleRate(1, paths);
-            } else if (action === 'delete') {
-              props.executeDelete(paths, { includeAssociated: false });
-            }
-            setUI({
-              cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] },
-            });
-          }}
-          onError={(err) => {
-            setUI((state) => ({ cullingModalState: { ...state.cullingModalState, error: err, progress: null } }));
-          }}
-        />
-      </LazyDialog>
       <LazyDialog isOpen={collageModalState.isOpen} onClose={closeCollage}>
         <CollageModal
           isOpen={collageModalState.isOpen}

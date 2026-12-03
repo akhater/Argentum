@@ -3,10 +3,6 @@
     "src/components/modals/CopyPasteSettingsModal.tsx": {
       "TS2345": 1
     },
-    "src/components/modals/CullingModal.tsx": {
-      "TS18048": 1,
-      "TS2339": 1
-    },
     "src/components/panel/editor/Waveform.tsx": {
       "TS2345": 1
     },
@@ -155,9 +151,6 @@
     "src/components/modals/CreateFolderModal.tsx": {
       "@typescript-eslint/no-explicit-any": 2
     },
-    "src/components/modals/CullingModal.tsx": {
-      "@typescript-eslint/no-explicit-any": 1
-    },
     "src/components/modals/DenoiseModal.tsx": {
       "@typescript-eslint/no-explicit-any": 1,
       "react-hooks/exhaustive-deps": 1
@@ -305,7 +298,7 @@
       "no-useless-assignment": 1
     },
     "src/hooks/useTauriListeners.ts": {
-      "@typescript-eslint/no-explicit-any": 25
+      "@typescript-eslint/no-explicit-any": 22
     },
     "src/store/useEditorStore.ts": {
       "@typescript-eslint/no-explicit-any": 1,

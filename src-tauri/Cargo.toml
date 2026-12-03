@@ -62,7 +62,6 @@ mimalloc = { version = "0.1.52", features = ["no_thp"] }
 # Argentum: mods/memory.rs asks the allocator for the process's memory and to
 # hand freed pages back. Same crate mimalloc already builds, with its extended API.
 libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
-image_hasher = "3.1.1"
 regex = "1.13.1"
 memmap2 = "0.9.11"
 half = { version = "2.7.1", features = ["bytemuck"] }

@@ -1123,18 +1123,6 @@ pub fn is_cloud_placeholder(_path: &Path) -> bool {
     false
 }
 
-/// For work nobody asked of this one photo, such as culling or tagging a whole
-/// folder: an online-only photo stays where it is.
-pub fn require_on_this_disk(path: &Path) -> Result<(), String> {
-    if is_cloud_placeholder(path) {
-        return Err(format!(
-            "'{}' is online-only and not downloaded",
-            path.display()
-        ));
-    }
-    Ok(())
-}
-
 pub fn read_file_mapped(path: &Path) -> Result<Mmap, ReadFileError> {
     if !path.is_file() {
         return Err(ReadFileError::Invalid);
@@ -3977,15 +3965,6 @@ mod online_only_tests {
             true
         ));
         assert_eq!(meta.rating, 0);
-    }
-
-    #[test]
-    fn work_nobody_asked_of_a_photo_stops_at_an_online_only_one() {
-        let dir = tempfile::tempdir().unwrap();
-        let photo = a_photo(&dir);
-        assert!(require_on_this_disk(&photo).is_ok());
-        mark_online_only(&photo);
-        assert!(require_on_this_disk(&photo).is_err());
     }
 }
 
