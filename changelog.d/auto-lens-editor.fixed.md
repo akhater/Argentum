@@ -1,0 +1,1 @@
+- Auto lens correction from the photo menu now applies to the photo open in the editor as an ordinary edit: it can be undone, and a change made just before it is kept. Other photos are still corrected in the background. From RapidRAW `0570602f` (`src/hooks/useEditorActions.ts`).

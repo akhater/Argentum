@@ -32,6 +32,7 @@ import { asksOf, withoutOutlines } from '../argentum/selection/foundAgain';
 import { findMasksAgain } from '../argentum/selection/findAgain';
 import { fileNameOf } from '../argentum/paths';
 import { stillOpen } from '../argentum/stillOpen';
+import { applyAutoLensToOpenPhoto } from '../argentum/autoLens';
 import { screenDpr, transformScaleForZoom } from '../argentum/zoomScale';
 import { errorReason } from '../utils/errors';
 
@@ -308,27 +309,37 @@ export function useEditorActions() {
     [setEditor],
   );
 
-  const handleAutoLensCorrection = useCallback((paths?: string[]) => {
-    const { multiSelectedPaths } = useLibraryStore.getState();
-    const { selectedImage } = useEditorStore.getState();
+  const handleAutoLensCorrection = useCallback(
+    (paths?: string[]) => {
+      const { multiSelectedPaths } = useLibraryStore.getState();
+      const { selectedImage } = useEditorStore.getState();
 
-    const pathsToUpdate =
-      paths && paths.length > 0
-        ? paths
-        : multiSelectedPaths.length > 0
-          ? multiSelectedPaths
-          : selectedImage
-            ? [selectedImage.path]
-            : [];
+      const pathsToUpdate =
+        paths && paths.length > 0
+          ? paths
+          : multiSelectedPaths.length > 0
+            ? multiSelectedPaths
+            : selectedImage
+              ? [selectedImage.path]
+              : [];
 
-    if (pathsToUpdate.length === 0) return;
+      // RapidRAW 0570602f: the photo open in the editor is corrected through the editor, as an undoable
+      // step that keeps its last change; the others in the background, as before.
+      const editing = useUIStore.getState().activeView === 'editor' ? selectedImage : null;
+      const batchPaths = pathsToUpdate.filter((path) => path !== editing?.path);
+      if (editing && batchPaths.length < pathsToUpdate.length) {
+        void applyAutoLensToOpenPhoto(editing, setAdjustments);
+      }
+      if (batchPaths.length === 0) return;
 
-    pathsToUpdate.forEach((p) => globalImageCache.delete(p));
+      batchPaths.forEach((p) => globalImageCache.delete(p));
 
-    invoke('apply_auto_lens_correction_to_paths', { paths: pathsToUpdate })
-      .then(() => reloadAdjustmentsForPaths(pathsToUpdate))
-      .catch((err) => toast.error(`Failed to apply auto lens correction: ${errorReason(err)}`));
-  }, []);
+      invoke('apply_auto_lens_correction_to_paths', { paths: batchPaths })
+        .then(() => reloadAdjustmentsForPaths(batchPaths))
+        .catch((err) => toast.error(`Failed to apply auto lens correction: ${errorReason(err)}`));
+    },
+    [setAdjustments],
+  );
 
   const handleAutoStraightenPaths = useCallback(
     (paths: string[]) => {
