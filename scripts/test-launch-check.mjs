@@ -3,11 +3,10 @@
 // Run:  npm run test:checks   (or node scripts/test-launch-check.mjs)
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { CRASH_LOG, READY, findCrashLog, verdict } from './launch-check.mjs';
+import { READY, logDir, verdict } from './launch-check.mjs';
 
 let ran = 0;
 let failed = 0;
@@ -53,17 +52,11 @@ test('a panic a worker caught still fails the start', () => {
   assert.equal(verdict({ readyMs: 900, exit: null, panics: ['PANIC! at x'], crashLog: null }).length, 1);
 });
 
-test('a crash log is found anywhere in the profile', () => {
-  const home = mkdtempSync(join(tmpdir(), 'launch-check-test-'));
-  try {
-    assert.equal(findCrashLog(home), null);
-    const logs = join(home, '.local', 'share', 'co.argentum.editor', 'logs');
-    mkdirSync(logs, { recursive: true });
-    writeFileSync(join(logs, CRASH_LOG), 'boom');
-    assert.match(findCrashLog(home), /boom/);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
+test("the log folder is Tauri's app_log_dir on each system", () => {
+  const id = 'co.argentum.editor';
+  assert.equal(logDir('linux', id, '/h', null), join('/h', '.local', 'share', id, 'logs'));
+  assert.equal(logDir('darwin', id, '/h', null), join('/h', 'Library', 'Logs', id));
+  assert.equal(logDir('win32', id, 'C:/h', 'C:/h/AppData/Local'), join('C:/h/AppData/Local', id, 'logs'));
 });
 
 test('the app logs the ready line the check waits for', () => {
