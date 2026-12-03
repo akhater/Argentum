@@ -6,6 +6,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { Invokes } from '../components/ui/AppProperties';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments } from '../utils/adjustments';
+import { errorReason } from '../utils/errors';
 
 /**
  * The photo's saved edit into the editor as it opens. False when it could not be read: the photo
@@ -32,7 +33,7 @@ export async function loadEditOnOpen(path: string, isActive: () => boolean): Pro
   } catch (err) {
     if (isActive()) {
       console.error('Failed to load metadata:', err);
-      toast.error(String(err));
+      toast.error(errorReason(err));
       setEditor({ selectedImage: null });
       useLibraryStore.getState().setLibrary({ isViewLoading: false });
     }
@@ -107,7 +108,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<any>) {
         } catch (err) {
           if (isEffectActive) {
             console.error('Failed to load image:', err);
-            toast.error(`Failed to load image: ${err}`);
+            toast.error(`Failed to load image: ${errorReason(err)}`);
             setEditor({ selectedImage: null });
           }
         } finally {

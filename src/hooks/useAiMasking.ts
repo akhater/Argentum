@@ -11,6 +11,7 @@ import { builtinKeys } from '../argentum/lensBuiltin';
 import { applyToPhoto } from '../argentum/lateEdit';
 import { stillOpen } from '../argentum/stillOpen';
 import { unlessRunning } from '../argentum/singleRun';
+import { errorReason } from '../utils/errors';
 
 const getTransformAdjustments = (adj: Adjustments) => ({
   transformDistortion: adj.transformDistortion,
@@ -126,7 +127,7 @@ export function useAiMasking() {
         patchesSentToBackend.delete(patchId);
 
         if (!String(err).includes('cancelled')) {
-          toast.error(`Patch Generation Failed: ${err.message || String(err)}`);
+          toast.error(`Patch Generation Failed: ${errorReason(err)}`);
         }
         late((prev: Adjustments) => ({
           ...prev,
@@ -183,7 +184,7 @@ export function useAiMasking() {
         if (stillOpen(path)) setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
       } catch (err: any) {
         if (!String(err).includes('cancelled')) {
-          toast.error(`AI Replace Failed: ${err}`);
+          toast.error(`AI Replace Failed: ${errorReason(err)}`);
         }
         late((prev: Adjustments) => ({
           ...prev,
@@ -284,7 +285,7 @@ export function useAiMasking() {
         if (stillOpen(path)) setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
       } catch (err: any) {
         if (!String(err).includes('cancelled')) {
-          toast.error(`Quick Erase Failed: ${err.message || String(err)}`);
+          toast.error(`Quick Erase Failed: ${errorReason(err)}`);
         }
         late((prev: Adjustments) => ({
           ...prev,
@@ -367,7 +368,7 @@ export function useAiMasking() {
       updateSubMask(subMaskId, { parameters: mergedParameters }, selectedImage.path);
     } catch (error) {
       if (!String(error).includes('cancelled')) {
-        toast.error(`AI Mask Failed: ${error}`);
+        toast.error(`AI Mask Failed: ${errorReason(error)}`);
       }
     } finally {
       unregisterAiTask(subMaskId);
@@ -405,7 +406,7 @@ export function useAiMasking() {
       updateSubMask(subMaskId, { parameters: mergedParameters }, selectedImage.path);
     } catch (error) {
       if (!String(error).includes('cancelled')) {
-        toast.error(`AI Depth Mask Failed: ${error}`);
+        toast.error(`AI Depth Mask Failed: ${errorReason(error)}`);
       }
     } finally {
       unregisterAiTask(subMaskId);
@@ -437,7 +438,7 @@ export function useAiMasking() {
       updateSubMask(subMaskId, { parameters: mergedParameters }, selectedImage.path);
     } catch (error) {
       if (!String(error).includes('cancelled')) {
-        toast.error(`AI Foreground Mask Failed: ${error}`);
+        toast.error(`AI Foreground Mask Failed: ${errorReason(error)}`);
       }
     } finally {
       unregisterAiTask(subMaskId);
@@ -469,7 +470,7 @@ export function useAiMasking() {
       updateSubMask(subMaskId, { parameters: mergedParameters }, selectedImage.path);
     } catch (error) {
       if (!String(error).includes('cancelled')) {
-        toast.error(`AI Sky Mask Failed: ${error}`);
+        toast.error(`AI Sky Mask Failed: ${errorReason(error)}`);
       }
     } finally {
       unregisterAiTask(subMaskId);

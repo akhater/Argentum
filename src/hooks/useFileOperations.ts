@@ -20,6 +20,7 @@ import { useModernFolders } from '../argentum/modern/folders';
 import { VIRTUAL_COPY, isVirtualCopyPath, physicalPathOf } from '../argentum/paths';
 import { askPermanentDelete, cannotRecycle } from '../argentum/permanentDelete';
 import { unlessRunning } from '../argentum/singleRun';
+import { errorReason } from '../utils/errors';
 
 export function useFileOperations(
   refreshImageList: () => Promise<void>,
@@ -87,7 +88,7 @@ export function useFileOperations(
       };
       const failed = (err: unknown) => {
         console.error('Failed to delete files:', err);
-        toast.error(`Failed to delete files: ${err}`);
+        toast.error(`Failed to delete files: ${errorReason(err)}`);
       };
 
       try {
@@ -192,7 +193,7 @@ export function useFileOperations(
           await invoke(Invokes.CreateFolder, { path: `${folderActionTarget}/${folderName.trim()}` });
           await refreshAllFolderTrees();
         } catch (err) {
-          toast.error(`Failed to create folder: ${err}`);
+          toast.error(`Failed to create folder: ${errorReason(err)}`);
         }
       }
     },
@@ -254,7 +255,7 @@ export function useFileOperations(
 
           await refreshAllFolderTrees();
         } catch (err) {
-          toast.error(`Failed to rename folder: ${err}`);
+          toast.error(`Failed to rename folder: ${errorReason(err)}`);
         }
       }
     },
@@ -299,7 +300,7 @@ export function useFileOperations(
 
           setLibrary({ multiSelectedPaths: newPaths });
         } catch (err) {
-          toast.error(`Failed to rename files: ${err}`);
+          toast.error(`Failed to rename files: ${errorReason(err)}`);
         }
       }
       setUI({ renameTargetPaths: [] });
@@ -331,7 +332,7 @@ export function useFileOperations(
         }
         await refreshImageList();
       } catch (err) {
-        toast.error(`Failed to ${mode} files: ${err}`);
+        toast.error(`Failed to ${mode} files: ${errorReason(err)}`);
       }
     },
     [refreshImageList, refreshAllFolderTrees],

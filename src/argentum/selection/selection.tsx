@@ -37,6 +37,7 @@ import { ag } from '../ag';
 import { formatSize } from '../formatSize';
 import { agText, type AgKey } from '../locales';
 import { AG_EVENTS, type AgEventPayloads, type Bounds, type Click } from '../ag.generated';
+import { errorReason } from '../../utils/errors';
 export type { Bounds, Click } from '../ag.generated';
 
 export type SelectionKind = 'subject' | 'sky' | 'background' | 'object' | 'text' | 'face';
@@ -269,7 +270,7 @@ export async function refineObject(
     patchesSentToBackend.delete(subMaskId);
     update(subMaskId, { parameters: { ...latest, ...result } });
   } catch (err) {
-    toast.error(agText('selFailed').replace('{error}', String(err)));
+    toast.error(agText('selFailed').replace('{error}', errorReason(err)));
   } finally {
     if (objectRequests.get(subMaskId) === request) tasks.unregisterAiTask(subMaskId);
   }
@@ -315,7 +316,7 @@ export async function findWords(
     update(subMaskId, { parameters: { ...latest, ...result } });
     if (!found) toast.info(agText('textNotFound').replace('{words}', typed));
   } catch (err) {
-    if (textRequests.get(subMaskId) === request) toast.error(agText('selFailed').replace('{error}', String(err)));
+    if (textRequests.get(subMaskId) === request) toast.error(agText('selFailed').replace('{error}', errorReason(err)));
   } finally {
     if (textRequests.get(subMaskId) === request) tasks.unregisterAiTask(subMaskId);
   }
@@ -361,7 +362,7 @@ export async function findFace(
     update(subMaskId, { parameters: { ...latest, ...result } });
     if (!found) toast.info(agText('faceNotFound'));
   } catch (err) {
-    if (faceRequests.get(subMaskId) === request) toast.error(agText('selFailed').replace('{error}', String(err)));
+    if (faceRequests.get(subMaskId) === request) toast.error(agText('selFailed').replace('{error}', errorReason(err)));
   } finally {
     if (faceRequests.get(subMaskId) === request) tasks.unregisterAiTask(subMaskId);
   }
@@ -442,7 +443,7 @@ export function useSelectionMasks() {
         fill(subMaskId, parameters, path);
         if (!found && stillOpen(path)) toast.info(agText(kind === 'sky' ? 'selNoSky' : 'selNoSubject'));
       } catch (err) {
-        toast.error(agText('selFailed').replace('{error}', String(err)));
+        toast.error(agText('selFailed').replace('{error}', errorReason(err)));
       } finally {
         unregisterAiTask(subMaskId);
       }

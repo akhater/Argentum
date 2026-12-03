@@ -77,6 +77,7 @@ import {
 
 import ImageProcessingManager from './components/managers/ImageProcessingManager';
 import ImageLoaderManager from './components/managers/ImageLoaderManager';
+import { errorReason } from './utils/errors';
 
 const imageDragModifier: Modifier = ({ active, activatorEvent, activeNodeRect, transform }) => {
   if (active?.data?.current?.type === 'library-image' && activatorEvent && activeNodeRect) {
@@ -519,7 +520,7 @@ function App() {
           pinnedFolderTrees: state.pinnedFolderTrees.map((tree) => insertChildrenIntoTree(tree, path, newChildren)),
         }));
       } catch (err) {
-        toast.error(`Failed to load folder: ${err}`);
+        toast.error(`Failed to load folder: ${errorReason(err)}`);
       }
     },
     [expandedFolders, setLibrary],
@@ -643,7 +644,7 @@ function App() {
           useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
         })
         .catch((err) => {
-          toast.error(`Failed to move files: ${err}`);
+          toast.error(`Failed to move files: ${errorReason(err)}`);
         });
     }
   };

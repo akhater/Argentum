@@ -21,6 +21,7 @@ import { toast } from 'react-toastify';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
 import { ag } from '../ag';
+import { errorReason } from '../../utils/errors';
 
 /** What one effect needs: the models its command fetches (ids in mods/model_catalog.rs) and the command. */
 export interface MapSource {
@@ -80,7 +81,7 @@ export function useEffectMap(source: MapSource, { enabled, hasMap, turnOn, turnO
       if (request.current === id && useEditorStore.getState().selectedImage?.path === forPath) turnOn(map);
     } catch (err) {
       if (request.current === id) {
-        toast.error(String(err));
+        toast.error(errorReason(err));
         turnOff();
       }
     } finally {

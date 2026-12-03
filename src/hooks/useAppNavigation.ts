@@ -18,6 +18,7 @@ import { debouncedSetHistory } from './useEditorActions';
 import { flushPendingSave } from '../argentum/pendingSave';
 import { clearLibrarySelection } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
+import { errorReason } from '../utils/errors';
 
 export interface AppNavigationProps {
   clearThumbnailQueue: () => void;
@@ -495,7 +496,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
             });
             setLibrary({ folderTrees: [...useLibraryStore.getState().folderTrees, newTree] });
           } catch (e) {
-            toast.error(`Failed to load folder tree: ${e}`);
+            toast.error(`Failed to load folder tree: ${errorReason(e)}`);
           } finally {
             setLibrary({ isTreeLoading: false });
           }

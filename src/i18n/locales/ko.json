@@ -1891,6 +1891,16 @@
       "saturation": "채도",
       "saturationAbbreviation": "S:"
     },
+    "errors": {
+      "causes": {
+        "diskFull": "디스크가 가득 찼습니다.",
+        "gpuMemory": "GPU 메모리가 부족합니다.",
+        "missingFile": "파일이 없습니다.",
+        "missingFolder": "폴더가 없습니다.",
+        "offline": "인터넷에 연결되어 있지 않습니다.",
+        "permission": "권한이 거부되었습니다."
+      }
+    },
     "exportPresets": {
       "deleteTooltip": "프리셋 삭제",
       "heading": "내보내기 프리셋",

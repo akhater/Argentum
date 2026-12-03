@@ -64,6 +64,7 @@ import { VIRTUAL_COPY, isVirtualCopyPath } from '../argentum/paths';
 import { canUndo as canUndoNow } from '../argentum/historyOnRelease';
 import { isShownWithin } from '../argentum/fileOps';
 import { askPermanentDelete, cannotRecycle } from '../argentum/permanentDelete';
+import { errorReason } from '../utils/errors';
 
 export interface UseAppContextMenusProps {
   handleImageSelect: (path: string) => void;
@@ -443,7 +444,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
           await invoke(Invokes.CreateVirtualCopy, { sourceVirtualPath: sourcePath });
           await props.refreshImageList();
         } catch (err) {
-          toast.error(t('contextMenus.toasts.failedCreateVirtualCopy', { err }));
+          toast.error(t('contextMenus.toasts.failedCreateVirtualCopy', { err: errorReason(err) }));
         }
       };
 
@@ -460,7 +461,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
           .then(() => reloadAdjustmentsForPaths(batchPaths))
           .catch((err) => {
             console.error('Failed to apply auto adjustments to paths:', err);
-            toast.error(t('contextMenus.toasts.failedApplyAuto', { err }));
+            toast.error(t('contextMenus.toasts.failedApplyAuto', { err: errorReason(err) }));
           });
       };
 
@@ -645,7 +646,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
                   await props.refreshImageList();
                 } catch (err) {
                   console.error('Failed to duplicate file:', err);
-                  toast.error(t('contextMenus.toasts.failedDuplicate', { err }));
+                  toast.error(t('contextMenus.toasts.failedDuplicate', { err: errorReason(err) }));
                 }
               },
             },
@@ -705,7 +706,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
           label: t('contextMenus.thumbnail.showExplorer'),
           onClick: () => {
             invoke(Invokes.ShowInFinder, { path: finalSelection[0] }).catch((err) =>
-              toast.error(t('contextMenus.toasts.couldNotShowExplorer', { err })),
+              toast.error(t('contextMenus.toasts.couldNotShowExplorer', { err: errorReason(err) })),
             );
           },
         },
@@ -886,7 +887,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
                   await invoke(Invokes.CopyFiles, { sourcePaths: copiedFilePaths, destinationFolder: targetPath });
                   if (targetPath === currentFolderPath) props.handleLibraryRefresh();
                 } catch (err) {
-                  toast.error(t('contextMenus.toasts.failedCopy', { err }));
+                  toast.error(t('contextMenus.toasts.failedCopy', { err: errorReason(err) }));
                 }
               },
             },
@@ -900,7 +901,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
                   props.refreshAllFolderTrees();
                   props.handleLibraryRefresh();
                 } catch (err) {
-                  toast.error(t('contextMenus.toasts.failedMove', { err }));
+                  toast.error(t('contextMenus.toasts.failedMove', { err: errorReason(err) }));
                 }
               },
             },
@@ -912,7 +913,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
           label: t('contextMenus.folders.showExplorer'),
           onClick: () =>
             invoke(Invokes.ShowInFinder, { path: targetPath }).catch((err) =>
-              toast.error(t('contextMenus.toasts.couldNotShowFolder', { err })),
+              toast.error(t('contextMenus.toasts.couldNotShowFolder', { err: errorReason(err) })),
             ),
         },
         {
@@ -932,7 +933,8 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
               icon: Check,
               isDestructive: true,
               onClick: async () => {
-                const failed = (err: unknown) => toast.error(t('contextMenus.toasts.failedDeleteFolder', { err }));
+                const failed = (err: unknown) =>
+                  toast.error(t('contextMenus.toasts.failedDeleteFolder', { err: errorReason(err) }));
                 const afterDelete = async () => {
                   const isCurrentInTarget =
                     currentFolderPath === targetPath ||
@@ -1006,7 +1008,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
                 });
                 props.handleLibraryRefresh();
               } catch (err) {
-                toast.error(t('contextMenus.toasts.failedCopy', { err }));
+                toast.error(t('contextMenus.toasts.failedCopy', { err: errorReason(err) }));
               }
             },
           },
@@ -1023,7 +1025,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
                 props.refreshAllFolderTrees();
                 props.handleLibraryRefresh();
               } catch (err) {
-                toast.error(t('contextMenus.toasts.failedMove', { err }));
+                toast.error(t('contextMenus.toasts.failedMove', { err: errorReason(err) }));
               }
             },
           },
