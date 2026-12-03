@@ -45,11 +45,14 @@ fn tag_srgb(surface: &wgpu::Surface<'_>) {
     }
 }
 
-/// On a bare Metal layer, no window: wgpu alone leaves it untagged (the
-/// bug), our configure tags it sRGB, and a second configure keeps the tag.
+/// On a bare Metal layer, no window, in the format the app picks (the first
+/// that is not sRGB, `gpu_processing.rs`): whatever colour space the layer
+/// had (logged, then set to Display P3 so a tag left alone would show), our
+/// configure leaves it exactly sRGB, and so does a second configure at
+/// another size.
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
+    use objc2_core_graphics::{CGColorSpace, kCGColorSpaceDisplayP3, kCGColorSpaceSRGB};
     use objc2_quartz_core::CAMetalLayer;
 
     #[test]
@@ -75,9 +78,15 @@ mod tests {
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
                 .expect("a device");
         let caps = surface.get_capabilities(&adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| !f.is_srgb())
+            .unwrap_or(caps.formats[0]);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format: caps.formats[0],
+            format,
             width: 64,
             height: 64,
             present_mode: wgpu::PresentMode::Fifo,
@@ -95,9 +104,15 @@ mod tests {
         };
 
         surface.configure(&device, &config);
-        assert_eq!(tag(), None, "wgpu alone tags nothing");
+        eprintln!("{format:?}: wgpu alone leaves the layer tagged {:?}", tag());
+        // SAFETY: a constant CoreGraphics defines.
+        let p3 = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceDisplayP3 }));
+        layer.setColorspace(p3.as_deref());
+        assert_ne!(tag().as_deref(), Some(srgb.as_str()), "set to Display P3");
+
         super::configure(&surface, &device, &config);
         assert_eq!(tag().as_deref(), Some(srgb.as_str()), "tagged sRGB");
+        layer.setColorspace(p3.as_deref());
         let config = wgpu::SurfaceConfiguration {
             width: 128,
             height: 96,
