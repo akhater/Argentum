@@ -160,3 +160,56 @@ jobs:
           else
             cargo test --lib -- --ignored ::gpu_ --test-threads=1
           fi
+
+      # THE LAUNCH CHECK (scripts/launch-check.mjs): the app started once, as a
+      # user starts it, on an empty profile under a virtual display, and failed
+      # when it exits, panics or writes crash.log before it has run 5 s past the
+      # interface's first call. 26.48.1 crashed at every start with every check
+      # green, because nothing started the app. The debug build reuses what the
+      # Test step compiled: only the app crate, and the engine without the
+      # feature its tests add, compile again. A debug build loads the interface
+      # from devUrl, so the built dist/ is served there. Linux only: no other
+      # system has an app build in pull-request CI, and one would be a second
+      # full build.
+      - name: Launch check - anything to check?
+        id: launch-scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE"
+          if git diff --quiet "$BASE" HEAD -- src-tauri src index.html package.json package-lock.json \
+              vite.config.mjs .nvmrc scripts/launch-check.mjs .github/workflows/app.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "## Launch check: SKIPPED - nothing that goes into the app changed" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Launch check - Node
+        if: steps.launch-scope.outputs.run == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      # A virtual display, a session bus (the single-instance plugin needs one)
+      # and Mesa's software Vulkan, so start-up's GPU set-up runs as on a PC.
+      - name: Launch check - build
+        if: steps.launch-scope.outputs.run == 'true'
+        run: |
+          sudo apt-get install -y xvfb dbus mesa-vulkan-drivers libvulkan1
+          npm ci
+          npm run build
+          cd src-tauri
+          cargo build
+
+      - name: Launch check
+        if: steps.launch-scope.outputs.run == 'true'
+        timeout-minutes: 5
+        run: |
+          node scripts/test-launch-check.mjs
+          dbus-run-session -- xvfb-run -a node scripts/launch-check.mjs src-tauri/target/debug/Argentum
