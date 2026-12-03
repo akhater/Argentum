@@ -420,6 +420,7 @@ pub fn load_image_with_orientation(
     let (width, height) = decoder.dimensions();
     crate::mods::decode_limits::check_pixels(width, height).map_err(|e| anyhow!(e))?;
     let icc_profile = decoder.icc_profile().ok().flatten();
+    let decoded_colour = decoder.color_type(); // Argentum: for a linear float, below
     let image = DynamicImage::from_decoder(decoder).context("Failed to decode image")?;
     check_cancel()?;
 
@@ -442,7 +443,14 @@ pub fn load_image_with_orientation(
         .reads_colour_profiles()
         .then(|| crate::mods::icc_input::source_profile(icc_profile.as_deref(), exif.as_ref()))
         .flatten();
-    if let Some(profile) = source_profile {
+    // Argentum: an EXR, Radiance HDR or float TIFF holds linear light, for
+    // photos whose rule reads it so (mods/icc_input.rs, from RapidRAW a3307960).
+    if rule.reads_linear_floats()
+        && crate::mods::icc_input::is_linear_float(decoded_colour, source_profile.as_ref())
+    {
+        check_cancel()?;
+        crate::mods::icc_input::convert_linear_to_srgb(rgb.as_mut(), source_profile.as_ref());
+    } else if let Some(profile) = source_profile {
         check_cancel()?;
         if let Err(e) = crate::mods::icc_input::convert_to_srgb(rgb.as_mut(), &profile) {
             log::warn!("Unsupported embedded colour profile ({e}), assuming sRGB");
@@ -1166,5 +1174,44 @@ mod decode_limit_tests {
             .unwrap()
             .to_rgb8();
         assert_eq!(loaded, source);
+    }
+
+    /// An EXR, a Radiance HDR and a float TIFF hold linear light: mid-grey
+    /// 0.18 shows as sRGB 0.461, and two stops over stays above one. An edit
+    /// made before the linear rule keeps reading the numbers as they are.
+    #[test]
+    fn linear_float_files_are_read_as_linear_light_in_new_edits() {
+        let image = DynamicImage::ImageRgb32F(image::Rgb32FImage::from_fn(4, 2, |x, _| {
+            let v = if x == 0 { 4.0 } else { 0.18 };
+            image::Rgb([v, v, v])
+        }));
+        for format in [
+            image::ImageFormat::OpenExr,
+            image::ImageFormat::Hdr,
+            image::ImageFormat::Tiff,
+        ] {
+            let mut bytes = Vec::new();
+            image
+                .write_to(&mut Cursor::new(&mut bytes), format)
+                .unwrap();
+            let load = |rule| {
+                load_image_with_orientation(&bytes, None, rule, crate::mods::heic::Purpose::Open)
+                    .unwrap()
+                    .to_rgb32f()
+            };
+            let new = load(Rule::LATEST);
+            assert!(
+                (new.get_pixel(1, 0)[1] - 0.4614).abs() < 2e-3,
+                "{format:?}: {:?}",
+                new.get_pixel(1, 0)
+            );
+            assert!(new.get_pixel(0, 0)[1] > 1.8, "{format:?}");
+            let before = load(Rule::PullShadowsDemosaicProfiles);
+            assert!(
+                (before.get_pixel(1, 0)[1] - 0.18).abs() < 2e-3,
+                "{format:?}: {:?}",
+                before.get_pixel(1, 0)
+            );
+        }
     }
 }
