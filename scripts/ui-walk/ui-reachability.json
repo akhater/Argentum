@@ -954,7 +954,7 @@
     "Shortcuts > Library > Delete (delete_selected) > layer none -> dialog Confirm Delete",
     "Shortcuts > Library > E (toggle_export) > calls ag:export_pixel_limit, estimate_export_sizes",
     "Shortcuts > Library > E (toggle_export) > tab Edit -> Export",
-    "Shortcuts > Library > Enter (open_image) > calls ag:camera_profile_status, ag:dng_standard_held_back, ag:highlight_recovery, ag:raw_decoder, apply_adjustments, update_wgpu_transform",
+    "Shortcuts > Library > Enter (open_image) > calls ag:camera_profile_status, ag:dng_standard_held_back, ag:fuji_looks, ag:highlight_recovery, ag:raw_decoder, apply_adjustments, update_wgpu_transform",
     "Shortcuts > Library > Enter (open_image) > view library -> editor; photo Demo -> Demo-01.dng; badges lucide-ban lucide-flag lucide-layers lucide-sliders-horizontal lucide-star 1 colour -> none; zoom none -> Fit",
     "Shortcuts > Library > F (toggle_fullscreen) > photo Demo -> none; tab Edit -> none; panels Top bar, Left column, Right panel, Filmstrip -> none",
     "Shortcuts > Library > I (toggle_metadata) > tab Edit -> Info",
