@@ -1836,6 +1836,9 @@ pub struct GlobalAdjustments {
     // Argentum: which Camera Look a render uses, read by gpu_processing.rs to
     // fill ag_camera_look in modules.wgsl (mods/camera_look.rs).
     pub ag_camera_look: crate::mods::camera_look::Params,
+    // Argentum: whether Shadows and Highlights are RAWmakase's, read by
+    // ag_stage_local_tone in modules.wgsl (mods/local_tone.rs).
+    pub ag_local_tone: crate::mods::local_tone::Params,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
@@ -2788,6 +2791,7 @@ fn get_global_adjustments_from_json(
         ),
         ag_look_grain: crate::mods::look_grain::Params::of(js_adjustments, photo),
         ag_camera_look,
+        ag_local_tone: Default::default(), // set with the masks, get_all_adjustments_from_json
     };
     crate::mods::black_white::leave_out_colour_controls(&mut global); // Argentum: B&W
     global
@@ -2974,6 +2978,12 @@ pub fn get_all_adjustments_from_json(
         global.ag_grade.mark_mask(i, &mask_def.adjustments); // Argentum: Lightroom's grading
         mask_count += 1;
     }
+    // Argentum: Shadows and Highlights by RAWmakase's rule for edits made since it.
+    global.ag_local_tone = crate::mods::local_tone::Params::of(
+        crate::mods::highlight_rule::rule_for(photo),
+        &global,
+        &mask_adjustments[..mask_count as usize],
+    );
 
     AllAdjustments {
         global,

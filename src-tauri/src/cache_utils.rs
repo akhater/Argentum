@@ -450,7 +450,8 @@ impl DecodeFingerprint {
         // Argentum: highlight recovery runs inside the decode (mods/highlights.rs).
         highlight_recovery.hash(&mut hasher);
         // And by the rule of the photo's edit (mods/highlight_rule.rs).
-        highlight_rule.hash(&mut hasher);
+        // Only the part the decode reads: the tone rule renders in the shader.
+        highlight_rule.decode().hash(&mut hasher);
         Self {
             len: metadata.len(),
             modified: metadata.modified().ok(),

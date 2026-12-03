@@ -132,6 +132,7 @@ global.ag_sharpen.local_threshold[2] = 0.5
 global.ag_sharpen.local_contrast[0] = 10
 global.ag_sharpen.local_contrast[1] = 10
 global.ag_sharpen.local_contrast[2] = 10
+global.ag_local_tone.on = 1
 mask[0].exposure = 0.625
 mask[0].shadows = 0.0833333
 mask[0].sharpness_threshold = 0.15
@@ -267,6 +268,7 @@ global.ag_sharpen.local_threshold[2] = 0.5
 global.ag_sharpen.local_contrast[0] = 10
 global.ag_sharpen.local_contrast[1] = 10
 global.ag_sharpen.local_contrast[2] = 10
+global.ag_local_tone.on = 1
 mask[0].exposure = 0.625
 mask[0].shadows = 0.0833333
 mask[0].sharpness_threshold = 0.15
@@ -497,6 +499,7 @@ global.ag_sharpen.usm_threshold = 0.5
 global.ag_sharpen.contrast = 10
 global.ag_sharpen.flags = 3
 global.ag_sharpen.usm_contrast = 10
+global.ag_local_tone.on = 1
 mask_atlas_cols = 1
 
 [snapshot 0 "Before masks" / gpu, not raw]
@@ -585,6 +588,7 @@ global.ag_sharpen.usm_threshold = 0.5
 global.ag_sharpen.contrast = 10
 global.ag_sharpen.flags = 15
 global.ag_sharpen.usm_contrast = 10
+global.ag_local_tone.on = 1
 mask_atlas_cols = 1
 
 [snapshot 0 "Before masks" / geometry]

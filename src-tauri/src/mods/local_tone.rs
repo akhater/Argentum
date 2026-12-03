@@ -1,0 +1,386 @@
+//! Shadows and Highlights by RAWmakase's rule, for edits made since it.
+//!
+//! The engine's `rm_local_tone` holds the rule: a base map of a small copy of the
+//! picture and curves made for it by networks fitted to Camera Raw 18.7. This module
+//! makes that copy from the picture the shader renders, in the values the shader has
+//! at its local tone anchor (`ag_stage_local_tone` in modules.wgsl: after Exposure,
+//! the camera profile and white balance), and hands the shader the map and curves
+//! (`ag_local_tone`). Edits made before the rule keep RapidRAW's Shadows and
+//! Highlights: the photo's mark says which (`highlight_rule::Rule::tones_by_rule`).
+//!
+//! The copy is made once per picture; the map and curves once per Exposure, profile
+//! and white balance, the last few kept, so a Shadows or Highlights tick only sends
+//! the shader its sliders. While a slider is dragged (`Params::drag`) and the map for
+//! the render's Exposure, profile and white balance is not kept, the render reads the
+//! picture's last one instead of stopping the drag to make it (45 ms on a 512 px copy):
+//! the render that ends the drag is never a dragged one, so the picture at rest always
+//! reads its own map.
+
+use std::sync::{Arc, Mutex};
+
+use argentum_engine::rm_local_tone::{LocalTone, layout};
+use image::DynamicImage;
+
+use crate::image_processing::AllAdjustments;
+
+/// What the shader reads in `ag_local_tone`, in `f32`s at most.
+pub const GPU_LEN: usize = layout::LEN;
+
+/// Whether a render takes Shadows and Highlights by the rule, as `AgLocalTone` in
+/// modules.wgsl lays it out (16 bytes).
+#[repr(C)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    serde::Serialize,
+    serde::Deserialize,
+    bytemuck::Pod,
+    bytemuck::Zeroable,
+    Default,
+    PartialEq,
+)]
+pub struct Params {
+    pub on: u32,
+    /// 1 while a slider is dragged (`process_preview_job`'s `is_interactive`): the
+    /// render may read the picture's last map ([`prepare`]). The shader never reads it.
+    pub drag: u32,
+    _pad: [u32; 2],
+}
+
+impl Params {
+    /// On for a photo whose rule takes the tones by RAWmakase's, when Shadows or
+    /// Highlights is set, globally or in one of the `masks`.
+    pub fn of(
+        rule: crate::mods::highlight_rule::Rule,
+        global: &crate::image_processing::GlobalAdjustments,
+        masks: &[crate::image_processing::MaskAdjustments],
+    ) -> Self {
+        let set = global.shadows != 0.0
+            || global.highlights != 0.0
+            || masks
+                .iter()
+                .any(|m| m.shadows != 0.0 || m.highlights != 0.0);
+        Self {
+            on: u32::from(rule.tones_by_rule() && set),
+            ..Self::default()
+        }
+    }
+}
+
+/// The map and curves of one picture at one Exposure, profile and white balance,
+/// as the shader reads them.
+pub struct Prepared {
+    /// Which this is, so the buffer is written only when it changes.
+    pub id: u64,
+    pub data: Vec<f32>,
+}
+
+/// The picture's copy: the mean linear RGB of each of its cells.
+struct Copy {
+    key: (u64, u32, u32, u32),
+    rgb: [Vec<f32>; 3],
+    width: usize,
+    height: usize,
+}
+
+/// A copy's map and curves, by what they were made from.
+type Kept = Vec<((u64, u32, u32, u32), [u32; 4], Arc<Prepared>)>;
+
+static COPY: Mutex<Option<Arc<Copy>>> = Mutex::new(None);
+static PREPARED: Mutex<Kept> = Mutex::new(Vec::new());
+/// How many maps are kept: a slider's few last positions.
+const KEEP: usize = 4;
+
+/// The map and curves a render of `image` with `adjustments` reads, when its
+/// `ag_local_tone` is on. `picture` names the picture as the GPU's image cache does
+/// (its transform hash); one with none (an export's) is made fresh and not kept.
+pub fn prepare(
+    image: &DynamicImage,
+    picture: Option<u64>,
+    adjustments: &AllAdjustments,
+) -> Option<Arc<Prepared>> {
+    let global = &adjustments.global;
+    if global.ag_local_tone.on == 0 {
+        return None;
+    }
+    let rendered = global.is_raw_image == 0;
+    let (width, height) = (image.width(), image.height());
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let key = (picture.unwrap_or(0), width, height, u32::from(rendered));
+    // The luminance at the anchor is linear in the picture's: Exposure, then the
+    // profile's rows, then white balance, read through the shader's luminance.
+    let weights = anchor_luminance(global);
+    let exposure = global.exposure;
+    let setting = [
+        weights[0].to_bits(),
+        weights[1].to_bits(),
+        weights[2].to_bits(),
+        exposure.to_bits(),
+    ];
+    let lock = || {
+        PREPARED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    let kept = picture.is_some();
+    if kept {
+        let maps = lock();
+        if let Some((_, _, p)) = maps.iter().find(|(k, s, _)| *k == key && *s == setting) {
+            return Some(p.clone());
+        }
+        // Dragged: the picture's last map, at whatever size its render was.
+        let same_picture = |k: &(u64, u32, u32, u32)| k.0 == key.0 && k.3 == key.3;
+        if global.ag_local_tone.drag != 0
+            && let Some((_, _, p)) = maps.iter().find(|(k, _, _)| same_picture(k))
+        {
+            return Some(p.clone());
+        }
+    }
+    let copy = copy_of(image, key, kept)?;
+    let scale = exposure.exp2();
+    let lum: Vec<f32> = (0..copy.width * copy.height)
+        .map(|i| {
+            scale
+                * (weights[0] * copy.rgb[0][i]
+                    + weights[1] * copy.rgb[1][i]
+                    + weights[2] * copy.rgb[2][i])
+        })
+        .collect();
+    let tone = LocalTone::new(&lum, copy.width, copy.height, rendered, exposure);
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let prepared = Arc::new(Prepared {
+        id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        data: tone.gpu_data(),
+    });
+    if kept {
+        let mut kept = lock();
+        kept.retain(|(k, s, _)| !(*k == copy.key && *s == setting));
+        kept.insert(0, (copy.key, setting, prepared.clone()));
+        kept.truncate(KEEP);
+    }
+    Some(prepared)
+}
+
+/// The shader's luminance (`get_luma`) of a pixel at the anchor, as weights on its
+/// linear RGB before Exposure: `ag_camera_profile`'s rows, then `apply_white_balance`.
+fn anchor_luminance(global: &crate::image_processing::GlobalAdjustments) -> [f32; 3] {
+    use glam::{Mat3, Vec3};
+    let luma = Vec3::new(0.2126, 0.7152, 0.0722);
+    let rows = [
+        global.ag_profile_row0,
+        global.ag_profile_row1,
+        global.ag_profile_row2,
+    ];
+    let profile = Mat3::from_cols(
+        Vec3::new(rows[0][0], rows[1][0], rows[2][0]),
+        Vec3::new(rows[0][1], rows[1][1], rows[2][1]),
+        Vec3::new(rows[0][2], rows[1][2], rows[2][2]),
+    );
+    let log_gains = Vec3::new(
+        global.wb_log_gain_l,
+        global.wb_log_gain_m,
+        global.wb_log_gain_s,
+    );
+    let balance = if log_gains == Vec3::ZERO {
+        Mat3::IDENTITY
+    } else {
+        // The matrices get_global_adjustments_from_json hands the shader.
+        let to_lms = crate::white_balance::rgb_to_lms();
+        let from_lms = to_lms.inverse();
+        let gains = Mat3::from_diagonal(Vec3::new(
+            log_gains.x.exp(),
+            log_gains.y.exp(),
+            log_gains.z.exp(),
+        ));
+        let m = from_lms * gains * to_lms;
+        m * (1.0 / luma.dot(m * Vec3::ONE))
+    };
+    let weights = (balance * profile).transpose() * luma;
+    weights.to_array()
+}
+
+/// The copy of `image`, `key` (picture, width, height, rendered), made unless it is
+/// the one kept. One that is not to be `kept` is made and not kept.
+fn copy_of(image: &DynamicImage, key: (u64, u32, u32, u32), kept: bool) -> Option<Arc<Copy>> {
+    let (width, height) = (key.1 as usize, key.2 as usize);
+    let rendered = key.3 != 0;
+    let lock = || {
+        COPY.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    if let Some(c) = lock().as_ref().filter(|c| kept && c.key == key) {
+        return Some(c.clone());
+    }
+    let owned;
+    let (pixels, channels): (&[f32], usize) = match image {
+        DynamicImage::ImageRgb32F(b) => (b.as_raw(), 3),
+        DynamicImage::ImageRgba32F(b) => (b.as_raw(), 4),
+        other => {
+            owned = other.to_rgb32f();
+            (owned.as_raw(), 3)
+        }
+    };
+    // The shader reads a rendered file's values as sRGB-encoded (`srgb_to_linear`).
+    let linear = |v: f32| {
+        if !rendered {
+            v
+        } else if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let channel = |k: usize| {
+        LocalTone::reduce(width, height, |x, y| {
+            linear(pixels[(y * width + x) * channels + k])
+        })
+    };
+    let (r, w, h) = channel(0);
+    let copy = Arc::new(Copy {
+        key,
+        rgb: [r, channel(1).0, channel(2).0],
+        width: w,
+        height: h,
+    });
+    if kept {
+        *lock() = Some(copy.clone());
+    }
+    Some(copy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The weights are the shader's luminance through the profile and white
+    /// balance: identity rows and no white balance leave `get_luma`'s.
+    #[test]
+    fn the_anchor_luminance_is_the_shaders() {
+        let all = crate::image_processing::get_all_adjustments_from_json(
+            &serde_json::json!({}),
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        let w = anchor_luminance(&all.global);
+        for (a, b) in w.iter().zip([0.2126f32, 0.7152, 0.0722]) {
+            assert!((a - b).abs() < 1e-5, "{w:?}");
+        }
+    }
+
+    #[test]
+    fn the_params_are_on_only_for_the_rule_and_a_slider() {
+        use crate::mods::highlight_rule::Rule;
+        let mut all = crate::image_processing::get_all_adjustments_from_json(
+            &serde_json::json!({ "shadows": 40 }),
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).on, 1);
+        assert_eq!(
+            Params::of(Rule::PullShadowsDemosaicProfiles, &all.global, &[]).on,
+            0
+        );
+        all.global.shadows = 0.0;
+        assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).on, 0);
+        let mut mask = crate::image_processing::MaskAdjustments::default();
+        mask.highlights = -0.3;
+        assert_eq!(Params::of(Rule::LATEST, &all.global, &[mask]).on, 1);
+    }
+
+    /// A dragged render reads the picture's last map when its own is not kept; the
+    /// render at rest always reads its own; an export's is always its own.
+    #[test]
+    fn a_drag_reads_the_last_map_and_the_render_at_rest_its_own() {
+        let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(96, 64, |x, y| {
+            let v = if (x / 8 + y / 8) % 2 == 0 { 0.6 } else { 0.03 };
+            image::Rgb([v, v * 0.9, v * 0.8])
+        }));
+        let picture = Some(0x5EED_0001);
+        let at = |exposure: f32, drag: bool| {
+            let mut all = crate::image_processing::get_all_adjustments_from_json(
+                &serde_json::json!({ "shadows": 50 }),
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            all.global.exposure = exposure;
+            all.global.ag_local_tone.drag = u32::from(drag);
+            all
+        };
+        let rest = prepare(&image, picture, &at(0.0, false)).unwrap();
+        // Exposure moves while dragged: the last map, not a new one.
+        assert_eq!(
+            prepare(&image, picture, &at(0.3, true)).unwrap().id,
+            rest.id
+        );
+        // At rest at the same Exposure: its own map, made now.
+        let own = prepare(&image, picture, &at(0.3, false)).unwrap();
+        assert_ne!(own.id, rest.id);
+        assert_ne!(own.data, rest.data);
+        // And kept: the same again, dragged or not.
+        assert_eq!(prepare(&image, picture, &at(0.3, true)).unwrap().id, own.id);
+        assert_eq!(
+            prepare(&image, picture, &at(0.0, false)).unwrap().id,
+            rest.id
+        );
+        // A picture that is not kept (an export) always gets its own.
+        let export = prepare(&image, None, &at(0.3, true)).unwrap();
+        assert_eq!(export.data, own.data);
+        assert_ne!(export.id, own.id);
+    }
+
+    #[test]
+    fn the_shader_reads_the_data_where_it_is_laid_out() {
+        let wgsl = include_str!("../shaders/modules.wgsl");
+        let constant = |name: &str| -> f64 {
+            let line = wgsl
+                .lines()
+                .find(|l| l.starts_with(&format!("const {name} = ")))
+                .unwrap_or_else(|| panic!("modules.wgsl has no {name}"));
+            let value = line.split('=').nth(1).unwrap().trim();
+            let value = value
+                .split(';')
+                .next()
+                .unwrap()
+                .trim()
+                .trim_end_matches('u');
+            value.parse().unwrap()
+        };
+        assert_eq!(constant("AG_LT_CURVE") as usize, layout::CURVE);
+        assert_eq!(constant("AG_LT_CURVES_AT") as usize, layout::CURVES_AT);
+        assert_eq!(constant("AG_LT_PIX_AT") as usize, layout::PIX_AT);
+        assert_eq!(constant("AG_LT_PAIR_AT") as usize, layout::PAIR_AT);
+        assert_eq!(constant("AG_LT_GRIDS_AT") as usize, layout::GRIDS_AT);
+        assert_eq!(
+            constant("AG_LT_FLOOR") as f32,
+            argentum_engine::rm_local_tone::FLOOR
+        );
+        assert_eq!(
+            constant("AG_LT_SAME_POWER") as f32,
+            argentum_engine::rm_local_tone::PAIR_SAME_POWER
+        );
+        assert_eq!(
+            constant("AG_LT_OPPOSITE_RATE") as f32,
+            argentum_engine::rm_local_tone::PAIR_OPPOSITE_RATE
+        );
+        // Their t_shadows and t_highlights are the slider over SCALES' 120.
+        let all = crate::image_processing::get_all_adjustments_from_json(
+            &serde_json::json!({ "shadows": 50, "highlights": -100 }),
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        let slider = constant("AG_LT_SLIDER") as f32;
+        assert!((all.global.shadows * slider - 0.5).abs() < 1e-6);
+        assert!((all.global.highlights * slider + 1.0).abs() < 1e-6);
+    }
+}

@@ -152,6 +152,167 @@ fn ag_stage_scene_linear(
 
 
 // ============================================================================
+// THE LOCAL TONE ANCHOR: Shadows and Highlights (mods/local_tone.rs)
+//
+// For edits made since RAWmakase's rule (highlight_rule::Rule::tones_by_rule):
+// a luminance gain per pixel from a smooth base level, read off curves made
+// for the photo by small networks fitted to Camera Raw 18.7. It takes the
+// place of their apply_tonal_adjustments' Shadows and their
+// apply_highlights_adjustment, at the same point of their shader (scene
+// linear, after white balance, before Whites, Blacks and the tone mapper):
+// it applies the gain and hands them Shadows and Highlights at 0. Older
+// edits keep theirs: `on` is 0.
+//
+// The engine's rm_local_tone.rs `LocalTone::log_gain` is its CPU twin, and
+// `gpu_data` lays out `ag_local_tone` (tests/parity_rm_local_tone.rs holds
+// them together).
+//
+// from RAWmakase crates/rawmakase-engine/src/develop/gpu/develop.wgsl @
+// 9f6a5033 (v0.11.0, MIT): `local_curve`, `pair_ramp` and `local_gain`'s
+// path for a pixel's own Shadows and Highlights (c57b4d1f, 79738a3f,
+// 0669bbee). Its loop over the four map corners is written out, as
+// rm_look_lookup's is, for DirectX 12's WARP.
+// ============================================================================
+
+/// Whether a render takes Shadows and Highlights by the rule, as
+/// `local_tone::Params` lays it out (16 bytes).
+struct AgLocalTone {
+    on: u32,
+    drag: u32,               // read by mods/local_tone.rs, not here
+    _pad1: u32,
+    _pad2: u32,
+}
+
+/// The photo's map and curves, as rm_local_tone.rs `layout` lays them out.
+/// Written by gpu_processing.rs when `on` is 1.
+@group(0) @binding(25) var<storage, read> ag_local_tone: array<f32>;
+
+const AG_LT_CURVE = 50u;       // lo, hi, 48 values
+const AG_LT_CURVES_AT = 4u;
+const AG_LT_PIX_AT = 204u;
+const AG_LT_PAIR_AT = 404u;
+const AG_LT_GRIDS_AT = 420u;
+const AG_LT_FLOOR = 6.1035156e-5;
+const AG_LT_SAME_POWER = 1.7;
+const AG_LT_OPPOSITE_RATE = 2.4;
+/// Their t_shadows and t_highlights are the slider over SCALES' 120; the rule
+/// takes it over 100.
+const AG_LT_SLIDER = 1.2;
+
+/// `Curve::eval` of the curve at `at`.
+fn rm_lt_curve(at: u32, x: f32) -> f32 {
+    let lo = ag_local_tone[at];
+    let hi = ag_local_tone[at + 1u];
+    let f = clamp((x - lo) / (hi - lo) * 48.0 - 0.5, 0.0, 47.0);
+    let j = min(u32(f), 46u);
+    let a = ag_local_tone[at + 2u + j];
+    return a + (ag_local_tone[at + 3u + j] - a) * (f - f32(j));
+}
+
+/// `ramp`: how much of a slider's fraction applies when the other slider is
+/// `ratio` of it.
+fn rm_lt_ramp(ratio: f32, same: bool) -> f32 {
+    let r = clamp(ratio, 0.0, 1.0);
+    if (same) {
+        return pow(r, AG_LT_SAME_POWER);
+    }
+    return (1.0 - exp(-AG_LT_OPPOSITE_RATE * r)) / (1.0 - exp(-AG_LT_OPPOSITE_RATE));
+}
+
+/// One map cell's prediction of the base level at `l` (`MapBase::base`).
+fn rm_lt_corner(idx: u32, cells: u32, l: f32) -> f32 {
+    let g = AG_LT_GRIDS_AT + idx;
+    let lap_hat = ag_local_tone[g] * l + ag_local_tone[g + cells];
+    let d = ag_local_tone[g + 2u * cells] * l + ag_local_tone[g + 3u * cells];
+    return l + exp(-0.5 * d * d) * (lap_hat - l);
+}
+
+/// `LocalTone::log_gain`: the log2 gain of the pixel at `coord` of a picture
+/// `size` big, whose scene luminance is `lum`, at Shadows `s` and Highlights
+/// `h` (-1 to 1).
+fn rm_local_tone_log_gain(coord: vec2<f32>, size: vec2<f32>, lum: f32, s: f32, h: f32) -> f32 {
+    if (s == 0.0 && h == 0.0) {
+        return 0.0;
+    }
+    let own = log2(clamp(lum, AG_LT_FLOOR, 1e12));
+    let w = u32(ag_local_tone[0]);
+    let ht = u32(ag_local_tone[1]);
+    let fx = clamp((coord.x + 0.5) * (f32(w) / size.x) - 0.5, 0.0, f32(w - 1u));
+    let fy = clamp((coord.y + 0.5) * (f32(ht) / size.y) - 0.5, 0.0, f32(ht - 1u));
+    let ix = u32(fx);
+    let iy = u32(fy);
+    let jx = min(ix + 1u, w - 1u);
+    let jy = min(iy + 1u, ht - 1u);
+    let tx = fx - f32(ix);
+    let ty = fy - f32(iy);
+    let cells = w * ht;
+    let base = (1.0 - tx) * (1.0 - ty) * rm_lt_corner(iy * w + ix, cells, own)
+        + tx * (1.0 - ty) * rm_lt_corner(iy * w + jx, cells, own)
+        + (1.0 - tx) * ty * rm_lt_corner(jy * w + ix, cells, own)
+        + tx * ty * rm_lt_corner(jy * w + jx, cells, own);
+    // With both set, each curve is blended toward a uniform gain at its
+    // extreme (`Pair::at`): its fraction for the sliders' signs, ramped in
+    // over the other slider's share of it.
+    var blend = vec4<f32>(0.0);
+    var pair_shift = 0.0;
+    if (s != 0.0 && h != 0.0) {
+        let same = (s > 0.0) == (h > 0.0);
+        let c = select(select(3u, 1u, h < 0.0), select(2u, 0u, h > 0.0), s > 0.0);
+        let a = min(abs(s), 1.0);
+        let b = min(abs(h), 1.0);
+        let lo = min(a, b);
+        let hi = max(a, b);
+        blend = vec4<f32>(
+            ag_local_tone[AG_LT_PAIR_AT + 4u + 2u * c] * rm_lt_ramp(b / a, same),
+            ag_local_tone[AG_LT_PAIR_AT + select(2u, 0u, s > 0.0)],
+            ag_local_tone[AG_LT_PAIR_AT + 5u + 2u * c] * rm_lt_ramp(a / b, same),
+            ag_local_tone[AG_LT_PAIR_AT + select(1u, 3u, h > 0.0)],
+        );
+        pair_shift = ag_local_tone[AG_LT_PAIR_AT + 12u + c] * lo * rm_lt_ramp(lo / hi, same);
+    }
+    var sg = 0.0;
+    if (s != 0.0) {
+        let k = select(2u, 0u, s > 0.0);
+        let g = rm_lt_curve(AG_LT_CURVES_AT + k * AG_LT_CURVE, base);
+        let pg = rm_lt_curve(AG_LT_PIX_AT + k * AG_LT_CURVE, own);
+        sg = (g + blend.x * (blend.y - g) + pg) * min(abs(s), 1.0);
+    }
+    var hg = 0.0;
+    if (h != 0.0) {
+        let k = select(1u, 3u, h > 0.0);
+        let g = rm_lt_curve(AG_LT_CURVES_AT + k * AG_LT_CURVE, base);
+        let pg = rm_lt_curve(AG_LT_PIX_AT + k * AG_LT_CURVE, own);
+        hg = (g + blend.z * (blend.w - g) + pg) * min(abs(h), 1.0);
+    }
+    return sg + hg + pair_shift;
+}
+
+/// Local tone stage: Shadows and Highlights by the rule, for a render whose
+/// `on` is 1. Their Shadows and Highlights (a mask's added in) are taken from
+/// `shadows` and `highlights`, which it leaves at 0 for their functions.
+fn ag_stage_local_tone(
+    color: vec3<f32>,
+    coord: vec2<u32>,
+    shadows: ptr<function, f32>,
+    highlights: ptr<function, f32>,
+) -> vec3<f32> {
+    if (adjustments.global.ag_local_tone.on == 0u) {
+        return color;
+    }
+    let s = *shadows * AG_LT_SLIDER;
+    let h = *highlights * AG_LT_SLIDER;
+    *shadows = 0.0;
+    *highlights = 0.0;
+    if (s == 0.0 && h == 0.0) {
+        return color;
+    }
+    let size = vec2<f32>(textureDimensions(input_texture));
+    let gain = rm_local_tone_log_gain(vec2<f32>(coord), size, get_luma(color), s, h);
+    return color * exp2(gain);
+}
+
+
+// ============================================================================
 // THE COLOUR ANCHOR
 //
 // After their colour controls (Color Mixer, Hue, Saturation, Vibrance) and

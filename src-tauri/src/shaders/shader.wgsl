@@ -131,6 +131,7 @@ struct GlobalAdjustments {
     ag_black_white: AgBlackWhite, // Argentum: B&W, see modules.wgsl
     ag_look_grain: AgLookGrain,  // Argentum: a provider look's grain, see modules.wgsl
     ag_camera_look: AgCameraLook, // Argentum: read before this shader runs, see modules.wgsl
+    ag_local_tone: AgLocalTone,  // Argentum: Shadows and Highlights by RAWmakase's rule, see modules.wgsl
 }
 
 struct MaskAdjustments {
@@ -1690,6 +1691,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     composite_rgb_linear = ag_stage_scene_linear(composite_rgb_linear, adjustments.global.ag_profile_row0, adjustments.global.ag_profile_row1, adjustments.global.ag_profile_row2);  // Argentum: the single anchor, see modules.wgsl
     composite_rgb_linear = apply_white_balance(composite_rgb_linear, t_wb_log_gains);
     composite_rgb_linear = apply_centre_tonal_and_color(composite_rgb_linear, adjustments.global.centre, vec2<f32>(adjustments.global.centre_x, adjustments.global.centre_y), absolute_coord_i);
+    composite_rgb_linear = ag_stage_local_tone(composite_rgb_linear, absolute_coord, &t_shadows, &t_highlights);  // Argentum: the local tone anchor, see modules.wgsl
     var tonal_log_detail = 0.0;
     var tonal_mid_detail = 0.0;
     if (t_shadows != 0.0 || t_blacks != 0.0 || t_highlights != 0.0 || t_whites != 0.0) {

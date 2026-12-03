@@ -244,6 +244,18 @@ the mean of the other two by a weight that rises with its own level, the rule
 RAWmakase measured on flat patches rendered by Camera Raw 18.7. Edits saved
 before keep Argentum's earlier recovery.
 
+**Shadows and Highlights** in new edits are RAWmakase's (v0.11.0 @ `9f6a5033`;
+`crates/rawmakase-engine/src/develop/local_tone.rs`, `local_tone_rule.rs`,
+`laplacian.rs` and `gpu/develop.wgsl`, from `c57b4d1f`, `f317e3ba`, `79738a3f`,
+`171cd679` and `0669bbee`): a gain per pixel from a local Laplacian base level,
+carried to full size by per-corner guided upsampling, read off curves that small
+networks fitted to Camera Raw 18.7 make for each photo. The networks' weights are
+RAWmakase's, copied as data (`local_tone_rule_data.rs`, `local_tone_rule_ext_data.rs`,
+`local_tone_rule_pair_data.rs`) by `scripts/rawmakase-tone-rule.mjs` into
+`src-tauri/engine/src/rm_local_tone/`, with RAWmakase's own tests and its Camera Raw
+fixture for clipped spots. Edits saved before keep Argentum's earlier Shadows and
+Highlights.
+
 **The names Adobe profiles some cameras under** - the Lumix G97 and its twins as
 the DC-G99, the E-M10 Mark III S as the Mark III, and a few more - are RAWmakase's
 (`data/adobe-camera-names.toml`), each checked by its contributors against what
