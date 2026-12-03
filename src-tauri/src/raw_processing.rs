@@ -215,6 +215,7 @@ pub(crate) fn develop_decoded(
             &mut raw_image,
             original_white_level,
             developer.keep_colour_below_black,
+            rule.fixes_dark_green(),
         ) {
             developer
                 .steps

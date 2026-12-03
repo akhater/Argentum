@@ -4,7 +4,9 @@
 //! Edits made since the demosaic rule (`highlight_rule::Rule::
 //! PullShadowsDemosaic` and the rules after it) are demosaiced
 //! by it: RCD with residual interpolation on Bayer sensors, Markesteijn's
-//! 3-pass on X-Trans. Edits saved before keep rawler's.
+//! 3-pass on X-Trans. Edits saved before keep rawler's. Edits made since the
+//! dark-green rule also take RapidRAW 1.7.2's fix to RCD's green near black
+//! (ffaa8793); those before keep 1.7.0's.
 //!
 //! It runs where rawler's would, on the mosaic after the decode's own fixes
 //! (`decode.rs`), and hands rawler a three-colour picture in the scale and
@@ -27,8 +29,14 @@ use rayon::prelude::*;
 /// `raw` by now (`raw_processing::develop_decoded`). A pixel below black
 /// keeps its colour as rawler's develop would keep it after its own
 /// demosaic when `keep_colour_below_black` (the shadow rule), and is clipped
-/// channel by channel otherwise.
-pub fn demosaic_in_place(raw: &mut RawImage, white: f32, keep_colour_below_black: bool) -> bool {
+/// channel by channel otherwise. RCD's green near black is RapidRAW 1.7.2's
+/// when `dark_green_fixed` (the dark-green rule), 1.7.0's otherwise.
+pub fn demosaic_in_place(
+    raw: &mut RawImage,
+    white: f32,
+    keep_colour_below_black: bool,
+    dark_green_fixed: bool,
+) -> bool {
     // As calibration will balance it (rawler: `calibration_white_balance`).
     let calibration = if raw.wb_coeffs[0].is_nan() {
         [1.0; 4]
@@ -46,6 +54,7 @@ pub fn demosaic_in_place(raw: &mut RawImage, white: f32, keep_colour_below_black
     let Some(mosaic) = argentum_engine::rr_demosaic::Mosaic::new(raw, wb, white) else {
         return false;
     };
+    let mosaic = mosaic.dark_green_fixed(dark_green_fixed);
     let domain = mosaic.domain();
     let started = std::time::Instant::now();
     let mut data = mosaic.develop().into_flattened();

@@ -5,7 +5,6 @@
 //! may write in (copies of the RAWs and their sidecars go there, never next to
 //! the originals).
 
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use argentum_engine::colour::{delta_e2000, lab};
@@ -68,14 +67,16 @@ fn remove_sidecar(photo: &Path) {
     let _ = std::fs::remove_file(crate::file_management::sidecar_for(photo, None));
 }
 
-fn hash_of(image: &image::DynamicImage) -> u64 {
+/// The decoded picture as a BLAKE3 hash of its size and every float's bits.
+fn hash_of(image: &image::DynamicImage) -> String {
     let rgb = image.to_rgb32f();
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (rgb.width(), rgb.height()).hash(&mut hasher);
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&rgb.width().to_le_bytes());
+    hasher.update(&rgb.height().to_le_bytes());
     for v in rgb.as_raw() {
-        v.to_bits().hash(&mut hasher);
+        hasher.update(&v.to_bits().to_le_bytes());
     }
-    hasher.finish()
+    hasher.finalize().to_hex().to_string()
 }
 
 /// The decode the editor and the thumbnails get, as hashes: per RAW, recovery
@@ -108,7 +109,7 @@ fn decode_hashes() {
                 )
                 .expect("decode");
                 lines.push(format!(
-                    "{} recovery={recovery} fast={fast} {:016x}",
+                    "{} recovery={recovery} fast={fast} {}",
                     raw.file_name().unwrap().to_string_lossy(),
                     hash_of(&image)
                 ));

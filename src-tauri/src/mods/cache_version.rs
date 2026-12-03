@@ -87,7 +87,10 @@ use std::path::{Path, PathBuf};
 /// 18. Photos with no edit yet read an EXR, a Radiance HDR or a float TIFF with
 ///     no profile (or a linear one) as linear light (`mods/icc_input.rs`);
 ///     edits saved before keep theirs (`mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 19;
+/// 19. Photos with no edit yet take RapidRAW 1.7.2's fix to the demosaic's
+///     green near black (`mods/rr_demosaic.rs`, ffaa8793); edits saved
+///     before keep 1.7.0's (`mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 20;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";
