@@ -165,39 +165,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(Grupo Vazio)"
-    },
-    "albumIcons": {
-      "automotive": "Automóveis",
-      "default": "Pasta (Padrão)",
-      "favorites": "Favoritos",
-      "featured": "Destaques",
-      "locations": "Locais",
-      "nature": "Natureza",
-      "people": "Pessoas",
-      "person": "Pessoa",
-      "photography": "Fotografia",
-      "portfolio": "Portfólio",
-      "summer": "Verão",
-      "travel": "Viagem"
-    },
-    "albums": {
-      "alreadyAtRoot": "Já na Raiz",
-      "alreadyHere": "Já Aqui",
-      "confirmDeleteAlbum": "Confirmar Exclusão de Álbum",
-      "confirmDeleteGroupEmpty": "Confirmar Exclusão de Grupo de Álbuns",
-      "confirmDeleteGroupNested": "Confirmar Exclusão de Grupo e Todos os Álbuns Aninhados",
-      "deleteAlbum": "Excluir Álbum",
-      "deleteGroup": "Excluir Grupo",
-      "moveHere": "Mover Para Cá",
-      "moveTo": "Mover Para...",
-      "newAlbum": "Novo Álbum",
-      "newGroup": "Novo Grupo",
-      "renameAlbum": "Renomear Álbum",
-      "renameGroup": "Renomear Grupo",
-      "rootDir": "Diretório Raiz"
-    },
     "colors": {
       "blue": "Azul",
       "green": "Verde",
@@ -260,9 +227,6 @@
       "unpin": "Desafixar Pasta"
     },
     "library": {
-      "addCopiedToAlbum_many": "Adicionar {{count}} imagens copiadas ao álbum",
-      "addCopiedToAlbum_one": "Adicionar imagem copiada ao álbum",
-      "addCopiedToAlbum_other": "Adicionar {{count}} imagens copiadas ao álbum",
       "deleteRejected": "Excluir imagens rejeitadas",
       "refreshView": "Atualizar Exibição"
     },
@@ -278,7 +242,6 @@
       "shortcutsHeading": "ATALHOS"
     },
     "thumbnail": {
-      "addToAlbum": "Adicionar ao Álbum",
       "autoAdjust_many": "Ajustar Imagens Automaticamente",
       "autoAdjust_one": "Ajustar Imagem Automaticamente",
       "autoAdjust_other": "Ajustar Imagens Automaticamente",
@@ -310,14 +273,10 @@
       "exportImage_many": "Exportar {{count}} Imagens",
       "exportImage_one": "Exportar Imagem",
       "exportImage_other": "Exportar {{count}} Imagens",
-      "noAlbums": "Nenhum Álbum Disponível",
       "pasteAdjustments_many": "Colar Ajustes em {{count}} Imagens",
       "pasteAdjustments_one": "Colar Ajustes",
       "pasteAdjustments_other": "Colar Ajustes em {{count}} Imagens",
       "physicalCopy": "Cópia Física",
-      "removeFromAlbum_many": "Remover {{count}} Imagens do Álbum",
-      "removeFromAlbum_one": "Remover do Álbum",
-      "removeFromAlbum_other": "Remover {{count}} Imagens do Álbum",
       "renameImage_many": "Renomear {{count}} Imagens",
       "renameImage_one": "Renomear Imagem",
       "renameImage_other": "Renomear {{count}} Imagens",
@@ -333,7 +292,6 @@
     "toasts": {
       "couldNotShowExplorer": "Não foi possível mostrar o arquivo no explorador: {{err}}",
       "couldNotShowFolder": "Não foi possível mostrar a pasta: {{err}}",
-      "failedAddToAlbum": "Falha ao adicionar ao álbum: {{err}}",
       "failedApplyAuto": "Falha ao aplicar ajustes automáticos: {{err}}",
       "failedChangeIcon": "Falha ao alterar ícone: {{err}}",
       "failedCopy": "Falha ao copiar arquivos: {{err}}",
@@ -343,8 +301,21 @@
       "failedDuplicate": "Falha ao duplicar arquivo: {{err}}",
       "failedMove": "Falha ao mover arquivos: {{err}}",
       "failedMoveError": "Falha ao mover: {{err}}",
-      "failedMoveInvalid": "Falha ao mover: Grupo de destino não encontrado ou inválido.",
-      "failedRemoveImages": "Falha ao remover imagens: {{err}}"
+      "failedMoveInvalid": "Falha ao mover: Grupo de destino não encontrado ou inválido."
+    },
+    "folderIcons": {
+      "automotive": "Automóveis",
+      "default": "Pasta (Padrão)",
+      "favorites": "Favoritos",
+      "featured": "Destaques",
+      "locations": "Locais",
+      "nature": "Natureza",
+      "people": "Pessoas",
+      "person": "Pessoa",
+      "photography": "Fotografia",
+      "portfolio": "Portfólio",
+      "summer": "Verão",
+      "travel": "Viagem"
     }
   },
   "editor": {
@@ -1029,7 +1000,6 @@
     },
     "folders": {
       "addFolder": "Adicionar pasta",
-      "albumsEmpty": "Clique com o botão direito para criar um álbum.",
       "collapseSection": "Recolher {{section}}",
       "expandSection": "Expandir {{section}}",
       "loading": "Carregando pastas...",
@@ -1037,7 +1007,6 @@
       "openFolderInstruction": "Abra uma pasta para ver sua estrutura.",
       "searchPlaceholder": "Pesquisar pastas...",
       "sections": {
-        "albums": "Álbuns",
         "folders": "Pastas",
         "pinned": "Fixados"
       },
@@ -1301,17 +1270,11 @@
       "selectNone": "Desmarcar Tudo",
       "title": "Copiar e Colar Configurações"
     },
-    "createAlbum": {
-      "placeholder": "Digite o nome do álbum..."
-    },
     "createFolder": {
       "cancel": "Cancelar",
       "create": "Criar",
       "placeholder": "Digite o nome da pasta...",
       "title": "Criar Nova Pasta"
-    },
-    "createGroup": {
-      "placeholder": "Digite o nome do grupo..."
     },
     "culling": {
       "actionDelete": "Mover para a Lixeira",
@@ -1492,9 +1455,6 @@
       "stitchingProgress": "Montando Panorama",
       "title": "Montar Panorama"
     },
-    "renameAlbum": {
-      "placeholder": "Digite o novo nome do álbum..."
-    },
     "renameFile": {
       "cancel": "Cancelar",
       "fileNamingTemplate": "Modelo de Nomeação de Arquivo",
@@ -1512,9 +1472,6 @@
       "placeholder": "Digite o novo nome da pasta...",
       "save": "Salvar",
       "title": "Renomear Pasta"
-    },
-    "renameGroup": {
-      "placeholder": "Digite o novo nome do grupo..."
     },
     "transform": {
       "amount": "Quantidade",

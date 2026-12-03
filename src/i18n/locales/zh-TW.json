@@ -165,39 +165,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "（空組）"
-    },
-    "albumIcons": {
-      "automotive": "汽車",
-      "default": "資料夾（預設）",
-      "favorites": "收藏",
-      "featured": "精選",
-      "locations": "地點",
-      "nature": "自然",
-      "people": "人物",
-      "person": "個人",
-      "photography": "攝影",
-      "portfolio": "作品集",
-      "summer": "夏天",
-      "travel": "旅行"
-    },
-    "albums": {
-      "alreadyAtRoot": "已在根目錄",
-      "alreadyHere": "已在此處",
-      "confirmDeleteAlbum": "確認刪除相簿",
-      "confirmDeleteGroupEmpty": "確認刪除相簿組",
-      "confirmDeleteGroupNested": "確認刪除組及所有巢狀相簿",
-      "deleteAlbum": "刪除相簿",
-      "deleteGroup": "刪除組",
-      "moveHere": "移動至此",
-      "moveTo": "移動到...",
-      "newAlbum": "新建相簿",
-      "newGroup": "新建組",
-      "renameAlbum": "重新命名相簿",
-      "renameGroup": "重新命名組",
-      "rootDir": "根目錄"
-    },
     "colors": {
       "blue": "藍色",
       "green": "綠色",
@@ -257,8 +224,6 @@
       "unpin": "取消固定資料夾"
     },
     "library": {
-      "addCopiedToAlbum_one": "將複製的影像新增到相簿",
-      "addCopiedToAlbum_other": "將 {{count}} 張複製的影像新增到相簿",
       "deleteRejected": "刪除已拒絕的影像",
       "refreshView": "重新整理檢視"
     },
@@ -274,7 +239,6 @@
       "shortcutsHeading": "快捷方式"
     },
     "thumbnail": {
-      "addToAlbum": "新增到相簿",
       "autoAdjust_one": "自動調整影像",
       "autoAdjust_other": "自動調整影像",
       "autoLensCorrection_one": "自動鏡頭校正",
@@ -298,12 +262,9 @@
       "duplicateImage": "複製影像",
       "exportImage_one": "匯出影像",
       "exportImage_other": "匯出 {{count}} 張影像",
-      "noAlbums": "無可用相簿",
       "pasteAdjustments_one": "貼上調整",
       "pasteAdjustments_other": "貼上調整到 {{count}} 張影像",
       "physicalCopy": "實體副本",
-      "removeFromAlbum_one": "從相簿中移除",
-      "removeFromAlbum_other": "從相簿中移除 {{count}} 張影像",
       "renameImage_one": "重新命名影像",
       "renameImage_other": "重新命名 {{count}} 張影像",
       "resetAdjustments_one": "重置調整",
@@ -316,7 +277,6 @@
     "toasts": {
       "couldNotShowExplorer": "無法在檔案資源管理器中顯示檔案：{{err}}",
       "couldNotShowFolder": "無法顯示資料夾：{{err}}",
-      "failedAddToAlbum": "新增到相簿失敗：{{err}}",
       "failedApplyAuto": "應用自動調整失敗：{{err}}",
       "failedChangeIcon": "更換圖示失敗：{{err}}",
       "failedCopy": "複製檔案失敗：{{err}}",
@@ -326,8 +286,21 @@
       "failedDuplicate": "複製檔案失敗：{{err}}",
       "failedMove": "移動檔案失敗：{{err}}",
       "failedMoveError": "移動失敗：{{err}}",
-      "failedMoveInvalid": "移動失敗：未找到目標組或目標組無效。",
-      "failedRemoveImages": "移除影像失敗：{{err}}"
+      "failedMoveInvalid": "移動失敗：未找到目標組或目標組無效。"
+    },
+    "folderIcons": {
+      "automotive": "汽車",
+      "default": "資料夾（預設）",
+      "favorites": "收藏",
+      "featured": "精選",
+      "locations": "地點",
+      "nature": "自然",
+      "people": "人物",
+      "person": "個人",
+      "photography": "攝影",
+      "portfolio": "作品集",
+      "summer": "夏天",
+      "travel": "旅行"
     }
   },
   "editor": {
@@ -1001,7 +974,6 @@
     },
     "folders": {
       "addFolder": "新增資料夾",
-      "albumsEmpty": "右鍵單擊以建立相簿。",
       "collapseSection": "摺疊 {{section}}",
       "expandSection": "展開 {{section}}",
       "loading": "載入資料夾中...",
@@ -1009,7 +981,6 @@
       "openFolderInstruction": "開啟一個資料夾以檢視其結構。",
       "searchPlaceholder": "搜尋資料夾...",
       "sections": {
-        "albums": "相簿",
         "folders": "資料夾",
         "pinned": "已固定"
       },
@@ -1268,17 +1239,11 @@
       "selectNone": "取消全選",
       "title": "複製與貼上設定"
     },
-    "createAlbum": {
-      "placeholder": "輸入相簿名稱..."
-    },
     "createFolder": {
       "cancel": "取消",
       "create": "建立",
       "placeholder": "輸入資料夾名稱...",
       "title": "建立新資料夾"
-    },
-    "createGroup": {
-      "placeholder": "輸入組名稱..."
     },
     "culling": {
       "actionDelete": "移至垃圾桶",
@@ -1453,9 +1418,6 @@
       "stitchingProgress": "拼接全景圖中",
       "title": "拼接全景圖"
     },
-    "renameAlbum": {
-      "placeholder": "輸入新的相簿名稱..."
-    },
     "renameFile": {
       "cancel": "取消",
       "fileNamingTemplate": "檔案命名模板",
@@ -1472,9 +1434,6 @@
       "placeholder": "輸入新的資料夾名稱...",
       "save": "儲存",
       "title": "重新命名資料夾"
-    },
-    "renameGroup": {
-      "placeholder": "輸入新的組名稱..."
     },
     "transform": {
       "amount": "數量",

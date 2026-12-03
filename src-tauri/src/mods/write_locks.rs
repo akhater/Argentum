@@ -12,11 +12,9 @@
 //!   bounded however many photos a library has.
 //! - [`lock_xmp`]: one XMP write at a time. A RAW and its JPEG share
 //!   `IMG.xmp`, and a paste writes them from parallel threads.
-//! - [`lock_albums`]: one change at a time to the album file.
 //! - [`apply_changes`]: long work runs outside a lock, on a snapshot.
 //!
-//! Lock order, where two are held: sidecar, then XMP; the album lock is never
-//! held with another.
+//! Lock order, where two are held: sidecar, then XMP.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -119,14 +117,6 @@ static XMP_LOCK: Mutex<()> = Mutex::new(());
 /// Held while one pass reads, changes and writes an XMP.
 pub fn lock_xmp() -> MutexGuard<'static, ()> {
     XMP_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-// RapidRAW ad1dc9b9: src-tauri/src/library/albums.rs (ALBUMS_LOCK)
-static ALBUMS_LOCK: Mutex<()> = Mutex::new(());
-
-/// Held while one pass reads, changes and writes the album file.
-pub fn lock_albums() -> MutexGuard<'static, ()> {
-    ALBUMS_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

@@ -165,39 +165,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "（空组）"
-    },
-    "albumIcons": {
-      "automotive": "汽车",
-      "default": "文件夹（默认）",
-      "favorites": "收藏",
-      "featured": "精选",
-      "locations": "地点",
-      "nature": "自然",
-      "people": "人物",
-      "person": "个人",
-      "photography": "摄影",
-      "portfolio": "作品集",
-      "summer": "夏天",
-      "travel": "旅行"
-    },
-    "albums": {
-      "alreadyAtRoot": "已在根目录",
-      "alreadyHere": "已在此处",
-      "confirmDeleteAlbum": "确认删除相册",
-      "confirmDeleteGroupEmpty": "确认删除相册组",
-      "confirmDeleteGroupNested": "确认删除组及所有嵌套相册",
-      "deleteAlbum": "删除相册",
-      "deleteGroup": "删除组",
-      "moveHere": "移动至此",
-      "moveTo": "移动到...",
-      "newAlbum": "新建相册",
-      "newGroup": "新建组",
-      "renameAlbum": "重命名相册",
-      "renameGroup": "重命名组",
-      "rootDir": "根目录"
-    },
     "colors": {
       "blue": "蓝色",
       "green": "绿色",
@@ -257,8 +224,6 @@
       "unpin": "取消固定文件夹"
     },
     "library": {
-      "addCopiedToAlbum_one": "将复制的图像添加到相册",
-      "addCopiedToAlbum_other": "将 {{count}} 张复制的图像添加到相册",
       "deleteRejected": "删除已拒绝的图像",
       "refreshView": "刷新视图"
     },
@@ -274,7 +239,6 @@
       "shortcutsHeading": "快捷方式"
     },
     "thumbnail": {
-      "addToAlbum": "添加到相册",
       "autoAdjust_one": "自动调整图像",
       "autoAdjust_other": "自动调整图像",
       "autoLensCorrection_one": "自动镜头校正",
@@ -298,12 +262,9 @@
       "duplicateImage": "复制图像",
       "exportImage_one": "导出图像",
       "exportImage_other": "导出 {{count}} 张图像",
-      "noAlbums": "无可用相册",
       "pasteAdjustments_one": "粘贴调整",
       "pasteAdjustments_other": "粘贴调整到 {{count}} 张图像",
       "physicalCopy": "物理副本",
-      "removeFromAlbum_one": "从相册中移除",
-      "removeFromAlbum_other": "从相册中移除 {{count}} 张图像",
       "renameImage_one": "重命名图像",
       "renameImage_other": "重命名 {{count}} 张图像",
       "resetAdjustments_one": "重置调整",
@@ -316,7 +277,6 @@
     "toasts": {
       "couldNotShowExplorer": "无法在文件资源管理器中显示文件：{{err}}",
       "couldNotShowFolder": "无法显示文件夹：{{err}}",
-      "failedAddToAlbum": "添加到相册失败：{{err}}",
       "failedApplyAuto": "应用自动调整失败：{{err}}",
       "failedChangeIcon": "更换图标失败：{{err}}",
       "failedCopy": "复制文件失败：{{err}}",
@@ -326,8 +286,21 @@
       "failedDuplicate": "复制文件失败：{{err}}",
       "failedMove": "移动文件失败：{{err}}",
       "failedMoveError": "移动失败：{{err}}",
-      "failedMoveInvalid": "移动失败：未找到目标组或目标组无效。",
-      "failedRemoveImages": "移除图像失败：{{err}}"
+      "failedMoveInvalid": "移动失败：未找到目标组或目标组无效。"
+    },
+    "folderIcons": {
+      "automotive": "汽车",
+      "default": "文件夹（默认）",
+      "favorites": "收藏",
+      "featured": "精选",
+      "locations": "地点",
+      "nature": "自然",
+      "people": "人物",
+      "person": "个人",
+      "photography": "摄影",
+      "portfolio": "作品集",
+      "summer": "夏天",
+      "travel": "旅行"
     }
   },
   "editor": {
@@ -1001,7 +974,6 @@
     },
     "folders": {
       "addFolder": "添加文件夹",
-      "albumsEmpty": "右键单击以创建相册。",
       "collapseSection": "折叠 {{section}}",
       "expandSection": "展开 {{section}}",
       "loading": "加载文件夹中...",
@@ -1009,7 +981,6 @@
       "openFolderInstruction": "打开一个文件夹以查看其结构。",
       "searchPlaceholder": "搜索文件夹...",
       "sections": {
-        "albums": "相册",
         "folders": "文件夹",
         "pinned": "已固定"
       },
@@ -1268,17 +1239,11 @@
       "selectNone": "取消全选",
       "title": "复制与粘贴设置"
     },
-    "createAlbum": {
-      "placeholder": "输入相册名称..."
-    },
     "createFolder": {
       "cancel": "取消",
       "create": "创建",
       "placeholder": "输入文件夹名称...",
       "title": "创建新文件夹"
-    },
-    "createGroup": {
-      "placeholder": "输入组名称..."
     },
     "culling": {
       "actionDelete": "移至回收站",
@@ -1453,9 +1418,6 @@
       "stitchingProgress": "拼接全景图中",
       "title": "拼接全景图"
     },
-    "renameAlbum": {
-      "placeholder": "输入新的相册名称..."
-    },
     "renameFile": {
       "cancel": "取消",
       "fileNamingTemplate": "文件命名模板",
@@ -1472,9 +1434,6 @@
       "placeholder": "输入新的文件夹名称...",
       "save": "保存",
       "title": "重命名文件夹"
-    },
-    "renameGroup": {
-      "placeholder": "输入新的组名称..."
     },
     "transform": {
       "amount": "数量",

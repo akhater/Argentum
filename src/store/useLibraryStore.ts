@@ -1,20 +1,10 @@
 import { create } from 'zustand';
-import {
-  FilterCriteria,
-  ImageFile,
-  RawStatus,
-  SortCriteria,
-  SortDirection,
-  AlbumItem,
-} from '../components/ui/AppProperties';
+import { FilterCriteria, ImageFile, RawStatus, SortCriteria, SortDirection } from '../components/ui/AppProperties';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import type { GridRows } from '../argentum/modern/gridRows';
 
 export interface NavHistoryItem {
-  type: 'folder' | 'album';
   path: string;
-  albumName?: string;
-  images?: string[];
 }
 
 interface SearchCriteria {
@@ -30,11 +20,6 @@ interface LibraryState {
   expandedFolders: Set<string>;
   folderTrees: any[];
   pinnedFolderTrees: any[];
-
-  // Albums
-  albumTree: AlbumItem[];
-  activeAlbumId: string | null;
-  expandedAlbumGroups: Set<string>;
 
   // Images & Selection
   imageList: Array<ImageFile>;
@@ -74,10 +59,6 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   folderTrees: [],
   pinnedFolderTrees: [],
 
-  albumTree: [],
-  activeAlbumId: null,
-  expandedAlbumGroups: new Set<string>(),
-
   imageList: [],
   imageRatings: {},
   multiSelectedPaths: [],
@@ -114,7 +95,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   pushNavHistory: (item) =>
     set((state) => {
       const current = state.navHistory[state.navIndex];
-      if (current && current.path === item.path && current.type === item.type) return state;
+      if (current && current.path === item.path) return state;
 
       const newHistory = state.navHistory.slice(0, state.navIndex + 1);
       newHistory.push(item);

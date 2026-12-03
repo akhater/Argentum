@@ -392,7 +392,7 @@ export default function TetheringPanel({ onLibraryRefresh, onImageSelect }: Teth
   };
 
   const captureImage = async () => {
-    if (!currentFolderPath || currentFolderPath.startsWith('Album: ')) {
+    if (!currentFolderPath) {
       toast.warn(t('tethering.toasts.selectFolderFirst'));
       return;
     }

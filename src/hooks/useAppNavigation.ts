@@ -120,7 +120,6 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     useLibraryStore.getState().setLibrary({
       rootPaths: [],
       currentFolderPath: null,
-      activeAlbumId: null,
       imageList: [],
       imageRatings: {},
       folderTrees: [],
@@ -354,14 +353,14 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       const isLatest = newFolderRequest();
 
       if (!skipHistory && path) {
-        useLibraryStore.getState().pushNavHistory({ type: 'folder', path });
+        useLibraryStore.getState().pushNavHistory({ path });
       }
 
       if (!preserveEditor) {
         await invoke('cancel_thumbnail_generation');
         if (!isLatest()) return;
         clearThumbnailQueue();
-        setLibrary({ isViewLoading: true, activeAlbumId: null, libraryScrollTop: 0 });
+        setLibrary({ isViewLoading: true, libraryScrollTop: 0 });
         setProcess({ thumbnails: {} });
         globalImageCache.clear();
         setUI({ activeView: 'library' });
@@ -451,58 +450,6 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     [clearThumbnailQueue, refs],
   );
 
-  const handleSelectAlbum = useCallback(
-    async (albumId: string, albumName: string, imagePaths: string[], preserveEditor = false, skipHistory = false) => {
-      const { setLibrary, sortCriteria } = useLibraryStore.getState();
-      const { setUI } = useUIStore.getState();
-      const isLatest = newFolderRequest();
-
-      if (!skipHistory) {
-        useLibraryStore.getState().pushNavHistory({ type: 'album', path: albumId, albumName, images: imagePaths });
-      }
-
-      if (!preserveEditor) {
-        await invoke('cancel_thumbnail_generation');
-        if (!isLatest()) return;
-        clearThumbnailQueue();
-        setLibrary({ libraryScrollTop: 0 });
-        globalImageCache.clear();
-        setUI({ activeView: 'library' });
-      }
-
-      const albumFolderPath = `Album: ${albumName}`;
-
-      setLibrary({
-        isViewLoading: true,
-        currentFolderPath: albumFolderPath,
-        activeAlbumId: albumId,
-      });
-
-      try {
-        const files: ImageFile[] = await invoke(Invokes.GetAlbumImages, { paths: imagePaths });
-        if (!isLatest()) return;
-
-        const initialRatings: Record<string, number> = {};
-        files.forEach((f) => {
-          if (f.rating !== undefined) initialRatings[f.path] = f.rating;
-        });
-
-        setLibrary({
-          imageRatings: initialRatings,
-          ...(preserveEditor ? {} : { multiSelectedPaths: [], libraryActivePath: null }),
-        });
-
-        await loadExifForImages(files, albumFolderPath, sortCriteria.key, setLibrary, isLatest);
-      } catch (err) {
-        console.error('Failed to load album images:', err);
-        if (isLatest()) toast.error(`Failed to load album: ${err}`);
-      } finally {
-        if (isLatest()) setLibrary({ isViewLoading: false });
-      }
-    },
-    [clearThumbnailQueue],
-  );
-
   const handleNavBack = useCallback(async () => {
     const { navHistory, navIndex, setLibrary } = useLibraryStore.getState();
 
@@ -511,13 +458,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       const target = navHistory[targetIndex];
       setLibrary({ navIndex: targetIndex });
 
-      if (target.type === 'folder') {
-        handleSelectSubfolder(target.path, false, undefined, true, false, true);
-      } else if (target.type === 'album') {
-        handleSelectAlbum(target.path, target.albumName!, target.images!, false, true);
-      }
+      handleSelectSubfolder(target.path, false, undefined, true, false, true);
     }
-  }, [handleSelectSubfolder, handleSelectAlbum]);
+  }, [handleSelectSubfolder]);
 
   const handleNavForward = useCallback(async () => {
     const { navHistory, navIndex, setLibrary } = useLibraryStore.getState();
@@ -527,13 +470,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       const target = navHistory[targetIndex];
       setLibrary({ navIndex: targetIndex });
 
-      if (target.type === 'folder') {
-        handleSelectSubfolder(target.path, false, undefined, true, false, true);
-      } else if (target.type === 'album') {
-        handleSelectAlbum(target.path, target.albumName!, target.images!, false, true);
-      }
+      handleSelectSubfolder(target.path, false, undefined, true, false, true);
     }
-  }, [handleSelectSubfolder, handleSelectAlbum]);
+  }, [handleSelectSubfolder]);
 
   const handleOpenFolder = useCallback(async () => {
     const { appSettings, handleSettingsChange } = useSettingsStore.getState();
@@ -636,40 +575,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         if (!nothingOpenedSince()) return;
       }
 
-      if (pathToSelect && pathToSelect.startsWith('Album: ')) {
-        const activeAlbumId = folderState?.activeAlbumId;
-        if (activeAlbumId) {
-          try {
-            const albumTree: any = await invoke(Invokes.GetAlbums);
-            setLibrary({ albumTree });
-
-            const findObj = (nodes: any[]): any => {
-              for (const n of nodes) {
-                if (n.id === activeAlbumId) return n;
-                if (n.type === 'group') {
-                  const f = findObj(n.children);
-                  if (f) return f;
-                }
-              }
-              return null;
-            };
-
-            const album = findObj(albumTree);
-            if (album) {
-              await handleSelectAlbum(album.id, album.name, album.images);
-            } else {
-              await handleSelectSubfolder(rootFolders[0], false, undefined, false);
-            }
-          } catch (e) {
-            console.error('Failed to restore album session:', e);
-            await handleSelectSubfolder(rootFolders[0], false, undefined, false);
-          }
-        } else {
-          await handleSelectSubfolder(rootFolders[0], false, undefined, false);
-        }
-      } else {
-        await handleSelectSubfolder(pathToSelect, false, preloadedImages, false);
-      }
+      await handleSelectSubfolder(pathToSelect, false, preloadedImages, false);
     };
 
     restore().catch((err) => {
@@ -685,7 +591,6 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     handleBackToLibrary,
     handleImageSelect,
     handleSelectSubfolder,
-    handleSelectAlbum,
     handleOpenFolder,
     handleNavBack,
     handleNavForward,

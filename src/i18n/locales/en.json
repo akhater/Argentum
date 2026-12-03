@@ -166,39 +166,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(Empty Group)"
-    },
-    "albumIcons": {
-      "automotive": "Automotive",
-      "default": "Folder (Default)",
-      "favorites": "Favorites",
-      "featured": "Featured",
-      "locations": "Locations",
-      "nature": "Nature",
-      "people": "People",
-      "person": "Person",
-      "photography": "Photography",
-      "portfolio": "Portfolio",
-      "summer": "Summer",
-      "travel": "Travel"
-    },
-    "albums": {
-      "alreadyAtRoot": "Already at Root",
-      "alreadyHere": "Already Here",
-      "confirmDeleteAlbum": "Confirm Delete Album",
-      "confirmDeleteGroupEmpty": "Confirm Delete Album Group",
-      "confirmDeleteGroupNested": "Confirm Delete Group & All Nested Albums",
-      "deleteAlbum": "Delete Album",
-      "deleteGroup": "Delete Group",
-      "moveHere": "Move Here",
-      "moveTo": "Move To...",
-      "newAlbum": "New Album",
-      "newGroup": "New Group",
-      "renameAlbum": "Rename Album",
-      "renameGroup": "Rename Group",
-      "rootDir": "Root Directory"
-    },
     "colors": {
       "blue": "Blue",
       "green": "Green",
@@ -258,8 +225,6 @@
       "unpin": "Unpin Folder"
     },
     "library": {
-      "addCopiedToAlbum_one": "Add copied image to album",
-      "addCopiedToAlbum_other": "Add {{count}} copied images to album",
       "deleteRejected": "Delete Rejected Images",
       "refreshView": "Refresh View"
     },
@@ -275,7 +240,6 @@
       "shortcutsHeading": "SHORTCUTS"
     },
     "thumbnail": {
-      "addToAlbum": "Add to Album",
       "autoAdjust_one": "Auto Adjust Image",
       "autoAdjust_other": "Auto Adjust Images",
       "autoLensCorrection_one": "Auto Lens Correction",
@@ -299,12 +263,9 @@
       "duplicateImage": "Duplicate Image",
       "exportImage_one": "Export Image",
       "exportImage_other": "Export {{count}} Images",
-      "noAlbums": "No Albums Available",
       "pasteAdjustments_one": "Paste Adjustments",
       "pasteAdjustments_other": "Paste Adjustments to {{count}} Images",
       "physicalCopy": "Physical Copy",
-      "removeFromAlbum_one": "Remove from Album",
-      "removeFromAlbum_other": "Remove {{count}} Images from Album",
       "renameImage_one": "Rename Image",
       "renameImage_other": "Rename {{count}} Images",
       "resetAdjustments_one": "Reset Adjustments",
@@ -317,7 +278,6 @@
     "toasts": {
       "couldNotShowExplorer": "Could not show file in explorer: {{err}}",
       "couldNotShowFolder": "Could not show folder: {{err}}",
-      "failedAddToAlbum": "Failed to add to album: {{err}}",
       "failedApplyAuto": "Failed to apply auto adjustments: {{err}}",
       "failedChangeIcon": "Failed to change icon: {{err}}",
       "failedCopy": "Failed to copy files: {{err}}",
@@ -327,8 +287,21 @@
       "failedDuplicate": "Failed to duplicate file: {{err}}",
       "failedMove": "Failed to move files: {{err}}",
       "failedMoveError": "Failed to move: {{err}}",
-      "failedMoveInvalid": "Failed to move: Target group not found or invalid.",
-      "failedRemoveImages": "Failed to remove images: {{err}}"
+      "failedMoveInvalid": "Failed to move: Target group not found or invalid."
+    },
+    "folderIcons": {
+      "automotive": "Automotive",
+      "default": "Folder (Default)",
+      "favorites": "Favorites",
+      "featured": "Featured",
+      "locations": "Locations",
+      "nature": "Nature",
+      "people": "People",
+      "person": "Person",
+      "photography": "Photography",
+      "portfolio": "Portfolio",
+      "summer": "Summer",
+      "travel": "Travel"
     }
   },
   "editor": {
@@ -1005,7 +978,6 @@
     },
     "folders": {
       "addFolder": "Add folder",
-      "albumsEmpty": "Right-click to create an album.",
       "collapseSection": "Collapse {{section}}",
       "expandSection": "Expand {{section}}",
       "loading": "Loading folders...",
@@ -1013,7 +985,6 @@
       "openFolderInstruction": "Open a folder to see its structure.",
       "searchPlaceholder": "Search folders...",
       "sections": {
-        "albums": "Albums",
         "folders": "Folders",
         "pinned": "Pinned"
       },
@@ -1274,17 +1245,11 @@
       "selectNone": "Select None",
       "title": "Copy & Paste Settings"
     },
-    "createAlbum": {
-      "placeholder": "Enter album name..."
-    },
     "createFolder": {
       "cancel": "Cancel",
       "create": "Create",
       "placeholder": "Enter folder name...",
       "title": "Create New Folder"
-    },
-    "createGroup": {
-      "placeholder": "Enter group name..."
     },
     "culling": {
       "actionDelete": "Move to Trash",
@@ -1459,9 +1424,6 @@
       "stitchingProgress": "Stitching Panorama",
       "title": "Stitch Panorama"
     },
-    "renameAlbum": {
-      "placeholder": "Enter new album name..."
-    },
     "renameFile": {
       "cancel": "Cancel",
       "fileNamingTemplate": "File Naming Template",
@@ -1478,9 +1440,6 @@
       "placeholder": "Enter new folder name...",
       "save": "Save",
       "title": "Rename Folder"
-    },
-    "renameGroup": {
-      "placeholder": "Enter new group name..."
     },
     "transform": {
       "amount": "Amount",

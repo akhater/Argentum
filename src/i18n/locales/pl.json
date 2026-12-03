@@ -165,39 +165,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(Pusta grupa)"
-    },
-    "albumIcons": {
-      "automotive": "Motoryzacja",
-      "default": "Folder (Domyślny)",
-      "favorites": "Ulubione",
-      "featured": "Wyróżnione",
-      "locations": "Lokalizacje",
-      "nature": "Natura",
-      "people": "Ludzie",
-      "person": "Osoba",
-      "photography": "Fotografia",
-      "portfolio": "Portfolio",
-      "summer": "Lato",
-      "travel": "Podróże"
-    },
-    "albums": {
-      "alreadyAtRoot": "Już w katalogu głównym",
-      "alreadyHere": "Już tutaj",
-      "confirmDeleteAlbum": "Potwierdź usunięcie albumu",
-      "confirmDeleteGroupEmpty": "Potwierdź usunięcie grupy albumów",
-      "confirmDeleteGroupNested": "Potwierdź usunięcie grupy i wszystkich albumów wewnątrz",
-      "deleteAlbum": "Usuń album",
-      "deleteGroup": "Usuń grupę",
-      "moveHere": "Przenieś tutaj",
-      "moveTo": "Przenieś do...",
-      "newAlbum": "Nowy album",
-      "newGroup": "Nowa grupa",
-      "renameAlbum": "Zmień nazwę albumu",
-      "renameGroup": "Zmień nazwę grupy",
-      "rootDir": "Katalog główny"
-    },
     "colors": {
       "blue": "Niebieski",
       "green": "Zielony",
@@ -263,10 +230,6 @@
       "unpin": "Odepnij folder"
     },
     "library": {
-      "addCopiedToAlbum_few": "Dodaj {{count}} skopiowane obrazy do albumu",
-      "addCopiedToAlbum_many": "Dodaj {{count}} skopiowanych obrazów do albumu",
-      "addCopiedToAlbum_one": "Dodaj skopiowany obraz do albumu",
-      "addCopiedToAlbum_other": "Dodaj {{count}} skopiowanych obrazów do albumu",
       "deleteRejected": "Usuń odrzucone obrazy",
       "refreshView": "Odśwież widok"
     },
@@ -282,7 +245,6 @@
       "shortcutsHeading": "SKRÓTY"
     },
     "thumbnail": {
-      "addToAlbum": "Dodaj do albumu",
       "autoAdjust_few": "Auto-korekta obrazów",
       "autoAdjust_many": "Auto-korekta obrazów",
       "autoAdjust_one": "Auto-korekta obrazu",
@@ -322,16 +284,11 @@
       "exportImage_many": "Eksportuj {{count}} obrazów",
       "exportImage_one": "Eksportuj obraz",
       "exportImage_other": "Eksportuj {{count}} obrazów",
-      "noAlbums": "Brak dostępnych albumów",
       "pasteAdjustments_few": "Wklej ustawienia do {{count}} obrazów",
       "pasteAdjustments_many": "Wklej ustawienia do {{count}} obrazów",
       "pasteAdjustments_one": "Wklej ustawienia",
       "pasteAdjustments_other": "Wklej ustawienia do {{count}} obrazów",
       "physicalCopy": "Kopia fizyczna",
-      "removeFromAlbum_few": "Usuń {{count}} obrazy z albumu",
-      "removeFromAlbum_many": "Usuń {{count}} obrazów z albumu",
-      "removeFromAlbum_one": "Usuń z albumu",
-      "removeFromAlbum_other": "Usuń {{count}} obrazów z albumu",
       "renameImage_few": "Zmień nazwy {{count}} obrazów",
       "renameImage_many": "Zmień nazwy {{count}} obrazów",
       "renameImage_one": "Zmień nazwę obrazu",
@@ -350,7 +307,6 @@
     "toasts": {
       "couldNotShowExplorer": "Nie można pokazać pliku w eksploratorze: {{err}}",
       "couldNotShowFolder": "Nie można pokazać folderu: {{err}}",
-      "failedAddToAlbum": "Nie udało się dodać do albumu: {{err}}",
       "failedApplyAuto": "Nie udało się zastosować auto-korekty: {{err}}",
       "failedChangeIcon": "Nie udało się zmienić ikony: {{err}}",
       "failedCopy": "Nie udało się skopiować plików: {{err}}",
@@ -360,8 +316,21 @@
       "failedDuplicate": "Nie udało się zduplikować pliku: {{err}}",
       "failedMove": "Nie udało się przenieść plików: {{err}}",
       "failedMoveError": "Nie udało się przenieść: {{err}}",
-      "failedMoveInvalid": "Nie udało się przenieść: Grupa docelowa nie znaleziona lub nieprawidłowa.",
-      "failedRemoveImages": "Nie udało się usunąć obrazów: {{err}}"
+      "failedMoveInvalid": "Nie udało się przenieść: Grupa docelowa nie znaleziona lub nieprawidłowa."
+    },
+    "folderIcons": {
+      "automotive": "Motoryzacja",
+      "default": "Folder (Domyślny)",
+      "favorites": "Ulubione",
+      "featured": "Wyróżnione",
+      "locations": "Lokalizacje",
+      "nature": "Natura",
+      "people": "Ludzie",
+      "person": "Osoba",
+      "photography": "Fotografia",
+      "portfolio": "Portfolio",
+      "summer": "Lato",
+      "travel": "Podróże"
     }
   },
   "editor": {
@@ -1054,7 +1023,6 @@
     },
     "folders": {
       "addFolder": "Dodaj folder",
-      "albumsEmpty": "Kliknij prawym przyciskiem, aby utworzyć album.",
       "collapseSection": "Zwiń {{section}}",
       "expandSection": "Rozwiń {{section}}",
       "loading": "Wczytywanie folderów...",
@@ -1062,7 +1030,6 @@
       "openFolderInstruction": "Otwórz folder, aby zobaczyć jego strukturę.",
       "searchPlaceholder": "Szukaj folderów...",
       "sections": {
-        "albums": "Albumy",
         "folders": "Foldery",
         "pinned": "Przypięte"
       },
@@ -1330,17 +1297,11 @@
       "selectNone": "Odznacz wszystko",
       "title": "Kopiuj i Wklej Ustawienia"
     },
-    "createAlbum": {
-      "placeholder": "Wpisz nazwę albumu..."
-    },
     "createFolder": {
       "cancel": "Anuluj",
       "create": "Utwórz",
       "placeholder": "Wpisz nazwę folderu...",
       "title": "Utwórz nowy folder"
-    },
-    "createGroup": {
-      "placeholder": "Wpisz nazwę grupy..."
     },
     "culling": {
       "actionDelete": "Przenieś do kosza",
@@ -1527,9 +1488,6 @@
       "stitchingProgress": "Składanie panoramy",
       "title": "Złóż panoramę"
     },
-    "renameAlbum": {
-      "placeholder": "Wpisz nową nazwę albumu..."
-    },
     "renameFile": {
       "cancel": "Anuluj",
       "fileNamingTemplate": "Szablon nazywania plików",
@@ -1548,9 +1506,6 @@
       "placeholder": "Wpisz nową nazwę folderu...",
       "save": "Zapisz",
       "title": "Zmień nazwę folderu"
-    },
-    "renameGroup": {
-      "placeholder": "Wpisz nową nazwę grupy..."
     },
     "transform": {
       "amount": "Ilość",

@@ -165,39 +165,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(Leere Gruppe)"
-    },
-    "albumIcons": {
-      "automotive": "Automobil",
-      "default": "Ordner (Standard)",
-      "favorites": "Favoriten",
-      "featured": "Empfohlen",
-      "locations": "Orte",
-      "nature": "Natur",
-      "people": "Menschen",
-      "person": "Person",
-      "photography": "Fotografie",
-      "portfolio": "Portfolio",
-      "summer": "Sommer",
-      "travel": "Reisen"
-    },
-    "albums": {
-      "alreadyAtRoot": "Bereits im Stammverzeichnis",
-      "alreadyHere": "Bereits hier",
-      "confirmDeleteAlbum": "Album löschen bestätigen",
-      "confirmDeleteGroupEmpty": "Albumgruppe löschen bestätigen",
-      "confirmDeleteGroupNested": "Gruppe & alle verschachtelten Alben löschen",
-      "deleteAlbum": "Album löschen",
-      "deleteGroup": "Gruppe löschen",
-      "moveHere": "Hierher verschieben",
-      "moveTo": "Verschieben nach...",
-      "newAlbum": "Neues Album",
-      "newGroup": "Neue Gruppe",
-      "renameAlbum": "Album umbenennen",
-      "renameGroup": "Gruppe umbenennen",
-      "rootDir": "Stammverzeichnis"
-    },
     "colors": {
       "blue": "Blau",
       "green": "Grün",
@@ -257,8 +224,6 @@
       "unpin": "Ordner lösen"
     },
     "library": {
-      "addCopiedToAlbum_one": "Kopiertes Bild zum Album hinzufügen",
-      "addCopiedToAlbum_other": "{{count}} kopierte Bilder zum Album hinzufügen",
       "deleteRejected": "Abgelehnte Bilder löschen",
       "refreshView": "Ansicht aktualisieren"
     },
@@ -274,7 +239,6 @@
       "shortcutsHeading": "TASTENKÜRZEL"
     },
     "thumbnail": {
-      "addToAlbum": "Zu Album hinzufügen",
       "autoAdjust_one": "Bild autom. anpassen",
       "autoAdjust_other": "Bilder autom. anpassen",
       "autoLensCorrection_one": "Autom. Objektivkorrektur",
@@ -298,12 +262,9 @@
       "duplicateImage": "Bild duplizieren",
       "exportImage_one": "Bild exportieren",
       "exportImage_other": "{{count}} Bilder exportieren",
-      "noAlbums": "Keine Alben verfügbar",
       "pasteAdjustments_one": "Einstellungen einfügen",
       "pasteAdjustments_other": "Einstellungen in {{count}} Bilder einfügen",
       "physicalCopy": "Physische Kopie",
-      "removeFromAlbum_one": "Aus Album entfernen",
-      "removeFromAlbum_other": "{{count}} Bilder aus Album entfernen",
       "renameImage_one": "Bild umbenennen",
       "renameImage_other": "{{count}} Bilder umbenennen",
       "resetAdjustments_one": "Einstellungen zurücksetzen",
@@ -316,7 +277,6 @@
     "toasts": {
       "couldNotShowExplorer": "Datei konnte nicht im Explorer angezeigt werden: {{err}}",
       "couldNotShowFolder": "Ordner konnte nicht angezeigt werden: {{err}}",
-      "failedAddToAlbum": "Fehler beim Hinzufügen zum Album: {{err}}",
       "failedApplyAuto": "Fehler bei der autom. Anpassung: {{err}}",
       "failedChangeIcon": "Fehler beim Ändern des Symbols: {{err}}",
       "failedCopy": "Dateien kopieren fehlgeschlagen: {{err}}",
@@ -326,8 +286,21 @@
       "failedDuplicate": "Datei duplizieren fehlgeschlagen: {{err}}",
       "failedMove": "Dateien verschieben fehlgeschlagen: {{err}}",
       "failedMoveError": "Verschieben fehlgeschlagen: {{err}}",
-      "failedMoveInvalid": "Verschieben fehlgeschlagen: Zielgruppe nicht gefunden oder ungültig.",
-      "failedRemoveImages": "Bilder entfernen fehlgeschlagen: {{err}}"
+      "failedMoveInvalid": "Verschieben fehlgeschlagen: Zielgruppe nicht gefunden oder ungültig."
+    },
+    "folderIcons": {
+      "automotive": "Automobil",
+      "default": "Ordner (Standard)",
+      "favorites": "Favoriten",
+      "featured": "Empfohlen",
+      "locations": "Orte",
+      "nature": "Natur",
+      "people": "Menschen",
+      "person": "Person",
+      "photography": "Fotografie",
+      "portfolio": "Portfolio",
+      "summer": "Sommer",
+      "travel": "Reisen"
     }
   },
   "editor": {
@@ -1004,7 +977,6 @@
     },
     "folders": {
       "addFolder": "Ordner hinzufügen",
-      "albumsEmpty": "Rechtsklick, um ein Album zu erstellen.",
       "collapseSection": "{{section}} minimieren",
       "expandSection": "{{section}} erweitern",
       "loading": "Ordner werden geladen...",
@@ -1012,7 +984,6 @@
       "openFolderInstruction": "Einen Ordner öffnen, um die Struktur zu sehen.",
       "searchPlaceholder": "Ordner durchsuchen...",
       "sections": {
-        "albums": "Alben",
         "folders": "Ordner",
         "pinned": "Angeheftet"
       },
@@ -1272,17 +1243,11 @@
       "selectNone": "Keine auswählen",
       "title": "Einstellungen kopieren & einfügen"
     },
-    "createAlbum": {
-      "placeholder": "Albumnamen eingeben..."
-    },
     "createFolder": {
       "cancel": "Abbrechen",
       "create": "Erstellen",
       "placeholder": "Ordnernamen eingeben...",
       "title": "Neuen Ordner erstellen"
-    },
-    "createGroup": {
-      "placeholder": "Gruppennamen eingeben..."
     },
     "culling": {
       "actionDelete": "In den Papierkorb verschieben",
@@ -1457,9 +1422,6 @@
       "stitchingProgress": "Panorama wird zusammengefügt",
       "title": "Panorama zusammenfügen"
     },
-    "renameAlbum": {
-      "placeholder": "Neuen Albumnamen eingeben..."
-    },
     "renameFile": {
       "cancel": "Abbrechen",
       "fileNamingTemplate": "Dateibenennungsvorlage",
@@ -1476,9 +1438,6 @@
       "placeholder": "Neuen Ordnernamen eingeben...",
       "save": "Speichern",
       "title": "Ordner umbenennen"
-    },
-    "renameGroup": {
-      "placeholder": "Neuen Gruppennamen eingeben..."
     },
     "transform": {
       "amount": "Betrag",

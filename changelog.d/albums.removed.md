@@ -1,0 +1,1 @@
+- Albums. Nothing in the window could create or show one, so "Add to Album" and the album code are gone; Shoebox is the library. An existing albums file is left on disk, unread, and an album that was left open opens the first folder instead.

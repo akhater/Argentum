@@ -165,39 +165,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(빈 그룹)"
-    },
-    "albumIcons": {
-      "automotive": "자동차",
-      "default": "폴더 (기본값)",
-      "favorites": "즐겨찾기",
-      "featured": "추천",
-      "locations": "위치",
-      "nature": "자연",
-      "people": "인물",
-      "person": "사람",
-      "photography": "사진",
-      "portfolio": "포트폴리오",
-      "summer": "여름",
-      "travel": "여행"
-    },
-    "albums": {
-      "alreadyAtRoot": "이미 루트에 있음",
-      "alreadyHere": "이미 여기에 있음",
-      "confirmDeleteAlbum": "앨범 삭제 확인",
-      "confirmDeleteGroupEmpty": "앨범 그룹 삭제 확인",
-      "confirmDeleteGroupNested": "그룹 및 모든 하위 앨범 삭제 확인",
-      "deleteAlbum": "앨범 삭제",
-      "deleteGroup": "그룹 삭제",
-      "moveHere": "여기로 이동",
-      "moveTo": "이동 위치...",
-      "newAlbum": "새 앨범",
-      "newGroup": "새 그룹",
-      "renameAlbum": "앨범 이름 변경",
-      "renameGroup": "그룹 이름 변경",
-      "rootDir": "루트 디렉터리"
-    },
     "colors": {
       "blue": "파랑",
       "green": "초록",
@@ -257,8 +224,6 @@
       "unpin": "폴더 고정 해제"
     },
     "library": {
-      "addCopiedToAlbum_one": "복사한 이미지를 앨범에 추가",
-      "addCopiedToAlbum_other": "복사한 이미지 {{count}}개를 앨범에 추가",
       "deleteRejected": "거부된 이미지 삭제",
       "refreshView": "보기 새로고침"
     },
@@ -274,7 +239,6 @@
       "shortcutsHeading": "단축키"
     },
     "thumbnail": {
-      "addToAlbum": "앨범에 추가",
       "autoAdjust_one": "이미지 자동 조정",
       "autoAdjust_other": "이미지 자동 조정",
       "autoLensCorrection_one": "자동 렌즈 교정",
@@ -298,12 +262,9 @@
       "duplicateImage": "이미지 복제",
       "exportImage_one": "이미지 내보내기",
       "exportImage_other": "이미지 {{count}}개 내보내기",
-      "noAlbums": "사용 가능한 앨범 없음",
       "pasteAdjustments_one": "조정값 붙여넣기",
       "pasteAdjustments_other": "이미지 {{count}}개에 조정값 붙여넣기",
       "physicalCopy": "물리적 복사본",
-      "removeFromAlbum_one": "앨범에서 제거",
-      "removeFromAlbum_other": "앨범에서 이미지 {{count}}개 제거",
       "renameImage_one": "이미지 이름 변경",
       "renameImage_other": "이미지 {{count}}개 이름 변경",
       "resetAdjustments_one": "조정값 초기화",
@@ -316,7 +277,6 @@
     "toasts": {
       "couldNotShowExplorer": "탐색기에서 파일을 표시할 수 없습니다: {{err}}",
       "couldNotShowFolder": "폴더를 표시할 수 없습니다: {{err}}",
-      "failedAddToAlbum": "앨범에 추가하지 못했습니다: {{err}}",
       "failedApplyAuto": "자동 조정을 적용하지 못했습니다: {{err}}",
       "failedChangeIcon": "아이콘을 변경하지 못했습니다: {{err}}",
       "failedCopy": "파일을 복사하지 못했습니다: {{err}}",
@@ -326,8 +286,21 @@
       "failedDuplicate": "파일을 복제하지 못했습니다: {{err}}",
       "failedMove": "파일을 이동하지 못했습니다: {{err}}",
       "failedMoveError": "이동하지 못했습니다: {{err}}",
-      "failedMoveInvalid": "이동하지 못했습니다: 대상 그룹을 찾을 수 없거나 유효하지 않습니다.",
-      "failedRemoveImages": "이미지를 제거하지 못했습니다: {{err}}"
+      "failedMoveInvalid": "이동하지 못했습니다: 대상 그룹을 찾을 수 없거나 유효하지 않습니다."
+    },
+    "folderIcons": {
+      "automotive": "자동차",
+      "default": "폴더 (기본값)",
+      "favorites": "즐겨찾기",
+      "featured": "추천",
+      "locations": "위치",
+      "nature": "자연",
+      "people": "인물",
+      "person": "사람",
+      "photography": "사진",
+      "portfolio": "포트폴리오",
+      "summer": "여름",
+      "travel": "여행"
     }
   },
   "editor": {
@@ -1001,7 +974,6 @@
     },
     "folders": {
       "addFolder": "폴더 추가",
-      "albumsEmpty": "우클릭하여 앨범을 만드세요.",
       "collapseSection": "{{section}} 접기",
       "expandSection": "{{section}} 펼치기",
       "loading": "폴더 로딩 중...",
@@ -1009,7 +981,6 @@
       "openFolderInstruction": "폴더를 열어 구조를 확인하세요.",
       "searchPlaceholder": "폴더 검색...",
       "sections": {
-        "albums": "앨범",
         "folders": "폴더",
         "pinned": "고정됨"
       },
@@ -1268,17 +1239,11 @@
       "selectNone": "선택 해제",
       "title": "설정 복사 및 붙여넣기"
     },
-    "createAlbum": {
-      "placeholder": "앨범 이름 입력..."
-    },
     "createFolder": {
       "cancel": "취소",
       "create": "만들기",
       "placeholder": "폴더 이름 입력...",
       "title": "새 폴더 만들기"
-    },
-    "createGroup": {
-      "placeholder": "그룹 이름 입력..."
     },
     "culling": {
       "actionDelete": "휴지통으로 이동",
@@ -1453,9 +1418,6 @@
       "stitchingProgress": "파노라마 스티칭 중",
       "title": "파노라마 스티칭"
     },
-    "renameAlbum": {
-      "placeholder": "새 앨범 이름 입력..."
-    },
     "renameFile": {
       "cancel": "취소",
       "fileNamingTemplate": "파일 이름 템플릿",
@@ -1472,9 +1434,6 @@
       "placeholder": "새 폴더 이름 입력...",
       "save": "저장",
       "title": "폴더 이름 변경"
-    },
-    "renameGroup": {
-      "placeholder": "새 그룹 이름 입력..."
     },
     "transform": {
       "amount": "양",

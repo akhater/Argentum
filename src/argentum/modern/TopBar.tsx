@@ -161,7 +161,7 @@ export default function TopBar(props: TopBarProps) {
   };
 
   const fileName = selectedPath ? fileNameOf(selectedPath) : undefined;
-  const folderCrumbs = currentFolderPath && !currentFolderPath.startsWith('Album: ') ? crumbs(currentFolderPath) : [];
+  const folderCrumbs = currentFolderPath ? crumbs(currentFolderPath) : [];
   const toggle = (key: 'leftPanel' | 'filmstrip' | 'rightPanel') =>
     setUI((s) => ({ uiVisibility: { ...s.uiVisibility, [key]: !s.uiVisibility[key] } }));
   const canBack = navIndex > 0;

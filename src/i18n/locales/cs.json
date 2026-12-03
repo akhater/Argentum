@@ -164,39 +164,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(Prázdná skupina)"
-    },
-    "albumIcons": {
-      "automotive": "Automobily",
-      "default": "Složka (výchozí)",
-      "favorites": "Oblíbené",
-      "featured": "Vybrané",
-      "locations": "Místa",
-      "nature": "Příroda",
-      "people": "Lidé",
-      "person": "Osoba",
-      "photography": "Fotografie",
-      "portfolio": "Portfolio",
-      "summer": "Léto",
-      "travel": "Cestování"
-    },
-    "albums": {
-      "alreadyAtRoot": "Již v kořenovém adresáři",
-      "alreadyHere": "Již zde",
-      "confirmDeleteAlbum": "Potvrďte smazání alba",
-      "confirmDeleteGroupEmpty": "Potvrďte odstranění skupiny alb",
-      "confirmDeleteGroupNested": "Potvrďte smazání skupiny a všechna vnořená alba",
-      "deleteAlbum": "Smazat album",
-      "deleteGroup": "Smazat skupinu",
-      "moveHere": "Přesunout sem",
-      "moveTo": "Přesunout do...",
-      "newAlbum": "Nové album",
-      "newGroup": "Nová skupina",
-      "renameAlbum": "Přejmenovat album",
-      "renameGroup": "Přejmenovat skupinu",
-      "rootDir": "Kořenový adresář"
-    },
     "colors": {
       "blue": "Modrá",
       "green": "Zelená",
@@ -256,8 +223,6 @@
       "unpin": "Odepnout složku"
     },
     "library": {
-      "addCopiedToAlbum_one": "Přidat zkopírovaný snímek do alba",
-      "addCopiedToAlbum_other": "Přidat {{count}} zkopírovaných snímků do alba",
       "deleteRejected": "Smazat zamítnuté snímky",
       "refreshView": "Obnovit zobrazení"
     },
@@ -273,7 +238,6 @@
       "shortcutsHeading": "ZKRATKY"
     },
     "thumbnail": {
-      "addToAlbum": "Přidat do alba",
       "autoAdjust_one": "Automaticky upravit",
       "autoAdjust_other": "Automaticky upravit",
       "autoLensCorrection_one": "Auto korekce objektivu",
@@ -297,12 +261,9 @@
       "duplicateImage": "Duplikovat snímek",
       "exportImage_one": "Exportovat snímek",
       "exportImage_other": "Exportovat {{count}} snímků",
-      "noAlbums": "Nejsou k dispozici žádná alba",
       "pasteAdjustments_one": "Vložit úpravy",
       "pasteAdjustments_other": "Vložit úpravy do {{count}} snímků",
       "physicalCopy": "Fyzická kopie",
-      "removeFromAlbum_one": "Odebrat z alba",
-      "removeFromAlbum_other": "Odebrat {{count}} snímků z alba",
       "renameImage_one": "Přejmenovat snímek",
       "renameImage_other": "Přejmenovat {{count}} snímků",
       "resetAdjustments_one": "Obnovit úpravy",
@@ -317,7 +278,6 @@
     "toasts": {
       "couldNotShowExplorer": "Nelze zobrazit soubor v průzkumníku: {{err}}",
       "couldNotShowFolder": "Nelze zobrazit složku: {{err}}",
-      "failedAddToAlbum": "Nepodařilo se přidat do alba: {{err}}",
       "failedApplyAuto": "Nepodařilo se použít automatické úpravy: {{err}}",
       "failedChangeIcon": "Ikonu se nepodařilo změnit: {{err}}",
       "failedCopy": "Kopírování souborů se nezdařilo: {{err}}",
@@ -327,8 +287,21 @@
       "failedDuplicate": "Nepodařilo se duplikovat soubor: {{err}}",
       "failedMove": "Nepodařilo se přesunout soubory: {{err}}",
       "failedMoveError": "Přesun se nezdařil: {{err}}",
-      "failedMoveInvalid": "Přesun se nezdařil: Cílová skupina nebyla nalezena nebo je neplatná.",
-      "failedRemoveImages": "Nepodařilo se odstranit snímky: {{err}}"
+      "failedMoveInvalid": "Přesun se nezdařil: Cílová skupina nebyla nalezena nebo je neplatná."
+    },
+    "folderIcons": {
+      "automotive": "Automobily",
+      "default": "Složka (výchozí)",
+      "favorites": "Oblíbené",
+      "featured": "Vybrané",
+      "locations": "Místa",
+      "nature": "Příroda",
+      "people": "Lidé",
+      "person": "Osoba",
+      "photography": "Fotografie",
+      "portfolio": "Portfolio",
+      "summer": "Léto",
+      "travel": "Cestování"
     }
   },
   "editor": {
@@ -1007,7 +980,6 @@
     },
     "folders": {
       "addFolder": "Přidat složku",
-      "albumsEmpty": "Kliknutím pravým tlačítkem myši vytvoříte album.",
       "collapseSection": "Sbalit {{section}}",
       "expandSection": "Rozbalit {{section}}",
       "loading": "Načítání složek...",
@@ -1015,7 +987,6 @@
       "openFolderInstruction": "Otevřete složku a zobrazte její strukturu.",
       "searchPlaceholder": "Prohledat složky...",
       "sections": {
-        "albums": "Alba",
         "folders": "Složky",
         "pinned": "Připnuto"
       },
@@ -1277,17 +1248,11 @@
       "selectNone": "Vybrat žádné",
       "title": "Kopírovat a vložit nastavení"
     },
-    "createAlbum": {
-      "placeholder": "Zadejte název alba..."
-    },
     "createFolder": {
       "cancel": "Zrušit",
       "create": "Vytvořit",
       "placeholder": "Zadejte název složky...",
       "title": "Vytvořit novou složku"
-    },
-    "createGroup": {
-      "placeholder": "Zadejte název skupiny..."
     },
     "culling": {
       "actionDelete": "Přesunout do koše",
@@ -1462,9 +1427,6 @@
       "stitchingProgress": "Skládání panorama",
       "title": "Spojit panorama"
     },
-    "renameAlbum": {
-      "placeholder": "Zadejte název nového alba..."
-    },
     "renameFile": {
       "cancel": "Zrušit",
       "fileNamingTemplate": "Šablona pojmenování souborů",
@@ -1481,9 +1443,6 @@
       "placeholder": "Zadejte název nové složky...",
       "save": "Uložit",
       "title": "Přejmenovat složku"
-    },
-    "renameGroup": {
-      "placeholder": "Zadejte nový název skupiny..."
     },
     "transform": {
       "amount": "Míra",

@@ -44,7 +44,6 @@ import { useOsPlatform } from '../../hooks/useOsPlatform';
 import { RotateCcw } from 'lucide-react';
 import { useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { folderOnDisk } from '../../argentum/modern/folders';
 import { useAgTranslation } from '../../argentum/locales';
 import { RawDecoderSetting } from '../../argentum/RawDecoder';
 import { getWhiteBalanceMode, WhiteBalanceMode } from '../../utils/whiteBalance';
@@ -675,7 +674,7 @@ export default function SettingsPanel({
   };
 
   // The clear buttons work on the open folder and its subfolders, never on the disks in the folder column.
-  const openFolder = useLibraryStore((s) => folderOnDisk(s.currentFolderPath));
+  const openFolder = useLibraryStore((s) => s.currentFolderPath);
 
   const executeClearSidecars = async () => {
     setIsClearing(true);
@@ -949,521 +948,519 @@ export default function SettingsPanel({
                   className="space-y-10"
                 >
                   {cat === 'general' && (
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-8">
-                      {t('settings.general.title')}
-                    </Text>
-                    <div className="space-y-8">
-                      <SettingItem label={t('settings.general.theme')} description={t('settings.general.themeDesc')}>
-                        {/* Argentum: the Modern window's own palettes. */}
-                        <ModernThemeChoice />
-                      </SettingItem>
+                    <div className="p-6 bg-surface rounded-xl shadow-md">
+                      <Text variant={TextVariants.title} color={TextColors.accent} className="mb-8">
+                        {t('settings.general.title')}
+                      </Text>
+                      <div className="space-y-8">
+                        <SettingItem label={t('settings.general.theme')} description={t('settings.general.themeDesc')}>
+                          {/* Argentum: the Modern window's own palettes. */}
+                          <ModernThemeChoice />
+                        </SettingItem>
 
-                      <SettingItem label={t('settings.language')} description={t('settings.languageDesc')}>
-                        <Dropdown
-                          onChange={(value: any) => onSettingsChange({ ...appSettings, language: value })}
-                          options={[
-                            { value: 'en', label: 'English' },
-                            { value: 'ca', label: 'Català' },
-                            { value: 'de', label: 'Deutsch' },
-                            { value: 'es', label: 'Español' },
-                            { value: 'fr', label: 'Français' },
-                            { value: 'it', label: 'Italiano' },
-                            { value: 'nl', label: 'Nederlands' },
-                            { value: 'pl', label: 'Polski' },
-                            { value: 'pt', label: 'Português' },
-                            { value: 'ru', label: 'Русский' },
-                            { value: 'ja', label: '日本語' },
-                            { value: 'ko', label: '한국어' },
-                            { value: 'cs', label: 'Čeština' },
-                            { value: 'zh-CN', label: '简体中文' },
-                            { value: 'zh-TW', label: '繁體中文' },
-                          ]}
-                          value={appSettings?.language || 'en'}
-                          triggerClassName="bg-bg-primary"
-                        />
-                      </SettingItem>
-
-                      <div className="space-y-4">
-                        <SettingItem
-                          label={t('settings.general.xmpSync')}
-                          description={t('settings.general.xmpSyncDesc')}
-                        >
-                          <Switch
-                            checked={appSettings?.enableXmpSync ?? true}
-                            id="enable-xmp-sync-toggle"
-                            label={t('settings.general.enableXmpSync')}
-                            onChange={(checked) => {
-                              const newSettings = { ...appSettings, enableXmpSync: checked };
-                              if (!checked) {
-                                newSettings.createXmpIfMissing = false;
-                              }
-                              onSettingsChange(newSettings);
-                            }}
+                        <SettingItem label={t('settings.language')} description={t('settings.languageDesc')}>
+                          <Dropdown
+                            onChange={(value: any) => onSettingsChange({ ...appSettings, language: value })}
+                            options={[
+                              { value: 'en', label: 'English' },
+                              { value: 'ca', label: 'Català' },
+                              { value: 'de', label: 'Deutsch' },
+                              { value: 'es', label: 'Español' },
+                              { value: 'fr', label: 'Français' },
+                              { value: 'it', label: 'Italiano' },
+                              { value: 'nl', label: 'Nederlands' },
+                              { value: 'pl', label: 'Polski' },
+                              { value: 'pt', label: 'Português' },
+                              { value: 'ru', label: 'Русский' },
+                              { value: 'ja', label: '日本語' },
+                              { value: 'ko', label: '한국어' },
+                              { value: 'cs', label: 'Čeština' },
+                              { value: 'zh-CN', label: '简体中文' },
+                              { value: 'zh-TW', label: '繁體中文' },
+                            ]}
+                            value={appSettings?.language || 'en'}
+                            triggerClassName="bg-bg-primary"
                           />
                         </SettingItem>
 
-                        <AnimatePresence initial={false}>
-                          {(appSettings?.enableXmpSync ?? true) && (
-                            <motion.div
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: 'auto', opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              transition={{ duration: 0.3, ease: 'easeInOut' }}
-                              className="overflow-hidden"
-                            >
-                              <div className="pl-4 border-l-2 border-border-color ml-1">
-                                <SettingItem
-                                  label={t('settings.general.createXmp')}
-                                  description={t('settings.general.createXmpDesc')}
-                                >
-                                  <Switch
-                                    checked={appSettings?.createXmpIfMissing ?? false}
-                                    id="create-xmp-missing-toggle"
-                                    label={t('settings.general.createXmpMissing')}
-                                    onChange={(checked) =>
-                                      onSettingsChange({ ...appSettings, createXmpIfMissing: checked })
-                                    }
-                                  />
-                                </SettingItem>
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
+                        <div className="space-y-4">
+                          <SettingItem
+                            label={t('settings.general.xmpSync')}
+                            description={t('settings.general.xmpSyncDesc')}
+                          >
+                            <Switch
+                              checked={appSettings?.enableXmpSync ?? true}
+                              id="enable-xmp-sync-toggle"
+                              label={t('settings.general.enableXmpSync')}
+                              onChange={(checked) => {
+                                const newSettings = { ...appSettings, enableXmpSync: checked };
+                                if (!checked) {
+                                  newSettings.createXmpIfMissing = false;
+                                }
+                                onSettingsChange(newSettings);
+                              }}
+                            />
+                          </SettingItem>
 
-                      <SettingItem
-                        label={t('settings.general.neutralGreyCanvas')}
-                        description={t('settings.general.neutralGreyCanvasDesc')}
-                      >
-                        <Switch
-                          checked={appSettings?.editorNeutralGreyBg ?? false}
-                          id="neutral-grey-bg-toggle"
-                          label={t('settings.general.enableNeutralGreyCanvas')}
-                          onChange={(checked) => onSettingsChange({ ...appSettings, editorNeutralGreyBg: checked })}
-                        />
-                      </SettingItem>
+                          <AnimatePresence initial={false}>
+                            {(appSettings?.enableXmpSync ?? true) && (
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.3, ease: 'easeInOut' }}
+                                className="overflow-hidden"
+                              >
+                                <div className="pl-4 border-l-2 border-border-color ml-1">
+                                  <SettingItem
+                                    label={t('settings.general.createXmp')}
+                                    description={t('settings.general.createXmpDesc')}
+                                  >
+                                    <Switch
+                                      checked={appSettings?.createXmpIfMissing ?? false}
+                                      id="create-xmp-missing-toggle"
+                                      label={t('settings.general.createXmpMissing')}
+                                      onChange={(checked) =>
+                                        onSettingsChange({ ...appSettings, createXmpIfMissing: checked })
+                                      }
+                                    />
+                                  </SettingItem>
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
 
-                      <SettingItem
-                        label={t('settings.general.displayEditIcon')}
-                        description={t('settings.general.displayEditIconDesc')}
-                      >
-                        <Switch
-                          checked={appSettings?.displayEditIcon ?? true}
-                          id="display-edit-icon-toggle"
+                        <SettingItem
+                          label={t('settings.general.neutralGreyCanvas')}
+                          description={t('settings.general.neutralGreyCanvasDesc')}
+                        >
+                          <Switch
+                            checked={appSettings?.editorNeutralGreyBg ?? false}
+                            id="neutral-grey-bg-toggle"
+                            label={t('settings.general.enableNeutralGreyCanvas')}
+                            onChange={(checked) => onSettingsChange({ ...appSettings, editorNeutralGreyBg: checked })}
+                          />
+                        </SettingItem>
+
+                        <SettingItem
                           label={t('settings.general.displayEditIcon')}
-                          onChange={(checked) => onSettingsChange({ ...appSettings, displayEditIcon: checked })}
-                        />
-                      </SettingItem>
-
-                      <SettingItem
-                        label={t('settings.general.focusMode')}
-                        description={t('settings.general.focusModeDesc')}
-                      >
-                        <Switch
-                          checked={appSettings?.enableFocusMode ?? false}
-                          id="focus-mode-toggle"
-                          label={t('settings.general.enableFocusMode')}
-                          onChange={(checked) => onSettingsChange({ ...appSettings, enableFocusMode: checked })}
-                        />
-                      </SettingItem>
-
-                      <SettingItem
-                        label={t('settings.general.toolFocusMode')}
-                        description={t('settings.general.toolFocusModeDesc')}
-                      >
-                        <Switch
-                          checked={appSettings?.enableToolFocusMode ?? false}
-                          id="tool-focus-mode-toggle"
-                          label={t('settings.general.enableToolFocusMode')}
-                          onChange={(checked) => onSettingsChange({ ...appSettings, enableToolFocusMode: checked })}
-                        />
-                      </SettingItem>
-
-                      {/* Argentum: Kelvin is for every photo, so it is here, not on the white balance row. */}
-                      <SettingItem label={agT('settingsKelvin')} description={agT('settingsKelvinDesc')}>
-                        <Switch
-                          checked={getWhiteBalanceMode(appSettings) === WhiteBalanceMode.Kelvin}
-                          id="kelvin-toggle"
-                          label={t('adjustments.color.kelvinModeTooltip')}
-                          onChange={(checked) =>
-                            onSettingsChange({
-                              ...appSettings,
-                              whiteBalanceMode: checked ? WhiteBalanceMode.Kelvin : WhiteBalanceMode.Relative,
-                            })
-                          }
-                        />
-                      </SettingItem>
-
-                      <SettingItem label={t('settings.general.font')} description={t('settings.general.fontDesc')}>
-                        <Dropdown
-                          onChange={(value: any) => onSettingsChange({ ...appSettings, fontFamily: value })}
-                          options={fontOptions}
-                          value={appSettings?.fontFamily || 'poppins'}
-                          triggerClassName="bg-bg-primary"
-                        />
-                      </SettingItem>
-
-                      {osPlatform === 'linux' && (
-                        <SettingItem
-                          label={t('settings.general.nativeTitlebar')}
-                          description={t('settings.general.nativeTitlebarDesc')}
+                          description={t('settings.general.displayEditIconDesc')}
                         >
                           <Switch
-                            checked={appSettings?.decorations ?? false}
-                            id="native-titlebar-toggle"
-                            label={t('settings.general.enableOsTitlebar')}
-                            onChange={(checked) => {
-                              onSettingsChange({ ...appSettings, decorations: checked });
-                              getCurrentWindow().setDecorations(checked).catch(console.error);
-                            }}
+                            checked={appSettings?.displayEditIcon ?? true}
+                            id="display-edit-icon-toggle"
+                            label={t('settings.general.displayEditIcon')}
+                            onChange={(checked) => onSettingsChange({ ...appSettings, displayEditIcon: checked })}
                           />
                         </SettingItem>
-                      )}
+
+                        <SettingItem
+                          label={t('settings.general.focusMode')}
+                          description={t('settings.general.focusModeDesc')}
+                        >
+                          <Switch
+                            checked={appSettings?.enableFocusMode ?? false}
+                            id="focus-mode-toggle"
+                            label={t('settings.general.enableFocusMode')}
+                            onChange={(checked) => onSettingsChange({ ...appSettings, enableFocusMode: checked })}
+                          />
+                        </SettingItem>
+
+                        <SettingItem
+                          label={t('settings.general.toolFocusMode')}
+                          description={t('settings.general.toolFocusModeDesc')}
+                        >
+                          <Switch
+                            checked={appSettings?.enableToolFocusMode ?? false}
+                            id="tool-focus-mode-toggle"
+                            label={t('settings.general.enableToolFocusMode')}
+                            onChange={(checked) => onSettingsChange({ ...appSettings, enableToolFocusMode: checked })}
+                          />
+                        </SettingItem>
+
+                        {/* Argentum: Kelvin is for every photo, so it is here, not on the white balance row. */}
+                        <SettingItem label={agT('settingsKelvin')} description={agT('settingsKelvinDesc')}>
+                          <Switch
+                            checked={getWhiteBalanceMode(appSettings) === WhiteBalanceMode.Kelvin}
+                            id="kelvin-toggle"
+                            label={t('adjustments.color.kelvinModeTooltip')}
+                            onChange={(checked) =>
+                              onSettingsChange({
+                                ...appSettings,
+                                whiteBalanceMode: checked ? WhiteBalanceMode.Kelvin : WhiteBalanceMode.Relative,
+                              })
+                            }
+                          />
+                        </SettingItem>
+
+                        <SettingItem label={t('settings.general.font')} description={t('settings.general.fontDesc')}>
+                          <Dropdown
+                            onChange={(value: any) => onSettingsChange({ ...appSettings, fontFamily: value })}
+                            options={fontOptions}
+                            value={appSettings?.fontFamily || 'poppins'}
+                            triggerClassName="bg-bg-primary"
+                          />
+                        </SettingItem>
+
+                        {osPlatform === 'linux' && (
+                          <SettingItem
+                            label={t('settings.general.nativeTitlebar')}
+                            description={t('settings.general.nativeTitlebarDesc')}
+                          >
+                            <Switch
+                              checked={appSettings?.decorations ?? false}
+                              id="native-titlebar-toggle"
+                              label={t('settings.general.enableOsTitlebar')}
+                              onChange={(checked) => {
+                                onSettingsChange({ ...appSettings, decorations: checked });
+                                getCurrentWindow().setDecorations(checked).catch(console.error);
+                              }}
+                            />
+                          </SettingItem>
+                        )}
+                      </div>
                     </div>
-                  </div>
                   )}
 
                   {cat === 'ai' && (
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-8">
-                      {t('settings.processing.ai.title')}
-                    </Text>
-                    <Text className="mb-4">{t('settings.processing.ai.description')}</Text>
+                    <div className="p-6 bg-surface rounded-xl shadow-md">
+                      <Text variant={TextVariants.title} color={TextColors.accent} className="mb-8">
+                        {t('settings.processing.ai.title')}
+                      </Text>
+                      <Text className="mb-4">{t('settings.processing.ai.description')}</Text>
 
-                    <AiProviderSwitch selectedProvider={aiProvider} onProviderChange={handleProviderChange} />
+                      <AiProviderSwitch selectedProvider={aiProvider} onProviderChange={handleProviderChange} />
 
-                    <div className="mt-8">
-                      <AnimatePresence mode="wait">
-                        {aiProvider === 'cpu' && (
-                          <motion.div
-                            key="cpu"
-                            initial={{ opacity: 0, x: 10 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={{ opacity: 0, x: -10 }}
-                            transition={{ duration: 0.2 }}
-                          >
-                            <Text variant={TextVariants.heading}>{t('settings.processing.ai.cpu.title')}</Text>
-                            <Text className="mt-1">{t('settings.processing.ai.cpu.description')}</Text>
-                            <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
-                              <li>{t('settings.processing.ai.cpu.feature1')}</li>
-                              <li>{t('settings.processing.ai.cpu.feature2')}</li>
-                              <li>{t('settings.processing.ai.cpu.feature3')}</li>
-                            </Text>
-                          </motion.div>
-                        )}
-
-                        {aiProvider === 'ai-free' && (
-                          <motion.div
-                            key="ai-free"
-                            initial={{ opacity: 0, x: 10 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={{ opacity: 0, x: -10 }}
-                            transition={{ duration: 0.2 }}
-                          >
-                            <Text variant={TextVariants.heading}>{t('settings.processing.ai.aiFree.title')}</Text>
-                            <Text className="mt-1">{t('settings.processing.ai.aiFree.description')}</Text>
-                            <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
-                              <li>{t('settings.processing.ai.aiFree.feature1')}</li>
-                              <li>{t('settings.processing.ai.aiFree.feature2')}</li>
-                              <li>{t('settings.processing.ai.aiFree.feature3')}</li>
-                            </Text>
-                          </motion.div>
-                        )}
-
-                        {aiProvider === 'ai-connector' && (
-                          <motion.div
-                            key="ai-connector"
-                            initial={{ opacity: 0, x: 10 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={{ opacity: 0, x: -10 }}
-                            transition={{ duration: 0.2 }}
-                          >
-                            <div className="space-y-8">
-                              <div>
-                                <Text variant={TextVariants.heading}>
-                                  {t('settings.processing.ai.connector.title')}
-                                </Text>
-                                <Text className="mt-1">{t('settings.processing.ai.connector.description')}</Text>
-                                <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
-                                  <li>{t('settings.processing.ai.connector.feature1')}</li>
-                                  <li>{t('settings.processing.ai.connector.feature2')}</li>
-                                  <li>{t('settings.processing.ai.connector.feature3')}</li>
-                                </Text>
-                              </div>
-                              <SettingItem
-                                label={t('settings.processing.ai.connector.address')}
-                                description={t('settings.processing.ai.connector.addressDesc')}
-                              >
-                                <div className="flex items-center gap-2">
-                                  <Input
-                                    className="grow"
-                                    id="ai-connector-address"
-                                    onBlur={() =>
-                                      onSettingsChange({ ...appSettings, aiConnectorAddress: aiConnectorAddress })
-                                    }
-                                    onChange={(e: any) => setAiConnectorAddress(e.target.value)}
-                                    onKeyDown={(e: any) => e.stopPropagation()}
-                                    placeholder="127.0.0.1:8188"
-                                    type="text"
-                                    value={aiConnectorAddress}
-                                    bgClassName="bg-bg-primary"
-                                  />
-                                  <Button
-                                    className="w-32"
-                                    disabled={testStatus.testing || !aiConnectorAddress}
-                                    onClick={handleTestConnection}
-                                  >
-                                    {testStatus.testing
-                                      ? t('settings.processing.ai.connector.testing')
-                                      : t('settings.processing.ai.connector.test')}
-                                  </Button>
-                                </div>
-                                {testStatus.message && (
-                                  <Text
-                                    color={testStatus.success ? TextColors.success : TextColors.error}
-                                    className="mt-2 flex items-center gap-2"
-                                  >
-                                    {testStatus.success === true && <Wifi size={16} />}
-                                    {testStatus.success === false && <WifiOff size={16} />}
-                                    {testStatus.message}
-                                  </Text>
-                                )}
-                              </SettingItem>
-                            </div>
-                          </motion.div>
-                        )}
-
-                      </AnimatePresence>
-                    </div>
-                  </div>
-                  )}
-
-
-                  {!modern && (
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-8">
-                      {t('settings.tagging.title')}
-                    </Text>
-                    <div className="space-y-8">
-                      <div className="space-y-4">
-                        <SettingItem
-                          description={t('settings.tagging.aiTaggingDesc')}
-                          label={t('settings.tagging.aiTagging')}
-                        >
-                          <Switch
-                            checked={appSettings?.enableAiTagging ?? false}
-                            id="ai-tagging-toggle"
-                            label={t('settings.tagging.automaticAiTagging')}
-                            onChange={(checked) => onSettingsChange({ ...appSettings, enableAiTagging: checked })}
-                          />
-                        </SettingItem>
-
-                        <AnimatePresence>
-                          {(appSettings?.enableAiTagging ?? false) && (
+                      <div className="mt-8">
+                        <AnimatePresence mode="wait">
+                          {aiProvider === 'cpu' && (
                             <motion.div
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: 'auto', opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              transition={{ duration: 0.3, ease: 'easeInOut' }}
-                              className="overflow-hidden"
+                              key="cpu"
+                              initial={{ opacity: 0, x: 10 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: -10 }}
+                              transition={{ duration: 0.2 }}
                             >
-                              <div className="pl-4 border-l-2 border-border-color ml-1 space-y-8">
-                                <SettingItem
-                                  label={t('settings.tagging.maxAiTags')}
-                                  description={t('settings.tagging.maxAiTagsDesc')}
-                                >
-                                  <Slider
-                                    label={t('settings.tagging.amount')}
-                                    min={1}
-                                    max={20}
-                                    step={1}
-                                    value={appSettings?.aiTagCount ?? 10}
-                                    defaultValue={10}
-                                    onChange={(e: any) =>
-                                      onSettingsChange({ ...appSettings, aiTagCount: parseInt(e.target.value) })
-                                    }
-                                  />
-                                </SettingItem>
+                              <Text variant={TextVariants.heading}>{t('settings.processing.ai.cpu.title')}</Text>
+                              <Text className="mt-1">{t('settings.processing.ai.cpu.description')}</Text>
+                              <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
+                                <li>{t('settings.processing.ai.cpu.feature1')}</li>
+                                <li>{t('settings.processing.ai.cpu.feature2')}</li>
+                                <li>{t('settings.processing.ai.cpu.feature3')}</li>
+                              </Text>
+                            </motion.div>
+                          )}
 
+                          {aiProvider === 'ai-free' && (
+                            <motion.div
+                              key="ai-free"
+                              initial={{ opacity: 0, x: 10 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: -10 }}
+                              transition={{ duration: 0.2 }}
+                            >
+                              <Text variant={TextVariants.heading}>{t('settings.processing.ai.aiFree.title')}</Text>
+                              <Text className="mt-1">{t('settings.processing.ai.aiFree.description')}</Text>
+                              <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
+                                <li>{t('settings.processing.ai.aiFree.feature1')}</li>
+                                <li>{t('settings.processing.ai.aiFree.feature2')}</li>
+                                <li>{t('settings.processing.ai.aiFree.feature3')}</li>
+                              </Text>
+                            </motion.div>
+                          )}
+
+                          {aiProvider === 'ai-connector' && (
+                            <motion.div
+                              key="ai-connector"
+                              initial={{ opacity: 0, x: 10 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: -10 }}
+                              transition={{ duration: 0.2 }}
+                            >
+                              <div className="space-y-8">
+                                <div>
+                                  <Text variant={TextVariants.heading}>
+                                    {t('settings.processing.ai.connector.title')}
+                                  </Text>
+                                  <Text className="mt-1">{t('settings.processing.ai.connector.description')}</Text>
+                                  <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
+                                    <li>{t('settings.processing.ai.connector.feature1')}</li>
+                                    <li>{t('settings.processing.ai.connector.feature2')}</li>
+                                    <li>{t('settings.processing.ai.connector.feature3')}</li>
+                                  </Text>
+                                </div>
                                 <SettingItem
-                                  label={t('settings.tagging.customList')}
-                                  description={t('settings.tagging.customListDesc')}
+                                  label={t('settings.processing.ai.connector.address')}
+                                  description={t('settings.processing.ai.connector.addressDesc')}
                                 >
-                                  <div>
-                                    <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
-                                      <AnimatePresence>
-                                        {customAiTags.length > 0 ? (
-                                          customAiTags.map((tag: string) => (
-                                            <motion.div
-                                              key={tag}
-                                              layout
-                                              variants={shortcutTagVariants}
-                                              initial={false}
-                                              animate="visible"
-                                              exit="exit"
-                                              onClick={() => handleRemoveAiTag(tag)}
-                                              data-tooltip={t('settings.tagging.removeCustomTooltip', { tag })}
-                                              className="flex items-center gap-1 bg-surface px-2 py-1 rounded-sm group cursor-pointer"
-                                            >
-                                              <Text variant={TextVariants.label} color={TextColors.primary}>
-                                                {tag}
-                                              </Text>
-                                              <span className="rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
-                                                <X size={14} />
-                                              </span>
-                                            </motion.div>
-                                          ))
-                                        ) : (
-                                          <motion.span
-                                            key="no-ai-tags-placeholder"
-                                            initial={{ opacity: 0 }}
-                                            animate={{ opacity: 1 }}
-                                            exit={{ opacity: 0 }}
-                                            transition={{ duration: 0.2 }}
-                                          >
-                                            <Text className="px-1 select-none italic">
-                                              {t('settings.tagging.noCustomTags')}
-                                            </Text>
-                                          </motion.span>
-                                        )}
-                                      </AnimatePresence>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                      <div className="relative flex-1">
-                                        <Input
-                                          type="text"
-                                          value={newAiTag}
-                                          onChange={(e) => setNewAiTag(e.target.value)}
-                                          onKeyDown={handleAiTagInputKeyDown}
-                                          placeholder={t('settings.tagging.addCustomPlaceholder')}
-                                          className="pr-10"
-                                          bgClassName="bg-bg-primary"
-                                        />
-                                        <button
-                                          onClick={handleAddAiTag}
-                                          className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface"
-                                          data-tooltip={t('settings.tagging.addCustomTooltip')}
-                                        >
-                                          <Plus size={18} />
-                                        </button>
-                                      </div>
-                                      <button
-                                        onClick={() => onSettingsChange({ ...appSettings, customAiTags: [] })}
-                                        disabled={customAiTags.length === 0}
-                                        className="p-2 text-text-secondary hover:text-red-400 hover:bg-surface rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary disabled:hover:bg-transparent"
-                                        data-tooltip={t('settings.tagging.clearCustomTooltip')}
-                                      >
-                                        <Trash2 size={18} />
-                                      </button>
-                                    </div>
+                                  <div className="flex items-center gap-2">
+                                    <Input
+                                      className="grow"
+                                      id="ai-connector-address"
+                                      onBlur={() =>
+                                        onSettingsChange({ ...appSettings, aiConnectorAddress: aiConnectorAddress })
+                                      }
+                                      onChange={(e: any) => setAiConnectorAddress(e.target.value)}
+                                      onKeyDown={(e: any) => e.stopPropagation()}
+                                      placeholder="127.0.0.1:8188"
+                                      type="text"
+                                      value={aiConnectorAddress}
+                                      bgClassName="bg-bg-primary"
+                                    />
+                                    <Button
+                                      className="w-32"
+                                      disabled={testStatus.testing || !aiConnectorAddress}
+                                      onClick={handleTestConnection}
+                                    >
+                                      {testStatus.testing
+                                        ? t('settings.processing.ai.connector.testing')
+                                        : t('settings.processing.ai.connector.test')}
+                                    </Button>
                                   </div>
+                                  {testStatus.message && (
+                                    <Text
+                                      color={testStatus.success ? TextColors.success : TextColors.error}
+                                      className="mt-2 flex items-center gap-2"
+                                    >
+                                      {testStatus.success === true && <Wifi size={16} />}
+                                      {testStatus.success === false && <WifiOff size={16} />}
+                                      {testStatus.message}
+                                    </Text>
+                                  )}
                                 </SettingItem>
                               </div>
                             </motion.div>
                           )}
                         </AnimatePresence>
                       </div>
+                    </div>
+                  )}
 
-                      <SettingItem
-                        label={t('settings.tagging.shortcuts')}
-                        description={t('settings.tagging.shortcutsDesc')}
-                      >
-                        <div>
-                          <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
-                            <AnimatePresence>
-                              {taggingShortcuts.length > 0 ? (
-                                taggingShortcuts.map((shortcut: string) => (
-                                  <motion.div
-                                    key={shortcut}
-                                    layout
-                                    variants={shortcutTagVariants}
-                                    initial={false}
-                                    animate="visible"
-                                    exit="exit"
-                                    onClick={() => handleRemoveShortcut(shortcut)}
-                                    data-tooltip={t('settings.tagging.removeShortcutTooltip', { shortcut })}
-                                    className="flex items-center gap-1 bg-surface px-2 py-1 rounded-sm group cursor-pointer"
-                                  >
-                                    <Text variant={TextVariants.label} color={TextColors.primary}>
-                                      {shortcut}
-                                    </Text>
-                                    <span className="rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
-                                      <X size={14} />
-                                    </span>
-                                  </motion.div>
-                                ))
-                              ) : (
-                                <motion.span
-                                  key="no-shortcuts-placeholder"
-                                  initial={{ opacity: 0 }}
-                                  animate={{ opacity: 1 }}
-                                  exit={{ opacity: 0 }}
-                                  transition={{ duration: 0.2 }}
-                                  className="text-sm text-text-secondary italic px-1 select-none"
-                                >
-                                  {t('settings.tagging.noShortcuts')}
-                                </motion.span>
-                              )}
-                            </AnimatePresence>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <div className="relative flex-1">
-                              <Input
-                                type="text"
-                                value={newShortcut}
-                                onChange={(e) => setNewShortcut(e.target.value)}
-                                onKeyDown={handleInputKeyDown}
-                                placeholder={t('settings.tagging.addShortcutsPlaceholder')}
-                                className="pr-10"
-                                bgClassName="bg-bg-primary"
-                              />
-                              <button
-                                onClick={handleAddShortcut}
-                                className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface"
-                                data-tooltip={t('settings.tagging.addShortcutTooltip')}
+                  {!modern && (
+                    <div className="p-6 bg-surface rounded-xl shadow-md">
+                      <Text variant={TextVariants.title} color={TextColors.accent} className="mb-8">
+                        {t('settings.tagging.title')}
+                      </Text>
+                      <div className="space-y-8">
+                        <div className="space-y-4">
+                          <SettingItem
+                            description={t('settings.tagging.aiTaggingDesc')}
+                            label={t('settings.tagging.aiTagging')}
+                          >
+                            <Switch
+                              checked={appSettings?.enableAiTagging ?? false}
+                              id="ai-tagging-toggle"
+                              label={t('settings.tagging.automaticAiTagging')}
+                              onChange={(checked) => onSettingsChange({ ...appSettings, enableAiTagging: checked })}
+                            />
+                          </SettingItem>
+
+                          <AnimatePresence>
+                            {(appSettings?.enableAiTagging ?? false) && (
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.3, ease: 'easeInOut' }}
+                                className="overflow-hidden"
                               >
-                                <Plus size={18} />
+                                <div className="pl-4 border-l-2 border-border-color ml-1 space-y-8">
+                                  <SettingItem
+                                    label={t('settings.tagging.maxAiTags')}
+                                    description={t('settings.tagging.maxAiTagsDesc')}
+                                  >
+                                    <Slider
+                                      label={t('settings.tagging.amount')}
+                                      min={1}
+                                      max={20}
+                                      step={1}
+                                      value={appSettings?.aiTagCount ?? 10}
+                                      defaultValue={10}
+                                      onChange={(e: any) =>
+                                        onSettingsChange({ ...appSettings, aiTagCount: parseInt(e.target.value) })
+                                      }
+                                    />
+                                  </SettingItem>
+
+                                  <SettingItem
+                                    label={t('settings.tagging.customList')}
+                                    description={t('settings.tagging.customListDesc')}
+                                  >
+                                    <div>
+                                      <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
+                                        <AnimatePresence>
+                                          {customAiTags.length > 0 ? (
+                                            customAiTags.map((tag: string) => (
+                                              <motion.div
+                                                key={tag}
+                                                layout
+                                                variants={shortcutTagVariants}
+                                                initial={false}
+                                                animate="visible"
+                                                exit="exit"
+                                                onClick={() => handleRemoveAiTag(tag)}
+                                                data-tooltip={t('settings.tagging.removeCustomTooltip', { tag })}
+                                                className="flex items-center gap-1 bg-surface px-2 py-1 rounded-sm group cursor-pointer"
+                                              >
+                                                <Text variant={TextVariants.label} color={TextColors.primary}>
+                                                  {tag}
+                                                </Text>
+                                                <span className="rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
+                                                  <X size={14} />
+                                                </span>
+                                              </motion.div>
+                                            ))
+                                          ) : (
+                                            <motion.span
+                                              key="no-ai-tags-placeholder"
+                                              initial={{ opacity: 0 }}
+                                              animate={{ opacity: 1 }}
+                                              exit={{ opacity: 0 }}
+                                              transition={{ duration: 0.2 }}
+                                            >
+                                              <Text className="px-1 select-none italic">
+                                                {t('settings.tagging.noCustomTags')}
+                                              </Text>
+                                            </motion.span>
+                                          )}
+                                        </AnimatePresence>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <div className="relative flex-1">
+                                          <Input
+                                            type="text"
+                                            value={newAiTag}
+                                            onChange={(e) => setNewAiTag(e.target.value)}
+                                            onKeyDown={handleAiTagInputKeyDown}
+                                            placeholder={t('settings.tagging.addCustomPlaceholder')}
+                                            className="pr-10"
+                                            bgClassName="bg-bg-primary"
+                                          />
+                                          <button
+                                            onClick={handleAddAiTag}
+                                            className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface"
+                                            data-tooltip={t('settings.tagging.addCustomTooltip')}
+                                          >
+                                            <Plus size={18} />
+                                          </button>
+                                        </div>
+                                        <button
+                                          onClick={() => onSettingsChange({ ...appSettings, customAiTags: [] })}
+                                          disabled={customAiTags.length === 0}
+                                          className="p-2 text-text-secondary hover:text-red-400 hover:bg-surface rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary disabled:hover:bg-transparent"
+                                          data-tooltip={t('settings.tagging.clearCustomTooltip')}
+                                        >
+                                          <Trash2 size={18} />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </SettingItem>
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+
+                        <SettingItem
+                          label={t('settings.tagging.shortcuts')}
+                          description={t('settings.tagging.shortcutsDesc')}
+                        >
+                          <div>
+                            <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
+                              <AnimatePresence>
+                                {taggingShortcuts.length > 0 ? (
+                                  taggingShortcuts.map((shortcut: string) => (
+                                    <motion.div
+                                      key={shortcut}
+                                      layout
+                                      variants={shortcutTagVariants}
+                                      initial={false}
+                                      animate="visible"
+                                      exit="exit"
+                                      onClick={() => handleRemoveShortcut(shortcut)}
+                                      data-tooltip={t('settings.tagging.removeShortcutTooltip', { shortcut })}
+                                      className="flex items-center gap-1 bg-surface px-2 py-1 rounded-sm group cursor-pointer"
+                                    >
+                                      <Text variant={TextVariants.label} color={TextColors.primary}>
+                                        {shortcut}
+                                      </Text>
+                                      <span className="rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
+                                        <X size={14} />
+                                      </span>
+                                    </motion.div>
+                                  ))
+                                ) : (
+                                  <motion.span
+                                    key="no-shortcuts-placeholder"
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    exit={{ opacity: 0 }}
+                                    transition={{ duration: 0.2 }}
+                                    className="text-sm text-text-secondary italic px-1 select-none"
+                                  >
+                                    {t('settings.tagging.noShortcuts')}
+                                  </motion.span>
+                                )}
+                              </AnimatePresence>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="relative flex-1">
+                                <Input
+                                  type="text"
+                                  value={newShortcut}
+                                  onChange={(e) => setNewShortcut(e.target.value)}
+                                  onKeyDown={handleInputKeyDown}
+                                  placeholder={t('settings.tagging.addShortcutsPlaceholder')}
+                                  className="pr-10"
+                                  bgClassName="bg-bg-primary"
+                                />
+                                <button
+                                  onClick={handleAddShortcut}
+                                  className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface"
+                                  data-tooltip={t('settings.tagging.addShortcutTooltip')}
+                                >
+                                  <Plus size={18} />
+                                </button>
+                              </div>
+                              <button
+                                onClick={() => onSettingsChange({ ...appSettings, taggingShortcuts: [] })}
+                                disabled={taggingShortcuts.length === 0}
+                                className="p-2 text-text-secondary hover:text-red-400 hover:bg-surface rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary disabled:hover:bg-transparent"
+                                data-tooltip={t('settings.tagging.clearShortcutsTooltip')}
+                              >
+                                <Trash2 size={18} />
                               </button>
                             </div>
-                            <button
-                              onClick={() => onSettingsChange({ ...appSettings, taggingShortcuts: [] })}
-                              disabled={taggingShortcuts.length === 0}
-                              className="p-2 text-text-secondary hover:text-red-400 hover:bg-surface rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary disabled:hover:bg-transparent"
-                              data-tooltip={t('settings.tagging.clearShortcutsTooltip')}
-                            >
-                              <Trash2 size={18} />
-                            </button>
                           </div>
-                        </div>
-                      </SettingItem>
+                        </SettingItem>
 
-                      <div className="pt-8 border-t border-border-color">
-                        <div className="space-y-8">
-                          <DataActionItem
-                            buttonAction={handleClearAiTags}
-                            buttonText={t('settings.tagging.clearAiTagsButton')}
-                            description={t('settings.tagging.clearAiTagsDesc')}
-                            disabled={!openFolder}
-                            icon={<Trash2 size={16} className="mr-2" />}
-                            isProcessing={isClearingAiTags}
-                            message={aiTagsClearMessage}
-                            title={t('settings.tagging.clearAiTagsTitle')}
-                          />
-                          <DataActionItem
-                            buttonAction={handleClearTags}
-                            buttonText={t('settings.tagging.clearAiTagsButton')}
-                            description={t('settings.tagging.clearAllTagsDesc')}
-                            disabled={!openFolder}
-                            icon={<Trash2 size={16} className="mr-2" />}
-                            isProcessing={isClearingTags}
-                            message={tagsClearMessage}
-                            title={t('settings.tagging.clearAllTagsTitle')}
-                          />
+                        <div className="pt-8 border-t border-border-color">
+                          <div className="space-y-8">
+                            <DataActionItem
+                              buttonAction={handleClearAiTags}
+                              buttonText={t('settings.tagging.clearAiTagsButton')}
+                              description={t('settings.tagging.clearAiTagsDesc')}
+                              disabled={!openFolder}
+                              icon={<Trash2 size={16} className="mr-2" />}
+                              isProcessing={isClearingAiTags}
+                              message={aiTagsClearMessage}
+                              title={t('settings.tagging.clearAiTagsTitle')}
+                            />
+                            <DataActionItem
+                              buttonAction={handleClearTags}
+                              buttonText={t('settings.tagging.clearAiTagsButton')}
+                              description={t('settings.tagging.clearAllTagsDesc')}
+                              disabled={!openFolder}
+                              icon={<Trash2 size={16} className="mr-2" />}
+                              isProcessing={isClearingTags}
+                              message={tagsClearMessage}
+                              title={t('settings.tagging.clearAllTagsTitle')}
+                            />
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
                   )}
                 </motion.div>
               )}

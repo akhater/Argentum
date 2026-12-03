@@ -165,39 +165,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(Пустая группа)"
-    },
-    "albumIcons": {
-      "automotive": "Автомобили",
-      "default": "Папка (по умолчанию)",
-      "favorites": "Избранное",
-      "featured": "Рекомендуемое",
-      "locations": "Места",
-      "nature": "Природа",
-      "people": "Люди",
-      "person": "Человек",
-      "photography": "Фотография",
-      "portfolio": "Портфолио",
-      "summer": "Лето",
-      "travel": "Путешествия"
-    },
-    "albums": {
-      "alreadyAtRoot": "Уже в корневом каталоге",
-      "alreadyHere": "Уже здесь",
-      "confirmDeleteAlbum": "Подтвердить удаление альбома",
-      "confirmDeleteGroupEmpty": "Подтвердить удаление группы альбомов",
-      "confirmDeleteGroupNested": "Удалить группу и все вложенные альбомы",
-      "deleteAlbum": "Удалить альбом",
-      "deleteGroup": "Удалить группу",
-      "moveHere": "Переместить сюда",
-      "moveTo": "Переместить в...",
-      "newAlbum": "Новый альбом",
-      "newGroup": "Новая группа",
-      "renameAlbum": "Переименовать альбом",
-      "renameGroup": "Переименовать группу",
-      "rootDir": "Корневой каталог"
-    },
     "colors": {
       "blue": "Синий",
       "green": "Зеленый",
@@ -263,10 +230,6 @@
       "unpin": "Открепить папку"
     },
     "library": {
-      "addCopiedToAlbum_few": "Добавить {{count}} скопированных изображений в альбом",
-      "addCopiedToAlbum_many": "Добавить {{count}} скопированных изображений в альбом",
-      "addCopiedToAlbum_one": "Добавить {{count}} скопированное изображение в альбом",
-      "addCopiedToAlbum_other": "Добавить {{count}} скопированных изображений в альбом",
       "deleteRejected": "Удалить отклоненные снимки",
       "refreshView": "Обновить вид"
     },
@@ -282,7 +245,6 @@
       "shortcutsHeading": "БЫСТРЫЕ КЛАВИШИ"
     },
     "thumbnail": {
-      "addToAlbum": "Добавить в альбом",
       "autoAdjust_few": "Автонастройка изображений",
       "autoAdjust_many": "Автонастройка изображений",
       "autoAdjust_one": "Автонастройка изображения",
@@ -322,16 +284,11 @@
       "exportImage_many": "Экспортировать {{count}} изображений",
       "exportImage_one": "Экспортировать {{count}} изображение",
       "exportImage_other": "Экспортировать {{count}} изображений",
-      "noAlbums": "Нет доступных альбомов",
       "pasteAdjustments_few": "Вставить настройки для {{count}} изображений",
       "pasteAdjustments_many": "Вставить настройки для {{count}} изображений",
       "pasteAdjustments_one": "Вставить настройки для {{count}} изображения",
       "pasteAdjustments_other": "Вставить настройки для {{count}} изображений",
       "physicalCopy": "Физическая копия",
-      "removeFromAlbum_few": "Удалить {{count}} изображений из альбома",
-      "removeFromAlbum_many": "Удалить {{count}} изображений из альбома",
-      "removeFromAlbum_one": "Удалить {{count}} изображение из альбома",
-      "removeFromAlbum_other": "Удалить {{count}} изображений из альбома",
       "renameImage_few": "Переименовать {{count}} изображений",
       "renameImage_many": "Переименовать {{count}} изображений",
       "renameImage_one": "Переименовать {{count}} изображение",
@@ -350,7 +307,6 @@
     "toasts": {
       "couldNotShowExplorer": "Не удалось показать файл в проводнике: {{err}}",
       "couldNotShowFolder": "Не удалось показать папку: {{err}}",
-      "failedAddToAlbum": "Не удалось добавить в альбом: {{err}}",
       "failedApplyAuto": "Не удалось применить автонастройки: {{err}}",
       "failedChangeIcon": "Не удалось изменить значок: {{err}}",
       "failedCopy": "Не удалось скопировать файлы: {{err}}",
@@ -360,8 +316,21 @@
       "failedDuplicate": "Не удалось дублировать файл: {{err}}",
       "failedMove": "Не удалось переместить файлы: {{err}}",
       "failedMoveError": "Не удалось переместить: {{err}}",
-      "failedMoveInvalid": "Не удалось переместить: целевая группа не найдена или недействительна.",
-      "failedRemoveImages": "Не удалось удалить изображения: {{err}}"
+      "failedMoveInvalid": "Не удалось переместить: целевая группа не найдена или недействительна."
+    },
+    "folderIcons": {
+      "automotive": "Автомобили",
+      "default": "Папка (по умолчанию)",
+      "favorites": "Избранное",
+      "featured": "Рекомендуемое",
+      "locations": "Места",
+      "nature": "Природа",
+      "people": "Люди",
+      "person": "Человек",
+      "photography": "Фотография",
+      "portfolio": "Портфолио",
+      "summer": "Лето",
+      "travel": "Путешествия"
     }
   },
   "editor": {
@@ -1054,7 +1023,6 @@
     },
     "folders": {
       "addFolder": "Добавить папку",
-      "albumsEmpty": "Нажмите правой кнопкой мыши для создания альбома.",
       "collapseSection": "Свернуть {{section}}",
       "expandSection": "Развернуть {{section}}",
       "loading": "Загрузка папок...",
@@ -1062,7 +1030,6 @@
       "openFolderInstruction": "Откройте папку, чтобы просмотреть ее структуру.",
       "searchPlaceholder": "Поиск папок...",
       "sections": {
-        "albums": "Альбомы",
         "folders": "Папки",
         "pinned": "Закрепленные"
       },
@@ -1330,17 +1297,11 @@
       "selectNone": "Снять выделение",
       "title": "Копирование и вставка настроек"
     },
-    "createAlbum": {
-      "placeholder": "Введите название альбома..."
-    },
     "createFolder": {
       "cancel": "Отмена",
       "create": "Создать",
       "placeholder": "Введите название папки...",
       "title": "Создать новую папку"
-    },
-    "createGroup": {
-      "placeholder": "Введите название группы..."
     },
     "culling": {
       "actionDelete": "Переместить в корзину",
@@ -1527,9 +1488,6 @@
       "stitchingProgress": "Сшивание панорамы",
       "title": "Сборка панорамы"
     },
-    "renameAlbum": {
-      "placeholder": "Введите новое название альбома..."
-    },
     "renameFile": {
       "cancel": "Отмена",
       "fileNamingTemplate": "Шаблон именования файлов",
@@ -1548,9 +1506,6 @@
       "placeholder": "Введите новое имя папки...",
       "save": "Сохранить",
       "title": "Переименовать папку"
-    },
-    "renameGroup": {
-      "placeholder": "Введите новое название группы..."
     },
     "transform": {
       "amount": "Величина",

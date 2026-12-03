@@ -807,303 +807,6 @@ pub(crate) fn images_recursive(
     Ok(result_list)
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum AlbumItem {
-    Album {
-        id: String,
-        name: String,
-        icon: Option<String>,
-        images: Vec<String>,
-    },
-    Group {
-        id: String,
-        name: String,
-        icon: Option<String>,
-        children: Vec<AlbumItem>,
-    },
-}
-
-fn get_albums_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
-    let data_dir = app_handle
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?;
-    let albums_dir = data_dir.join("albums");
-    if !albums_dir.exists() {
-        fs::create_dir_all(&albums_dir).map_err(|e| e.to_string())?;
-    }
-    Ok(albums_dir.join("albums.json"))
-}
-
-pub fn sort_album_tree(items: &mut [AlbumItem]) {
-    items.sort_by(|a, b| {
-        let get_sort_key = |item: &AlbumItem| match item {
-            AlbumItem::Group { name, .. } => (0, name.to_lowercase()),
-            AlbumItem::Album { name, .. } => (1, name.to_lowercase()),
-        };
-
-        let key_a = get_sort_key(a);
-        let key_b = get_sort_key(b);
-
-        key_a.cmp(&key_b)
-    });
-
-    for item in items.iter_mut() {
-        if let AlbumItem::Group { children, .. } = item {
-            sort_album_tree(children);
-        }
-    }
-}
-
-#[tauri::command]
-pub fn get_albums(app_handle: AppHandle) -> Result<Vec<AlbumItem>, String> {
-    read_albums(&get_albums_path(&app_handle)?)
-}
-
-fn read_albums(path: &Path) -> Result<Vec<AlbumItem>, String> {
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let mut items: Vec<AlbumItem> = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-    sort_album_tree(&mut items);
-    Ok(items)
-}
-
-#[tauri::command]
-pub fn save_albums(tree: Vec<AlbumItem>, app_handle: AppHandle) -> Result<(), String> {
-    let path = get_albums_path(&app_handle)?;
-    let _albums = crate::mods::write_locks::lock_albums();
-    write_albums(&path, tree)
-}
-
-fn write_albums(path: &Path, mut tree: Vec<AlbumItem>) -> Result<(), String> {
-    sort_album_tree(&mut tree);
-    let json_string = serde_json::to_string_pretty(&tree).map_err(|e| e.to_string())?;
-    crate::mods::atomic_write::write_atomic(path, json_string).map_err(|e| e.to_string())
-}
-
-/// Reads the album file at `path`, lets `change` edit it and writes it back
-/// when `change` says it changed something, with no other album change in
-/// between: two at once each read the old file, and one was lost.
-// RapidRAW ad1dc9b9: src-tauri/src/library/albums.rs (album writes serialised)
-fn update_albums(
-    path: &Path,
-    change: impl FnOnce(&mut Vec<AlbumItem>) -> bool,
-) -> Result<(), String> {
-    let _albums = crate::mods::write_locks::lock_albums();
-    let mut tree = read_albums(path)?;
-    if change(&mut tree) {
-        write_albums(path, tree)?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub fn add_to_album(
-    album_id: String,
-    paths: Vec<String>,
-    app_handle: AppHandle,
-) -> Result<(), String> {
-    update_albums(&get_albums_path(&app_handle)?, |tree| {
-        add_paths_to_album(tree, &album_id, &paths)
-    })
-}
-
-/// Adds `paths` to the album `album_id`, those it does not hold yet; false
-/// when there is no such album.
-fn add_paths_to_album(tree: &mut [AlbumItem], album_id: &str, paths: &Vec<String>) -> bool {
-    fn add_recursive(items: &mut [AlbumItem], target_id: &str, paths_to_add: &Vec<String>) -> bool {
-        for item in items.iter_mut() {
-            #[allow(clippy::collapsible_match)]
-            match item {
-                AlbumItem::Album { id, images, .. } if id == target_id => {
-                    for p in paths_to_add {
-                        if !images.contains(p) {
-                            images.push(p.clone());
-                        }
-                    }
-                    return true;
-                }
-                AlbumItem::Group { children, .. } => {
-                    if add_recursive(children, target_id, paths_to_add) {
-                        return true;
-                    }
-                }
-                _ => {}
-            }
-        }
-        false
-    }
-
-    add_recursive(tree, album_id, paths)
-}
-
-fn sync_album_path_changes(
-    app_handle: &AppHandle,
-    renames: Option<&HashMap<String, String>>,
-    deletions: Option<&HashSet<String>>,
-    folder_rename: Option<(&str, &str)>,
-) {
-    let Ok(path) = get_albums_path(app_handle) else {
-        return;
-    };
-    let _ = update_albums(&path, |tree| {
-        let mut changed = false;
-
-        fn process_nodes(
-            nodes: &mut [AlbumItem],
-            renames: Option<&HashMap<String, String>>,
-            deletions: Option<&HashSet<String>>,
-            folder_rename: Option<(&str, &str)>,
-            changed: &mut bool,
-        ) {
-            for node in nodes.iter_mut() {
-                match node {
-                    AlbumItem::Album { images, .. } => {
-                        let mut new_images = Vec::new();
-
-                        for img in images.drain(..) {
-                            let mut current_img = img;
-
-                            if let Some((old_folder, new_folder)) = folder_rename {
-                                let img_path = Path::new(&current_img);
-                                let old_path = Path::new(old_folder);
-                                if let Ok(stripped) = img_path.strip_prefix(old_path) {
-                                    let new_img_path = Path::new(new_folder).join(stripped);
-                                    current_img = new_img_path.to_string_lossy().into_owned();
-                                    *changed = true;
-                                }
-                            }
-
-                            if let Some(r) = renames {
-                                if let Some(new_path) = r.get(&current_img) {
-                                    current_img = new_path.clone();
-                                    *changed = true;
-                                } else if let (base_path, Some(vc_id)) =
-                                    split_virtual_path(&current_img)
-                                    && let Some(new_base) = r.get(base_path)
-                                {
-                                    current_img = format!("{new_base}{VIRTUAL_COPY}{vc_id}");
-                                    *changed = true;
-                                }
-                            }
-
-                            let mut is_deleted = false;
-                            if let Some(d) = deletions {
-                                if d.contains(&current_img) {
-                                    is_deleted = true;
-                                } else {
-                                    let img_path = Path::new(&current_img);
-                                    for del_path_str in d {
-                                        let del_path = Path::new(del_path_str);
-                                        if img_path.starts_with(del_path) {
-                                            is_deleted = true;
-                                            break;
-                                        }
-
-                                        if let (base_path, Some(_)) =
-                                            split_virtual_path(&current_img)
-                                            && base_path == del_path_str
-                                        {
-                                            is_deleted = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-
-                            if !is_deleted {
-                                new_images.push(current_img);
-                            } else {
-                                *changed = true;
-                            }
-                        }
-                        *images = new_images;
-                    }
-                    AlbumItem::Group { children, .. } => {
-                        process_nodes(children, renames, deletions, folder_rename, changed);
-                    }
-                }
-            }
-        }
-
-        process_nodes(tree, renames, deletions, folder_rename, &mut changed);
-        changed
-    });
-}
-
-#[tauri::command]
-pub fn get_album_images(
-    paths: Vec<String>,
-    app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
-
-    let mut result_list: Vec<ImageFile> = paths
-        .into_par_iter()
-        .filter_map(|virtual_path| {
-            let (source_path, sidecar_path) = parse_virtual_path(&virtual_path);
-            if !source_path.exists() {
-                return None;
-            }
-
-            let modified = fs::metadata(&source_path)
-                .ok()
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-
-            let is_virtual_copy = virtual_path.contains(VIRTUAL_COPY);
-            let is_cloud_placeholder = is_cloud_placeholder(&source_path);
-
-            let xmp_is_placeholder = enable_xmp_sync
-                && resolve_xmp_path(&source_path)
-                    .is_some_and(|p| crate::file_management::is_cloud_placeholder(&p));
-
-            let metadata = if crate::file_management::is_cloud_placeholder(&sidecar_path)
-                || xmp_is_placeholder
-            {
-                enqueue_metadata(
-                    &app_handle,
-                    virtual_path.clone(),
-                    source_path.clone(),
-                    sidecar_path.clone(),
-                );
-                ImageFileMetadata {
-                    edit: EditStatus::default(),
-                    tags: None,
-                    rating: 0,
-                    flag: None,
-                    is_raw: crate::formats::is_raw_file(&source_path),
-                }
-            } else {
-                resolve_image_metadata(&source_path, &sidecar_path, enable_xmp_sync, &settings)
-            };
-
-            Some(ImageFile {
-                path: virtual_path.clone(),
-                modified,
-                edit: metadata.edit,
-                tags: metadata.tags,
-                exif: None,
-                is_virtual_copy,
-                is_raw: metadata.is_raw,
-                group_id: None,
-                rating: metadata.rating,
-                flag: metadata.flag,
-                is_cloud_placeholder,
-            })
-        })
-        .collect();
-
-    assign_group_ids(&mut result_list);
-    Ok(result_list)
-}
-
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderNode {
@@ -2223,7 +1926,7 @@ pub fn create_folder(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn rename_folder(path: String, new_name: String, app_handle: AppHandle) -> Result<(), String> {
+pub fn rename_folder(path: String, new_name: String) -> Result<(), String> {
     let p = Path::new(&path);
     if !p.is_dir() {
         return Err("Path is not a directory.".to_string());
@@ -2240,9 +1943,6 @@ pub fn rename_folder(path: String, new_name: String, app_handle: AppHandle) -> R
         let new_path = parent.join(&new_name);
         fs::rename(p, &new_path).map_err(|e| e.to_string())?;
 
-        let new_folder_str = new_path.to_string_lossy().into_owned();
-        sync_album_path_changes(&app_handle, None, None, Some((&path, &new_folder_str)));
-
         Ok(())
     } else {
         Err("Could not determine parent directory.".to_string())
@@ -2250,53 +1950,26 @@ pub fn rename_folder(path: String, new_name: String, app_handle: AppHandle) -> R
 }
 
 #[tauri::command]
-pub fn delete_folder(path: String, app_handle: AppHandle) -> Result<DeleteOutcome, String> {
+pub fn delete_folder(path: String) -> Result<DeleteOutcome, String> {
     // A folder the bin refuses is left alone: the interface asks, then calls
     // `delete_permanently` (mods/recycle.rs).
-    let outcome = recycle::recycle_with_system_bin(&[PathBuf::from(&path)]);
-    if outcome != DeleteOutcome::Done {
-        return Ok(outcome);
-    }
-
-    let mut deletions = HashSet::new();
-    deletions.insert(path);
-    sync_album_path_changes(&app_handle, None, Some(&deletions), None);
-
-    Ok(DeleteOutcome::Done)
+    Ok(recycle::recycle_with_system_bin(&[PathBuf::from(&path)]))
 }
 
 /// Deletes `files` for good, which the interface asks for only after the Recycle
-/// Bin refused them and the person said yes. `paths` are the photos or folder
-/// the delete was for, which leave their albums.
+/// Bin refused them and the person said yes.
 #[tauri::command]
-pub fn delete_permanently(
-    files: Vec<String>,
-    paths: Vec<String>,
-    app_handle: AppHandle,
-) -> Result<(), String> {
+pub fn delete_permanently(files: Vec<String>) -> Result<(), String> {
     let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
-    let removed = recycle::remove_permanently(&files);
-    let deletions: HashSet<String> = paths.into_iter().collect();
-    sync_album_path_changes(&app_handle, None, Some(&deletions), None);
-    removed
+    recycle::remove_permanently(&files)
 }
 
 #[tauri::command]
-pub fn duplicate_file(
-    path: String,
-    target_album_id: Option<String>,
-    app_handle: AppHandle,
-) -> Result<String, String> {
-    let dest_path_str = duplicate_file_on_disk(&path)?;
-
-    if let Some(album_id) = target_album_id {
-        let _ = add_to_album(album_id, vec![dest_path_str.clone()], app_handle);
-    }
-
-    Ok(dest_path_str)
+pub fn duplicate_file(path: String) -> Result<String, String> {
+    duplicate_file_on_disk(&path)
 }
 
-/// Argentum: `duplicate_file` without the album update, so tests can run it.
+/// Argentum: `duplicate_file`'s work, which tests run.
 pub(crate) fn duplicate_file_on_disk(path: &str) -> Result<String, String> {
     let (source_path, source_sidecar_path) = parse_virtual_path(path);
     if !source_path.is_file() {
@@ -2466,19 +2139,12 @@ pub fn copy_files(source_paths: Vec<String>, destination_folder: String) -> Resu
 }
 
 #[tauri::command]
-pub fn move_files(
-    source_paths: Vec<String>,
-    destination_folder: String,
-    app_handle: AppHandle,
-) -> Result<(), String> {
-    // RapidRAW ad1dc9b9: src-tauri/src/library/file_ops.rs (albums follow
-    // the photos moved, also when the move stops halfway)
-    let (renames, result) = plan_move(&source_paths, &destination_folder)?.carry_out();
-    sync_album_path_changes(&app_handle, Some(&renames), None, None);
+pub fn move_files(source_paths: Vec<String>, destination_folder: String) -> Result<(), String> {
+    let (_, result) = plan_move(&source_paths, &destination_folder)?.carry_out();
     result
 }
 
-/// Argentum: `move_files` without the album update, so tests can run it.
+/// Argentum: `move_files`, for tests.
 /// Returns each moved photo's old path and new path.
 #[cfg(test)]
 pub(crate) fn move_files_on_disk(
@@ -3563,34 +3229,22 @@ pub(crate) fn files_to_delete_from_disk(paths: &[String]) -> Vec<PathBuf> {
 }
 
 #[tauri::command]
-pub fn delete_files_from_disk(
-    paths: Vec<String>,
-    app_handle: AppHandle,
-) -> Result<DeleteOutcome, String> {
-    let deletions: HashSet<String> = paths.iter().cloned().collect();
+pub fn delete_files_from_disk(paths: Vec<String>) -> Result<DeleteOutcome, String> {
     let final_paths_to_delete = files_to_delete_from_disk(&paths);
 
     if final_paths_to_delete.is_empty() {
         return Ok(DeleteOutcome::Done);
     }
 
-    let outcome = recycle::recycle_with_system_bin(&final_paths_to_delete);
-    if outcome == DeleteOutcome::Done {
-        sync_album_path_changes(&app_handle, None, Some(&deletions), None);
-    }
-    Ok(outcome)
+    Ok(recycle::recycle_with_system_bin(&final_paths_to_delete))
 }
 
 #[tauri::command]
-pub fn delete_files_with_associated(
-    paths: Vec<String>,
-    app_handle: AppHandle,
-) -> Result<DeleteOutcome, String> {
+pub fn delete_files_with_associated(paths: Vec<String>) -> Result<DeleteOutcome, String> {
     if paths.is_empty() {
         return Ok(DeleteOutcome::Done);
     }
 
-    let deletions: HashSet<String> = paths.iter().cloned().collect();
     // Argentum: names matched folder by folder (mods/file_ops.rs).
     let final_paths_to_delete = file_ops::files_to_delete_with_associated(&paths);
 
@@ -3598,11 +3252,7 @@ pub fn delete_files_with_associated(
         return Ok(DeleteOutcome::Done);
     }
 
-    let outcome = recycle::recycle_with_system_bin(&final_paths_to_delete);
-    if outcome == DeleteOutcome::Done {
-        sync_album_path_changes(&app_handle, None, Some(&deletions), None);
-    }
-    Ok(outcome)
+    Ok(recycle::recycle_with_system_bin(&final_paths_to_delete))
 }
 
 /// The thumbnails' folder in the app's cache folder. `tauri.conf.json`'s
@@ -3717,17 +3367,12 @@ pub fn generate_filename_from_template(
 }
 
 #[tauri::command]
-pub fn rename_files(
-    paths: Vec<String>,
-    name_template: String,
-    app_handle: AppHandle,
-) -> Result<Vec<String>, String> {
-    let (final_new_paths, renames) = rename_files_on_disk(&paths, &name_template)?;
-    sync_album_path_changes(&app_handle, Some(&renames), None, None);
-    Ok(final_new_paths)
+pub fn rename_files(paths: Vec<String>, name_template: String) -> Result<Vec<String>, String> {
+    Ok(rename_files_on_disk(&paths, &name_template)?.0)
 }
 
-/// Argentum: `rename_files` without the album update, so tests can run it.
+/// Argentum: `rename_files`' work, which tests run: the new paths, and each
+/// renamed photo's old path and new one.
 /// Returns the paths for the selection and each renamed file's old and new path.
 pub(crate) fn rename_files_on_disk(
     paths: &[String],
@@ -3923,11 +3568,7 @@ pub(crate) fn rename_files_on_disk(
 }
 
 #[tauri::command]
-pub fn create_virtual_copy(
-    source_virtual_path: String,
-    target_album_id: Option<String>,
-    app_handle: AppHandle,
-) -> Result<String, String> {
+pub fn create_virtual_copy(source_virtual_path: String) -> Result<String, String> {
     crate::mods::copy_id::checked_split(&source_virtual_path)?;
     let (source_path, source_sidecar_path) = parse_virtual_path(&source_virtual_path);
 
@@ -3968,10 +3609,6 @@ pub fn create_virtual_copy(
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e.to_string()),
         }
-    }
-
-    if let Some(album_id) = target_album_id {
-        let _ = add_to_album(album_id, vec![new_virtual_path.clone()], app_handle);
     }
 
     Ok(new_virtual_path)
@@ -4526,41 +4163,5 @@ mod batch_worker_tests {
             .recv_timeout(Duration::from_secs(60))
             .expect("the batch finished");
         assert!(all_once);
-    }
-}
-
-#[cfg(test)]
-mod album_write_tests {
-    use super::*;
-
-    #[test]
-    fn album_changes_made_at_once_are_all_kept() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("albums.json");
-        let album = AlbumItem::Album {
-            id: "a".to_string(),
-            name: "Trip".to_string(),
-            icon: None,
-            images: Vec::new(),
-        };
-        write_albums(&path, vec![album]).unwrap();
-
-        std::thread::scope(|scope| {
-            for thread in 0..8 {
-                let path = &path;
-                scope.spawn(move || {
-                    for photo in 0..25 {
-                        let added = vec![format!("/p/{thread}-{photo}.CR2")];
-                        update_albums(path, |tree| add_paths_to_album(tree, "a", &added)).unwrap();
-                    }
-                });
-            }
-        });
-
-        let tree = read_albums(&path).unwrap();
-        let [AlbumItem::Album { images, .. }] = tree.as_slice() else {
-            panic!("one album");
-        };
-        assert_eq!(images.len(), 200);
     }
 }

@@ -66,10 +66,6 @@ pub struct LastFolderState {
     pub current_folder_path: Option<String>,
     #[serde(default)]
     pub expanded_folders: Vec<String>,
-    #[serde(default)]
-    pub active_album_id: Option<String>,
-    #[serde(default)]
-    pub expanded_album_groups: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -779,6 +775,10 @@ pub fn load_settings(app_handle: AppHandle) -> Result<AppSettings, String> {
     // showed in Settings by mistake, so a "cloud" saved then goes back to the
     // built-in AI rather than routing edits to a service that never answers.
     if retire_cloud_provider(&mut settings) {
+        settings_modified = true;
+    }
+
+    if crate::mods::retired_keys::forget_albums(&mut settings) {
         settings_modified = true;
     }
 

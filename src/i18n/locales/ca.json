@@ -165,39 +165,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(Grup buit)"
-    },
-    "albumIcons": {
-      "automotive": "Automoció",
-      "default": "Carpeta (Predeterminat)",
-      "favorites": "Preferits",
-      "featured": "Destacats",
-      "locations": "Ubicacions",
-      "nature": "Natura",
-      "people": "Gent",
-      "person": "Persona",
-      "photography": "Fotografia",
-      "portfolio": "Portafolis",
-      "summer": "Estiu",
-      "travel": "Viatges"
-    },
-    "albums": {
-      "alreadyAtRoot": "Ja és a l'arrel",
-      "alreadyHere": "Ja és aquí",
-      "confirmDeleteAlbum": "Confirmar eliminació de l'àlbum",
-      "confirmDeleteGroupEmpty": "Confirmar eliminació del grup d'àlbums",
-      "confirmDeleteGroupNested": "Confirmar eliminació del grup i de tots els àlbums niuats",
-      "deleteAlbum": "Eliminar àlbum",
-      "deleteGroup": "Eliminar grup",
-      "moveHere": "Moure aquí",
-      "moveTo": "Moure a...",
-      "newAlbum": "Nou àlbum",
-      "newGroup": "Nou grup",
-      "renameAlbum": "Reanomenar àlbum",
-      "renameGroup": "Reanomenar grup",
-      "rootDir": "Directori arrel"
-    },
     "colors": {
       "blue": "Blau",
       "green": "Verd",
@@ -257,8 +224,6 @@
       "unpin": "Desfixar carpeta"
     },
     "library": {
-      "addCopiedToAlbum_one": "Afegir imatge copiada a l'àlbum",
-      "addCopiedToAlbum_other": "Afegir {{count}} imatges copiades a l'àlbum",
       "deleteRejected": "Eliminar les imatges rebutjades",
       "refreshView": "Actualitzar vista"
     },
@@ -274,7 +239,6 @@
       "shortcutsHeading": "DRECERES"
     },
     "thumbnail": {
-      "addToAlbum": "Afegir a l'àlbum",
       "autoAdjust_one": "Ajustament automàtic de la imatge",
       "autoAdjust_other": "Ajustament automàtic de les imatges",
       "autoLensCorrection_one": "Correcció d'objectiu automàtica",
@@ -298,12 +262,9 @@
       "duplicateImage": "Duplicar imatge",
       "exportImage_one": "Exportar imatge",
       "exportImage_other": "Exportar {{count}} imatges",
-      "noAlbums": "Cap àlbum disponible",
       "pasteAdjustments_one": "Enganxar ajustaments",
       "pasteAdjustments_other": "Enganxar ajustaments a {{count}} imatges",
       "physicalCopy": "Còpia física",
-      "removeFromAlbum_one": "Treure de l'àlbum",
-      "removeFromAlbum_other": "Treure {{count}} imatges de l'àlbum",
       "renameImage_one": "Reanomenar imatge",
       "renameImage_other": "Reanomenar {{count}} imatges",
       "resetAdjustments_one": "Restablir ajustaments",
@@ -317,7 +278,6 @@
     "toasts": {
       "couldNotShowExplorer": "No s'ha pogut mostrar el fitxer a l'explorador: {{err}}",
       "couldNotShowFolder": "No s'ha pogut mostrar la carpeta: {{err}}",
-      "failedAddToAlbum": "No s'ha pogut afegir a l'àlbum: {{err}}",
       "failedApplyAuto": "No s'han pogut aplicar els ajustaments automàtics: {{err}}",
       "failedChangeIcon": "No s'ha pogut canviar la icona: {{err}}",
       "failedCopy": "No s'han pogut copiar els fitxers: {{err}}",
@@ -327,8 +287,21 @@
       "failedDuplicate": "No s'ha pogut duplicar el fitxer: {{err}}",
       "failedMove": "No s'han pogut moure els fitxers: {{err}}",
       "failedMoveError": "No s'ha pogut moure: {{err}}",
-      "failedMoveInvalid": "No s'ha pogut moure: el grup de destinació no s'ha trobat o no és vàlid.",
-      "failedRemoveImages": "No s'han pogut treure les imatges: {{err}}"
+      "failedMoveInvalid": "No s'ha pogut moure: el grup de destinació no s'ha trobat o no és vàlid."
+    },
+    "folderIcons": {
+      "automotive": "Automoció",
+      "default": "Carpeta (Predeterminat)",
+      "favorites": "Preferits",
+      "featured": "Destacats",
+      "locations": "Ubicacions",
+      "nature": "Natura",
+      "people": "Gent",
+      "person": "Persona",
+      "photography": "Fotografia",
+      "portfolio": "Portafolis",
+      "summer": "Estiu",
+      "travel": "Viatges"
     }
   },
   "editor": {
@@ -1006,7 +979,6 @@
     },
     "folders": {
       "addFolder": "Afegeix una carpeta",
-      "albumsEmpty": "Feu clic amb el botó dret per crear un àlbum.",
       "collapseSection": "Contraure {{section}}",
       "expandSection": "Expandir {{section}}",
       "loading": "S'estan carregant les carpetes...",
@@ -1014,7 +986,6 @@
       "openFolderInstruction": "Obriu una carpeta per veure la seva estructura.",
       "searchPlaceholder": "Cercar carpetes...",
       "sections": {
-        "albums": "Àlbums",
         "folders": "Carpetes",
         "pinned": "Fixades"
       },
@@ -1277,17 +1248,11 @@
       "selectNone": "No seleccionar res",
       "title": "Copiar i enganxar ajustaments"
     },
-    "createAlbum": {
-      "placeholder": "Introduïu el nom de l'àlbum..."
-    },
     "createFolder": {
       "cancel": "Cancel·lar",
       "create": "Crear",
       "placeholder": "Introduïu el nom de la carpeta...",
       "title": "Crear nova carpeta"
-    },
-    "createGroup": {
-      "placeholder": "Introduïu el nom del grup..."
     },
     "culling": {
       "actionDelete": "Moure a la paperera",
@@ -1462,9 +1427,6 @@
       "stitchingProgress": "S'està unint el panorama",
       "title": "Unir panorama"
     },
-    "renameAlbum": {
-      "placeholder": "Introduïu el nou nom de l'àlbum..."
-    },
     "renameFile": {
       "cancel": "Cancel·lar",
       "fileNamingTemplate": "Plantilla de nom de fitxer",
@@ -1481,9 +1443,6 @@
       "placeholder": "Introduïu el nou nom de la carpeta...",
       "save": "Desar",
       "title": "Reanomenar carpeta"
-    },
-    "renameGroup": {
-      "placeholder": "Introduïu el nou nom del grup..."
     },
     "transform": {
       "amount": "Quantitat",

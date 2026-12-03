@@ -7,22 +7,18 @@ const backend = vi.hoisted(() => ({
   /** Listings held back, by folder: answer with photos, or fail. */
   held: new Map<string, { answer: (files: unknown[]) => void; fail: (error: string) => void }>(),
   slow: new Set<string>(),
-  albums: new Map<string, { answer: (files: unknown[]) => void }>(),
 }));
 
 const LISTINGS = ['list_images_in_dir', 'list_images_recursive'];
 
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: (command: string, args?: { path?: string; paths?: string[] }) => {
+  invoke: (command: string, args?: { path?: string }) => {
     const path = args?.path ?? '';
     if (LISTINGS.includes(command)) {
       if (backend.slow.has(path)) {
         return new Promise((answer, fail) => backend.held.set(`${command} ${path}`, { answer, fail }));
       }
       return Promise.resolve([photo(`${path}/fast.CR3`)]);
-    }
-    if (command === 'get_album_images') {
-      return new Promise((answer) => backend.albums.set(String(args?.paths), { answer }));
     }
     if (command === 'read_exif_for_paths') return Promise.resolve({});
     return Promise.resolve(undefined);
@@ -142,23 +138,6 @@ describe.each([
 
     expect(toastError).toHaveBeenCalledOnce();
     expect(library().isViewLoading).toBe(false);
-  });
-
-  it('keeps an album opened after a folder that answers late', async () => {
-    backend.slow.add('A');
-    const { handleSelectSubfolder, handleSelectAlbum } = navigation();
-
-    const folder = handleSelectSubfolder('A', false, undefined, false);
-    await vi.waitFor(() => expect(held('A')).toBeDefined());
-    const album = handleSelectAlbum('album-1', 'Trip', ['X/x.CR3']);
-    await vi.waitFor(() => expect(backend.albums.get('X/x.CR3')).toBeDefined());
-    backend.albums.get('X/x.CR3')!.answer([photo('X/x.CR3')]);
-    await album;
-    held('A').answer([photo('A/late.CR3')]);
-    await folder;
-
-    expect(library().currentFolderPath).toBe('Album: Trip');
-    expect(shown()).toEqual(['X/x.CR3']);
   });
 });
 
