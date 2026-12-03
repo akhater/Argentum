@@ -25,7 +25,6 @@ dependencies = [
  "hex",
  "image",
  "image-hdr",
- "image_hasher",
  "imageproc",
  "imgref",
  "jxl-encoder",
@@ -2868,19 +2867,6 @@ checksum = "525e9ff3e1a4be2fbea1fdf0e98686a6d98b4d8f937e1bf7402245af1909e8c3"
 dependencies = [
  "byteorder-lite",
  "quick-error",
-]
-
-[[package]]
-name = "image_hasher"
-version = "3.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd266c66b0a0e2d4c6db8e710663fc163a2d33595ce997b6fbda407c8759d344"
-dependencies = [
- "base64 0.22.1",
- "image",
- "rustdct",
- "serde",
- "transpose",
 ]
 
 [[package]]

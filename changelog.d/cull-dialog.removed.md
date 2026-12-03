@@ -1,0 +1,1 @@
+- The Cull dialog (right-click > Productivity > Cull), which grouped look-alike and blurry photos. Shoebox's cull replaces it. Ratings, flags and colour labels stay.

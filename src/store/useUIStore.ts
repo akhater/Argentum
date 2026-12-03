@@ -3,7 +3,6 @@ import {
   ImageFile,
   Panel,
   UiVisibility,
-  CullingSuggestions,
   WorkspaceState,
   CollapsibleSectionsState,
 } from '../components/ui/AppProperties';
@@ -70,14 +69,6 @@ interface NegativeConversionModalState {
   targetPaths: Array<string>;
 }
 
-interface CullingModalState {
-  isOpen: boolean;
-  suggestions: CullingSuggestions | null;
-  progress: { current: number; total: number; stage: string } | null;
-  error: string | null;
-  pathsToCull: Array<string>;
-}
-
 // The same numbers as DEFAULT_LEFT_PANEL_WIDTH_PX and DEFAULT_RIGHT_PANEL_WIDTH_PX in
 // src-tauri/src/app_settings.rs (a test there keeps them equal).
 export const DEFAULT_LEFT_PANEL_WIDTH_PX = 268;
@@ -142,7 +133,6 @@ export interface UIState {
   hdrModalState: HdrModalState;
   negativeModalState: NegativeConversionModalState;
   denoiseModalState: DenoiseModalState;
-  cullingModalState: CullingModalState;
   collageModalState: CollageModalState;
 
   setUI: (updater: Partial<UIState> | ((state: UIState) => Partial<UIState>)) => void;
@@ -217,7 +207,6 @@ export const useUIStore = create<UIState>((set, get) => ({
     progressMessage: null,
     isRaw: false,
   },
-  cullingModalState: { isOpen: false, suggestions: null, progress: null, error: null, pathsToCull: [] },
   collageModalState: { isOpen: false, sourceImages: [] },
 
   setUI: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),

@@ -67,10 +67,10 @@ export const activePhotoPath = (): string | null =>
 
 // RapidRAW 4eb6b2da: src/hooks/useLibraryActions.ts (undoable: a pop-up offers Undo when the change hides photos)
 const applyWithAutoAdvance = (changedPaths: string[], undoable: boolean, applyChange: () => void) => {
-  const { activeView, cullingModalState } = useUIStore.getState();
+  const { activeView } = useUIStore.getState();
   const activePath = activePhotoPath();
 
-  if (!activePath || !changedPaths.includes(activePath) || cullingModalState.isOpen) {
+  if (!activePath || !changedPaths.includes(activePath)) {
     applyChange();
     return;
   }

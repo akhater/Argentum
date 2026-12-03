@@ -45,7 +45,6 @@ mod auto_straighten;
 mod baseline_exposure;
 mod cache_utils;
 mod camera_tethering;
-mod culling;
 mod denoising;
 mod effect_maps;
 mod exif_processing;
@@ -2481,7 +2480,6 @@ fn run_app() {
             file_management::create_virtual_copy,
             tagging::add_tag_for_paths,
             tagging::remove_tag_for_paths,
-            culling::cull_images,
             lens_correction::get_lensfun_makers,
             lens_correction::get_lensfun_lenses_for_maker,
             lens_correction::autodetect_lens,

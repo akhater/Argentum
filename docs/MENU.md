@@ -56,7 +56,6 @@ Already there. Nothing to do.
 - **Generative AI remove / replace**
 - **The interface and the speed** — the actual reason to start from here
 - **Tethering** (shoot straight into the app)
-- **Culling** (fast keep/reject passes)
 - **Panorama, HDR merge, focus stacking**
 - **Presets**
 
