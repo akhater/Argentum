@@ -121,6 +121,30 @@ pub const DROPPED: &[Dropped] = &[
         reason: "albums are gone: Shoebox is the library",
         pr: "#500",
     },
+    Dropped {
+        file: SETTINGS,
+        path: "/enableAiTagging",
+        reason: "AI tagging is retired: nothing in the interface could switch it on",
+        pr: "#508",
+    },
+    Dropped {
+        file: SETTINGS,
+        path: "/taggingThreadCount",
+        reason: "AI tagging is retired: nothing in the interface could switch it on",
+        pr: "#508",
+    },
+    Dropped {
+        file: SETTINGS,
+        path: "/customAiTags",
+        reason: "AI tagging is retired: nothing in the interface could switch it on",
+        pr: "#508",
+    },
+    Dropped {
+        file: SETTINGS,
+        path: "/aiTagCount",
+        reason: "AI tagging is retired: nothing in the interface could switch it on",
+        pr: "#508",
+    },
 ];
 
 /// Removes from `extra`, the unknown top-level keys of `file` (`SETTINGS` or

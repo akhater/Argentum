@@ -133,22 +133,6 @@ export function useTauriListeners({ refreshImageList, markGenerated }: TauriList
       listen(AG_EVENTS.AI_MODEL_DOWNLOAD_FINISH, () => {
         if (isEffectActive) useProcessStore.getState().setProcess({ aiModelDownloadStatus: null });
       }),
-      listen(AG_EVENTS.INDEXING_STARTED, () => {
-        if (isEffectActive)
-          useProcessStore.getState().setProcess({ isIndexing: true, indexingProgress: { current: 0, total: 0 } });
-      }),
-      listen(AG_EVENTS.INDEXING_PROGRESS, (event: any) => {
-        if (isEffectActive) useProcessStore.getState().setProcess({ indexingProgress: event.payload });
-      }),
-      listen(AG_EVENTS.INDEXING_FINISHED, () => {
-        if (isEffectActive) {
-          useProcessStore.getState().setProcess({ isIndexing: false, indexingProgress: { current: 0, total: 0 } });
-          const currentPath = useLibraryStore.getState().currentFolderPath;
-          if (currentPath) {
-            refs.current.refreshImageList();
-          }
-        }
-      }),
       listen(AG_EVENTS.BATCH_EXPORT_PROGRESS, (event: any) => {
         if (isEffectActive) useProcessStore.getState().setExportState({ progress: event.payload });
       }),

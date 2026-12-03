@@ -28,7 +28,6 @@ const SETTINGS = {
   enableZoomHifi: true,
   enableLivePreviews: true,
   livePreviewQuality: 'high',
-  enableAiTagging: false,
   aiProvider: 'cpu',
   processingBackend: 'auto',
   exifOverlay: 'off',
@@ -134,7 +133,6 @@ const COMMANDS = {
     });
     return null;
   },
-  start_background_indexing: none,
   cancel_thumbnail_generation: none,
   load_presets: empty,
   list_luts: empty,

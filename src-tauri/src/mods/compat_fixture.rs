@@ -761,11 +761,7 @@ const SETTINGS_JSON: &str = r##"{
     "currentFolderPath": "/photos/2026/october", "expandedFolders": ["/photos/2026"]
   },
   "uiVisibility": { "filmstrip": false, "leftPanel": true, "rightPanel": false },
-  "enableAiTagging": true,
-  "taggingThreadCount": 2,
   "taggingShortcuts": ["portrait", "street", "corpus"],
-  "customAiTags": ["corpus", "fixture"],
-  "aiTagCount": 6,
   "thumbnailSize": "large",
   "thumbnailAspectRatio": "cover",
   "aiProvider": "cloud",

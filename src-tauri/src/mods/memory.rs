@@ -35,7 +35,7 @@ use crate::app_state::AppState;
 
 const TICK: Duration = Duration::from_secs(1);
 
-/// The eraser, denoise and tagging run once per photo. Unload them soon.
+/// The eraser and denoise run once per photo. Unload them soon.
 const IDLE_ONE_SHOT: Duration = Duration::from_secs(60);
 /// The mask models are clicked again and again while working on one photo,
 /// and reloading all five takes a few seconds. Unload them only after a pause.
@@ -184,7 +184,6 @@ struct Models {
     eraser: Idle,
     masks: Idle,
     denoise: Idle,
-    tagging: Idle,
     relight: Idle,
 }
 
@@ -235,16 +234,6 @@ impl Models {
             taken.models.push(Box::new(m));
             taken.names.push("denoise");
         }
-        if self.tagging.due(
-            ai.clip_models.is_some(),
-            in_use(&ai.clip_models),
-            now,
-            IDLE_ONE_SHOT,
-        ) && let Some(m) = ai.clip_models.take()
-        {
-            taken.models.push(Box::new(m));
-            taken.names.push("tagging");
-        }
         if self.relight.due(
             ai.normal_model.is_some(),
             in_use(&ai.normal_model),
@@ -278,9 +267,6 @@ impl Models {
             }
             if ai.denoise_model.is_some() {
                 names.push("denoise");
-            }
-            if ai.clip_models.is_some() {
-                names.push("tagging");
             }
             if ai.normal_model.is_some() {
                 names.push("relight");

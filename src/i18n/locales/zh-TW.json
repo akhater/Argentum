@@ -1077,7 +1077,6 @@
     },
     "search": {
       "noResults": "未找到結果",
-      "noResultsAiHint": " 如需更全面的搜尋，請在設定中啟用自動標籤。",
       "noResultsDesc": "無法根據檔名或標籤找到影像。"
     },
     "sort": {
@@ -1109,12 +1108,6 @@
       "version": "版本 {{version}}",
       "welcomeBack": "歡迎回來！",
       "welcomeBackDesc": "繼續上次的進度或開始新會話。"
-    },
-    "status": {
-      "downloading": "下載中 {{status}}...",
-      "indexing": "索引影像中...（{{current}}/{{total}}）",
-      "moment": "這可能需要一些時間。",
-      "processing": "處理影像中..."
     },
     "thumbnailFit": {
       "fillSquare": "填充正方形",
@@ -1501,15 +1494,9 @@
       "logsButton": "開啟",
       "logsDesc": "檢視應用程式的日誌檔案以進行故障排除。日誌檔案位於：",
       "modals": {
-        "aiMessage": "您確定要從開啟的資料夾及其子資料夾中的所有影像中移除所有 AI 生成的標籤嗎？\n\n這不會影響使用者新增的標籤。此操作無法復原。",
-        "allMessage": "您確定要從開啟的資料夾及其子資料夾中的所有影像中移除所有 AI 生成和使用者新增的標籤嗎？\n\n此操作無法復原。",
         "cacheMessage": "您確定要清除縮圖快取嗎？\n\n所有縮圖將需要重新生成，對於大型資料夾可能會很慢。",
-        "confirmAiTitle": "確認刪除 AI 標籤",
-        "confirmAllTitle": "確認刪除所有標籤",
         "confirmCacheTitle": "確認刪除快取",
         "confirmClear": "清除",
-        "confirmClearAi": "清除 AI 標籤",
-        "confirmClearAll": "清除所有標籤",
         "confirmClearCache": "清除快取",
         "confirmDeleteAllEdits": "刪除所有編輯",
         "confirmResetLayout": "重設版面配置",
@@ -1523,15 +1510,7 @@
       "resetLayoutDesc": "將面板停靠區、側邊分割條、高度和面板切換器還原為預設的版面配置。",
       "resetLayoutTitle": "重設工作區版面配置",
       "statuses": {
-        "aiSuccess": "{{count}} 個檔案已更新。AI 標籤已移除。",
-        "aiSuccess_one": "{{count}} 個檔案已更新。AI 標籤已移除。",
-        "aiSuccess_other": "{{count}} 個檔案已更新。AI 標籤已移除。",
-        "allSuccess": "{{count}} 個檔案已更新。所有非顏色標籤已移除。",
-        "allSuccess_one": "{{count}} 個檔案已更新。所有非顏色標籤已移除。",
-        "allSuccess_other": "{{count}} 個檔案已更新。所有非顏色標籤已移除。",
         "cacheSuccess": "縮圖快取已成功清除。",
-        "clearingAi": "正在從所有附屬檔案中清除 AI 標籤...",
-        "clearingAll": "正在從附屬檔案中清除所有標籤...",
         "clearingCache": "正在清除縮圖快取...",
         "deleting": "正在刪除附屬檔案，請稍候...",
         "failedToGetPath": "無法取得日誌檔案路徑。",
@@ -1792,34 +1771,6 @@
       "workerThreads": "縮圖工作執行緒數",
       "workerThreadsDesc": "用於生成縮圖的並行執行緒數。較高的值可加快相簿載入速度，但會佔用更多 CPU 和記憶體。"
     },
-    "tagging": {
-      "addCustomPlaceholder": "新增自定義 AI 標籤（逗號分隔）...",
-      "addCustomTooltip": "新增 AI 標籤",
-      "addShortcutTooltip": "新增快捷方式",
-      "addShortcutsPlaceholder": "新增快捷方式（逗號分隔）...",
-      "aiTagging": "AI 標籤",
-      "aiTaggingDesc": "使用 AI（CLIP）模型啟用自動影像標籤。這將下載額外的模型，並在瀏覽資料夾時影響效能。標籤用於搜尋資料夾。",
-      "amount": "數量",
-      "automaticAiTagging": "自動 AI 標籤",
-      "clearAiTagsButton": "清除",
-      "clearAiTagsDesc": "這將從開啟的資料夾及其子資料夾中的 .agdata 檔案中移除所有 AI 生成的標籤。使用者新增的標籤將被保留。",
-      "clearAiTagsTitle": "清除 AI 標籤",
-      "clearAllTagsDesc": "這將從開啟的資料夾及其子資料夾中的 .agdata 檔案中移除所有 AI 生成和使用者新增的標籤。顏色標籤將被保留。",
-      "clearAllTagsTitle": "清除所有標籤",
-      "clearCustomTooltip": "清除 AI 標籤列表",
-      "clearShortcutsTooltip": "清除快捷方式標籤列表",
-      "customList": "自定義 AI 標籤列表",
-      "customListDesc": "如果提供，AI 將僅使用此列表中的標籤，覆蓋 Argentum 內建的標籤列表。標籤功能僅支援英文。",
-      "maxAiTags": "最大 AI 標籤數",
-      "maxAiTagsDesc": "每張影像生成的最大標籤數量。",
-      "noCustomTags": "無自定義 AI 標籤（使用內建列表）",
-      "noShortcuts": "未新增快捷方式",
-      "removeCustomTooltip": "移除標籤 \"{{tag}}\"",
-      "removeShortcutTooltip": "移除快捷方式 \"{{shortcut}}\"",
-      "shortcuts": "標籤快捷方式",
-      "shortcutsDesc": "將出現在標籤上下文選單中作為快捷方式的標籤列表。",
-      "title": "標籤"
-    },
     "thanks": {
       "description": "衷心感謝以下專案，它們在 RapidRAW 的開發過程中非常重要：",
       "list": {
@@ -1849,7 +1800,8 @@
     "title": "設定",
     "tooltips": {
       "goHome": "返回首頁"
-    }
+    },
+    "sliderAmount": "數量"
   },
   "tethering": {
     "aperture": "光圈",

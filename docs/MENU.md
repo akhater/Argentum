@@ -58,7 +58,7 @@ Already there. Nothing to do.
 - **Tethering** (shoot straight into the app)
 - **Culling** (fast keep/reject passes)
 - **Panorama, HDR merge, focus stacking**
-- **Presets, auto-tagging**
+- **Presets**
 
 ---
 

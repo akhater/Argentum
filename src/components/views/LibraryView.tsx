@@ -10,7 +10,6 @@ const CommunityPage = lazy(() => import('../panel/CommunityPage'));
 
 import { useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { useProcessStore } from '../../store/useProcessStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 
 import { ImageFile, LibraryViewMode, ThumbnailAspectRatio, ThumbnailSize } from '../ui/AppProperties';
@@ -68,14 +67,6 @@ export default function LibraryView({
     })),
   );
 
-  const { aiModelDownloadStatus, indexingProgress, isIndexing } = useProcessStore(
-    useShallow((state) => ({
-      aiModelDownloadStatus: state.aiModelDownloadStatus,
-      indexingProgress: state.indexingProgress,
-      isIndexing: state.isIndexing,
-    })),
-  );
-
   return (
     <div className="flex flex-row grow h-full min-h-0">
       <div className="flex-1 flex flex-col min-w-0 gap-2">
@@ -91,14 +82,11 @@ export default function LibraryView({
         ) : (
           <MainLibrary
             activePath={libraryActivePath}
-            aiModelDownloadStatus={aiModelDownloadStatus}
             appSettings={appSettings}
             currentFolderPath={currentFolderPath}
             groupBadgeInfo={groupBadgeInfo}
             imageList={sortedImageList}
             imageRatings={imageRatings}
-            indexingProgress={indexingProgress}
-            isIndexing={isIndexing}
             libraryViewMode={libraryViewMode}
             multiSelectedPaths={multiSelectedPaths}
             onClearSelection={handleClearSelection}

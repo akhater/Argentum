@@ -1110,7 +1110,6 @@
     },
     "search": {
       "noResults": "Nessun Risultato Trovato",
-      "noResultsAiHint": " Per una ricerca più completa, abilita il tagging automatico nelle Impostazioni.",
       "noResultsDesc": "Impossibile trovare un'immagine in base al nome del file o ai tag."
     },
     "sort": {
@@ -1142,12 +1141,6 @@
       "version": "Versione {{version}}",
       "welcomeBack": "Bentornato!",
       "welcomeBackDesc": "Continua da dove avevi interrotto o inizia una nuova sessione."
-    },
-    "status": {
-      "downloading": "Download in corso {{status}}...",
-      "indexing": "Indicizzazione immagini... ({{current}}/{{total}})",
-      "moment": "Questa operazione potrebbe richiedere un momento.",
-      "processing": "Elaborazione immagini..."
     },
     "thumbnailFit": {
       "fillSquare": "Riempi Quadrato",
@@ -1541,15 +1534,9 @@
       "logsButton": "Apri",
       "logsDesc": "Visualizza il file di log dell'applicazione per la risoluzione dei problemi. Il log si trova in:",
       "modals": {
-        "aiMessage": "Sei sicuro di voler rimuovere tutti i tag generati dall'AI da tutte le immagini della cartella aperta e delle sue sottocartelle?\n\nQuesto non influirà sui tag aggiunti dall'utente. Questa azione non può essere annullata.",
-        "allMessage": "Sei sicuro di voler rimuovere tutti i tag generati dall'AI e aggiunti dall'utente da tutte le immagini della cartella aperta e delle sue sottocartelle?\n\nQuesta azione non può essere annullata.",
         "cacheMessage": "Sei sicuro di voler cancellare la cache delle miniature?\n\nTutte le miniature dovranno essere rigenerate, operazione che potrebbe essere lenta per le cartelle di grandi dimensioni.",
-        "confirmAiTitle": "Conferma Eliminazione Tag AI",
-        "confirmAllTitle": "Conferma Eliminazione Tutti i Tag",
         "confirmCacheTitle": "Conferma Eliminazione Cache",
         "confirmClear": "Cancella",
-        "confirmClearAi": "Cancella Tag AI",
-        "confirmClearAll": "Cancella Tutti i Tag",
         "confirmClearCache": "Cancella Cache",
         "confirmDeleteAllEdits": "Elimina Tutte le Modifiche",
         "confirmResetLayout": "Ripristina layout",
@@ -1563,17 +1550,7 @@
       "resetLayoutDesc": "Ripristina i pannelli ancorati, i divisori laterali, le altezze e i selettori dei pannelli al layout predefinito.",
       "resetLayoutTitle": "Ripristina layout spazio di lavoro",
       "statuses": {
-        "aiSuccess": "{{count}} file aggiornati. Tag AI rimossi.",
-        "aiSuccess_many": "{{count}} file aggiornati. Tag AI rimossi.",
-        "aiSuccess_one": "{{count}} file aggiornato. Tag AI rimossi.",
-        "aiSuccess_other": "{{count}} file aggiornati. Tag AI rimossi.",
-        "allSuccess": "{{count}} file aggiornati. Tutti i tag non colore rimossi.",
-        "allSuccess_many": "{{count}} file aggiornati. Tutti i tag non colore rimossi.",
-        "allSuccess_one": "{{count}} file aggiornato. Tutti i tag non colore rimossi.",
-        "allSuccess_other": "{{count}} file aggiornati. Tutti i tag non colore rimossi.",
         "cacheSuccess": "Cache miniature cancellata con successo.",
-        "clearingAi": "Rimozione dei tag AI da tutti i file sidecar...",
-        "clearingAll": "Rimozione di tutti i tag dai file sidecar...",
         "clearingCache": "Cancellazione cache miniature...",
         "deleting": "Eliminazione dei file sidecar, attendere...",
         "failedToGetPath": "Impossibile recuperare il percorso del file di log.",
@@ -1835,34 +1812,6 @@
       "workerThreads": "Thread di Lavoro Miniature",
       "workerThreadsDesc": "Numero di thread paralleli utilizzati per generare le miniature. Valori più alti velocizzano il caricamento della libreria ma usano più CPU e RAM."
     },
-    "tagging": {
-      "addCustomPlaceholder": "Aggiungi tag AI personalizzati (separati da virgola)...",
-      "addCustomTooltip": "Aggiungi tag AI",
-      "addShortcutTooltip": "Aggiungi Scorciatoia",
-      "addShortcutsPlaceholder": "Aggiungi scorciatoie (separate da virgola)...",
-      "aiTagging": "Tagging AI",
-      "aiTaggingDesc": "Abilita il tagging automatico delle immagini utilizzando un modello AI (CLIP). Questo scaricherà un modello aggiuntivo e influenzerà le prestazioni durante l'esplorazione delle cartelle. I tag vengono utilizzati per la ricerca in una cartella.",
-      "amount": "Quantità",
-      "automaticAiTagging": "Tagging AI Automatico",
-      "clearAiTagsButton": "Cancella",
-      "clearAiTagsDesc": "Questo rimuoverà tutti i tag generati dall'AI dai file .agdata della cartella aperta e delle sue sottocartelle. I tag aggiunti dall'utente verranno mantenuti.",
-      "clearAiTagsTitle": "Cancella Tag AI",
-      "clearAllTagsDesc": "Questo rimuoverà tutti i tag generati dall'AI e aggiunti dall'utente dai file .agdata della cartella aperta e delle sue sottocartelle. Le etichette di colore verranno mantenute.",
-      "clearAllTagsTitle": "Cancella Tutti i Tag",
-      "clearCustomTooltip": "Cancella Lista Tag AI",
-      "clearShortcutsTooltip": "Cancella Lista Tag Scorciatoie",
-      "customList": "Lista Tag AI Personalizzata",
-      "customListDesc": "Se fornito, l'AI utilizzerà SOLO i tag da questa lista, ignorando la lista predefinita di Argentum. Il tagging funziona solo in inglese.",
-      "maxAiTags": "Tag AI Massimi",
-      "maxAiTagsDesc": "Il numero massimo di tag da generare per immagine.",
-      "noCustomTags": "Nessun tag AI personalizzato (Usando la lista integrata)",
-      "noShortcuts": "Nessuna scorciatoia aggiunta",
-      "removeCustomTooltip": "Rimuovi tag \"{{tag}}\"",
-      "removeShortcutTooltip": "Rimuovi scorciatoia \"{{shortcut}}\"",
-      "shortcuts": "Scorciatoie Tagging",
-      "shortcutsDesc": "Una lista di tag che appariranno come scorciatoie nel menu contestuale del tagging.",
-      "title": "Tag"
-    },
     "thanks": {
       "description": "Un enorme grazie ai seguenti progetti che sono stati molto importanti nello sviluppo di RapidRAW:",
       "list": {
@@ -1892,7 +1841,8 @@
     "title": "Impostazioni",
     "tooltips": {
       "goHome": "Torna alla Home page"
-    }
+    },
+    "sliderAmount": "Quantità"
   },
   "tethering": {
     "aperture": "Apertura",

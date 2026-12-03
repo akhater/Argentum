@@ -1077,7 +1077,6 @@
     },
     "search": {
       "noResults": "결과를 찾을 수 없습니다",
-      "noResultsAiHint": " 더 포괄적인 검색을 원하시면 설정에서 자동 태그 지정을 활성화하세요.",
       "noResultsDesc": "파일 이름 또는 태그를 기반으로 이미지를 찾을 수 없습니다."
     },
     "sort": {
@@ -1109,12 +1108,6 @@
       "version": "버전 {{version}}",
       "welcomeBack": "다시 오신 것을 환영합니다!",
       "welcomeBackDesc": "이전 작업을 계속하거나 새 세션을 시작하세요."
-    },
-    "status": {
-      "downloading": "{{status}} 다운로드 중...",
-      "indexing": "이미지 색인 중... ({{current}}/{{total}})",
-      "moment": "잠시 시간이 걸릴 수 있습니다.",
-      "processing": "이미지 처리 중..."
     },
     "thumbnailFit": {
       "fillSquare": "정사각형 채우기",
@@ -1501,15 +1494,9 @@
       "logsButton": "열기",
       "logsDesc": "문제 해결을 위해 애플리케이션 로그 파일을 봅니다. 로그 위치:",
       "modals": {
-        "aiMessage": "열린 폴더와 하위 폴더의 모든 이미지에서 AI가 생성한 태그를 모두 제거하시겠습니까?\n\n사용자가 추가한 태그에는 영향을 주지 않습니다. 이 작업은 취소할 수 없습니다.",
-        "allMessage": "열린 폴더와 하위 폴더의 모든 이미지에서 AI가 생성한 태그와 사용자가 추가한 태그를 모두 제거하시겠습니까?\n\n이 작업은 취소할 수 없습니다.",
         "cacheMessage": "썸네일 캐시를 지우시겠습니까?\n\n모든 썸네일을 다시 생성해야 하며, 대용량 폴더의 경우 느릴 수 있습니다.",
-        "confirmAiTitle": "AI 태그 삭제 확인",
-        "confirmAllTitle": "모든 태그 삭제 확인",
         "confirmCacheTitle": "캐시 삭제 확인",
         "confirmClear": "지우기",
-        "confirmClearAi": "AI 태그 지우기",
-        "confirmClearAll": "모든 태그 지우기",
         "confirmClearCache": "캐시 지우기",
         "confirmDeleteAllEdits": "모든 편집 삭제",
         "confirmResetLayout": "레이아웃 초기화",
@@ -1523,15 +1510,7 @@
       "resetLayoutDesc": "패널 도크, 측면 분할기, 높이 및 패널 전환기를 기본 레이아웃으로 복원합니다.",
       "resetLayoutTitle": "작업 공간 레이아웃 초기화",
       "statuses": {
-        "aiSuccess": "{{count}}개 파일이 업데이트되었습니다. AI 태그가 제거되었습니다.",
-        "aiSuccess_one": "{{count}}개 파일이 업데이트되었습니다. AI 태그가 제거되었습니다.",
-        "aiSuccess_other": "{{count}}개 파일이 업데이트되었습니다. AI 태그가 제거되었습니다.",
-        "allSuccess": "{{count}}개 파일이 업데이트되었습니다. 색상을 제외한 모든 태그가 제거되었습니다.",
-        "allSuccess_one": "{{count}}개 파일이 업데이트되었습니다. 색상을 제외한 모든 태그가 제거되었습니다.",
-        "allSuccess_other": "{{count}}개 파일이 업데이트되었습니다. 색상을 제외한 모든 태그가 제거되었습니다.",
         "cacheSuccess": "썸네일 캐시가 성공적으로 지워졌습니다.",
-        "clearingAi": "모든 사이드카 파일에서 AI 태그를 지우는 중...",
-        "clearingAll": "사이드카 파일에서 모든 태그를 지우는 중...",
         "clearingCache": "썸네일 캐시를 지우는 중...",
         "deleting": "사이드카 파일을 삭제하는 중입니다. 잠시 기다려 주세요...",
         "failedToGetPath": "로그 파일 경로를 가져올 수 없습니다.",
@@ -1792,34 +1771,6 @@
       "workerThreads": "썸네일 워커 스레드",
       "workerThreadsDesc": "썸네일을 생성하는 데 사용되는 병렬 스레드 수입니다. 값이 높을수록 라이브러리 로딩 속도가 빨라지지만 CPU와 RAM을 더 많이 사용합니다."
     },
-    "tagging": {
-      "addCustomPlaceholder": "사용자 지정 AI 태그 추가 (쉼표로 구분)...",
-      "addCustomTooltip": "AI 태그 추가",
-      "addShortcutTooltip": "단축키 추가",
-      "addShortcutsPlaceholder": "단축키 추가 (쉼표로 구분)...",
-      "aiTagging": "AI 태그 지정",
-      "aiTaggingDesc": "AI(CLIP) 모델을 사용한 자동 이미지 태그 지정을 활성화합니다. 추가 모델을 다운로드하며 폴더를 탐색하는 동안 성능에 영향을 줍니다. 태그는 폴더 검색에 사용됩니다.",
-      "amount": "양",
-      "automaticAiTagging": "자동 AI 태그 지정",
-      "clearAiTagsButton": "지우기",
-      "clearAiTagsDesc": "열린 폴더와 하위 폴더의 .agdata 파일에서 AI가 생성한 태그를 모두 제거합니다. 사용자가 추가한 태그는 유지됩니다.",
-      "clearAiTagsTitle": "AI 태그 지우기",
-      "clearAllTagsDesc": "열린 폴더와 하위 폴더의 .agdata 파일에서 AI가 생성한 태그와 사용자가 추가한 태그를 모두 제거합니다. 색상 레이블은 유지됩니다.",
-      "clearAllTagsTitle": "모든 태그 지우기",
-      "clearCustomTooltip": "AI 태그 목록 지우기",
-      "clearShortcutsTooltip": "단축키 태그 목록 지우기",
-      "customList": "사용자 지정 AI 태그 목록",
-      "customListDesc": "이 목록이 제공되면 AI는 Argentum의 내장 목록을 무시하고 이 목록의 태그만 사용합니다. 태그 지정은 영어로만 작동합니다.",
-      "maxAiTags": "최대 AI 태그 수",
-      "maxAiTagsDesc": "이미지당 생성할 최대 태그 수입니다.",
-      "noCustomTags": "사용자 지정 AI 태그 없음 (내장 목록 사용 중)",
-      "noShortcuts": "추가된 단축키 없음",
-      "removeCustomTooltip": "\"{{tag}}\" 태그 제거",
-      "removeShortcutTooltip": "\"{{shortcut}}\" 단축키 제거",
-      "shortcuts": "태그 지정 단축키",
-      "shortcutsDesc": "태그 지정 컨텍스트 메뉴에 단축키로 표시될 태그 목록입니다.",
-      "title": "태그 지정"
-    },
     "thanks": {
       "description": "RapidRAW 개발에 매우 중요한 역할을 한 다음 프로젝트들에 깊은 감사를 드립니다:",
       "list": {
@@ -1849,7 +1800,8 @@
     "title": "설정",
     "tooltips": {
       "goHome": "홈으로 이동"
-    }
+    },
+    "sliderAmount": "양"
   },
   "tethering": {
     "aperture": "조리개",

@@ -7,9 +7,6 @@
       "TS18048": 1,
       "TS2339": 1
     },
-    "src/components/panel/SettingsPanel.tsx": {
-      "TS2322": 2
-    },
     "src/components/panel/editor/Waveform.tsx": {
       "TS2345": 1
     },
@@ -194,7 +191,7 @@
       "@typescript-eslint/no-explicit-any": 3
     },
     "src/components/panel/SettingsPanel.tsx": {
-      "@typescript-eslint/no-explicit-any": 34,
+      "@typescript-eslint/no-explicit-any": 31,
       "@typescript-eslint/no-unused-vars": 5
     },
     "src/components/panel/editor/ImageCanvas.tsx": {
@@ -308,7 +305,7 @@
       "no-useless-assignment": 1
     },
     "src/hooks/useTauriListeners.ts": {
-      "@typescript-eslint/no-explicit-any": 26
+      "@typescript-eslint/no-explicit-any": 25
     },
     "src/store/useEditorStore.ts": {
       "@typescript-eslint/no-explicit-any": 1,

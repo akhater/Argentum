@@ -139,7 +139,7 @@ macro_rules! rapidraw {
 /// The Text mask's id: `text_mask` downloads under it too.
 pub const TEXT_MASKS: &str = "text-masks";
 
-/// CLIP's word list. Photo tagging and the Text mask both read this one file.
+/// CLIP's word list, which the Text mask reads.
 pub const CLIP_TOKENIZER: File = rapidraw!(
     "clip_tokenizer.json",
     "clip_tokenizer.json",
@@ -220,7 +220,6 @@ pub const DEPTH: &str = "depth";
 pub const RELIGHT: &str = "relight";
 pub const INPAINTING: &str = "inpainting";
 pub const DENOISE: &str = "denoise";
-pub const TAGGING: &str = "tagging";
 
 pub const SAM_ENCODER: File = rapidraw!(
     "sam_vit_b_01ec64_encoder.onnx",
@@ -269,12 +268,6 @@ pub const NIND_DENOISE: File = rapidraw!(
     "nind_denoise_utnet_684.onnx",
     "ee3586279d514df557ff3f7dec6df37fafc51ba5d3a3435b2cc9ac2d9017e7fe",
     124_202_581
-);
-pub const CLIP_MODEL: File = rapidraw!(
-    "clip_model.onnx",
-    "clip_model.onnx",
-    "57879bb1c23cdeb350d23569dd251ed4b740a96d747c529e94a2bb8040ac5d00",
-    605_804_513
 );
 
 /// Super Resolution's and Restore's ids and files: `super_resolution` loads
@@ -385,13 +378,6 @@ pub const CATALOGUE: &[Model] = &[
         label: "AI noise reduction",
         purpose: "Cleans up noise when you use Denoise Image.",
         stored: Stored::Files(&[NIND_DENOISE]),
-        listed_when_missing: true,
-    },
-    Model {
-        id: TAGGING,
-        label: "Photo tagging",
-        purpose: "Tags photos by what is in them so a folder can be searched. Only used when AI Tagging is on.",
-        stored: Stored::Files(&[CLIP_MODEL, CLIP_TOKENIZER]),
         listed_when_missing: true,
     },
     // --- RapidRAW 1.6.7's, run by our code (`text_mask`, `face_mask`).
@@ -624,10 +610,6 @@ mod tests {
         (
             "skyseg_u2net.onnx",
             "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
-        ),
-        (
-            "clip_model.onnx",
-            "57879bb1c23cdeb350d23569dd251ed4b740a96d747c529e94a2bb8040ac5d00",
         ),
         (
             "nind_denoise_utnet_684.onnx",

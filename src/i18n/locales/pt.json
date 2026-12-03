@@ -1108,7 +1108,6 @@
     },
     "search": {
       "noResults": "Nenhum Resultado Encontrado",
-      "noResultsAiHint": " Para uma pesquisa mais abrangente, ative o tagging automático em Configurações.",
       "noResultsDesc": "Não foi possível encontrar uma imagem com base no nome do arquivo ou nas etiquetas."
     },
     "sort": {
@@ -1140,12 +1139,6 @@
       "version": "Versão {{version}}",
       "welcomeBack": "Bem-vindo de volta!",
       "welcomeBackDesc": "Continue de onde parou ou inicie uma nova sessão."
-    },
-    "status": {
-      "downloading": "Baixando {{status}}...",
-      "indexing": "Indexando imagens... ({{current}}/{{total}})",
-      "moment": "Isso pode levar um momento.",
-      "processing": "Processando imagens..."
     },
     "thumbnailFit": {
       "fillSquare": "Preencher Quadrado",
@@ -1539,15 +1532,9 @@
       "logsButton": "Abrir",
       "logsDesc": "Visualize o arquivo de log do aplicativo para solução de problemas. O log está localizado em:",
       "modals": {
-        "aiMessage": "Tem certeza de que deseja remover todas as etiquetas geradas por IA de todas as imagens da pasta aberta e de suas subpastas?\n\nIsso não afetará as etiquetas adicionadas pelo usuário. Esta ação não pode ser desfeita.",
-        "allMessage": "Tem certeza de que deseja remover todas as etiquetas geradas por IA e adicionadas pelo usuário de todas as imagens da pasta aberta e de suas subpastas?\n\nEsta ação não pode ser desfeita.",
         "cacheMessage": "Tem certeza de que deseja limpar o cache de miniaturas?\n\nTodas as miniaturas precisarão ser regeneradas, o que pode ser lento para pastas grandes.",
-        "confirmAiTitle": "Confirmar Exclusão de Etiquetas de IA",
-        "confirmAllTitle": "Confirmar Exclusão de Todas as Etiquetas",
         "confirmCacheTitle": "Confirmar Exclusão de Cache",
         "confirmClear": "Limpar",
-        "confirmClearAi": "Limpar Etiquetas de IA",
-        "confirmClearAll": "Limpar Todas as Etiquetas",
         "confirmClearCache": "Limpar Cache",
         "confirmDeleteAllEdits": "Excluir Todas as Edições",
         "confirmResetLayout": "Redefinir layout",
@@ -1561,17 +1548,7 @@
       "resetLayoutDesc": "Restaura os painéis acoplados, divisores laterais, alturas e seletores de painel para o layout padrão.",
       "resetLayoutTitle": "Redefinir layout do espaço de trabalho",
       "statuses": {
-        "aiSuccess": "{{count}} arquivos atualizados. Etiquetas de IA removidas.",
-        "aiSuccess_many": "{{count}} arquivos atualizados. Etiquetas de IA removidas.",
-        "aiSuccess_one": "{{count}} arquivo atualizado. Etiquetas de IA removidas.",
-        "aiSuccess_other": "{{count}} arquivos atualizados. Etiquetas de IA removidas.",
-        "allSuccess": "{{count}} arquivos atualizados. Todas as etiquetas sem cor removidas.",
-        "allSuccess_many": "{{count}} arquivos atualizados. Todas as etiquetas sem cor removidas.",
-        "allSuccess_one": "{{count}} arquivo atualizado. Todas as etiquetas sem cor removidas.",
-        "allSuccess_other": "{{count}} arquivos atualizados. Todas as etiquetas sem cor removidas.",
         "cacheSuccess": "Cache de miniaturas limpo com sucesso.",
-        "clearingAi": "Limpando etiquetas de IA de todos os arquivos sidecar...",
-        "clearingAll": "Limpando todas as etiquetas dos arquivos sidecar...",
         "clearingCache": "Limpando cache de miniaturas...",
         "deleting": "Excluindo arquivos sidecar, por favor aguarde...",
         "failedToGetPath": "Não foi possível recuperar o caminho do arquivo de log.",
@@ -1833,34 +1810,6 @@
       "workerThreads": "Threads de Processamento de Miniaturas",
       "workerThreadsDesc": "Número de threads paralelos usados para gerar miniaturas. Valores mais altos aceleram o carregamento da biblioteca, mas usam mais CPU e RAM."
     },
-    "tagging": {
-      "addCustomPlaceholder": "Adicionar etiquetas de IA personalizadas (separadas por vírgula)...",
-      "addCustomTooltip": "Adicionar etiqueta de IA",
-      "addShortcutTooltip": "Adicionar Atalho",
-      "addShortcutsPlaceholder": "Adicionar atalhos (separados por vírgula)...",
-      "aiTagging": "Tagging por IA",
-      "aiTaggingDesc": "Ativa a marcação automática de imagens usando um modelo de IA (CLIP). Isso baixará um modelo adicional e afetará o desempenho durante a navegação em pastas. As etiquetas são usadas para pesquisar em uma pasta.",
-      "amount": "Quantidade",
-      "automaticAiTagging": "Tagging Automático por IA",
-      "clearAiTagsButton": "Limpar",
-      "clearAiTagsDesc": "Isso removerá todas as etiquetas geradas por IA de seus arquivos .agdata da pasta aberta e de suas subpastas. As etiquetas adicionadas pelo usuário serão mantidas.",
-      "clearAiTagsTitle": "Limpar Etiquetas de IA",
-      "clearAllTagsDesc": "Isso removerá todas as etiquetas geradas por IA e adicionadas pelo usuário de seus arquivos .agdata da pasta aberta e de suas subpastas. Os rótulos de cores serão mantidos.",
-      "clearAllTagsTitle": "Limpar Todas as Etiquetas",
-      "clearCustomTooltip": "Limpar Lista de Etiquetas de IA",
-      "clearShortcutsTooltip": "Limpar Lista de Etiquetas de Atalho",
-      "customList": "Lista de Etiquetas de IA Personalizada",
-      "customListDesc": "Se fornecida, a IA usará APENAS etiquetas desta lista, substituindo a lista integrada do Argentum. O tagging funciona apenas em inglês.",
-      "maxAiTags": "Máximo de Etiquetas de IA",
-      "maxAiTagsDesc": "O número máximo de etiquetas para gerar por imagem.",
-      "noCustomTags": "Sem etiquetas de IA personalizadas (Usando a lista integrada)",
-      "noShortcuts": "Nenhum atalho adicionado",
-      "removeCustomTooltip": "Remover etiqueta \"{{tag}}\"",
-      "removeShortcutTooltip": "Remover atalho \"{{shortcut}}\"",
-      "shortcuts": "Atalhos de Tagging",
-      "shortcutsDesc": "Uma lista de etiquetas que aparecerão como atalhos no menu de contexto de marcação.",
-      "title": "Etiquetas"
-    },
     "thanks": {
       "description": "Um enorme obrigado aos seguintes projetos que foram muito importantes no desenvolvimento do RapidRAW:",
       "list": {
@@ -1890,7 +1839,8 @@
     "title": "Configurações",
     "tooltips": {
       "goHome": "Ir para Início"
-    }
+    },
+    "sliderAmount": "Quantidade"
   },
   "tethering": {
     "aperture": "Abertura",

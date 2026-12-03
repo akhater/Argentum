@@ -1059,7 +1059,6 @@
     },
     "search": {
       "noResults": "Geen resultaten gevonden",
-      "noResultsAiHint": " Voor een uitgebreidere zoekopdracht kunt u automatische tags inschakelen bij instellingen.",
       "noResultsDesc": "Kon geen afbeelding vinden op basis van bestandsnaam of tags."
     },
     "sort": {
@@ -1091,12 +1090,6 @@
       "version": "Versie {{version}}",
       "welcomeBack": "Welkom terug!",
       "welcomeBackDesc": "Ga verder waar u gebleven was of begin een nieuwe sessie."
-    },
-    "status": {
-      "downloading": "Downloaden {{status}}...",
-      "indexing": "Afbeeldingen indexeren... ({{current}}/{{total}})",
-      "moment": "Dit kan even duren.",
-      "processing": "Afbeeldingen verwerken..."
     },
     "thumbnailFit": {
       "fillSquare": "Vierkant vullen",
@@ -1483,15 +1476,9 @@
       "logsButton": "Openen",
       "logsDesc": "Bekijk het logboekbestand van de toepassing voor probleemoplossing. Het logboek bevindt zich op:",
       "modals": {
-        "aiMessage": "Weet u zeker dat u alle door AI gegenereerde tags van alle afbeeldingen in de geopende map en de submappen wilt verwijderen?\n\nDit heeft geen invloed op door gebruikers toegevoegde tags. Deze actie kan niet ongedaan worden gemaakt.",
-        "allMessage": "Weet u zeker dat u alle door AI gegenereerde en door gebruikers toegevoegde tags van alle afbeeldingen in de geopende map en de submappen wilt verwijderen?\n\nDeze actie kan niet ongedaan worden gemaakt.",
         "cacheMessage": "Weet u zeker dat u de miniatuurcache wilt wissen?\n\nAlle miniaturen moeten opnieuw worden gegenereerd, wat langzaam kan zijn voor grote mappen.",
-        "confirmAiTitle": "AI-tagverwijdering bevestigen",
-        "confirmAllTitle": "Alle tagverwijdering bevestigen",
         "confirmCacheTitle": "Cacheverwijdering bevestigen",
         "confirmClear": "Wissen",
-        "confirmClearAi": "AI-tags wissen",
-        "confirmClearAll": "Alle tags wissen",
         "confirmClearCache": "Cache wissen",
         "confirmDeleteAllEdits": "Alle bewerkingen verwijderen",
         "confirmResetLayout": "Indeling herstellen",
@@ -1505,15 +1492,7 @@
       "resetLayoutDesc": "Paneeldocks, zijsplitsers, hoogtes en paneelschakelaars terugzetten naar de standaardindeling.",
       "resetLayoutTitle": "Werkruimte-indeling herstellen",
       "statuses": {
-        "aiSuccess": "{{count}} bestanden bijgewerkt. AI-tags verwijderd.",
-        "aiSuccess_one": "{{count}} bestand bijgewerkt. AI-tags verwijderd.",
-        "aiSuccess_other": "{{count}} bestanden bijgewerkt. AI-tags verwijderd.",
-        "allSuccess": "{{count}} bestanden bijgewerkt. Alle niet-kleur-tags verwijderd.",
-        "allSuccess_one": "{{count}} bestand bijgewerkt. Alle niet-kleur-tags verwijderd.",
-        "allSuccess_other": "{{count}} bestanden bijgewerkt. Alle niet-kleur-tags verwijderd.",
         "cacheSuccess": "Miniatuurcache succesvol gewist.",
-        "clearingAi": "AI-tags wissen uit alle sidecar-bestanden...",
-        "clearingAll": "Alle tags wissen uit sidecar-bestanden...",
         "clearingCache": "Miniatuurcache wissen...",
         "deleting": "Sidecar-bestanden verwijderen, even geduld...",
         "failedToGetPath": "Kon pad naar logboekbestand niet ophalen.",
@@ -1770,34 +1749,6 @@
       "workerThreads": "Miniatuurwerkerthreads",
       "workerThreadsDesc": "Aantal parallelle threads dat wordt gebruikt om miniaturen te genereren. Hogere waarden versnellen het laden van de bibliotheek maar gebruiken meer CPU en RAM."
     },
-    "tagging": {
-      "addCustomPlaceholder": "Aangepaste AI-tags toevoegen (komma gescheiden)...",
-      "addCustomTooltip": "AI-tag toevoegen",
-      "addShortcutTooltip": "Snelkoppeling toevoegen",
-      "addShortcutsPlaceholder": "Snelkoppelingen toevoegen (komma gescheiden)...",
-      "aiTagging": "AI-tagging",
-      "aiTaggingDesc": "Schakelt automatische afbeeldingstagging in met behulp van een AI (CLIP) model. Dit downloadt een extra model en beïnvloedt de prestaties tijdens het bladeren door mappen. Tags worden gebruikt voor het doorzoeken van een map.",
-      "amount": "Hoeveelheid",
-      "automaticAiTagging": "Automatische AI-tagging",
-      "clearAiTagsButton": "Wissen",
-      "clearAiTagsDesc": "Dit verwijdert alle door AI gegenereerde tags uit uw .agdata-bestanden in de geopende map en de submappen. Door gebruikers toegevoegde tags blijven behouden.",
-      "clearAiTagsTitle": "AI-tags wissen",
-      "clearAllTagsDesc": "Dit verwijdert alle door AI gegenereerde en door gebruikers toegevoegde tags uit uw .agdata-bestanden in de geopende map en de submappen. Kleurlabels blijven behouden.",
-      "clearAllTagsTitle": "Alle tags wissen",
-      "clearCustomTooltip": "Aangepaste AI-taglijst wissen",
-      "clearShortcutsTooltip": "Snelkoppelingstaglijst wissen",
-      "customList": "Aangepaste AI-taglijst",
-      "customListDesc": "Als opgegeven, gebruikt de AI ALLEEN tags uit deze lijst, waardoor de ingebouwde lijst van Argentum wordt overschreven. Tagging werkt alleen in het Engels.",
-      "maxAiTags": "Maximum AI-tags",
-      "maxAiTagsDesc": "Het maximale aantal tags dat per afbeelding wordt gegenereerd.",
-      "noCustomTags": "Geen aangepaste AI-tags (ingebouwde lijst gebruiken)",
-      "noShortcuts": "Geen snelkoppelingen toegevoegd",
-      "removeCustomTooltip": "Tag \"{{tag}}\" verwijderen",
-      "removeShortcutTooltip": "Snelkoppeling \"{{shortcut}}\" verwijderen",
-      "shortcuts": "Tagsnelkoppelingen",
-      "shortcutsDesc": "Een lijst met tags die als snelkoppelingen verschijnen in het tagcontextmenu.",
-      "title": "Tagging"
-    },
     "thanks": {
       "description": "Veel dank aan de volgende projecten die zeer belangrijk waren bij de ontwikkeling van RapidRAW:",
       "list": {
@@ -1827,7 +1778,8 @@
     "title": "Instellingen",
     "tooltips": {
       "goHome": "Naar startpagina"
-    }
+    },
+    "sliderAmount": "Hoeveelheid"
   },
   "tethering": {
     "aperture": "Diafragma",

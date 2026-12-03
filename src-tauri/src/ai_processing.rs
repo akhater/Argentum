@@ -11,7 +11,6 @@ use crate::mods::{model_catalog, model_download}; // Argentum: one list, one dow
 use ort::value::Tensor;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use tokenizers::Tokenizer;
 use tokio::sync::Mutex as TokioMutex;
 
 const SAM_INPUT_SIZE: u32 = 1024;
@@ -27,11 +26,6 @@ pub struct AiModels {
     pub u2netp: Mutex<Session>,
     pub sky_seg: Mutex<Session>,
     pub depth_anything: Mutex<Session>,
-}
-
-pub struct ClipModels {
-    pub model: Mutex<Session>,
-    pub tokenizer: Tokenizer,
 }
 
 #[derive(Clone)]
@@ -51,7 +45,6 @@ pub struct CachedDepthMap {
 pub struct AiState {
     pub models: Option<Arc<AiModels>>,
     pub denoise_model: Option<Arc<Mutex<Session>>>,
-    pub clip_models: Option<Arc<ClipModels>>,
     pub lama_model: Option<Arc<Mutex<Session>>>,
     pub normal_model: Option<Arc<Mutex<Session>>>,
     pub embeddings: Option<ImageEmbeddings>,
@@ -337,7 +330,6 @@ pub async fn get_or_init_ai_models(
         *ai_state_lock = Some(AiState {
             models: Some(models.clone()),
             denoise_model: None,
-            clip_models: None,
             lama_model: None,
             normal_model: None,
             embeddings: None,
@@ -388,7 +380,6 @@ pub async fn get_or_init_denoise_model(
         *ai_state_lock = Some(AiState {
             models: None,
             denoise_model: Some(denoise_model.clone()),
-            clip_models: None,
             lama_model: None,
             normal_model: None,
             embeddings: None,
@@ -397,61 +388,6 @@ pub async fn get_or_init_denoise_model(
     }
 
     Ok(denoise_model)
-}
-
-pub async fn get_or_init_clip_models(
-    app_handle: &tauri::AppHandle,
-    ai_state_mutex: &Mutex<Option<AiState>>,
-    ai_init_lock: &TokioMutex<()>,
-) -> Result<Arc<ClipModels>> {
-    if let Some(clip_models) = ai_state_mutex
-        .lock()
-        .unwrap()
-        .as_ref()
-        .and_then(|state| state.clip_models.clone())
-    {
-        return Ok(clip_models);
-    }
-
-    let _guard = ai_init_lock.lock().await;
-
-    if let Some(clip_models) = ai_state_mutex
-        .lock()
-        .unwrap()
-        .as_ref()
-        .and_then(|state| state.clip_models.clone())
-    {
-        return Ok(clip_models);
-    }
-
-    let models_dir = ensure_model(app_handle, model_catalog::TAGGING, "CLIP Model").await?;
-    let clip_tokenizer_path = models_dir.join(model_catalog::CLIP_TOKENIZER.name);
-
-    let clip_model_path = models_dir.join(model_catalog::CLIP_MODEL.name);
-    let model = Mutex::new(session_builder()?.commit_from_file(clip_model_path)?);
-    let tokenizer =
-        Tokenizer::from_file(clip_tokenizer_path).map_err(|e| anyhow::anyhow!(e.to_string()))?;
-
-    crate::register_exit_handler();
-
-    let clip_models = Arc::new(ClipModels { model, tokenizer });
-
-    let mut ai_state_lock = ai_state_mutex.lock().unwrap();
-    if let Some(state) = ai_state_lock.as_mut() {
-        state.clip_models = Some(clip_models.clone());
-    } else {
-        *ai_state_lock = Some(AiState {
-            models: None,
-            denoise_model: None,
-            clip_models: Some(clip_models.clone()),
-            lama_model: None,
-            normal_model: None,
-            embeddings: None,
-            depth_map: None,
-        });
-    }
-
-    Ok(clip_models)
 }
 
 pub async fn get_or_init_lama_model(
@@ -494,7 +430,6 @@ pub async fn get_or_init_lama_model(
         *ai_state_lock = Some(AiState {
             models: None,
             denoise_model: None,
-            clip_models: None,
             lama_model: Some(lama_model.clone()),
             normal_model: None,
             embeddings: None,
@@ -545,7 +480,6 @@ pub async fn get_or_init_normal_model(
         *ai_state_lock = Some(AiState {
             models: None,
             denoise_model: None,
-            clip_models: None,
             lama_model: None,
             normal_model: Some(normal_model.clone()),
             embeddings: None,

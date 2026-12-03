@@ -1086,7 +1086,6 @@
     },
     "search": {
       "noResults": "Nebyly nalezeny žádné výsledky",
-      "noResultsAiHint": " Pro komplexnější vyhledávání povolte automatické značkování v Nastavení.",
       "noResultsDesc": "Nelze najít snímek podle názvu souboru nebo značek."
     },
     "sort": {
@@ -1118,12 +1117,6 @@
       "version": "Verze {{version}}",
       "welcomeBack": "Vítejte zpět!",
       "welcomeBackDesc": "Pokračujte tam, kde jste přestali, nebo začněte novou relaci."
-    },
-    "status": {
-      "downloading": "Stahování {{status}}...",
-      "indexing": "Indexují se snímky... ({{current}}/{{total}})",
-      "moment": "Může to chvíli trvat.",
-      "processing": "Zpracování snímků..."
     },
     "thumbnailFit": {
       "fillSquare": "Vyplnit čtverec",
@@ -1510,15 +1503,9 @@
       "logsButton": "Otevřít",
       "logsDesc": "Zobrazit soubor protokolu aplikace pro řešení potíží. Protokol se nachází v:",
       "modals": {
-        "aiMessage": "Opravdu chcete odstranit všechny značky generované AI ze všech snímků v otevřené složce a jejích podsložkách?\n\nUživatelem přidané značky tím nebudou dotčeny. Tuto akci nelze vrátit.",
-        "allMessage": "Opravdu chcete odstranit všechny značky generované umělou inteligencí i přidané uživatelem ze všech snímků v otevřené složce a jejích podsložkách?\n\nTuto akci nelze vrátit.",
         "cacheMessage": "Opravdu chcete vymazat mezipaměť miniatur?\n\nVšechny miniatury bude nutné znovu vygenerovat, což může u velkých složek trvat dlouho.",
-        "confirmAiTitle": "Potvrďte smazání značky AI",
-        "confirmAllTitle": "Potvrďte smazání všech značek",
         "confirmCacheTitle": "Potvrďte smazání mezipaměti",
         "confirmClear": "Vymazat",
-        "confirmClearAi": "Vymazat značky AI",
-        "confirmClearAll": "Vymazat všechny značky",
         "confirmClearCache": "Vymazat mezipaměť",
         "confirmDeleteAllEdits": "Smazat všechny úpravy",
         "confirmResetLayout": "Obnovit rozložení",
@@ -1532,15 +1519,7 @@
       "resetLayoutDesc": "Obnovit ukotvení panelů, postranní rozdělovače, výšky a přepínače panelů na výchozí rozložení.",
       "resetLayoutTitle": "Obnovit rozložení pracovní plochy",
       "statuses": {
-        "aiSuccess": "{{count}} souborů aktualizováno. Značky AI odstraněny.",
-        "aiSuccess_one": "{{count}} soubor aktualizován. Značky AI odstraněny.",
-        "aiSuccess_other": "{{count}} souborů aktualizováno. Značky AI odstraněny.",
-        "allSuccess": "{{count}} souborů aktualizováno. Odstraněny všechny značky kromě barevných.",
-        "allSuccess_one": "{{count}} soubor aktualizován. Odstraněny všechny značky kromě barevných.",
-        "allSuccess_other": "{{count}} souborů aktualizováno. Odstraněny všechny značky kromě barevných.",
         "cacheSuccess": "Mezipaměť miniatur byla úspěšně vymazána.",
-        "clearingAi": "Mazání značek AI ze všech sidecar souborů...",
-        "clearingAll": "Mazání všech značek ze sidecar souborů...",
         "clearingCache": "Mazání mezipaměti miniatur...",
         "deleting": "Mazání sidecar souborů, čekejte prosím...",
         "failedToGetPath": "Nelze načíst cestu k souboru protokolu.",
@@ -1801,34 +1780,6 @@
       "workerThreads": "Pracovní vlákna miniatur",
       "workerThreadsDesc": "Počet paralelních vláken použitých ke generování miniatur. Vyšší hodnoty zrychlují načítání knihovny, ale spotřebovávají více CPU a RAM."
     },
-    "tagging": {
-      "addCustomPlaceholder": "Přidat vlastní značky AI (oddělené čárkami)...",
-      "addCustomTooltip": "Přidejte značku AI",
-      "addShortcutTooltip": "Přidat zkratku",
-      "addShortcutsPlaceholder": "Přidat zkratky (oddělené čárkami)...",
-      "aiTagging": "AI značkování",
-      "aiTaggingDesc": "Umožňuje automatické označování snímků pomocí modelu AI (CLIP). Tím se stáhne další model a ovlivní to výkon při procházení složek. Značky se používají k vyhledávání ve složce.",
-      "amount": "Počet",
-      "automaticAiTagging": "Automatické značkování AI",
-      "clearAiTagsButton": "Vymazat",
-      "clearAiTagsDesc": "Tím odstraníte všechny značky generované AI z vašich souborů .agdata v otevřené složce a jejích podsložkách. Uživatelem přidané značky zůstanou zachovány.",
-      "clearAiTagsTitle": "Vymazat značky AI",
-      "clearAllTagsDesc": "Tím odstraníte všechny značky generované AI i přidané uživatelem z vašich souborů .agdata v otevřené složce a jejích podsložkách. Barevné štítky zůstanou zachovány.",
-      "clearAllTagsTitle": "Vymazat všechny značky",
-      "clearCustomTooltip": "Vymazat seznam značek AI",
-      "clearShortcutsTooltip": "Vymazat seznam značek zkratek",
-      "customList": "Vlastní seznam značek AI",
-      "customListDesc": "Pokud je k dispozici, AI použije POUZE značky z tohoto seznamu a přepíše vestavěný seznam Argentum. Značkování funguje pouze v angličtině.",
-      "maxAiTags": "Maximální počet značek AI",
-      "maxAiTagsDesc": "Maximální počet značek vygenerovaných na snímek.",
-      "noCustomTags": "Žádné vlastní značky AI (pomocí vestavěného seznamu)",
-      "noShortcuts": "Nebyly přidány žádné zkratky",
-      "removeCustomTooltip": "Odebrat značku \"{{tag}}\"",
-      "removeShortcutTooltip": "Odebrat zkratku \"{{shortcut}}\"",
-      "shortcuts": "Zkratky pro označování",
-      "shortcutsDesc": "Seznam značek, které se zobrazí jako zkratky v kontextové nabídce značek.",
-      "title": "Označování"
-    },
     "thanks": {
       "description": "Velké poděkování patří následujícím projektům, které byly velmi důležité při vývoji RapidRAW:",
       "list": {
@@ -1858,7 +1809,8 @@
     "title": "Nastavení",
     "tooltips": {
       "goHome": "Přejít na domovskou stránku"
-    }
+    },
+    "sliderAmount": "Počet"
   },
   "tethering": {
     "aperture": "Clona",

@@ -1,14 +1,7 @@
 import { useMemo } from 'react';
-import { Loader2, Search, SlidersHorizontal } from 'lucide-react';
+import { Search, SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import {
-  AppSettings,
-  ImageFile,
-  LibraryViewMode,
-  Progress,
-  ThumbnailSize,
-  ThumbnailAspectRatio,
-} from '../ui/AppProperties';
+import { AppSettings, ImageFile, LibraryViewMode, ThumbnailSize, ThumbnailAspectRatio } from '../ui/AppProperties';
 import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
 import Text from '../ui/Text';
 import { TextColors, TextVariants } from '../../types/typography';
@@ -22,14 +15,11 @@ import { useAgTranslation } from '../../argentum/locales';
 
 interface MainLibraryProps {
   activePath: string | null;
-  aiModelDownloadStatus: string | null;
   appSettings: AppSettings | null;
   currentFolderPath: string | null;
   groupBadgeInfo: Map<GroupId, GroupBadgeInfo> | null;
   imageList: Array<ImageFile>;
   imageRatings: Record<string, number>;
-  indexingProgress: Progress;
-  isIndexing: boolean;
   libraryViewMode: LibraryViewMode;
   multiSelectedPaths: Array<string>;
   onClearSelection(): void;
@@ -75,21 +65,6 @@ export default function MainLibrary(props: MainLibraryProps) {
     <div className="relative z-20 flex-1 flex flex-col min-w-0 min-h-0 overflow-visible agm-grid-root">
       {props.imageList.length > 0 ? (
         <LibraryGrid {...props} thumbnailSizeOptions={translatedThumbnailSizeOptions} />
-      ) : props.isIndexing || props.aiModelDownloadStatus ? (
-        <div className="flex-1 flex flex-col items-center justify-center" onContextMenu={props.onEmptyAreaContextMenu}>
-          <Loader2 className="h-12 w-12 text-secondary animate-spin mb-4" />
-          <Text variant={TextVariants.heading} color={TextColors.secondary}>
-            {props.aiModelDownloadStatus
-              ? t('library.status.downloading', { status: props.aiModelDownloadStatus })
-              : props.isIndexing && props.indexingProgress.total > 0
-                ? t('library.status.indexing', {
-                    current: props.indexingProgress.current,
-                    total: props.indexingProgress.total,
-                  })
-                : t('library.status.processing')}
-          </Text>
-          <Text className="mt-2">{t('library.status.moment')}</Text>
-        </div>
       ) : searchCriteria.tags.length > 0 || searchCriteria.text ? (
         <div
           className="flex-1 flex flex-col items-center justify-center text-text-secondary text-center"
@@ -99,10 +74,7 @@ export default function MainLibrary(props: MainLibraryProps) {
           <Text variant={TextVariants.heading} color={TextColors.secondary}>
             {t('library.search.noResults')}
           </Text>
-          <Text className="mt-2 max-w-sm">
-            {t('library.search.noResultsDesc')}
-            {!props.appSettings?.enableAiTagging && t('library.search.noResultsAiHint')}
-          </Text>
+          <Text className="mt-2 max-w-sm">{t('library.search.noResultsDesc')}</Text>
         </div>
       ) : activeFilters ? (
         <NoPhotosMatch filters={activeFilters} onContextMenu={props.onEmptyAreaContextMenu} />

@@ -1,0 +1,1 @@
+- AI tagging. Its switch could not be reached from the interface. Tags already on photos stay, and tagging by hand (right-click, Info tab) works as before. If its model was downloaded (about 580 MB), Settings > AI Models lists the file as a leftover and can clear it.
