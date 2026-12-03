@@ -1,16 +1,24 @@
-name: DirectX 12
+name: Shaders
 
-# The shaders through DirectX 12, as every Windows PC without Vulkan runs
-# them. wgpu translates WGSL to HLSL and FXC, the HLSL compiler built into
-# Windows, compiles that when a pipeline is created. FXC refuses some shaders
-# that Vulkan and OpenGL accept: 26.43.1's main shader failed to build with
-# "unable to unroll loop" (X3511) on DirectX 12 only.
+# The shaders on every backend the app offers, each on the software or virtual
+# GPU its runner has. wgpu translates WGSL to each backend's own language and
+# that backend's compiler builds it when a pipeline is created, so a shader
+# naga accepts can still fail on one backend only:
 #
-# The runner has no graphics card, so DirectX gives it WARP, Microsoft's
-# software adapter, which ships with Windows. wgpu's own CI runs its DirectX 12
-# tests on WARP too (gfx-rs/wgpu .github/workflows/ci.yml, gpu-test). Their
-# runs pick DXC; this one pins FXC, the compiler the app gets, because it ships
-# no dxcompiler.dll.
+# - DirectX 12, as every Windows PC without Vulkan runs it. FXC, the HLSL
+#   compiler built into Windows, refuses some shaders that Vulkan and OpenGL
+#   accept: 26.43.1's main shader failed to build with "unable to unroll loop"
+#   (X3511) on DirectX 12 only. The runner has no graphics card, so DirectX
+#   gives it WARP, Microsoft's software adapter. wgpu's own CI runs its
+#   DirectX 12 tests on WARP too (gfx-rs/wgpu .github/workflows/ci.yml,
+#   gpu-test); their runs pick DXC, this one pins FXC, the compiler the app
+#   gets, because it ships no dxcompiler.dll.
+# - Vulkan and OpenGL on Linux, through Mesa's software drivers (lavapipe and
+#   llvmpipe), with no display (EGL surfaceless).
+# - Metal, on a macOS runner.
+#
+# The matrix and the Mesa packages follow RapidRAW's shader CI
+# (CyberTimon/RapidRAW ec60abc3, .github/workflows/shaders.yml).
 #
 # Runs only when a file that goes into a GPU pipeline changes: the shaders, the
 # files that build the pipelines, and the one that composes the main shader.
@@ -35,7 +43,7 @@ on:
       - 'src-tauri/src/mods/look_check/**'
       - 'src-tauri/src/mods/look_grain.rs'
       - 'src-tauri/src/mods/shader_check.rs'
-      - '.github/workflows/dx12.yml'
+      - '.github/workflows/shaders.yml'
   pull_request:
     paths:
       - 'src-tauri/**/*.wgsl'
@@ -51,7 +59,7 @@ on:
       - 'src-tauri/src/mods/look_check/**'
       - 'src-tauri/src/mods/look_grain.rs'
       - 'src-tauri/src/mods/shader_check.rs'
-      - '.github/workflows/dx12.yml'
+      - '.github/workflows/shaders.yml'
   workflow_dispatch:
 
 # A new push to a pull request cancels the run it replaces; runs on main always finish.
@@ -64,11 +72,28 @@ permissions:
   contents: read
 
 jobs:
-  warp:
-    name: Shaders on DirectX 12 (WARP)
-    runs-on: windows-latest
+  backends:
+    name: Shaders on ${{ matrix.name }}
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: DirectX 12 (WARP)
+            platform: windows-latest
+            require: DirectX 12 WARP
+          - name: Vulkan and OpenGL (Mesa)
+            platform: ubuntu-24.04
+            require: Vulkan, OpenGL
+          - name: Metal
+            platform: macos-15
+            require: Metal
     env:
       WGPU_DX12_COMPILER: fxc
+      EGL_PLATFORM: surfaceless
+      # The backends this runner must have run, or the test fails rather than
+      # pass on whichever ones it found.
+      AG_REQUIRE_BACKEND: ${{ matrix.require }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -77,10 +102,20 @@ jobs:
           rustflags: ''
           rust-src-dir: src-tauri
 
+      # The packages the app crate builds with (.github/actions/app-system-deps).
+      - name: Install system dependencies
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/app-system-deps
+
+      # Mesa's software drivers: lavapipe (Vulkan) and llvmpipe (OpenGL ES
+      # through EGL).
+      - name: Install Mesa
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libegl1 libgles2 libgl1-mesa-dri
+
       # Noise Reduction, sharpening after it, a mask's own Sharpen and the
       # whole render (main shader, blur, flare, guided filter) on every backend
-      # the machine has. Here that is WARP; the others say they are not on
-      # this machine.
+      # the machine has; the others say they are not on this machine.
       - name: Every backend we offer
         working-directory: src-tauri
         run: cargo test --lib mods::sharpen_gpu::tests::every_backend_we_offer -- --ignored --exact --nocapture

@@ -8,8 +8,8 @@ name: App
 #
 # The tests that need a GPU or test photos are #[ignore]d and skipped there;
 # the GPU-only ones, the golden photos and the FlashRaw check run after them,
-# on the same build and a software GPU (see below). dx12.yml runs the shaders
-# on DirectX 12.
+# on the same build and a software GPU (see below). shaders.yml runs the shaders
+# on DirectX 12, Vulkan, OpenGL and Metal.
 on:
   push:
     branches:

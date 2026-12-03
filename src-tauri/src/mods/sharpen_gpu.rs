@@ -1944,10 +1944,12 @@ pub(crate) mod tests {
 
     /// Every backend RapidRAW's Settings offers that this machine has -
     /// Vulkan, DirectX 12 (hardware, and WARP, which is what DirectX gives a
-    /// machine with no graphics card) and OpenGL - through the same checks:
-    /// deconvolution, a single mask's own Sharpen, the mask view through the
-    /// whole render, and a second thread on the GPU meanwhile. Metal is the
-    /// fifth option and exists only on a Mac.
+    /// machine with no graphics card), OpenGL and Metal (Mac only) - through
+    /// the same checks: deconvolution, a single mask's own Sharpen, the mask
+    /// view through the whole render, and a second thread on the GPU
+    /// meanwhile. `AG_REQUIRE_BACKEND` (comma-separated names as printed)
+    /// fails the test when one of those did not run; CI sets it per runner
+    /// (.github/workflows/shaders.yml).
     #[test]
     #[ignore = "needs GPUs; run with --ignored"]
     fn every_backend_we_offer() {
@@ -1961,6 +1963,7 @@ pub(crate) mod tests {
             ("DirectX 12", on(wgpu::Backends::DX12, false)),
             ("DirectX 12 WARP", on(wgpu::Backends::DX12, true)),
             ("OpenGL", on(wgpu::Backends::GL, false)),
+            ("Metal", on(wgpu::Backends::METAL, false)),
         ];
         let mut ran = Vec::new();
         for (name, ctx) in candidates {
@@ -1975,6 +1978,14 @@ pub(crate) mod tests {
         }
         eprintln!("passed on: {}", ran.join(", "));
         assert!(!ran.is_empty());
+        let required = std::env::var("AG_REQUIRE_BACKEND").unwrap_or_default();
+        for name in required.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            assert!(
+                ran.contains(&name),
+                "{name} is required here and did not run (ran: {})",
+                ran.join(", ")
+            );
+        }
     }
 
     /// A 100% view of an R6 Mark III photo with three masks, through their
