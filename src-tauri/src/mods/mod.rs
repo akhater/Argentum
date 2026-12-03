@@ -139,6 +139,7 @@ pub mod photo_frame;
 pub mod presets_read;
 pub mod preview_encode;
 pub mod preview_jpeg;
+pub mod preview_surface;
 pub mod process_tree;
 pub mod profile_correction;
 pub mod profile_matrix;
