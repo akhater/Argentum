@@ -175,6 +175,17 @@ jobs:
             /usr/libexec/PlistBuddy -c "Print :NS${folder}UsageDescription" "$app/Contents/Info.plist"
           done
 
+      # The launch check (scripts/launch-check.mjs) on the build just made: 26.48.1 crashed at
+      # every start. A failure here fails the release's build, so release.yml's Download table
+      # never goes into the notes. Windows only for now; the runner's profile is new.
+      - name: Launch check (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        timeout-minutes: 5
+        env:
+          TARGET: ${{ inputs.target }}
+        run: node scripts/launch-check.mjs "src-tauri/target/${TARGET:+$TARGET/}release/Argentum.exe" --release
+
       - name: Upload Windows Artifacts
         if: ${{ startsWith(inputs.platform, 'windows') && inputs.release-id == '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
