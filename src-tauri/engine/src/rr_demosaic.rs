@@ -45,6 +45,14 @@
 //! - The mosaic may hold float samples too (`RawImageData::Float`).
 //! - The white level is the caller's: the app has replaced the photo's by the
 //!   time it develops.
+//!
+//! LATER FROM RAPIDRAW
+//!
+//! - `v1.7.2` @ ffaa8793 (`demosaic.wgsl`, `decode/demosaic/cpu.rs`): RCD's
+//!   green no longer comes out too dark near black. The cardinal ratio gets
+//!   back the eps its denominator has, in flat areas only (`cardinal_eps`),
+//!   as Hanno Schwalm found for darktable. Only when the caller asks
+//!   (`Mosaic::dark_green_fixed`), so a picture made before keeps its pixels.
 
 use std::ops::{Add, AddAssign, Div, Mul, Sub};
 use std::sync::Mutex;
@@ -124,6 +132,8 @@ pub struct Mosaic<'a> {
     black: [f32; 4],
     scale: f32,
     wb: [f32; 3],
+    /// RapidRAW ffaa8793's near-black green (`cardinal_eps`).
+    dark_green_fixed: bool,
 }
 
 // RapidRAW 00379017: src-tauri/src/decode/demosaic.rs (dcraw's `xtrans_interpolate` tables).
@@ -229,7 +239,16 @@ impl<'a> Mosaic<'a> {
             black,
             scale: 1.0 / (white - black[0]).max(1.0),
             wb,
+            dark_green_fixed: false,
         })
+    }
+
+    /// RCD's green near black as RapidRAW 1.7.2 makes it (ffaa8793), not
+    /// too dark in flat areas, when `fixed`; as 1.7.0 made it otherwise,
+    /// which is what `new` gives. Bayer only: X-Trans has no RCD.
+    pub fn dark_green_fixed(mut self, fixed: bool) -> Self {
+        self.dark_green_fixed = fixed;
+        self
     }
 
     pub fn pattern(&self) -> Pattern {
@@ -536,6 +555,9 @@ fn add_below_black(t: &Tile, s: &Scratch, out: &mut [&mut [[f32; 3]]]) {
 
 const EPS: f32 = 1e-5;
 const EPSSQ: f32 = 1e-10;
+// RapidRAW ffaa8793: where `cardinal_eps` fades out, as a direction's gradient.
+const CARDINAL_FLAT: f32 = EPS + 1e-4;
+const CARDINAL_EDGE: f32 = EPS + 1e-3;
 const DEBIAS_RADIUS: i32 = 3;
 const DEBIAS_NORM: f32 = 1.0 / 64.0;
 const DEBIAS_LIMIT: f32 = 0.04;
@@ -649,6 +671,19 @@ const SMOOTH_AT: (usize, usize) = (25, 20);
 /// The output: `rb_out` reads five rows of `SMOOTH` each way.
 const BAYER_MARGIN: usize = 25;
 
+/// The eps the cardinal ratio's numerator lacked against its denominator:
+/// all of it where the steepest of the four gradients is flat, none at an
+/// edge, smoothstep between.
+// RapidRAW ffaa8793: src-tauri/src/decode/demosaic/cpu.rs (`cardinal_eps`).
+fn cardinal_eps(grad: f32) -> f32 {
+    let u = clamp(
+        (grad - CARDINAL_FLAT) / (CARDINAL_EDGE - CARDINAL_FLAT),
+        0.0,
+        1.0,
+    );
+    EPS * (1.0 - u * u * (3.0 - 2.0 * u))
+}
+
 fn bayer(t: &Tile, s: &mut Scratch, out: &mut [&mut [[f32; 3]]]) {
     let Scratch {
         cfa,
@@ -688,6 +723,7 @@ fn bayer(t: &Tile, s: &mut Scratch, out: &mut [&mut [[f32; 3]]]) {
     });
 
     // rcd_green
+    let dark_green_fixed = t.m.dark_green_fixed;
     let refine = |center: f32, around: f32| {
         clamp(
             if (0.5 - center).abs() < (0.5 - around).abs() {
@@ -729,10 +765,16 @@ fn bayer(t: &Tile, s: &mut Scratch, out: &mut [&mut [[f32; 3]]]) {
 
         let lowpass = |j: usize| b0[j * 2 + 1];
         let l = lowpass(i);
-        let n_est = cfa[i - w1] * (l + l) / (EPS + l + lowpass(i - w2));
-        let s_est = cfa[i + w1] * (l + l) / (EPS + l + lowpass(i + w2));
-        let w_est = cfa[i - 1] * (l + l) / (EPS + l + lowpass(i - 2));
-        let e_est = cfa[i + 1] * (l + l) / (EPS + l + lowpass(i + 2));
+        // RapidRAW ffaa8793: the numerator's missing eps, in flat areas.
+        let num = if dark_green_fixed {
+            l + l + cardinal_eps(n_grad.max(s_grad).max(w_grad.max(e_grad)))
+        } else {
+            l + l
+        };
+        let n_est = cfa[i - w1] * num / (EPS + l + lowpass(i - w2));
+        let s_est = cfa[i + w1] * num / (EPS + l + lowpass(i + w2));
+        let w_est = cfa[i - 1] * num / (EPS + l + lowpass(i - 2));
+        let e_est = cfa[i + 1] * num / (EPS + l + lowpass(i + 2));
 
         let v_est = (s_grad * n_est + n_grad * s_est) / (n_grad + s_grad);
         let h_est = (w_grad * e_est + e_grad * w_est) / (e_grad + w_grad);
@@ -1357,6 +1399,7 @@ mod tests {
             black: [0.0; 4],
             scale: 1.0,
             wb: [1.0; 3],
+            dark_green_fixed: false,
         }
     }
 
@@ -1492,6 +1535,39 @@ mod tests {
                     assert!((c - 0.37).abs() < 1e-4, "{pattern:?} pixel {i}: {px:?}");
                 }
             }
+        }
+    }
+
+    /// RapidRAW ffaa8793: a flat grey a fraction of a 14-bit level above
+    /// black. The cardinal ratio lacked its denominator's eps, so green at
+    /// red and blue sites came out darker the nearer black; the debias
+    /// evens out up to 4% of it, which covers a level and more, not this.
+    /// With the eps, the grey keeps its green.
+    #[test]
+    fn a_flat_grey_near_black_keeps_its_green() {
+        let colors = bayer_colors();
+        let (w, h) = (120, 120);
+        for level in [0.1f32 / 16383.0, 0.25 / 16383.0] {
+            let data = vec![level; w * h];
+            let green = |fixed: bool| {
+                let out = mosaic_of(&data, w, h, colors, Pattern::Bayer)
+                    .dark_green_fixed(fixed)
+                    .develop();
+                let at_red_and_blue: Vec<f64> = (0..w * h)
+                    .filter(|&i| colors[(i / w) % 6][(i % w) % 6] != 1)
+                    .map(|i| out[i][1] as f64)
+                    .collect();
+                at_red_and_blue.iter().sum::<f64>() / at_red_and_blue.len() as f64 / level as f64
+            };
+            let (before, after) = (green(false), green(true));
+            assert!(
+                before < 0.99,
+                "level {level}: 1.7.0's green {before} of the grey"
+            );
+            assert!(
+                (after - 1.0).abs() < 1e-4,
+                "level {level}: 1.7.2's green {after} of the grey"
+            );
         }
     }
 

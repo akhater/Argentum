@@ -13,7 +13,9 @@
 //! made since the linear rule read an EXR, a Radiance HDR or a float TIFF
 //! with no profile (or a linear one) as the linear light it holds
 //! (`icc_input::convert_linear_to_srgb`), where those before read its
-//! numbers as sRGB-encoded. An edit keeps the look it was made with.
+//! numbers as sRGB-encoded. Edits made since the dark-green rule take
+//! RapidRAW 1.7.2's fix to the demosaic's green near black (ffaa8793),
+//! where those before keep 1.7.0's. An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
@@ -62,11 +64,15 @@ pub enum Rule {
     /// profile, or a linear one, read as linear light (`icc_input.rs`).
     #[serde(rename = "pull-shadows-demosaic-profiles-linear")]
     PullShadowsDemosaicProfilesLinear,
+    /// All of the above, and the demosaic's green near black as RapidRAW
+    /// 1.7.2 fixed it (ffaa8793): no longer too dark in flat deep shadows.
+    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green")]
+    PullShadowsDemosaicProfilesLinearDarkGreen,
 }
 
 impl Rule {
     /// The rule of a photo with no edit yet.
-    pub const LATEST: Rule = Rule::PullShadowsDemosaicProfilesLinear;
+    pub const LATEST: Rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreen;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -94,6 +100,11 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinear
     }
 
+    /// The demosaic's green near black is RapidRAW 1.7.2's (ffaa8793).
+    pub fn fixes_dark_green(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+    }
+
     /// The rule a stored mark names; none for a word this version does not know.
     fn of_mark(mark: &str) -> Option<Rule> {
         match mark {
@@ -103,6 +114,9 @@ impl Rule {
             "pull-shadows-demosaic-profiles" => Some(Rule::PullShadowsDemosaicProfiles),
             "pull-shadows-demosaic-profiles-linear" => {
                 Some(Rule::PullShadowsDemosaicProfilesLinear)
+            }
+            "pull-shadows-demosaic-profiles-linear-dark-green" => {
+                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
             }
             _ => None,
         }
@@ -186,15 +200,23 @@ mod tests {
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinear
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
         );
-        assert_eq!(rule_for(None), Rule::PullShadowsDemosaicProfilesLinear);
+        assert_eq!(
+            rule_for(None),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+        );
         assert!(
             Rule::LATEST.pulls()
                 && Rule::LATEST.keeps_shadow_colour()
                 && Rule::LATEST.demosaics_rapidraw()
                 && Rule::LATEST.reads_colour_profiles()
                 && Rule::LATEST.reads_linear_floats()
+                && Rule::LATEST.fixes_dark_green()
+        );
+        assert!(
+            Rule::PullShadowsDemosaicProfilesLinear.reads_linear_floats()
+                && !Rule::PullShadowsDemosaicProfilesLinear.fixes_dark_green()
         );
         assert!(
             Rule::PullShadowsDemosaicProfiles.reads_colour_profiles()
@@ -284,6 +306,20 @@ mod tests {
             stamped(&sidecar),
             Some(Rule::PullShadowsDemosaicProfilesLinear)
         );
+        // And one made since the dark-green rule keeps that.
+        std::fs::write(
+            &sidecar,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            rule_for(Some(&path)),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+        );
+        assert_eq!(
+            stamped(&sidecar),
+            Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
+        );
         // A value this version does not know keeps today's.
         std::fs::write(&sidecar, r#"{"version":1,"agHighlights":"later"}"#).unwrap();
         assert_eq!(rule_for(Some(&path)), Rule::Rebuild);
@@ -311,14 +347,26 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear",
+            "pull-shadows-demosaic-profiles-linear-dark-green",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear",
+            "pull-shadows-demosaic-profiles-linear-dark-green",
             "and it stays"
+        );
+
+        std::fs::write(
+            &own,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear"}"#,
+        )
+        .unwrap();
+        crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+        assert_eq!(
+            mark(&own),
+            "pull-shadows-demosaic-profiles-linear",
+            "an edit made before the dark-green rule keeps 1.7.0's green"
         );
 
         std::fs::write(
@@ -379,6 +427,7 @@ mod tests {
             Rule::PullShadowsDemosaic,
             Rule::PullShadowsDemosaicProfiles,
             Rule::PullShadowsDemosaicProfilesLinear,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreen,
         ] {
             let word = serde_json::to_value(rule).unwrap();
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));

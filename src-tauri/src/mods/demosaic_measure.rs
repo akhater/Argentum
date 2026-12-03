@@ -142,6 +142,179 @@ fn rapidraws(m: &[f32], w: usize, h: usize, cfa: &CFA, p: &Photo) -> Vec<[f32; 3
         .collect()
 }
 
+/// RapidRAW's demosaic of `m` with RCD's green near black as 1.7.0 made it
+/// (`fixed` false) or as 1.7.2 makes it (ffaa8793).
+fn rapidraws_green(
+    m: &[f32],
+    w: usize,
+    h: usize,
+    cfa: &CFA,
+    p: &Photo,
+    fixed: bool,
+) -> Vec<[f32; 3]> {
+    let RawPhotometricInterpretation::Cfa(config) = &p.raw.photometric else {
+        panic!("not a mosaic")
+    };
+    let mut raw = p.raw.clone();
+    raw.data = RawImageData::Float(m.to_vec());
+    raw.width = w;
+    raw.height = h;
+    raw.cpp = 1;
+    raw.active_area = None;
+    raw.crop_area = None;
+    raw.blacklevel = BlackLevel::new(&[0u32], 1, 1, 1);
+    raw.photometric = RawPhotometricInterpretation::Cfa(CFAConfig::new(cfa, &config.colors));
+    Mosaic::new(&raw, p.wb, 1.0)
+        .expect("RapidRAW's demosaic takes it")
+        .dark_green_fixed(fixed)
+        .develop()
+        .into_iter()
+        .map(|px| std::array::from_fn(|c| px[c] / p.wb[c]))
+        .collect()
+}
+
+/// What RapidRAW ffaa8793 moves, in the darkest 5% of a picture (by
+/// `rank`'s luminance) and elsewhere: 16 px of border left out, white
+/// balanced, read as linear sRGB brought to a mean luminance of 0.18, as
+/// `score` reads them.
+struct DarkGreen {
+    /// Darkest 5%: green's sum against `reference`'s, in %.
+    green: [f64; 2],
+    /// Darkest 5%: mean a* against `reference`'s (below 0 is greener).
+    a: [f64; 2],
+    /// Darkest 5%: mean CIEDE2000 against `reference`.
+    de: [f64; 2],
+    /// Elsewhere: 1.7.0's against 1.7.2's, CIEDE2000 mean, p99 and largest.
+    rest: [f64; 3],
+    /// Darkest 5%: 1.7.0's against 1.7.2's, CIEDE2000 mean.
+    dark_moved: f64,
+}
+
+fn dark_green(
+    before: &[[f32; 3]],
+    after: &[[f32; 3]],
+    reference: &[[f32; 3]],
+    w: usize,
+    h: usize,
+    wb: [f32; 3],
+) -> DarkGreen {
+    let bal = |px: [f32; 3]| -> [f32; 3] { std::array::from_fn(|c| px[c] * wb[c]) };
+    let mut inner: Vec<usize> = (16..h - 16)
+        .flat_map(|y| (16..w - 16).map(move |x| y * w + x))
+        .collect();
+    let n = inner.len();
+    let mean_luma = inner
+        .iter()
+        .map(|&i| luma(bal(reference[i])) as f64)
+        .sum::<f64>()
+        / n as f64;
+    let k = (0.18 / mean_luma) as f32;
+    let lin = |px: [f32; 3]| -> [f32; 3] { bal(px).map(|v| (v * k).max(0.0)) };
+    inner.sort_by(|&i, &j| luma(reference[i]).total_cmp(&luma(reference[j])));
+    let (dark, rest) = inner.split_at(n / 20);
+    let nd = dark.len() as f64;
+    let mut out = DarkGreen {
+        green: [0.0; 2],
+        a: [0.0; 2],
+        de: [0.0; 2],
+        rest: [0.0; 3],
+        dark_moved: 0.0,
+    };
+    let truth_green: f64 = dark.iter().map(|&i| reference[i][1] as f64).sum();
+    for (slot, test) in [before, after].into_iter().enumerate() {
+        let green: f64 = dark.iter().map(|&i| test[i][1] as f64).sum();
+        out.green[slot] = (green / truth_green - 1.0) * 100.0;
+        for &i in dark {
+            let (t, r) = (lab(lin(test[i])), lab(lin(reference[i])));
+            out.a[slot] += (t[1] - r[1]) / nd;
+            out.de[slot] += delta_e2000(t, r) / nd;
+        }
+    }
+    out.dark_moved = dark
+        .iter()
+        .map(|&i| delta_e2000(lab(lin(before[i])), lab(lin(after[i]))))
+        .sum::<f64>()
+        / nd;
+    let mut moved: Vec<f64> = rest
+        .iter()
+        .map(|&i| delta_e2000(lab(lin(before[i])), lab(lin(after[i]))))
+        .collect();
+    moved.sort_by(f64::total_cmp);
+    out.rest = [
+        moved.iter().sum::<f64>() / moved.len() as f64,
+        moved[((moved.len() - 1) as f64 * 0.99) as usize],
+        *moved.last().expect("pixels"),
+    ];
+    out
+}
+
+fn print_dark_green(label: &str, d: &DarkGreen) {
+    println!(
+        "  {label}: darkest 5%: green {:+.3}% -> {:+.3}%, a* {:+.4} -> {:+.4}, dE00 {:.4} -> {:.4} (moved {:.4}); elsewhere moved dE00 mean {:.2e}, p99 {:.2e}, max {:.2e}",
+        d.green[0],
+        d.green[1],
+        d.a[0],
+        d.a[1],
+        d.de[0],
+        d.de[1],
+        d.dark_moved,
+        d.rest[0],
+        d.rest[1],
+        d.rest[2]
+    );
+}
+
+/// RapidRAW ffaa8793 (RCD's green too dark near black, as Hanno Schwalm
+/// found for darktable), measured two ways on each Bayer photo:
+/// - its binned truth re-mosaiced as RGGB, as shot and 4 and 8 stops
+///   darker, 1.7.0's and 1.7.2's green against the truth;
+/// - its own mosaic, 1.7.2's against 1.7.0's (no truth: the darkest 5% is
+///   1.7.0's darkest, and "green" there is 1.7.2's against 1.7.0's).
+#[test]
+#[ignore = "reads local photos; run by hand"]
+fn near_black_green() {
+    for path in raws() {
+        let p = photo(&path);
+        println!("{}", path.file_name().unwrap().to_string_lossy());
+        let (truth, w, h) = truth(&p);
+        let cfa = CFA::new("RGGB");
+        // As shot, and 4 and 8 stops under: the same scene with its shadows
+        // nearer black, where the missing eps weighs.
+        for stops in [0, 4, 8] {
+            let dimmed: Vec<[f32; 3]> = truth
+                .iter()
+                .map(|px| px.map(|v| v / (1 << stops) as f32))
+                .collect();
+            let m = mosaic(&dimmed, w, h, &cfa);
+            let before = rapidraws_green(&m, w, h, &cfa, &p, false);
+            let after = rapidraws_green(&m, w, h, &cfa, &p, true);
+            print_dark_green(
+                &format!("binned truth {w}x{h}, {stops} stops under"),
+                &dark_green(&before, &after, &dimmed, w, h, p.wb),
+            );
+        }
+
+        let raw = &p.raw;
+        let own = |fixed: bool| -> Vec<[f32; 3]> {
+            Mosaic::new(raw, p.wb, p.white)
+                .expect("RapidRAW's demosaic takes it")
+                .dark_green_fixed(fixed)
+                .develop()
+                .into_iter()
+                .map(|px| std::array::from_fn(|c| px[c] / p.wb[c]))
+                .collect()
+        };
+        let (before, after) = (own(false), own(true));
+        let area = raw
+            .active_area
+            .unwrap_or(Rect::new(Point::zero(), raw.dim()));
+        print_dark_green(
+            &format!("own mosaic {}x{}", area.d.w, area.d.h),
+            &dark_green(&before, &after, &before, area.d.w, area.d.h, p.wb),
+        );
+    }
+}
+
 /// The study's measures of `test` against `truth`: both white balanced,
 /// read as linear sRGB and brought to a mean luminance of 0.18; 16 px of
 /// border left out. CIEDE2000 mean, 99th percentile and share above 5, and

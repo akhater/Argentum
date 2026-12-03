@@ -87,6 +87,10 @@ pub mod mods {
             pub fn demosaics_rapidraw(self) -> bool {
                 false
             }
+
+            pub fn fixes_dark_green(self) -> bool {
+                false
+            }
         }
 
         pub fn rule_for(_photo: Option<&str>) -> Rule {
@@ -102,6 +106,7 @@ pub mod mods {
             _raw: &mut rawler::rawimage::RawImage,
             _white: f32,
             _keep_colour_below_black: bool,
+            _dark_green_fixed: bool,
         ) -> bool {
             false
         }
