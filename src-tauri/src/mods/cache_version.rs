@@ -90,7 +90,10 @@ use std::path::{Path, PathBuf};
 /// 19. Photos with no edit yet take RapidRAW 1.7.2's fix to the demosaic's
 ///     green near black (`mods/rr_demosaic.rs`, ffaa8793); edits saved
 ///     before keep 1.7.0's (`mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 20;
+/// 20. Photos with no edit yet take Shadows and Highlights by RAWmakase's rule
+///     (`mods/local_tone.rs`); edits saved before keep RapidRAW's
+///     (`mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 21;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";

@@ -793,6 +793,10 @@ pub struct GpuProcessor {
     // written when a render asks for another (mods/camera_look.rs).
     ag_camera_look_buffer: wgpu::Buffer,
     ag_camera_look_held: std::sync::atomic::AtomicU32,
+    // Argentum: the photo's Shadows and Highlights map and curves, and which it
+    // holds (0 none), written when a render needs others (mods/local_tone.rs).
+    ag_local_tone_buffer: wgpu::Buffer,
+    ag_local_tone_held: std::sync::atomic::AtomicU64,
     mask_cache: std::sync::Mutex<Option<MaskCache>>,
     lut_cache: std::sync::Mutex<Option<LutCache>>,
     ping_pong_view: wgpu::TextureView,
@@ -996,6 +1000,12 @@ impl GpuProcessor {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let ag_local_tone_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Local Tone Buffer"),
+            size: (crate::mods::local_tone::GPU_LEN * std::mem::size_of::<f32>()) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
 
         const TILE_SIZE: u32 = 2048;
         const TILE_OVERLAP: u32 = 128;
@@ -1086,6 +1096,8 @@ impl GpuProcessor {
             ag_look_grain,
             ag_camera_look_buffer,
             ag_camera_look_held: std::sync::atomic::AtomicU32::new(0),
+            ag_local_tone_buffer,
+            ag_local_tone_held: std::sync::atomic::AtomicU64::new(0),
             mask_cache: std::sync::Mutex::new(None),
             lut_cache: std::sync::Mutex::new(None),
             ping_pong_view,
@@ -1494,6 +1506,36 @@ impl GpuProcessor {
 
         queue.submit(Some(encoder.finish()));
         (ab, c_moments)
+    }
+
+    /// Argentum: hands the shader the Shadows and Highlights map and curves of
+    /// `base_image` when `request` takes them by RAWmakase's rule, unless the buffer
+    /// holds them already; without them the render takes RapidRAW's. `picture` names
+    /// the picture as the GPU's image cache does, `None` for one that is not kept
+    /// (mods/local_tone.rs).
+    pub(crate) fn hand_local_tone(
+        &self,
+        base_image: &DynamicImage,
+        picture: Option<u64>,
+        request: &mut RenderRequest,
+    ) {
+        use std::sync::atomic::Ordering;
+        if request.adjustments.global.ag_local_tone.on == 0 {
+            return;
+        }
+        match crate::mods::local_tone::prepare(base_image, picture, &request.adjustments) {
+            Some(tone) => {
+                if self.ag_local_tone_held.load(Ordering::Relaxed) != tone.id {
+                    self.context.queue.write_buffer(
+                        &self.ag_local_tone_buffer,
+                        0,
+                        bytemuck::cast_slice(&tone.data),
+                    );
+                    self.ag_local_tone_held.store(tone.id, Ordering::Relaxed);
+                }
+            }
+            None => request.adjustments.global.ag_local_tone.on = 0,
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1940,6 +1982,10 @@ impl GpuProcessor {
                     binding: 18 + MAX_MASK_BINDINGS,
                     resource: self.ag_camera_look_buffer.as_entire_binding(),
                 });
+                bind_group_entries.push(wgpu::BindGroupEntry {
+                    binding: 24 + MAX_MASK_BINDINGS,
+                    resource: self.ag_local_tone_buffer.as_entire_binding(),
+                });
 
                 let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("Tile Bind Group"),
@@ -2231,6 +2277,9 @@ fn process_and_get_dynamic_image_inner(
     }
 
     let cache = cache_lock.as_ref().unwrap();
+    // Argentum: Shadows and Highlights by RAWmakase's rule (mods/local_tone.rs).
+    let mut request = request;
+    processor.hand_local_tone(base_image, Some(transform_hash), &mut request);
     let crate::mods::input_stage::Staged { view: staged, request } = crate::mods::input_stage::run(context, state, base_image, transform_hash, caller_id, &cache.texture_view, cache.width, cache.height, request); // Argentum: the input stage, see mods/input_stage.rs; render with the request it hands back
 
     let (processed_pixels, out_w, out_h, out_x, out_y) = processor.run(

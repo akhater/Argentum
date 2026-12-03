@@ -500,6 +500,18 @@ impl GpuPipelines {
             },
             count: None,
         });
+        // Argentum: Shadows and Highlights by RAWmakase's rule, ag_local_tone in
+        // modules.wgsl (mods/local_tone.rs).
+        bind_group_layout_entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 24 + MAX_MASK_BINDINGS,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        });
 
         let main_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Main BGL"),

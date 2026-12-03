@@ -679,13 +679,16 @@ fn process_preview_job(
 
     let is_raw = loaded_image.is_raw;
     let render = resolve_render_options_from_handle(app_handle, is_raw);
-    let final_adjustments = get_all_adjustments_from_json(
+    let mut final_adjustments = get_all_adjustments_from_json(
         &adjustments_clone,
         is_raw,
         loaded_image.as_shot,
         render,
         Some(loaded_image.path.as_str()),
     );
+    // Argentum: a dragged render may read the picture's last Shadows and Highlights map
+    // (mods/local_tone.rs); the render that ends the drag reads its own.
+    final_adjustments.global.ag_local_tone.drag = u32::from(is_interactive);
     let lut = crate::mods::provider_look::lut_of_edit(&state, &adjustments_clone, &loaded_image.path);
 
     let wants_analytics = !(is_interactive && pixel_roi.is_some()) && request_analytics;

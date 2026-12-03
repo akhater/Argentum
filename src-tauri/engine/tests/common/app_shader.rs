@@ -14,7 +14,8 @@
 //! - `ag_test_params`, a list of `vec4<f32>`;
 //! - their `adjustments` uniform, zeroed but for the fields a test sets;
 //! - their `input_texture`, of which their functions read only the size;
-//! - `ag_test_tex` and `ag_test_tex2`, rgba32float textures of the test's own.
+//! - `ag_test_tex` and `ag_test_tex2`, rgba32float textures of the test's own;
+//! - their `ag_local_tone`, the photo's Shadows and Highlights map and curves.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -45,6 +46,8 @@ pub struct Job<'a> {
     pub texture: Option<(u32, u32, &'a [[f32; 4]])>,
     /// `ag_test_tex2`, the same.
     pub texture2: Option<(u32, u32, &'a [[f32; 4]])>,
+    /// Their `ag_local_tone` (`rm_local_tone::LocalTone::gpu_data`).
+    pub local_tone: &'a [f32],
 }
 
 pub struct AppShader {
@@ -131,6 +134,7 @@ impl AppShader {
                 storage(22, false),
                 texture(23),
                 texture(24),
+                storage(25, true),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -215,6 +219,12 @@ impl AppShader {
         // Their Camera Look (`ag_camera_look`), which DNG Standard's path reads
         // only with the look on: zeros, as no test turns it on.
         let camera_look = buffer(&[0u8; 16], storage);
+        // Their Shadows and Highlights map and curves, zeros unless a test hands them.
+        let local_tone = if job.local_tone.is_empty() {
+            buffer(&[0u8; 16], storage)
+        } else {
+            buffer(bytemuck::cast_slice(job.local_tone), storage)
+        };
         let out_bytes = (n.max(1) * 16) as u64;
         let out = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -302,6 +312,10 @@ impl AppShader {
                 wgpu::BindGroupEntry {
                     binding: 24,
                     resource: wgpu::BindingResource::TextureView(&test_texture2),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 25,
+                    resource: local_tone.as_entire_binding(),
                 },
             ],
         });

@@ -2264,6 +2264,42 @@ pub(crate) mod tests {
                 grained();
                 let look_grain = gpu_ms(&ctx, started);
 
+                // Theirs with Shadows and Highlights by RAWmakase's rule
+                // (local_tone.rs): a tick that makes the photo's map from its
+                // picture, one after Exposure moved (the map made again, the
+                // picture's copy kept: the render that ends a drag), one that
+                // finds both kept, and one while Exposure is dragged, which reads
+                // the picture's last map.
+                let toned = |picture: u64, exposure: f32, drag: bool| {
+                    let mut adjustments = adjustments();
+                    adjustments.global.shadows = 0.5;
+                    adjustments.global.highlights = -0.4;
+                    adjustments.global.exposure = exposure;
+                    adjustments.global.ag_local_tone.on = 1;
+                    adjustments.global.ag_local_tone.drag = u32::from(drag);
+                    let mut request = crate::gpu_processing::RenderRequest {
+                        adjustments,
+                        mask_bitmaps: &[],
+                        lut: None,
+                        roi: None,
+                    };
+                    let started = Instant::now();
+                    processor.hand_local_tone(&base, Some(picture), &mut request);
+                    assert_eq!(request.adjustments.global.ag_local_tone.on, 1);
+                    processor
+                        .run(&input, &gf, &dehaze, w, h, request, true)
+                        .expect("renders");
+                    gpu_ms(&ctx, started)
+                };
+                photo += 1;
+                let tone_first = toned(photo, 0.0, false);
+                let tone_moved = toned(photo, 0.1, false);
+                let tone_kept = toned(photo, 0.1, false);
+                let tone_drag = toned(photo, 0.2, true);
+                eprintln!(
+                    "{name} {w}x{h}: local tone first {tone_first:.0} ms, Exposure moved {tone_moved:.0} ms, kept {tone_kept:.0} ms, Exposure dragged {tone_drag:.0} ms"
+                );
+
                 let params = adjustments().global.ag_sharpen;
                 photo += 1;
                 let started = Instant::now();
@@ -2368,6 +2404,10 @@ pub(crate) mod tests {
                     eyes,
                     frame,
                     look_grain,
+                    tone_first,
+                    tone_moved,
+                    tone_kept,
+                    tone_drag,
                     // Noise Reduction's, measured below.
                     0.0,
                     0.0,

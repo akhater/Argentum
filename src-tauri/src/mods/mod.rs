@@ -122,6 +122,7 @@ mod lens_reference;
 pub mod lens_shot;
 pub mod lens_units;
 pub mod library_path;
+pub mod local_tone;
 #[cfg(test)]
 mod look_check;
 pub mod look_grain;

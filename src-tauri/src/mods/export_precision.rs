@@ -602,6 +602,10 @@ fn render_on(
     // `input_stage::run` - this render does not go through
     // `process_and_get_dynamic_image`, so it asks for itself. Textures of its
     // own: this runs outside their processor lock.
+    // Shadows and Highlights by RAWmakase's rule (mods/local_tone.rs), as the
+    // preview path hands them; an export's picture is not kept.
+    let mut request = request;
+    processor.hand_local_tone(base_image, None, &mut request);
     let staged = super::input_stage::run_for_export(context, base_image, &input_view, request);
     let (bytes, out_w, out_h, _, _) = processor.run(
         staged.view.as_ref().unwrap_or(&input_view),

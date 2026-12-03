@@ -15,11 +15,13 @@
 //! (`icc_input::convert_linear_to_srgb`), where those before read its
 //! numbers as sRGB-encoded. Edits made since the dark-green rule take
 //! RapidRAW 1.7.2's fix to the demosaic's green near black (ffaa8793),
-//! where those before keep 1.7.0's. An edit keeps the look it was made with.
+//! where those before keep 1.7.0's. Edits made since the tone rule take
+//! Shadows and Highlights by RAWmakase's rule (`local_tone.rs`), where those
+//! before take RapidRAW's. An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
-//! The rule runs in the decode, and the decode is the file's: cached in
+//! Most of the rule runs in the decode, and the decode is the file's: cached in
 //! memory under the file and its decode settings (`cache_utils::
 //! DecodeFingerprint`), shared by the editor, the thumbnail, the export and
 //! every virtual copy. So the mark sits at the top of the photo's own sidecar,
@@ -68,11 +70,16 @@ pub enum Rule {
     /// 1.7.2 fixed it (ffaa8793): no longer too dark in flat deep shadows.
     #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green")]
     PullShadowsDemosaicProfilesLinearDarkGreen,
+    /// All of the above, and Shadows and Highlights by RAWmakase's rule
+    /// (`local_tone.rs`), where those before take RapidRAW's. It renders in
+    /// the shader, not in the decode.
+    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone")]
+    PullShadowsDemosaicProfilesLinearDarkGreenTone,
 }
 
 impl Rule {
     /// The rule of a photo with no edit yet.
-    pub const LATEST: Rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreen;
+    pub const LATEST: Rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -105,6 +112,18 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreen
     }
 
+    /// Shadows and Highlights are RAWmakase's (`local_tone.rs`).
+    pub fn tones_by_rule(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone
+    }
+
+    /// The part of the rule the decode reads: the tone rule renders in the
+    /// shader, so a photo decodes as it did before it, and its decode keeps
+    /// the same cache key (`cache_utils::DecodeFingerprint`).
+    pub fn decode(self) -> Rule {
+        self.min(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
+    }
+
     /// The rule a stored mark names; none for a word this version does not know.
     fn of_mark(mark: &str) -> Option<Rule> {
         match mark {
@@ -117,6 +136,9 @@ impl Rule {
             }
             "pull-shadows-demosaic-profiles-linear-dark-green" => {
                 Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
+            }
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone" => {
+                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone)
             }
             _ => None,
         }
@@ -200,11 +222,11 @@ mod tests {
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone
         );
         assert_eq!(
             rule_for(None),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone
         );
         assert!(
             Rule::LATEST.pulls()
@@ -213,7 +235,18 @@ mod tests {
                 && Rule::LATEST.reads_colour_profiles()
                 && Rule::LATEST.reads_linear_floats()
                 && Rule::LATEST.fixes_dark_green()
+                && Rule::LATEST.tones_by_rule()
         );
+        assert!(
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreen.fixes_dark_green()
+                && !Rule::PullShadowsDemosaicProfilesLinearDarkGreen.tones_by_rule()
+        );
+        // The tone rule renders in the shader: the decode reads the rule before it.
+        assert_eq!(
+            Rule::LATEST.decode(),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+        );
+        assert_eq!(Rule::PullShadows.decode(), Rule::PullShadows);
         assert!(
             Rule::PullShadowsDemosaicProfilesLinear.reads_linear_floats()
                 && !Rule::PullShadowsDemosaicProfilesLinear.fixes_dark_green()
@@ -320,6 +353,20 @@ mod tests {
             stamped(&sidecar),
             Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
         );
+        // And one made since the tone rule keeps that.
+        std::fs::write(
+            &sidecar,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            rule_for(Some(&path)),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone
+        );
+        assert_eq!(
+            stamped(&sidecar),
+            Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone)
+        );
         // A value this version does not know keeps today's.
         std::fs::write(&sidecar, r#"{"version":1,"agHighlights":"later"}"#).unwrap();
         assert_eq!(rule_for(Some(&path)), Rule::Rebuild);
@@ -347,14 +394,26 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone",
             "and it stays"
+        );
+
+        std::fs::write(
+            &own,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green"}"#,
+        )
+        .unwrap();
+        crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+        assert_eq!(
+            mark(&own),
+            "pull-shadows-demosaic-profiles-linear-dark-green",
+            "an edit made before the tone rule keeps RapidRAW's Shadows and Highlights"
         );
 
         std::fs::write(
@@ -428,6 +487,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfiles,
             Rule::PullShadowsDemosaicProfilesLinear,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreen,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
         ] {
             let word = serde_json::to_value(rule).unwrap();
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));
