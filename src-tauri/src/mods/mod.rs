@@ -11,6 +11,7 @@
 #[cfg(test)]
 mod ag_contract;
 pub mod ag_settings;
+pub mod ai_provider;
 pub mod ai_session;
 pub mod apex_aperture;
 pub mod app_stamp;
@@ -142,6 +143,7 @@ pub mod model_download;
 pub mod model_manager;
 pub mod modern_start;
 pub mod move_files;
+pub mod nind_slice;
 pub mod photo_cache_budget;
 pub mod photo_frame;
 pub mod presets_read;

@@ -6,6 +6,7 @@ use image::imageops::{self, FilterType};
 use image::{DynamicImage, GenericImageView, GrayImage, ImageBuffer, Luma, Rgb32FImage, RgbaImage};
 use ndarray::{Array, Array4, IxDyn};
 use ort::session::Session;
+use crate::mods::ai_provider::Model as AiModel; // Argentum: GPU where it can, CPU fallback
 use crate::mods::ai_session::session_builder; // Argentum: sessions without the CPU memory arena
 use crate::mods::{model_catalog, model_download}; // Argentum: one list, one downloader
 use ort::value::Tensor;
@@ -44,7 +45,7 @@ pub struct CachedDepthMap {
 
 pub struct AiState {
     pub models: Option<Arc<AiModels>>,
-    pub denoise_model: Option<Arc<Mutex<Session>>>,
+    pub denoise_model: Option<Arc<AiModel>>, // Argentum: on DirectML where it can
     pub lama_model: Option<Arc<Mutex<Session>>>,
     pub normal_model: Option<Arc<Mutex<Session>>>,
     pub embeddings: Option<ImageEmbeddings>,
@@ -344,7 +345,7 @@ pub async fn get_or_init_denoise_model(
     app_handle: &tauri::AppHandle,
     ai_state_mutex: &Mutex<Option<AiState>>,
     ai_init_lock: &TokioMutex<()>,
-) -> Result<Arc<Mutex<Session>>> {
+) -> Result<Arc<AiModel>> {
     if let Some(denoise_model) = ai_state_mutex
         .lock()
         .unwrap()
@@ -368,8 +369,11 @@ pub async fn get_or_init_denoise_model(
     let models_dir = ensure_model(app_handle, model_catalog::DENOISE, "NIND Denoise Model").await?;
 
     let model_path = models_dir.join(model_catalog::NIND_DENOISE.name);
-    let session = session_builder()?.commit_from_file(model_path)?;
-    let denoise_model = Arc::new(Mutex::new(session));
+    // Argentum: on the graphics card where DirectML takes it, its last crop a
+    // Slice (mods/nind_slice.rs); the CPU otherwise.
+    let model = AiModel::load(app_handle, model_path, crate::mods::nind_slice::commit).await?;
+    log::info!("AI Denoise runs on the {}", model.device().label());
+    let denoise_model = Arc::new(model);
 
     crate::register_exit_handler();
 
@@ -583,7 +587,7 @@ fn tile_blend_weights(params: TileParams) -> Vec<f32> {
 
 pub(crate) fn run_native_denoise(
     img: &Rgb32FImage,
-    session: &Mutex<Session>,
+    model: &AiModel,
     params: TileParams,
     on_progress: &dyn Fn(f32),
 ) -> Result<Rgb32FImage> {
@@ -605,17 +609,17 @@ pub(crate) fn run_native_denoise(
         on_progress(i as f32 / total as f32);
 
         let crop = extract_tile_mirror(img, x0, y0, params.cs);
-        let t_input = Tensor::from_array(crop.as_standard_layout().to_owned())?;
 
-        let tile = {
-            let mut sess = session.lock().unwrap();
+        // Argentum: through `ai_provider`, which runs a tile the GPU fails again on the CPU.
+        let tile = model.run(|sess| {
+            let t_input = Tensor::from_array(crop.as_standard_layout().to_owned())?;
             let outputs = sess.run(ort::inputs![t_input])?;
             outputs[0]
                 .try_extract_array::<f32>()?
                 .to_owned()
                 .into_dimensionality::<ndarray::Ix4>()
-                .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))?
-        };
+                .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+        })?;
 
         for ty in 0..valid {
             let gy = y0 + (params.margin + ty) as i32;
@@ -654,11 +658,11 @@ pub(crate) fn run_native_denoise(
 pub fn run_ai_denoise(
     rgb_img: &Rgb32FImage,
     intensity: f32,
-    session: &Mutex<Session>,
+    model: &AiModel,
     on_progress: &dyn Fn(f32),
 ) -> Result<DynamicImage> {
     let params = select_tile_params(intensity);
-    let mut out = run_native_denoise(rgb_img, session, params, on_progress)?;
+    let mut out = run_native_denoise(rgb_img, model, params, on_progress)?;
     crate::mods::denoise_grid::clean_nind_output(&mut out, rgb_img);
     Ok(DynamicImage::ImageRgb32F(out))
 }

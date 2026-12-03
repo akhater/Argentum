@@ -20,16 +20,16 @@
 //!   (3 x 3 high-pass) the output keeps (1 = all), and the PSNR.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::time::Instant;
 
 use image::Rgb32FImage;
-use ort::session::Session;
 
 use crate::ai_processing::{TileParams, run_native_denoise};
 use crate::app_settings::AppSettings;
 
+use super::ai_provider::Model;
 use super::denoise_grid::{GRID_PERIOD, clean_nind_output};
+use super::gpu_runtime::Device;
 
 const BEFORE: TileParams = TileParams {
     cs: 504,
@@ -268,7 +268,7 @@ fn measure(out: &Rgb32FImage, truth: &Rgb32FImage, synthetic: bool) -> Report {
     }
 }
 
-fn run(session: &Mutex<Session>, input: &Rgb32FImage, after: bool) -> (Rgb32FImage, f32) {
+fn run(session: &Model, input: &Rgb32FImage, after: bool) -> (Rgb32FImage, f32) {
     let started = Instant::now();
     let mut out = run_native_denoise(input, session, if after { AFTER } else { BEFORE }, &|_| {})
         .expect("denoise");
@@ -296,12 +296,7 @@ fn print(name: &str, label: &str, r: &Report, secs: f32, synthetic: bool) {
 #[ignore = "needs the NIND model, a runtime and local photos"]
 fn nind_lattice_cast_and_detail_before_after() {
     let model = std::env::var("AG_NIND").expect("set AG_NIND");
-    let session = Mutex::new(
-        crate::mods::ai_session::session_builder()
-            .unwrap()
-            .commit_from_file(model)
-            .unwrap(),
-    );
+    let session = Model::open(model.into(), Device::Cpu, super::nind_slice::commit).unwrap();
     let out_dir = std::env::var("AG_OUT").ok().map(PathBuf::from);
 
     for png in list("AG_PNGS") {
