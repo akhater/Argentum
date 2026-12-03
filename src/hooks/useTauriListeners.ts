@@ -10,6 +10,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { AG_EVENTS } from '../argentum/ag.generated';
+import { exportWroteInto } from '../argentum/exportRefresh';
 
 interface TauriListenerProps {
   refreshImageList: () => void;
@@ -31,6 +32,13 @@ export function useTauriListeners({ refreshImageList, markGenerated }: TauriList
 
   useEffect(() => {
     let isEffectActive = true;
+
+    // RapidRAW c36604d3: an export into the folder on show lists its new files.
+    const refreshAfterExport = () => {
+      if (exportWroteInto(useProcessStore.getState().exportState, useLibraryStore.getState().currentFolderPath)) {
+        refs.current.refreshImageList();
+      }
+    };
 
     const flushThumbnailBatch = () => {
       flushHandle.current = null;
@@ -140,20 +148,25 @@ export function useTauriListeners({ refreshImageList, markGenerated }: TauriList
         if (isEffectActive) toast.info(agText('looksProviderExportMissing').replace('{count}', String(event.payload)));
       }),
       listen(AG_EVENTS.EXPORT_COMPLETE, () => {
-        if (isEffectActive) useProcessStore.getState().setExportState({ status: Status.Success });
+        if (!isEffectActive) return;
+        useProcessStore.getState().setExportState({ status: Status.Success });
+        refreshAfterExport();
       }),
       listen(AG_EVENTS.EXPORT_ERROR, (event: any) => {
-        if (isEffectActive)
-          useProcessStore.getState().setExportState({
-            status: Status.Error,
-            errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
-          });
+        if (!isEffectActive) return;
+        useProcessStore.getState().setExportState({
+          status: Status.Error,
+          errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
+        });
+        refreshAfterExport();
       }),
       listen(AG_EVENTS.EXPORT_CANCELLING, () => {
         if (isEffectActive) useProcessStore.getState().setExportState({ status: Status.Cancelling });
       }),
       listen(AG_EVENTS.EXPORT_CANCELLED, () => {
-        if (isEffectActive) useProcessStore.getState().setExportState({ status: Status.Cancelled });
+        if (!isEffectActive) return;
+        useProcessStore.getState().setExportState({ status: Status.Cancelled });
+        refreshAfterExport();
       }),
       listen(AG_EVENTS.DENOISE_PROGRESS, (event: any) => {
         if (isEffectActive)

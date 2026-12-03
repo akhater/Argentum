@@ -75,6 +75,36 @@ pub fn with_copy_suffix(stem: String, copy_number: Option<usize>) -> String {
     }
 }
 
+/// The file name (without extension) a photo exports under: `template`
+/// filled for photo `sequence` of `total`, plus its copy suffix.
+// RapidRAW c36604d3: src-tauri/src/export/mod.rs `export_file_stem`
+pub fn export_file_stem(
+    template: Option<&str>,
+    source_path: &Path,
+    sequence: usize,
+    total: usize,
+    copy_number: Option<usize>,
+) -> String {
+    let file_date = crate::exif_processing::get_creation_date_from_path(source_path);
+    let stem = crate::file_management::generate_filename_from_template(
+        template.unwrap_or("{original_filename}_edited"),
+        source_path,
+        sequence,
+        total,
+        &file_date,
+    );
+    with_copy_suffix(stem, copy_number)
+}
+
+/// The name the save dialog suggests for exporting `path` alone, the name
+/// a one-photo export would give it.
+// RapidRAW c36604d3: src-tauri/src/export/mod.rs `resolve_export_file_stem`
+pub fn single_export_file_stem(path: &str, template: Option<&str>) -> String {
+    let (source_path, _) = split_virtual_path(path);
+    let copy_number = copy_numbers(&[path.to_string()])[0];
+    export_file_stem(template, Path::new(source_path), 1, 1, copy_number)
+}
+
 /// Creates the folders `output` is written into.
 // RapidRAW 7d94545a: src-tauri/src/export_processing.rs
 pub fn create_output_folders(output: &Path) -> Result<(), String> {
@@ -193,5 +223,28 @@ mod tests {
         create_output_folders(&output).unwrap();
         assert!(output.parent().unwrap().is_dir());
         create_output_folders(Path::new("IMG_1.jpg")).unwrap();
+    }
+
+    #[test]
+    fn a_photo_exported_alone_is_offered_its_template_name_filled_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("IMG_0042.CR3");
+        std::fs::write(&photo, b"not a real raw").unwrap();
+        let path = photo.to_str().unwrap();
+        let year = crate::exif_processing::get_creation_date_from_path(&photo)
+            .with_timezone(&chrono::Local)
+            .format("%Y")
+            .to_string();
+        let template = Some("{YYYY}-{original_filename}_{sequence}");
+
+        assert_eq!(
+            single_export_file_stem(path, template),
+            format!("{year}-IMG_0042_1")
+        );
+        assert_eq!(
+            single_export_file_stem(&format!("{path}?vc=a1b2c3"), template),
+            format!("{year}-IMG_0042_1_VC01")
+        );
+        assert_eq!(single_export_file_stem(path, None), "IMG_0042_edited");
     }
 }

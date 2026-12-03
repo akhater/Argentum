@@ -785,9 +785,11 @@ export default function ExportPanel({
       if (isOriginalFolder) {
         outputFolderOrFile = 'originalFolderDummy';
       } else if (shouldChooseOutputFile) {
-        const originalFilename = fileNameOf(pathsToExport[0]);
-        const stem = originalFilename.substring(0, originalFilename.lastIndexOf('.')) || originalFilename;
-        const suggestedName = (filenameTemplate || '').replace('{original_filename}', stem);
+        // RapidRAW c36604d3: the name a one-photo export gives, the whole template filled in.
+        const suggestedName = await ag('export_file_stem', {
+          path: pathsToExport[0],
+          filenameTemplate: filenameTemplate || null,
+        });
         const outputFileName = `${suggestedName}.${selectedFormat.extensions[0]}`;
 
         outputFolderOrFile = (await save({
@@ -822,7 +824,13 @@ export default function ExportPanel({
           if (dir) saveLastUsedPreset(dir);
         }
 
-        setExportState({ status: Status.Exporting, progress: { current: 0, total: numImages }, errorMessage: '' });
+        setExportState({
+          status: Status.Exporting,
+          progress: { current: 0, total: numImages },
+          errorMessage: '',
+          destination: isOriginalFolder ? null : outputFolderOrFile,
+          isOriginalFolder,
+        });
         await invoke(Invokes.ExportImages, {
           paths: pathsToExport,
           outputFolderOrFile: outputFolderOrFile,
@@ -947,33 +955,32 @@ export default function ExportPanel({
               </div>
             </Section>
 
-            {numImages > 1 && (
-              <Section title={t('export.sections.fileNaming')}>
-                <input
-                  className="w-full bg-surface border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent"
-                  disabled={isExporting}
-                  onChange={(e) => setFilenameTemplate(e.target.value)}
-                  ref={filenameInputRef}
-                  type="text"
-                  value={filenameTemplate}
-                />
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {FILENAME_VARIABLES.map((variable: string) => (
-                    <button
-                      className="px-2 py-1 bg-surface text-text-secondary text-xs rounded-md hover:bg-card-active transition-colors disabled:opacity-50"
-                      data-tooltip={
-                        variable === '{original_filename_number}' ? agT('export166FrameNumberTip') : undefined
-                      }
-                      disabled={isExporting}
-                      key={variable}
-                      onClick={() => handleVariableClick(variable)}
-                    >
-                      {variable}
-                    </button>
-                  ))}
-                </div>
-              </Section>
-            )}
+            {/* RapidRAW c36604d3: one photo is named by the template too. */}
+            <Section title={t('export.sections.fileNaming')}>
+              <input
+                className="w-full bg-surface border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent"
+                disabled={isExporting}
+                onChange={(e) => setFilenameTemplate(e.target.value)}
+                ref={filenameInputRef}
+                type="text"
+                value={filenameTemplate}
+              />
+              <div className="flex flex-wrap gap-2 mt-2">
+                {FILENAME_VARIABLES.map((variable: string) => (
+                  <button
+                    className="px-2 py-1 bg-surface text-text-secondary text-xs rounded-md hover:bg-card-active transition-colors disabled:opacity-50"
+                    data-tooltip={
+                      variable === '{original_filename_number}' ? agT('export166FrameNumberTip') : undefined
+                    }
+                    disabled={isExporting}
+                    key={variable}
+                    onClick={() => handleVariableClick(variable)}
+                  >
+                    {variable}
+                  </button>
+                ))}
+              </div>
+            </Section>
 
             {fileFormat !== FileFormats.Cube && (
               <>

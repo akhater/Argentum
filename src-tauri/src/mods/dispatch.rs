@@ -253,6 +253,15 @@ struct RestoreReblendArgs {
     mask: f32,
 }
 
+/// A photo or virtual copy exported alone, and the file naming template.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+struct ExportStemArgs {
+    path: String,
+    filename_template: Option<String>,
+}
+
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -1093,6 +1102,13 @@ commands! {
     }
     "shell_pick" => (a: PickArgs) -> Option<String> {
         shell_photos::pick(&app_handle, a.from).await
+    }
+    "export_file_stem" => (a: ExportStemArgs) -> String {
+        tokio::task::spawn_blocking(move || {
+            crate::mods::export_batch::single_export_file_stem(&a.path, a.filename_template.as_deref())
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 }
 
