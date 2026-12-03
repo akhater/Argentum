@@ -654,6 +654,10 @@ fn read_texture_data_roi(
     .map_err(|_| "GPU device was lost while reading back the image".to_string())
 }
 
+/// The whole photo as half-float RGBA at once. Uploads go through
+/// `mods::gpu_upload` in strips; this stays as the reference its texels are
+/// held to, and for tests' small inputs.
+#[cfg(test)]
 pub(crate) fn to_rgba_f16(img: &DynamicImage) -> Vec<f16> {
     match img {
         DynamicImage::ImageRgb32F(buffer) => {
@@ -2200,26 +2204,14 @@ fn process_and_get_dynamic_image_inner(
             timeout: Some(std::time::Duration::from_millis(500)),
         });
 
-        let img_rgba_f16 = to_rgba_f16(base_image);
-        let texture_size = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        };
-        let texture = device.create_texture_with_data(
+        // RapidRAW 83c62cb7: src-tauri/src/render/gpu/compute.rs - in strips,
+        // not a half-float copy of the whole photo (mods/gpu_upload.rs).
+        let texture = crate::mods::gpu_upload::upload(
+            device,
             queue,
-            &wgpu::TextureDescriptor {
-                label: Some("Input Texture"),
-                size: texture_size,
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba16Float,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            },
-            TextureDataOrder::MipMajor,
-            bytemuck::cast_slice(&img_rgba_f16),
+            base_image,
+            "Input Texture",
+            wgpu::TextureUsages::TEXTURE_BINDING,
         );
         let texture_view = texture.create_view(&Default::default());
 

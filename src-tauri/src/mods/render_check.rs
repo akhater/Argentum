@@ -106,7 +106,7 @@ pub(super) struct Photo {
     pub(super) full: DynamicImage,
 }
 
-fn open(path: &str) -> Photo {
+pub(super) fn open(path: &str) -> Photo {
     let bytes = std::fs::read(path).expect("read raw");
     let shot = crate::raw_processing::read_as_shot(&bytes)
         .unwrap_or_else(crate::as_shot::AsShot::reference);
@@ -208,30 +208,14 @@ impl<'a> Bench<'a> {
 
     /// `image` as the preview's input texture, as gpu_processing.rs makes it.
     fn upload(ctx: &GpuContext, image: &DynamicImage) -> wgpu::TextureView {
-        let (w, h) = image.dimensions();
-        let texels = crate::gpu_processing::to_rgba_f16(image);
-        use wgpu::util::DeviceExt;
-        ctx.device
-            .create_texture_with_data(
-                &ctx.queue,
-                &wgpu::TextureDescriptor {
-                    label: Some("Input Texture"),
-                    size: wgpu::Extent3d {
-                        width: w,
-                        height: h,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Rgba16Float,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                    view_formats: &[],
-                },
-                wgpu::util::TextureDataOrder::MipMajor,
-                bytemuck::cast_slice(&texels),
-            )
-            .create_view(&Default::default())
+        super::gpu_upload::upload(
+            &ctx.device,
+            &ctx.queue,
+            image,
+            "Input Texture",
+            wgpu::TextureUsages::TEXTURE_BINDING,
+        )
+        .create_view(&Default::default())
     }
 
     pub(super) fn request<'m>(

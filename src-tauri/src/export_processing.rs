@@ -1150,7 +1150,7 @@ fn encode_grayscale_to_png(bitmap: &GrayImage) -> Result<Vec<u8>, String> {
 
 pub(crate) const SRGB_ICC_PROFILE: &[u8] = include_bytes!("../icc/sRGB-v2-magic.icc");
 
-fn encode_image_to_bytes(
+pub(crate) fn encode_image_to_bytes(
     image: &DynamicImage,
     output_format: &str,
     export_settings: &ExportSettings,
@@ -1202,7 +1202,6 @@ fn encode_image_to_bytes(
             return Ok(webp_mem.to_vec());
         }
         "jpg" | "jpeg" => {
-            let rgb_image = image.to_rgb8();
             let mut encoder = JpegEncoder::new_with_quality(&mut cursor, jpeg_quality);
             encoder
                 .set_icc_profile(SRGB_ICC_PROFILE.to_vec())
@@ -1210,9 +1209,15 @@ fn encode_image_to_bytes(
             if let Some(dpi) = export_settings.dpi {
                 encoder.set_pixel_density(PixelDensity::dpi(dpi));
             }
-            rgb_image
-                .write_with_encoder(encoder)
-                .map_err(|e| e.to_string())?;
+            // RapidRAW 83c62cb7: src-tauri/src/export/encode.rs - the 8-bit
+            // render is RGBA, and the encoder reads its RGB in place (alpha
+            // dropped, as `to_rgb8` dropped it) instead of from a 3-byte copy.
+            match image {
+                DynamicImage::ImageRgba8(rgba) => encoder.encode_image(rgba),
+                DynamicImage::ImageRgb8(rgb) => encoder.encode_image(rgb),
+                other => encoder.encode_image(&other.to_rgb8()),
+            }
+            .map_err(|e| e.to_string())?;
         }
         "png" => {
             let image_to_encode = if image.as_rgb32f().is_some() {
