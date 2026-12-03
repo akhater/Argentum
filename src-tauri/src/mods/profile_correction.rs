@@ -269,9 +269,20 @@ pub fn rows_for(
     js_adjustments: &serde_json::Value,
     photo: Option<&str>,
 ) -> ([f32; 4], [f32; 4], [f32; 4]) {
+    // A Fuji-ish film look keeps rawler's colour, one D65 matrix at every
+    // white, with its body's correction if it has one, as RAWmakase's base
+    // for it does (mods/fuji_ish.rs).
+    let fuji_look = super::fuji_ish::chosen(js_adjustments).is_some();
     let m = chosen_correction(js_adjustments, photo)
-        .or_else(|| dng_colour_correction(photo))
+        .or_else(|| (!fuji_look).then(|| dng_colour_correction(photo)).flatten())
         .unwrap_or(IDENTITY);
+    let m = match fuji_look
+        .then(|| super::fuji_ish::colour_correction(photo))
+        .flatten()
+    {
+        Some(c) => multiply(&c, &m),
+        None => m,
+    };
     (
         [m[0][0], m[0][1], m[0][2], 0.0],
         [m[1][0], m[1][1], m[1][2], 0.0],

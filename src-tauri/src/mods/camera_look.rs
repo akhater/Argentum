@@ -239,9 +239,12 @@ pub fn rendering_for(photo: Option<&str>) -> Rendering {
     }
 }
 
-/// The look numbered `number` among those kept, as the shader's buffer holds
-/// it.
+/// The look numbered `number` among those kept, or a Fuji-ish film look
+/// (mods/fuji_ish.rs), as the shader's buffer holds it.
 pub fn gpu_data(number: u32) -> Option<Vec<f32>> {
+    if let Some(data) = crate::mods::fuji_ish::gpu_data(number) {
+        return Some(data);
+    }
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     kept.iter()
         .find(|k| k.number == number && number != 0)
@@ -252,10 +255,7 @@ pub fn gpu_data(number: u32) -> Option<Vec<f32>> {
 }
 
 /// The floats `gpu_data` hands the shader.
-pub const GPU_LEN: usize =
-    engine::TABLE_DIMS[0] * engine::TABLE_DIMS[1] * engine::TABLE_DIMS[2] * 3
-        + engine::CURVE_SAMPLES
-        + 3;
+pub const GPU_LEN: usize = engine::GPU_LEN;
 
 /// An outcome's look's number: a hash of the look, never 0; 0 for none.
 fn number_of(outcome: &Outcome) -> u32 {
@@ -438,10 +438,12 @@ pub fn fit_bytes(
 /// The photo's DNG Standard tone: its curve, as the GPU evaluates it, on
 /// linear light.
 pub fn base_tone(path: &str) -> Tone {
-    let points: Vec<(f32, f32)> = crate::mods::dng_standard::curve_for_photo(Some(path))
-        .into_iter()
-        .map(|p| (p.x, p.y))
-        .collect();
+    tone_of(&crate::mods::dng_standard::curve_for_photo(Some(path)))
+}
+
+/// A RAW tone curve's points as the GPU evaluates them, on linear light.
+pub fn tone_of(curve: &[ToneCurvePoint]) -> Tone {
+    let points: Vec<(f32, f32)> = curve.iter().map(|p| (p.x, p.y)).collect();
     let curve = |x: f32| {
         use argentum_engine::colour::{srgb_decode, srgb_encode};
         srgb_decode(crate::mods::super_resolution::apply_curve(
@@ -458,6 +460,12 @@ pub fn base_tone(path: &str) -> Tone {
 /// render does first (`profile_correction::rows_for`); and which pixels reach
 /// the sensor's white.
 pub fn stage_of(decoded: &DynamicImage, path: &str) -> Stage {
+    stage_for(decoded, path, &serde_json::json!({}))
+}
+
+/// `stage_of` as the RAW tone stage receives it under `edit`, whose
+/// rendering may keep rawler's colour (a Fuji-ish film look, mods/fuji_ish.rs).
+pub fn stage_for(decoded: &DynamicImage, path: &str, edit: &serde_json::Value) -> Stage {
     let long = pairs::PROXY_EDGE * pairs::RENDER_FACTOR;
     let (w, h) = decoded.dimensions();
     let (sw, sh) = if w >= h {
@@ -467,8 +475,7 @@ pub fn stage_of(decoded: &DynamicImage, path: &str) -> Stage {
     };
     let small = crate::image_processing::downscale_f32_image(decoded, sw, sh).to_rgb32f();
     let (sw, sh) = small.dimensions();
-    let (r0, r1, r2) =
-        crate::mods::profile_correction::rows_for(&serde_json::json!({}), Some(path));
+    let (r0, r1, r2) = crate::mods::profile_correction::rows_for(edit, Some(path));
     let rows = [r0, r1, r2].map(|r| [r[0], r[1], r[2]]);
     let linear: Vec<[f32; 3]> = small
         .pixels()
@@ -832,6 +839,10 @@ mod tests {
         assert!(wgsl.contains(&format!(
             "const AG_LOOK_CURVE_STEPS = {}u;",
             engine::CURVE_SAMPLES - 1
+        )));
+        assert!(wgsl.contains(&format!(
+            "const AG_LOOK_CHANNELS_AT = {}u;",
+            nodes * 3 + engine::CURVE_SAMPLES + 3
         )));
         assert_eq!(Look::identity().to_gpu().len(), GPU_LEN);
         assert_eq!(std::mem::size_of::<Params>(), 16);

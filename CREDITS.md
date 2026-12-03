@@ -151,7 +151,7 @@ rendering, its _Standard_ profile with Lightroom's default sharpening:
 
 **The presets that come with Argentum** are RAWmakase's (`assets/presets` @
 `7c3c81a`, and `BandW` @ `a8c5d6d7`, v0.4.0; MIT): Color, Creative, B&W, Curve,
-Grain and Vignetting, 26 Lightroom XMP files shipped unchanged in
+Grain and Vignetting, 28 Lightroom XMP files shipped unchanged in
 `src-tauri/resources/presets/rawmakase` with their licence, and read through
 Argentum's own XMP import. The Amount slider for a preset follows its rule: it
 starts from the photo as it was and moves only what the preset changes.
@@ -186,6 +186,24 @@ beats DNG Standard on a held-out third of the photo. The fit
 (`crates/rawmakase-model/src/camera_profiles/`) are in
 `src-tauri/engine/src/rm_camera_look/`, over Argentum's DNG Standard instead of
 RAWmakase's Standard.
+
+**The Fuji-ish film looks** (RAW > Rendering: Provia-ish, Velvia-ish, Astia-ish,
+Classic Chrome-ish, Pro Neg Hi-ish, Pro Neg Std-ish, Monochrome-ish and Acros-ish
+with their +Ye, +R and +G filters, Sepia-ish, and Classic Neg-ish, Eterna-ish,
+Eterna Bleach Bypass-ish, Nostalgic Neg-ish and Reala Ace-ish) are RAWmakase's,
+from v0.11.0 (`9f6a5033`, first shipped in `36e6e4ea`): twenty looks its
+contributors measured from a Fujifilm X100F's and X100VI's own RAW conversion of
+35,937 flat patches in each film simulation and fitted as an HSV table and tone
+curves, with the exposure offsets of the Fujifilm bodies whose JPEGs sit above the
+X100F's and the colour correction of other makes' bodies measured against a
+Fujifilm (`assets/looks/fuji-ish`, `camera_profiles/film_looks.rs`). They are kept in
+Argentum as `src-tauri/engine/src/rm_film_looks.tsv`, regenerated from each
+RAWmakase release, which the table names, with the table decoding and curve
+interpolation of `camera_profiles/enhanced.rs` and `color/curve.rs`, and render
+on Camera Look's stage over Argentum's DNG Standard. Their **Grain > Fuji-ish
+Weak and Strong** presets come with the other presets. The looks are not made,
+affiliated with or endorsed by Fujifilm; the film names are FUJIFILM
+Corporation's trademarks, used only to say which camera setting each resembles.
 
 **The camera's own lens correction** (Crop > Lens Correction) is read as
 RAWmakase reads it: the distortion, lateral chromatic aberration and vignetting

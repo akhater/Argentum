@@ -272,6 +272,7 @@ dependencies = [
  "flashraw",
  "glam 0.33.5",
  "half",
+ "miniz_oxide",
  "pollster",
  "rawler",
  "rayon",

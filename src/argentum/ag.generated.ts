@@ -998,6 +998,7 @@ export interface AgCommands {
   folder_photo_count: { args: PathArgs; answer: number };
   forget_camera: { args: ModelArgs; answer: null };
   forget_look_picks: { args: Record<string, never>; answer: null };
+  fuji_looks: { args: Record<string, never>; answer: Array<string> };
   get_profile_online: { args: ModelArgs; answer: string | null };
   highlight_recovery: { args: Record<string, never>; answer: boolean };
   history: { args: PathArgs; answer: HistoryRecord | null };

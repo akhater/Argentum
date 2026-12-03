@@ -33,6 +33,7 @@ import { releases } from './rawmakase-cameras.mjs';
 import { tableWarning } from './rawmakase-cameras.mjs';
 import { chartWarning } from './rawmakase-gray-chart.mjs';
 import { curvesWarning } from './rawmakase-grade-curves.mjs';
+import { filmLooksWarning } from './rawmakase-film-looks.mjs';
 import { lensWarning } from './rawmakase-lens-baselines.mjs';
 import { namesWarning } from './rawmakase-camera-names.mjs';
 import { profilesWarning } from './rawtherapee-profiles.mjs';
@@ -221,6 +222,7 @@ async function main() {
       tableWarning(root).catch((error) => `camera table not checked against RAWmakase: ${error.message}`),
       chartWarning(root).catch((error) => `B&W chart not checked against RAWmakase: ${error.message}`),
       curvesWarning(root).catch((error) => `colour grading curves not checked against RAWmakase: ${error.message}`),
+      filmLooksWarning(root).catch((error) => `Fuji-ish film looks not checked against RAWmakase: ${error.message}`),
       lensWarning(root).catch((error) => `lens baselines not checked against RAWmakase: ${error.message}`),
       namesWarning(root).catch((error) => `camera names not checked against RAWmakase: ${error.message}`),
       profilesWarning(root).catch((error) => `camera profiles not checked against RawTherapee: ${error.message}`),
