@@ -102,7 +102,9 @@ fn pq_to_relative(encoded: f32) -> f32 {
 }
 
 // RapidRAW 3e854111: src-tauri/src/decode/hdr_source.rs
-/// The PQ code value, 0 to 1, of light of `nits`.
+/// The PQ code value, 0 to 1, of light of `nits`. Only the Windows decoder
+/// codes light back to PQ (`heic/wic.rs`).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn pq_from_nits(nits: f32) -> f32 {
     let power = (nits / PQ_PEAK_NITS).clamp(0.0, 1.0).powf(PQ_M1);
     ((PQ_C1 + PQ_C2 * power) / (1.0 + PQ_C3 * power)).powf(PQ_M2)
