@@ -1,4 +1,5 @@
-//! Runs Argentum's AI enlargement on the graphics card where Windows can.
+//! Runs Argentum's AI enlargement and AI Denoise on the graphics card where
+//! Windows can (`ai_provider` holds Denoise's session and its CPU fallback).
 //!
 //! RapidRAW ships the CPU build of ONNX Runtime 1.22. Microsoft publishes the
 //! same release built with DirectML, which runs on any DirectX 12 GPU, Intel,
@@ -32,6 +33,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result};
 use ort::session::Session;
+use ort::session::builder::SessionBuilder;
 
 use super::mirror::mirror;
 use super::model_catalog::File;
@@ -211,10 +213,11 @@ pub fn pin_if_installed(app: &tauri::AppHandle) {
     let _ = app;
 }
 
-/// The device enlargement will use, downloading the GPU runtime the first time.
+/// The device enlargement or AI Denoise will use, downloading the GPU runtime
+/// the first time.
 ///
 /// Any failure — no network, an old ONNX Runtime already loaded this run, no
-/// DirectML — answers `Cpu`. Enlargement still works; it is only slower.
+/// DirectML — answers `Cpu`. The model still runs; it is only slower.
 pub async fn prepare(app: &tauri::AppHandle) -> Device {
     #[cfg(windows)]
     {
@@ -227,12 +230,27 @@ pub async fn prepare(app: &tauri::AppHandle) -> Device {
     }
 }
 
+/// How a session is made from a model file once its options are set: the
+/// file as stored ([`as_stored`]), or with its graph changed on the way in
+/// (`nind_slice::commit`).
+pub type Commit = fn(SessionBuilder, &Path) -> ort::Result<Session>;
+
+/// The model as stored.
+pub fn as_stored(builder: SessionBuilder, model: &Path) -> ort::Result<Session> {
+    builder.commit_from_file(model)
+}
+
 /// A session for `model` on `device`, or on the CPU if the GPU will not take it.
 pub fn session(model: &Path, device: Device) -> Result<(Session, Device)> {
+    session_with(model, device, as_stored)
+}
+
+/// [`session`], made with `commit`.
+pub fn session_with(model: &Path, device: Device, commit: Commit) -> Result<(Session, Device)> {
     #[cfg(windows)]
     {
         if device == Device::Gpu {
-            match windows_runtime::gpu_session(model) {
+            match windows_runtime::gpu_session(model, commit) {
                 Ok(session) => return Ok((session, Device::Gpu)),
                 Err(error) => log::warn!("GPU session failed, using the CPU: {error:#}"),
             }
@@ -241,8 +259,7 @@ pub fn session(model: &Path, device: Device) -> Result<(Session, Device)> {
     #[cfg(not(windows))]
     let _ = device;
 
-    let session = crate::mods::ai_session::builder()?
-        .commit_from_file(model)
+    let session = commit(crate::mods::ai_session::session_builder()?, model)
         .with_context(|| format!("Could not load {}", model.display()))?;
     Ok((session, Device::Cpu))
 }
@@ -399,15 +416,15 @@ mod windows_runtime {
         result
     }
 
-    pub fn gpu_session(model: &Path) -> Result<Session> {
+    pub fn gpu_session(model: &Path, commit: super::Commit) -> Result<Session> {
         // DirectML cannot run with memory patterns or parallel execution.
-        Ok(crate::mods::ai_session::builder()?
+        let builder = crate::mods::ai_session::builder()?
             .with_parallel_execution(false)?
             .with_memory_pattern(false)?
             .with_execution_providers([DirectMLExecutionProvider::default()
                 .build()
-                .error_on_failure()])?
-            .commit_from_file(model)?)
+                .error_on_failure()])?;
+        Ok(commit(builder, model)?)
     }
 
     /// One file out of a zip archive: a NuGet package is one.
