@@ -73,7 +73,7 @@ describe('a delete the Recycle Bin cannot take', () => {
     onConfirm?.();
     await vi.waitFor(() => expect(useLibraryStore.getState().libraryActivePath).toBe('/p/c.CR2'));
 
-    expect(permanentCalls()).toEqual([['delete_permanently', { files: refused.files, paths: ['/p/b.CR2'] }]]);
+    expect(permanentCalls()).toEqual([['delete_permanently', { files: refused.files }]]);
   });
 
   it('refreshes the list at once when the bin took some of the files', async () => {

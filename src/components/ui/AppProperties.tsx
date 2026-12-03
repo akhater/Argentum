@@ -110,10 +110,6 @@ export enum Invokes {
   GenerateAllCommunityPreviews = 'generate_all_community_previews',
   SaveCommunityPreset = 'save_community_preset',
   SaveTempFile = 'save_temp_file',
-  GetAlbums = 'get_albums',
-  SaveAlbums = 'save_albums',
-  AddToAlbum = 'add_to_album',
-  GetAlbumImages = 'get_album_images',
   TetherListCameras = 'tether_list_cameras',
   TetherConnect = 'tether_connect',
   TetherGetSettings = 'tether_get_settings',
@@ -480,22 +476,4 @@ export interface CullingSuggestions {
 interface KeybindHandler {
   shouldFire?: () => boolean;
   execute: (event: KeyboardEvent) => void;
-}
-
-export type AlbumItem = Album | AlbumGroup;
-
-export interface Album {
-  type: 'album';
-  id: string;
-  name: string;
-  icon?: string;
-  images: string[];
-}
-
-export interface AlbumGroup {
-  type: 'group';
-  id: string;
-  name: string;
-  icon?: string;
-  children: AlbumItem[];
 }

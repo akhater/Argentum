@@ -26,9 +26,6 @@ pub struct ModernStart {
     pub expanded: Vec<String>,
 }
 
-/// The library's own name for an album in `currentFolderPath`.
-const ALBUM_PREFIX: &str = "Album: ";
-
 /// Decide it. `is_dir` is the only look at the disk, so the choice can be
 /// tested without one.
 pub fn plan(
@@ -39,16 +36,13 @@ pub fn plan(
     is_dir: impl Fn(&str) -> bool,
 ) -> ModernStart {
     let last_folder = last_folder.map(|f| real_path(f, &drives));
-    let start = last_folder
-        .as_deref()
-        .filter(|f| !f.starts_with(ALBUM_PREFIX) && is_dir(f))
-        .and_then(|f| {
-            drives
-                .iter()
-                .filter(|d| is_within(f, &d.path))
-                .max_by_key(|d| d.path.len())
-                .map(|d| (f, d.path.as_str()))
-        });
+    let start = last_folder.as_deref().filter(|f| is_dir(f)).and_then(|f| {
+        drives
+            .iter()
+            .filter(|d| is_within(f, &d.path))
+            .max_by_key(|d| d.path.len())
+            .map(|d| (f, d.path.as_str()))
+    });
 
     let mut expanded: Vec<String> = Vec::new();
     let mut add = |p: String| {
@@ -233,11 +227,9 @@ mod tests {
     }
 
     #[test]
-    fn nothing_selected_for_an_album_or_a_folder_on_no_listed_disk() {
-        let album = plan(vec![disk(root())], vec![], Some("Album: Trip"), &[], |_| {
-            true
-        });
-        assert_eq!(album.start_folder, None);
+    fn nothing_selected_for_a_missing_folder_or_one_on_no_listed_disk() {
+        let missing = plan(vec![disk(root())], vec![], Some("Nowhere"), &[], |_| true);
+        assert_eq!(missing.start_folder, None);
         let elsewhere = if cfg!(windows) {
             r"Z:\photos"
         } else {

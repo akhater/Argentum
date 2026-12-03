@@ -1,8 +1,6 @@
 import { lazy } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../../store/useUIStore';
-import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useEditorStore } from '../../store/useEditorStore';
@@ -13,7 +11,7 @@ import RenameFolderModal from './RenameFolderModal';
 import RenameFileModal from './RenameFileModal';
 import ConfirmModal from './ConfirmModal';
 import { LazyDialog } from './LazyDialog';
-import { AppSettings, Invokes, ImageFlag, AlbumItem, Album, AlbumGroup } from '../ui/AppProperties';
+import { AppSettings, ImageFlag } from '../ui/AppProperties';
 import { CopyPasteSettings } from '../../utils/adjustments';
 import { fileNameOf } from '../../argentum/paths';
 
@@ -45,12 +43,9 @@ export interface AppModalsProps {
   handleRate: (rating: number, paths?: string[]) => void;
   executeDelete: (paths: string[], options: any) => Promise<void>;
   handleSaveCollage: (base64Data: string, firstPath: string) => Promise<string>;
-  handleCreateAlbumItem: (name: string, type: 'album' | 'group') => Promise<void>;
-  handleRenameAlbumItem: (newName: string) => Promise<void>;
 }
 
 export default function AppModals(props: AppModalsProps) {
-  const { t } = useTranslation();
   const { appSettings, handleSettingsChange } = useSettingsStore(
     useShallow((state) => ({
       appSettings: state.appSettings,
@@ -65,10 +60,6 @@ export default function AppModals(props: AppModalsProps) {
     isCopyPasteSettingsModalOpen,
     folderActionTarget,
     renameTargetPaths,
-    isCreateAlbumModalOpen,
-    isCreateAlbumGroupModalOpen,
-    isRenameAlbumModalOpen,
-    albumActionTarget,
     confirmModalState,
     panoramaModalState,
     hdrModalState,
@@ -86,10 +77,6 @@ export default function AppModals(props: AppModalsProps) {
       isCopyPasteSettingsModalOpen: state.isCopyPasteSettingsModalOpen,
       folderActionTarget: state.folderActionTarget,
       renameTargetPaths: state.renameTargetPaths,
-      isCreateAlbumModalOpen: state.isCreateAlbumModalOpen,
-      isCreateAlbumGroupModalOpen: state.isCreateAlbumGroupModalOpen,
-      isRenameAlbumModalOpen: state.isRenameAlbumModalOpen,
-      albumActionTarget: state.albumActionTarget,
       confirmModalState: state.confirmModalState,
       panoramaModalState: state.panoramaModalState,
       hdrModalState: state.hdrModalState,
@@ -160,25 +147,6 @@ export default function AppModals(props: AppModalsProps) {
   const closeCulling = () =>
     setUI({ cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] } });
   const closeCollage = () => setUI({ collageModalState: { isOpen: false, sourceImages: [] } });
-
-  const currentAlbumData = (() => {
-    if (!albumActionTarget) return null;
-    const { albumTree } = useLibraryStore.getState();
-    const findNode = (nodes: AlbumItem[]): AlbumItem | null => {
-      for (const n of nodes) {
-        if (n.id === albumActionTarget) return n;
-        if (n.type === 'group') {
-          const res = findNode((n as AlbumGroup).children);
-          if (res) return res;
-        }
-      }
-      return null;
-    };
-    return findNode(albumTree);
-  })();
-
-  const currentAlbumName = currentAlbumData?.name || '';
-  const isAlbumGroup = currentAlbumData?.type === 'group';
 
   return (
     <>
@@ -307,30 +275,6 @@ export default function AppModals(props: AppModalsProps) {
         isOpen={isRenameFolderModalOpen}
         onClose={() => setUI({ isRenameFolderModalOpen: false })}
         onSave={props.handleRenameFolder}
-      />
-      <CreateFolderModal
-        isOpen={isCreateAlbumModalOpen}
-        onClose={() => setUI({ isCreateAlbumModalOpen: false })}
-        onSave={(name) => props.handleCreateAlbumItem(name, 'album')}
-        title={t('contextMenus.albums.newAlbum')}
-        placeholder={t('modals.createAlbum.placeholder')}
-        buttonText={t('modals.createFolder.create')}
-      />
-      <CreateFolderModal
-        isOpen={isCreateAlbumGroupModalOpen}
-        onClose={() => setUI({ isCreateAlbumGroupModalOpen: false })}
-        onSave={(name) => props.handleCreateAlbumItem(name, 'group')}
-        title={t('contextMenus.albums.newGroup')}
-        placeholder={t('modals.createGroup.placeholder')}
-        buttonText={t('modals.createFolder.create')}
-      />
-      <RenameFolderModal
-        currentName={currentAlbumName}
-        isOpen={isRenameAlbumModalOpen}
-        onClose={() => setUI({ isRenameAlbumModalOpen: false })}
-        onSave={props.handleRenameAlbumItem}
-        title={isAlbumGroup ? t('contextMenus.albums.renameGroup') : t('contextMenus.albums.renameAlbum')}
-        placeholder={isAlbumGroup ? t('modals.renameGroup.placeholder') : t('modals.renameAlbum.placeholder')}
       />
       <RenameFileModal
         filesToRename={renameTargetPaths}

@@ -136,11 +136,6 @@ export interface UIState {
   isCopyPasteSettingsModalOpen: boolean;
   folderActionTarget: string | null;
 
-  isCreateAlbumModalOpen: boolean;
-  isCreateAlbumGroupModalOpen: boolean;
-  isRenameAlbumModalOpen: boolean;
-  albumActionTarget: string | null;
-
   confirmModalState: ConfirmModalState;
   panoramaModalState: PanoramaModalState;
   focusStackModalState: FocusStackModalState;
@@ -185,10 +180,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   renameTargetPaths: [],
   isCopyPasteSettingsModalOpen: false,
   folderActionTarget: null,
-  isCreateAlbumModalOpen: false,
-  isCreateAlbumGroupModalOpen: false,
-  isRenameAlbumModalOpen: false,
-  albumActionTarget: null,
 
   confirmModalState: { isOpen: false },
   panoramaModalState: {

@@ -224,7 +224,6 @@ function App() {
     handleBackToLibrary,
     handleImageSelect,
     handleSelectSubfolder,
-    handleSelectAlbum,
     handleOpenFolder,
     handleNavBack,
     handleNavForward,
@@ -248,8 +247,6 @@ function App() {
     handleImageClick,
     handleSetFlag,
     handleTogglePinFolder,
-    handleCreateAlbumItem,
-    handleRenameAlbumItem,
   } = useLibraryActions(handleImageSelect);
 
   // Argentum: the folder tree's roots are the disks. It starts on them with no
@@ -271,27 +268,9 @@ function App() {
 
   const handleLibraryRefresh = useCallback(async () => {
     if (currentFolderPath) {
-      if (currentFolderPath.startsWith('Album: ')) {
-        const { activeAlbumId, albumTree } = useLibraryStore.getState();
-        if (activeAlbumId) {
-          const findObj = (nodes: any[]): any => {
-            for (const n of nodes) {
-              if (n.id === activeAlbumId) return n;
-              if (n.type === 'group') {
-                const f = findObj(n.children);
-                if (f) return f;
-              }
-            }
-            return null;
-          };
-          const album = findObj(albumTree);
-          if (album) await handleSelectAlbum(album.id, album.name, album.images, true);
-        }
-      } else {
-        await handleSelectSubfolder(currentFolderPath, false, undefined, false, true);
-      }
+      await handleSelectSubfolder(currentFolderPath, false, undefined, false, true);
     }
-  }, [currentFolderPath, handleSelectSubfolder, handleSelectAlbum]);
+  }, [currentFolderPath, handleSelectSubfolder]);
 
   const {
     executeDelete,
@@ -327,7 +306,6 @@ function App() {
     handleEditorContextMenu,
     handleThumbnailContextMenu,
     handleFolderTreeContextMenu,
-    handleAlbumTreeContextMenu,
     handleMainLibraryContextMenu,
   } = useAppContextMenus({
     handleImageSelect,
@@ -555,8 +533,6 @@ function App() {
             <FolderTree
               isResizing={isResizing}
               onContextMenu={handleFolderTreeContextMenu}
-              onAlbumContextMenu={handleAlbumTreeContextMenu}
-              onSelectAlbum={(id, name, images, skipHistory) => handleSelectAlbum(id, name, images, false, skipHistory)}
               onFolderSelect={(path, skipHistory) =>
                 handleSelectSubfolder(path, false, undefined, true, false, skipHistory)
               }
@@ -601,8 +577,6 @@ function App() {
     [
       isResizing,
       handleFolderTreeContextMenu,
-      handleAlbumTreeContextMenu,
-      handleSelectAlbum,
       handleSelectSubfolder,
       handleToggleFolder,
       handleOpenFolder,
@@ -670,21 +644,6 @@ function App() {
         })
         .catch((err) => {
           toast.error(`Failed to move files: ${err}`);
-        });
-    }
-
-    if (active.data.current?.type === 'library-image' && over?.data.current?.type === 'album') {
-      const targetAlbumId = over.data.current.id;
-      const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
-
-      invoke(Invokes.AddToAlbum, { albumId: targetAlbumId, paths: sourcePaths })
-        .then(() => invoke(Invokes.GetAlbums))
-        .then((updatedTree: any) => {
-          useLibraryStore.getState().setLibrary({ albumTree: updatedTree, multiSelectedPaths: [] });
-          handleLibraryRefresh();
-        })
-        .catch((err) => {
-          toast.error(`Failed to add to album: ${err}`);
         });
     }
   };
@@ -784,8 +743,6 @@ function App() {
           handleRate={handleRate}
           executeDelete={executeDelete}
           handleSaveCollage={handleSaveCollage}
-          handleCreateAlbumItem={handleCreateAlbumItem}
-          handleRenameAlbumItem={handleRenameAlbumItem}
         />
         <ToastContainer
           position="bottom-right"

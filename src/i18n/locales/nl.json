@@ -164,39 +164,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(Lege groep)"
-    },
-    "albumIcons": {
-      "automotive": "Automotive",
-      "default": "Map (standaard)",
-      "favorites": "Favorieten",
-      "featured": "Uitgelicht",
-      "locations": "Locaties",
-      "nature": "Natuur",
-      "people": "Mensen",
-      "person": "Persoon",
-      "photography": "Fotografie",
-      "portfolio": "Portfolio",
-      "summer": "Zomer",
-      "travel": "Reizen"
-    },
-    "albums": {
-      "alreadyAtRoot": "Al in de hoofdmap",
-      "alreadyHere": "Al hier",
-      "confirmDeleteAlbum": "Album verwijderen bevestigen",
-      "confirmDeleteGroupEmpty": "Albumgroep verwijderen bevestigen",
-      "confirmDeleteGroupNested": "Groep en alle geneste albums verwijderen bevestigen",
-      "deleteAlbum": "Album verwijderen",
-      "deleteGroup": "Groep verwijderen",
-      "moveHere": "Hier naartoe verplaatsen",
-      "moveTo": "Verplaatsen naar...",
-      "newAlbum": "Nieuw album",
-      "newGroup": "Nieuwe groep",
-      "renameAlbum": "Album hernoemen",
-      "renameGroup": "Groep hernoemen",
-      "rootDir": "Hoofdmap"
-    },
     "colors": {
       "blue": "Blauw",
       "green": "Groen",
@@ -252,8 +219,6 @@
       "unpin": "Map losmaken"
     },
     "library": {
-      "addCopiedToAlbum_one": "Gekopieerde afbeelding aan album toevoegen",
-      "addCopiedToAlbum_other": "{{count}} gekopieerde afbeeldingen aan album toevoegen",
       "refreshView": "Weergave vernieuwen"
     },
     "merge": {
@@ -268,7 +233,6 @@
       "shortcutsHeading": "SNELKOPPELINGEN"
     },
     "thumbnail": {
-      "addToAlbum": "Aan album toevoegen",
       "autoAdjust_one": "Autom. aanpassen",
       "autoAdjust_other": "Autom. aanpassen",
       "autoLensCorrection_one": "Autom. lenscorrectie",
@@ -292,12 +256,9 @@
       "duplicateImage": "Afbeelding dupliceren",
       "exportImage_one": "Afbeelding exporteren",
       "exportImage_other": "{{count}} afbeeldingen exporteren",
-      "noAlbums": "Geen albums beschikbaar",
       "pasteAdjustments_one": "Aanpassingen plakken",
       "pasteAdjustments_other": "Aanpassingen plakken op {{count}} afbeeldingen",
       "physicalCopy": "Fysieke kopie",
-      "removeFromAlbum_one": "Uit album verwijderen",
-      "removeFromAlbum_other": "{{count}} afbeeldingen uit album verwijderen",
       "renameImage_one": "Afbeelding hernoemen",
       "renameImage_other": "{{count}} afbeeldingen hernoemen",
       "resetAdjustments_one": "Aanpassingen herstellen",
@@ -310,7 +271,6 @@
     "toasts": {
       "couldNotShowExplorer": "Kon bestand niet weergeven in Verkenner: {{err}}",
       "couldNotShowFolder": "Kon map niet weergeven: {{err}}",
-      "failedAddToAlbum": "Kan niet aan album toevoegen: {{err}}",
       "failedApplyAuto": "Automatische aanpassingen konden niet worden toegepast: {{err}}",
       "failedChangeIcon": "Pictogram kon niet worden gewijzigd: {{err}}",
       "failedCopy": "Bestanden kopiëren mislukt: {{err}}",
@@ -320,8 +280,21 @@
       "failedDuplicate": "Bestand dupliceren mislukt: {{err}}",
       "failedMove": "Bestanden verplaatsen mislukt: {{err}}",
       "failedMoveError": "Verplaatsen mislukt: {{err}}",
-      "failedMoveInvalid": "Verplaatsen mislukt: doelgroep niet gevonden of ongeldig.",
-      "failedRemoveImages": "Afbeeldingen verwijderen mislukt: {{err}}"
+      "failedMoveInvalid": "Verplaatsen mislukt: doelgroep niet gevonden of ongeldig."
+    },
+    "folderIcons": {
+      "automotive": "Automotive",
+      "default": "Map (standaard)",
+      "favorites": "Favorieten",
+      "featured": "Uitgelicht",
+      "locations": "Locaties",
+      "nature": "Natuur",
+      "people": "Mensen",
+      "person": "Persoon",
+      "photography": "Fotografie",
+      "portfolio": "Portfolio",
+      "summer": "Zomer",
+      "travel": "Reizen"
     }
   },
   "editor": {
@@ -992,7 +965,6 @@
     },
     "folders": {
       "addFolder": "Map toevoegen",
-      "albumsEmpty": "Rechtermuisknop om een album te maken.",
       "collapseSection": "{{section}} inklappen",
       "expandSection": "{{section}} uitklappen",
       "loading": "Mappen laden...",
@@ -1000,7 +972,6 @@
       "openFolderInstruction": "Open een map om de structuur te zien.",
       "searchPlaceholder": "Mappen zoeken...",
       "sections": {
-        "albums": "Albums",
         "folders": "Mappen",
         "pinned": "Vastgezet"
       },
@@ -1250,17 +1221,11 @@
       "selectNone": "Niets selecteren",
       "title": "Instellingen kopiëren & plakken"
     },
-    "createAlbum": {
-      "placeholder": "Albumnaam invoeren..."
-    },
     "createFolder": {
       "cancel": "Annuleren",
       "create": "Maken",
       "placeholder": "Mapnaam invoeren...",
       "title": "Nieuwe map maken"
-    },
-    "createGroup": {
-      "placeholder": "Groepsnaam invoeren..."
     },
     "culling": {
       "actionDelete": "Naar prullenbak verplaatsen",
@@ -1435,9 +1400,6 @@
       "stitchingProgress": "Panorama samenvoegen",
       "title": "Panorama samenvoegen"
     },
-    "renameAlbum": {
-      "placeholder": "Nieuwe albumnaam invoeren..."
-    },
     "renameFile": {
       "cancel": "Annuleren",
       "fileNamingTemplate": "Bestandsnaamsjabloon",
@@ -1454,9 +1416,6 @@
       "placeholder": "Nieuwe mapnaam invoeren...",
       "save": "Opslaan",
       "title": "Map hernoemen"
-    },
-    "renameGroup": {
-      "placeholder": "Nieuwe groepsnaam invoeren..."
     },
     "transform": {
       "amount": "Hoeveelheid",

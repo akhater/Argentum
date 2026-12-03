@@ -165,39 +165,6 @@
     }
   },
   "contextMenus": {
-    "album": {
-      "emptyGroup": "(空のグループ)"
-    },
-    "albumIcons": {
-      "automotive": "自動車",
-      "default": "フォルダ (デフォルト)",
-      "favorites": "お気に入り",
-      "featured": "おすすめ",
-      "locations": "場所",
-      "nature": "自然",
-      "people": "人々",
-      "person": "人物",
-      "photography": "写真",
-      "portfolio": "ポートフォリオ",
-      "summer": "夏",
-      "travel": "旅行"
-    },
-    "albums": {
-      "alreadyAtRoot": "すでにルートに存在します",
-      "alreadyHere": "すでにここに存在します",
-      "confirmDeleteAlbum": "アルバムの削除を確認",
-      "confirmDeleteGroupEmpty": "アルバムグループの削除を確認",
-      "confirmDeleteGroupNested": "グループとすべてのネストされたアルバムの削除を確認",
-      "deleteAlbum": "アルバムを削除",
-      "deleteGroup": "グループを削除",
-      "moveHere": "ここに移動",
-      "moveTo": "移動先...",
-      "newAlbum": "新規アルバム",
-      "newGroup": "新規グループ",
-      "renameAlbum": "アルバム名を変更",
-      "renameGroup": "グループ名を変更",
-      "rootDir": "ルートディレクトリ"
-    },
     "colors": {
       "blue": "ブルー",
       "green": "グリーン",
@@ -257,8 +224,6 @@
       "unpin": "フォルダのピン留めを解除"
     },
     "library": {
-      "addCopiedToAlbum_one": "コピーした画像をアルバムに追加",
-      "addCopiedToAlbum_other": "コピーした {{count}} 枚の画像をアルバムに追加",
       "deleteRejected": "除外した画像を削除",
       "refreshView": "表示を更新"
     },
@@ -274,7 +239,6 @@
       "shortcutsHeading": "ショートカット"
     },
     "thumbnail": {
-      "addToAlbum": "アルバムに追加",
       "autoAdjust_one": "画像を自動補正",
       "autoAdjust_other": "画像を自動補正",
       "autoLensCorrection_one": "自動レンズ補正",
@@ -298,12 +262,9 @@
       "duplicateImage": "画像を複製",
       "exportImage_one": "画像を書き出し",
       "exportImage_other": "{{count}} 枚の画像を書き出し",
-      "noAlbums": "利用可能なアルバムがありません",
       "pasteAdjustments_one": "補正設定を貼り付け",
       "pasteAdjustments_other": "{{count}} 枚の画像に補正設定を貼り付け",
       "physicalCopy": "実ファイルコピー",
-      "removeFromAlbum_one": "アルバムから削除",
-      "removeFromAlbum_other": "{{count}} 枚の画像をアルバムから削除",
       "renameImage_one": "画像名を変更",
       "renameImage_other": "{{count}} 枚の画像名を変更",
       "resetAdjustments_one": "補正設定をリセット",
@@ -316,7 +277,6 @@
     "toasts": {
       "couldNotShowExplorer": "エクスプローラーでファイルを表示できませんでした: {{err}}",
       "couldNotShowFolder": "フォルダを表示できませんでした: {{err}}",
-      "failedAddToAlbum": "アルバムへの追加に失敗しました: {{err}}",
       "failedApplyAuto": "自動補正の適用に失敗しました: {{err}}",
       "failedChangeIcon": "アイコンの変更に失敗しました: {{err}}",
       "failedCopy": "ファイルのコピーに失敗しました: {{err}}",
@@ -326,8 +286,21 @@
       "failedDuplicate": "ファイルの複製に失敗しました: {{err}}",
       "failedMove": "ファイルの移動に失敗しました: {{err}}",
       "failedMoveError": "移動に失敗しました: {{err}}",
-      "failedMoveInvalid": "移動に失敗しました: 対象グループが見つからないか無効です。",
-      "failedRemoveImages": "画像の削除に失敗しました: {{err}}"
+      "failedMoveInvalid": "移動に失敗しました: 対象グループが見つからないか無効です。"
+    },
+    "folderIcons": {
+      "automotive": "自動車",
+      "default": "フォルダ (デフォルト)",
+      "favorites": "お気に入り",
+      "featured": "おすすめ",
+      "locations": "場所",
+      "nature": "自然",
+      "people": "人々",
+      "person": "人物",
+      "photography": "写真",
+      "portfolio": "ポートフォリオ",
+      "summer": "夏",
+      "travel": "旅行"
     }
   },
   "editor": {
@@ -1001,7 +974,6 @@
     },
     "folders": {
       "addFolder": "フォルダーを追加",
-      "albumsEmpty": "右クリックでアルバムを作成します。",
       "collapseSection": "{{section}}をたたむ",
       "expandSection": "{{section}}を展開",
       "loading": "フォルダを読み込み中...",
@@ -1009,7 +981,6 @@
       "openFolderInstruction": "フォルダを開くと、その構造が表示されます。",
       "searchPlaceholder": "フォルダを検索...",
       "sections": {
-        "albums": "アルバム",
         "folders": "フォルダ",
         "pinned": "ピン留め"
       },
@@ -1268,17 +1239,11 @@
       "selectNone": "選択をクリア",
       "title": "補正設定のコピーと貼り付け"
     },
-    "createAlbum": {
-      "placeholder": "アルバム名を入力..."
-    },
     "createFolder": {
       "cancel": "キャンセル",
       "create": "作成",
       "placeholder": "フォルダ名を入力...",
       "title": "新規フォルダの作成"
-    },
-    "createGroup": {
-      "placeholder": "グループ名を入力..."
     },
     "culling": {
       "actionDelete": "ゴミ箱に移動",
@@ -1453,9 +1418,6 @@
       "stitchingProgress": "パノラマ写真を作成中",
       "title": "パノラマ写真を作成"
     },
-    "renameAlbum": {
-      "placeholder": "新しいアルバム名を入力..."
-    },
     "renameFile": {
       "cancel": "キャンセル",
       "fileNamingTemplate": "ファイル命名テンプレート",
@@ -1472,9 +1434,6 @@
       "placeholder": "新しいフォルダ名を入力...",
       "save": "保存",
       "title": "フォルダ名を変更"
-    },
-    "renameGroup": {
-      "placeholder": "新しいグループ名を入力..."
     },
     "transform": {
       "amount": "適用量",

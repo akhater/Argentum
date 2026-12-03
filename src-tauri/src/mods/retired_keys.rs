@@ -10,6 +10,8 @@
 
 use serde_json::{Map, Value};
 
+use crate::app_settings::AppSettings;
+
 /// The two files of a release folder.
 pub const SETTINGS: &str = "settings.json";
 pub const EDIT: &str = "photo.agdata";
@@ -107,6 +109,18 @@ pub const DROPPED: &[Dropped] = &[
         reason: "it chose the Cull or List view, which nothing in the interface could switch on; the grid is the only view",
         pr: "#493",
     },
+    Dropped {
+        file: SETTINGS,
+        path: "/lastFolderState/activeAlbumId",
+        reason: "albums are gone: Shoebox is the library",
+        pr: "#500",
+    },
+    Dropped {
+        file: SETTINGS,
+        path: "/lastFolderState/expandedAlbumGroups",
+        reason: "albums are gone: Shoebox is the library",
+        pr: "#500",
+    },
 ];
 
 /// Removes from `extra`, the unknown top-level keys of `file` (`SETTINGS` or
@@ -119,6 +133,27 @@ pub fn strip(extra: &mut Map<String, Value>, file: &str) -> bool {
             .any(|d| d.file == file && d.path.strip_prefix('/').is_some_and(|rest| rest == key))
     });
     extra.len() != before
+}
+
+/// Resets what stored settings still say about albums, which are gone: an
+/// album left open (`"Album: <name>"` where the folder goes) is not a folder
+/// to open, and the tree has no albums section to unfold. The albums file
+/// itself is the person's and is left where it is, unread. Returns whether
+/// anything was there.
+pub fn forget_albums(settings: &mut AppSettings) -> bool {
+    let mut changed = false;
+    if let Some(last) = &mut settings.last_folder_state
+        && last
+            .current_folder_path
+            .as_deref()
+            .is_some_and(|path| path.starts_with("Album: "))
+    {
+        last.current_folder_path = None;
+        changed = true;
+    }
+    let sections = settings.open_tree_sections.len();
+    settings.open_tree_sections.retain(|s| s != "albums");
+    changed || settings.open_tree_sections.len() != sections
 }
 
 #[cfg(test)]
@@ -136,6 +171,25 @@ mod tests {
             assert!(strip(&mut settings.extra, SETTINGS));
             assert!(settings.extra.is_empty());
         }
+    }
+
+    #[test]
+    fn an_album_left_open_is_forgotten() {
+        let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
+            "rootFolders": [],
+            "openTreeSections": ["current", "albums"],
+            "lastFolderState": {
+                "currentFolderPath": "Album: Trip", "expandedFolders": ["/p"],
+                "activeAlbumId": "a", "expandedAlbumGroups": ["g"]
+            }
+        }))
+        .expect("an old settings file");
+        assert!(forget_albums(&mut settings));
+        let last = settings.last_folder_state.as_ref().expect("kept");
+        assert_eq!(last.current_folder_path, None);
+        assert_eq!(last.expanded_folders, ["/p"]);
+        assert_eq!(settings.open_tree_sections, ["current"]);
+        assert!(!forget_albums(&mut settings));
     }
 
     #[test]

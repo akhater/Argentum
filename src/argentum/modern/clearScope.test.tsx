@@ -7,7 +7,6 @@ import { initReactI18next } from 'react-i18next';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import SettingsPanel from '../../components/panel/SettingsPanel';
 import en from '../../i18n/locales/en.json';
-import { folderOnDisk } from './folders';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: () => Promise.resolve() }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({}) }));
@@ -47,17 +46,6 @@ beforeAll(async () => {
   await i18n.use(initReactI18next).init({ lng: 'en', resources: { en: { translation: en } } });
 });
 
-describe('the folder a clear works on', () => {
-  it('is the open folder', () => {
-    expect(folderOnDisk('D:\\Photos\\Trip')).toBe('D:\\Photos\\Trip');
-  });
-
-  it('is none with no folder or an album open', () => {
-    expect(folderOnDisk(null)).toBeNull();
-    expect(folderOnDisk('Album: Best of')).toBeNull();
-  });
-});
-
 describe('Clear sidecars', () => {
   const title = en.settings.data.clearSidecars;
 
@@ -72,11 +60,6 @@ describe('Clear sidecars', () => {
 
   it('cannot be pressed with no folder open', () => {
     setLibrary(null);
-    expect(button(page('processing'), title)).toEqual({ found: true, enabled: false });
-  });
-
-  it('cannot be pressed with an album open', () => {
-    setLibrary('Album: Best of');
     expect(button(page('processing'), title)).toEqual({ found: true, enabled: false });
   });
 });

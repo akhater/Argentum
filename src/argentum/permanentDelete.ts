@@ -43,7 +43,7 @@ export function askPermanentDelete(
       onConfirm: () => {
         if (asked) return;
         asked = true;
-        invoke('delete_permanently', { files: outcome.files, paths }).then(onDeleted, onFailed);
+        invoke('delete_permanently', { files: outcome.files }).then(onDeleted, onFailed);
       },
       title: t('library.permanentDelete.title'),
     },

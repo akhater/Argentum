@@ -86,8 +86,6 @@ export const useAppInitialization = ({
     filterCriteria,
     currentFolderPath,
     expandedFolders,
-    activeAlbumId,
-    expandedAlbumGroups,
     setSortCriteria,
     setFilterCriteria,
     setLibrary,
@@ -97,8 +95,6 @@ export const useAppInitialization = ({
       filterCriteria: state.filterCriteria,
       currentFolderPath: state.currentFolderPath,
       expandedFolders: state.expandedFolders,
-      activeAlbumId: state.activeAlbumId,
-      expandedAlbumGroups: state.expandedAlbumGroups,
       setSortCriteria: state.setSortCriteria,
       setFilterCriteria: state.setFilterCriteria,
       setLibrary: state.setLibrary,
@@ -206,7 +202,6 @@ export const useAppInitialization = ({
 
         if (rootFolders.length > 0) {
           const currentPath = settings.lastFolderState?.currentFolderPath || rootFolders[0];
-          const isAlbum = currentPath.startsWith('Album: ');
           const command =
             settings.libraryViewMode === LibraryViewMode.Recursive
               ? Invokes.ListImagesRecursive
@@ -220,14 +215,13 @@ export const useAppInitialization = ({
               expandedFolders: settings.lastFolderState?.expandedFolders ?? rootFolders,
               showImageCounts: settings.enableFolderImageCounts || settings.folderTreeSort?.key === 'imageCount',
             }),
-            images: isAlbum ? undefined : invoke(command, { path: currentPath }),
+            images: invoke(command, { path: currentPath }),
           };
         }
 
         if (settings?.lastFolderState) {
           setLibrary({
             expandedFolders: new Set(settings.lastFolderState.expandedFolders || []),
-            expandedAlbumGroups: new Set(settings.lastFolderState.expandedAlbumGroups || []),
           });
         }
 
@@ -341,36 +335,28 @@ export const useAppInitialization = ({
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
-    if (!currentFolderPath && !activeAlbumId) return;
+    if (!currentFolderPath) return;
 
     const currentExpanded = Array.from(expandedFolders);
-    const currentExpandedAlbums = Array.from(expandedAlbumGroups);
 
     const prevFolderState = appSettings.lastFolderState || {
       currentFolderPath: null,
       expandedFolders: [],
-      activeAlbumId: null,
-      expandedAlbumGroups: [],
     };
 
     const pathChanged = prevFolderState.currentFolderPath !== currentFolderPath;
     const expandedChanged = JSON.stringify(prevFolderState.expandedFolders || []) !== JSON.stringify(currentExpanded);
-    const albumChanged = prevFolderState.activeAlbumId !== activeAlbumId;
-    const albumExpandedChanged =
-      JSON.stringify(prevFolderState.expandedAlbumGroups || []) !== JSON.stringify(currentExpandedAlbums);
 
-    if (pathChanged || expandedChanged || albumChanged || albumExpandedChanged) {
+    if (pathChanged || expandedChanged) {
       handleSettingsChange({
         ...appSettings,
         lastFolderState: {
           currentFolderPath,
           expandedFolders: currentExpanded,
-          activeAlbumId,
-          expandedAlbumGroups: currentExpandedAlbums,
         },
       });
     }
-  }, [currentFolderPath, expandedFolders, activeAlbumId, expandedAlbumGroups, appSettings, handleSettingsChange]);
+  }, [currentFolderPath, expandedFolders, appSettings, handleSettingsChange]);
 
   useEffect(() => {
     if (!appSettings) return;

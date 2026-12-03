@@ -1,7 +1,7 @@
 // What the stub's "backend" answers, one line per command the app calls while
 // it is walked. Fixed data, the same on every run and every machine: a disk
 // with one folder of demo photos (photos.js), the app's default settings, no
-// albums, presets or LUTs.
+// presets or LUTs.
 //
 // A command missing here answers null and is listed by the walk as unanswered;
 // an `ag` name missing here rejects, as the app's dispatcher does for a name
@@ -136,8 +136,6 @@ const COMMANDS = {
   },
   start_background_indexing: none,
   cancel_thumbnail_generation: none,
-  get_albums: empty,
-  get_album_images: empty,
   load_presets: empty,
   list_luts: empty,
   list_lut_libraries: empty,

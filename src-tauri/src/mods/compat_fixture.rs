@@ -758,8 +758,7 @@ const SETTINGS_JSON: &str = r##"{
   "decorations": true,
   "aiConnectorAddress": "http://127.0.0.1:8188",
   "lastFolderState": {
-    "currentFolderPath": "/photos/2026/october", "expandedFolders": ["/photos/2026"],
-    "activeAlbumId": "album-1", "expandedAlbumGroups": ["group-1"]
+    "currentFolderPath": "/photos/2026/october", "expandedFolders": ["/photos/2026"]
   },
   "uiVisibility": { "filmstrip": false, "leftPanel": true, "rightPanel": false },
   "enableAiTagging": true,

@@ -1632,7 +1632,7 @@ mod tests {
         }
     }
 
-    // RapidRAW ad1dc9b9: src-tauri/src/library/file_ops.rs (albums after a partial move)
+    // RapidRAW ad1dc9b9: src-tauri/src/library/file_ops.rs (what a partial move moved)
     #[test]
     fn a_move_that_stops_halfway_names_the_photos_it_moved() {
         let dir = tempfile::tempdir().unwrap();
