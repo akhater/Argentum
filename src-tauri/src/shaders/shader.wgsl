@@ -185,6 +185,9 @@ struct MaskAdjustments {
     _pad_end7: f32,
 }
 
+// The last of mask_adjustments' 32 slots (MAX_MASKS in image_processing.rs).
+const LAST_MASK_SLOT: u32 = 31u;
+
 struct AllAdjustments {
     global: GlobalAdjustments,
     mask_adjustments: array<MaskAdjustments, 32>,
@@ -368,11 +371,13 @@ fn curve_point(src: u32, ch: u32, i: u32) -> Point {
             default: { return adjustments.global.blue_curve[i]; }
         }
     }
+    // RapidRAW 4a11c30b: an index past the array reads nothing on GL, which left the photo black.
+    let mask = min(src, LAST_MASK_SLOT);
     switch ch {
-        case 0u: { return adjustments.mask_adjustments[src].luma_curve[i]; }
-        case 1u: { return adjustments.mask_adjustments[src].red_curve[i]; }
-        case 2u: { return adjustments.mask_adjustments[src].green_curve[i]; }
-        default: { return adjustments.mask_adjustments[src].blue_curve[i]; }
+        case 0u: { return adjustments.mask_adjustments[mask].luma_curve[i]; }
+        case 1u: { return adjustments.mask_adjustments[mask].red_curve[i]; }
+        case 2u: { return adjustments.mask_adjustments[mask].green_curve[i]; }
+        default: { return adjustments.mask_adjustments[mask].blue_curve[i]; }
     }
 }
 
@@ -385,11 +390,13 @@ fn curve_count(src: u32, ch: u32) -> u32 {
             default: { return adjustments.global.blue_curve_count; }
         }
     }
+    // RapidRAW 4a11c30b: an index past the array reads nothing on GL, which left the photo black.
+    let mask = min(src, LAST_MASK_SLOT);
     switch ch {
-        case 0u: { return adjustments.mask_adjustments[src].luma_curve_count; }
-        case 1u: { return adjustments.mask_adjustments[src].red_curve_count; }
-        case 2u: { return adjustments.mask_adjustments[src].green_curve_count; }
-        default: { return adjustments.mask_adjustments[src].blue_curve_count; }
+        case 0u: { return adjustments.mask_adjustments[mask].luma_curve_count; }
+        case 1u: { return adjustments.mask_adjustments[mask].red_curve_count; }
+        case 2u: { return adjustments.mask_adjustments[mask].green_curve_count; }
+        default: { return adjustments.mask_adjustments[mask].blue_curve_count; }
     }
 }
 
