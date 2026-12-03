@@ -21,7 +21,7 @@ import ImageCanvas from './editor/ImageCanvas';
 import { overlayAdjustments, overlayMaskDef } from '../../argentum/overlayRequest';
 import { Mask, SubMask } from './right/Masks';
 import { Panel, TransformState, Invokes } from '../ui/AppProperties';
-import { useEditorStore } from '../../store/useEditorStore';
+import { cancelCanvasTool, useEditorStore } from '../../store/useEditorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -1097,6 +1097,18 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
       }
     },
     [getTransformBounds, startPhysicsLoop, handleStraighten],
+  );
+
+  // RapidRAW 4d52ecd4: right-click cancels a picker on the photo before it opens the menu.
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      if (cancelCanvasTool()) {
+        e.preventDefault();
+        return;
+      }
+      onContextMenu(e);
+    },
+    [onContextMenu],
   );
 
   const handleClick = useCallback(
@@ -2220,7 +2232,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
           !isWgpuActive && (appSettings?.editorNeutralGreyBg ? 'bg-[#808080]' : 'bg-bg-secondary'),
         )}
         style={{ cursor: cursorStyle }}
-        onContextMenu={onContextMenu}
+        onContextMenu={handleContextMenu}
         ref={imageContainerRef}
         onPointerDownCapture={handlePointerDown}
         onPointerMove={handlePointerMove}
