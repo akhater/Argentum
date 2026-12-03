@@ -14,6 +14,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useDraggable } from '@dnd-kit/core';
 import EditMark from '../../argentum/looks/EditMark';
 import { fileNameOf, isVirtualCopyPath, physicalPathOf } from '../../argentum/paths';
+import { missingThumbnails } from '../../argentum/filmstripThumbnails';
 
 const HORIZONTAL_PADDING = 4;
 const ITEM_GAP = 8;
@@ -372,6 +373,7 @@ const FilmstripList = ({
   const ratioMapRef = useRef<Record<number, number>>({});
   const [ratioMapVersion, setRatioMapVersion] = useState(0);
   const visibleRange = useRef({ start: 0, stop: 0 });
+  const renderedRange = useRef<{ start: number; stop: number } | null>(null);
   const prevSelectedPath = useRef<string | null>(null);
   const isReadyForSmooth = useRef(false);
   const resizeEndTimer = useRef<number | null>(null);
@@ -484,6 +486,13 @@ const FilmstripList = ({
     setRatioMapVersion((v) => v + 1);
   }, [data.thumbnailAspectRatio]);
 
+  const requestRenderedThumbnails = useCallback(() => {
+    const { onRequestThumbnails, imageList } = currentDataRef.current;
+    if (!onRequestThumbnails) return;
+    const missing = missingThumbnails(imageList, renderedRange.current, useProcessStore.getState().thumbnails);
+    if (missing.length > 0) onRequestThumbnails(missing);
+  }, []);
+
   const onCellsRendered = useCallback(
     (
       visibleCells: { columnStartIndex: number; columnStopIndex: number; rowStartIndex: number; rowStopIndex: number },
@@ -493,26 +502,16 @@ const FilmstripList = ({
         start: visibleCells.columnStartIndex,
         stop: visibleCells.columnStopIndex,
       };
-
-      const currentData = currentDataRef.current;
-      if (!currentData.onRequestThumbnails) return;
-
-      const cached = useProcessStore.getState().thumbnails;
-      const pathsToRequest: string[] = [];
-
-      for (let i = allCells.columnStartIndex; i <= allCells.columnStopIndex; i++) {
-        const img = currentData.imageList[i];
-        if (img && !cached[img.path]) {
-          pathsToRequest.push(img.path);
-        }
-      }
-
-      if (pathsToRequest.length > 0) {
-        currentData.onRequestThumbnails(pathsToRequest);
-      }
+      renderedRange.current = { start: allCells.columnStartIndex, stop: allCells.columnStopIndex };
+      requestRenderedThumbnails();
     },
-    [],
+    [requestRenderedThumbnails],
   );
+
+  // RapidRAW 7af29d6f: a photo inserted inside the rendered range renders no new cell.
+  useEffect(() => {
+    requestRenderedThumbnails();
+  }, [data.imageList, requestRenderedThumbnails]);
 
   const isItemVisible = useCallback((index: number) => {
     const { start, stop } = visibleRange.current;
