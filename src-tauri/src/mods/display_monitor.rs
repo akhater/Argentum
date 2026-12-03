@@ -16,6 +16,15 @@
 //! what the app did before any of this existed, so nothing regresses by not
 //! being covered.
 //!
+//! WHEN WINDOWS CONVERTS COLOUR ITSELF
+//!
+//! With Windows HDR on, or Windows 11's Auto colour management, Windows
+//! colour-manages every window for that screen on its own: the app's output
+//! is taken as sRGB and converted to the screen by the system. Converting it
+//! here as well would convert it twice and wash it out, so such a screen gets
+//! no profile, as on an sRGB screen (`system_manages_colour`, from RapidRAW
+//! `12a47cf3`). Re-checked with the profile, every second.
+//!
 //! See `mods/display_profile.rs` for what is done with the file once found.
 
 /// The profile Windows has for the monitor this window is on.
@@ -50,6 +59,11 @@ pub fn profile_for_window(hwnd: isize) -> Option<std::path::PathBuf> {
             ..Default::default()
         };
         if !GetMonitorInfoW(monitor, &mut info as *mut _ as *mut _).as_bool() {
+            return None;
+        }
+
+        // Windows converts this screen's colours itself: once is enough.
+        if system_manages_colour(&info.szDevice) {
             return None;
         }
 
@@ -93,6 +107,100 @@ pub fn profile_for_window(hwnd: isize) -> Option<std::path::PathBuf> {
     }
 }
 
+/// Whether Windows itself converts colours for the screen named `device`
+/// (like `\\.\DISPLAY1`): Windows HDR or Windows 11's Auto colour management
+/// is on for it, so every window is colour-managed by the system already.
+/// `false` when Windows cannot say.
+#[cfg(target_os = "windows")]
+fn system_manages_colour(device: &[u16; 32]) -> bool {
+    /// `advancedColorEnabled` (HDR) or `wideColorEnforced` (Auto colour
+    /// management), the second and third bits of the flags.
+    const ADVANCED_COLOR_ACTIVE: u32 = 0b0110;
+    advanced_colour_flags(device).is_some_and(|flags| flags & ADVANCED_COLOR_ACTIVE != 0)
+}
+
+/// The advanced-colour flags Windows keeps for the screen named `device`
+/// (`DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO`: supported, enabled, wide colour
+/// enforced, force-disabled, a bit each), or none when it knows no such
+/// screen.
+///
+/// From RapidRAW `12a47cf3` (`src-tauri/src/platform/monitor.rs`:
+/// `device_info`, `config_path`, the advanced-colour test of `color`).
+#[cfg(target_os = "windows")]
+fn advanced_colour_flags(device: &[u16; 32]) -> Option<u32> {
+    use windows::Win32::Devices::Display::{
+        DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER,
+        DISPLAYCONFIG_DEVICE_INFO_TYPE, DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO,
+        DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
+        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS,
+        QueryDisplayConfig,
+    };
+    use windows::Win32::Foundation::{ERROR_SUCCESS, LUID};
+
+    /// One `DisplayConfigGetDeviceInfo` packet of type `T` for the source or
+    /// target `id` on `adapter`.
+    ///
+    /// # Safety
+    /// `T` must be the packet `kind` names, starting with its header.
+    unsafe fn device_info<T: Default>(
+        kind: DISPLAYCONFIG_DEVICE_INFO_TYPE,
+        adapter: LUID,
+        id: u32,
+    ) -> Option<T> {
+        let mut info = T::default();
+        // SAFETY: the caller's `T` starts with the header and is `size` bytes,
+        // all of which `info` owns for the call.
+        unsafe {
+            let header = core::ptr::from_mut(&mut info).cast::<DISPLAYCONFIG_DEVICE_INFO_HEADER>();
+            (*header).r#type = kind;
+            (*header).size = size_of::<T>() as u32;
+            (*header).adapterId = adapter;
+            (*header).id = id;
+            (DisplayConfigGetDeviceInfo(header) == ERROR_SUCCESS.0 as i32).then_some(info)
+        }
+    }
+
+    // SAFETY: every buffer is sized from the counts Windows gave and outlives
+    // the calls that fill it; the packets match their kinds.
+    unsafe {
+        let (mut paths_len, mut modes_len) = (0u32, 0u32);
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths_len, &mut modes_len)
+            != ERROR_SUCCESS
+        {
+            return None;
+        }
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); paths_len as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); modes_len as usize];
+        if QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut paths_len,
+            paths.as_mut_ptr(),
+            &mut modes_len,
+            modes.as_mut_ptr(),
+            None,
+        ) != ERROR_SUCCESS
+        {
+            return None;
+        }
+        paths.truncate(paths_len as usize);
+        let path = paths.iter().find(|path| {
+            device_info::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(
+                DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                path.sourceInfo.adapterId,
+                path.sourceInfo.id,
+            )
+            .is_some_and(|source| source.viewGdiDeviceName == *device)
+        })?;
+        device_info::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(
+            DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+            path.targetInfo.adapterId,
+            path.targetInfo.id,
+        )
+        .map(|info| info.Anonymous.value)
+    }
+}
+
 /// Everywhere else: no profile, so no conversion.
 #[cfg(not(target_os = "windows"))]
 pub fn profile_for_window(_hwnd: isize) -> Option<std::path::PathBuf> {
@@ -114,6 +222,24 @@ mod tests {
     fn a_nonsense_window_does_not_crash() {
         let _ = profile_for_window(0);
     }
+
+    /// The fixed-size device name Windows gives a screen, like `\\.\DISPLAY1`.
+    #[cfg(target_os = "windows")]
+    pub(super) fn device_name(name: &str) -> [u16; 32] {
+        let mut device = [0u16; 32];
+        for (d, c) in device.iter_mut().zip(name.encode_utf16()) {
+            *d = c;
+        }
+        device
+    }
+
+    /// A name no screen has: Windows has nothing to say, so nothing is
+    /// assumed to be managed for it.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_screen_windows_does_not_know_is_not_managed() {
+        assert!(!system_manages_colour(&device_name(r"\\.\NO-SUCH-DISPLAY")));
+    }
 }
 
 /// Against the screen this is running on.
@@ -129,6 +255,21 @@ mod on_this_machine {
         match profile_for_window(0) {
             Some(path) => println!("\nprimary display profile: {}\n", path.display()),
             None => println!("\nno profile for the primary display\n"),
+        }
+    }
+
+    /// Whether Windows HDR or Auto colour management is on for each screen.
+    #[cfg(target_os = "windows")]
+    #[test]
+    #[ignore = "reads this machine's screens; run by hand"]
+    fn it_says_which_screens_windows_manages() {
+        for n in 1..=4 {
+            let device = super::tests::device_name(&format!(r"\\.\DISPLAY{n}"));
+            println!(
+                "DISPLAY{n}: advanced-colour flags {:?}, managed by Windows = {}",
+                advanced_colour_flags(&device),
+                system_manages_colour(&device)
+            );
         }
     }
 }
