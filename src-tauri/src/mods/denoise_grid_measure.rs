@@ -90,7 +90,13 @@ struct Window {
 /// 64 px windows at a 32 px stride, described by `reference`.
 fn windows(reference: &Rgb32FImage) -> Vec<Window> {
     let (w, h) = (reference.width() as usize, reference.height() as usize);
-    let mut lum: Vec<f32> = reference.as_raw().chunks_exact(3).map(luma).collect();
+    let mut lum: Vec<f32> = reference
+        .as_raw()
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| luma(p))
+        .collect();
     super::denoise_grid::box_filter(&mut lum, w, h, 1, 2, 2);
     let mut out = Vec::new();
     let mut y = 0;
@@ -150,7 +156,12 @@ fn lattice(err: &[f32], w: usize, wins: &[&Window]) -> (f64, f64) {
 }
 
 fn plane(img: &Rgb32FImage, c: usize) -> Vec<f32> {
-    img.as_raw().chunks_exact(3).map(|p| p[c]).collect()
+    img.as_raw()
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| p[c])
+        .collect()
 }
 
 fn high_pass(p: &[f32], w: usize, h: usize) -> Vec<f32> {
@@ -195,7 +206,7 @@ fn measure(out: &Rgb32FImage, truth: &Rgb32FImage, synthetic: bool) -> Report {
     let (mut lr, mut la) = (0.0, 0.0);
     let mut cast = [0.0f64; 3];
     let (mut kept_num, mut kept_den) = (0.0f64, 0.0f64);
-    for c in 0..3 {
+    for (c, cast_c) in cast.iter_mut().enumerate() {
         let o = plane(out, c);
         let t = plane(truth, c);
         let err: Vec<f32> = if synthetic {
@@ -216,7 +227,7 @@ fn measure(out: &Rgb32FImage, truth: &Rgb32FImage, synthetic: bool) -> Report {
                 }
             }
         }
-        cast[c] = s / n.max(1.0) * 1e4;
+        *cast_c = s / n.max(1.0) * 1e4;
 
         if synthetic {
             let (ho, ht) = (high_pass(&o, w, h), high_pass(&t, w, h));
