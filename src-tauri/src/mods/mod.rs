@@ -53,6 +53,9 @@ pub mod decode_limits;
 #[cfg(test)]
 mod demosaic_measure;
 pub mod denoise_gpu;
+pub mod denoise_grid;
+#[cfg(test)]
+mod denoise_grid_measure;
 pub mod dispatch;
 pub mod display_monitor;
 pub mod display_profile;
