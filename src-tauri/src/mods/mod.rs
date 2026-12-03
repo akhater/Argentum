@@ -87,9 +87,9 @@ pub mod gpu_pipelines;
 pub mod gpu_runtime;
 pub mod gpu_setup_mark;
 pub mod gpu_size_limit;
-pub mod gpu_upload;
 #[cfg(test)]
 mod gpu_tests;
+pub mod gpu_upload;
 pub mod hdr_transfer;
 pub mod headless_gpu;
 pub mod heic;
