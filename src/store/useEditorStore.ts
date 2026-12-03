@@ -186,3 +186,27 @@ export const useEditorStore = create<EditorState>((set) => ({
       return state;
     }),
 }));
+
+// RapidRAW 4d52ecd4: src/store/useEditorStore.ts `cancelCanvasTool`.
+/**
+ * Puts away a one-shot picker on the photo (white balance, relight, the centre
+ * marker, straighten). Esc and right-click call this first, so they cancel the
+ * picker instead of leaving the editor or opening the menu. True when one was on.
+ */
+export const cancelCanvasTool = (): boolean => {
+  const state = useEditorStore.getState();
+  const isActive =
+    state.isWbPickerActive ||
+    state.isRelightPickerActive ||
+    state.activeCenterMarker !== null ||
+    state.isStraightenActive;
+  if (isActive) {
+    state.setEditor({
+      isWbPickerActive: false,
+      isRelightPickerActive: false,
+      activeCenterMarker: null,
+      isStraightenActive: false,
+    });
+  }
+  return isActive;
+};
