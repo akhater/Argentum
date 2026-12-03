@@ -1874,6 +1874,10 @@ fn frontend_ready(
                 let _ = window.set_fullscreen(true);
             }
         }
+        // scripts/launch-check.mjs (CI) waits for this exact line.
+        if is_first_run {
+            log::info!("Launch check: frontend ready, window shown");
+        }
     }
 
     let open_with_file = state.initial_file_path.lock().unwrap().take();
