@@ -491,26 +491,30 @@ pub async fn get_or_init_normal_model(
 }
 
 #[derive(Clone, Copy)]
-struct TileParams {
-    cs: usize,
-    margin: usize,
-    overlap: usize,
+pub(crate) struct TileParams {
+    pub(crate) cs: usize,
+    pub(crate) margin: usize,
+    pub(crate) overlap: usize,
 }
 
+// RapidRAW e5987d23: src-tauri/src/ai/tiling.rs (margin 12 -> 40, overlap 64 -> 56)
+// Argentum: the same 40 px margin in all three presets, and overlaps that keep
+// every tile step (`cs - 2 * margin - overlap`) a multiple of the network's
+// 16 px lattice, so `mods::denoise_grid` sees one lattice across the image.
 const TILE_FASTER: TileParams = TileParams {
     cs: 504,
-    margin: 8,
-    overlap: 32,
+    margin: 40,
+    overlap: 40,
 };
 const TILE_BALANCED: TileParams = TileParams {
     cs: 504,
-    margin: 12,
-    overlap: 64,
+    margin: 40,
+    overlap: 56,
 };
 const TILE_HIGHER_QUALITY: TileParams = TileParams {
     cs: 504,
-    margin: 16,
-    overlap: 128,
+    margin: 40,
+    overlap: 120,
 };
 
 fn select_tile_params(quality_0_1: f32) -> TileParams {
@@ -577,7 +581,7 @@ fn tile_blend_weights(params: TileParams) -> Vec<f32> {
         .collect()
 }
 
-fn run_native_denoise(
+pub(crate) fn run_native_denoise(
     img: &Rgb32FImage,
     session: &Mutex<Session>,
     params: TileParams,
@@ -654,7 +658,8 @@ pub fn run_ai_denoise(
     on_progress: &dyn Fn(f32),
 ) -> Result<DynamicImage> {
     let params = select_tile_params(intensity);
-    let out = run_native_denoise(rgb_img, session, params, on_progress)?;
+    let mut out = run_native_denoise(rgb_img, session, params, on_progress)?;
+    crate::mods::denoise_grid::clean_nind_output(&mut out, rgb_img);
     Ok(DynamicImage::ImageRgb32F(out))
 }
 
@@ -1886,5 +1891,24 @@ mod lama_texture_tests {
         let all = vec![true; w * h];
         let none = vec![false; w * h];
         assert!(lama_patch_match(&img, &img, w, h, &all, &none).is_none());
+    }
+}
+
+#[cfg(test)]
+mod denoise_tile_tests {
+    use super::*;
+    use crate::mods::denoise_grid::GRID_PERIOD;
+
+    /// Every tile of a preset starts on the same phase of the network's 16 px
+    /// lattice, or the lattice cleaner would meet two patterns in one overlap.
+    #[test]
+    fn every_preset_steps_by_whole_lattice_periods() {
+        for q in [0.0, 0.5, 1.0] {
+            let p = select_tile_params(q);
+            let step = p.cs - 2 * p.margin - p.overlap;
+            assert!(step.is_multiple_of(GRID_PERIOD), "quality {q}: step {step}");
+            let origins = tile_origins(5000, p);
+            assert!(origins.windows(2).all(|o| (o[1] - o[0]) as usize == step));
+        }
     }
 }
