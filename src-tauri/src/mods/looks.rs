@@ -2,7 +2,8 @@
 //! looks are starred. Ours.
 //!
 //! The presets that come with the app are RAWmakase's (assets/presets @
-//! 7c3c81a, and BandW @ a8c5d6d7, v0.4.0; MIT): Lightroom XMP files in six
+//! 7c3c81a, BandW @ a8c5d6d7, v0.4.0, and Grain's Fuji-ish Weak and Strong @
+//! 36e6e4ea, v0.10.0; MIT): Lightroom XMP files in six
 //! groups, shipped unchanged in resources/presets/rawmakase beside their
 //! licence, and read through the app's own XMP import (preset_converter.rs),
 //! so they become what an imported XMP becomes. Their black & white settings,
@@ -113,7 +114,7 @@ mod tests {
         let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
         assert_eq!(names, GROUPS.map(|(_, name)| name));
         let counts: Vec<usize> = groups.iter().map(|g| g.presets.len()).collect();
-        assert_eq!(counts, [5, 2, 6, 7, 3, 3]);
+        assert_eq!(counts, [5, 2, 6, 7, 5, 3]);
         for preset in groups.iter().flat_map(|g| &g.presets) {
             assert!(!preset.name.is_empty(), "{} has no name", preset.id);
             assert!(

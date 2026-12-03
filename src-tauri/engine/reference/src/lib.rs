@@ -139,6 +139,28 @@ pub mod mods {
         }
     }
 
+    /// `mods::fuji_ish`: the Fuji-ish film looks, which `raw_tone` asks for
+    /// and the parity tests never reach.
+    pub mod fuji_ish {
+        pub struct FilmLook;
+
+        pub fn is_fuji_look(rendering: &str) -> bool {
+            rendering.starts_with("fujiLook:")
+        }
+
+        pub fn chosen(_js: &serde_json::Value) -> Option<&'static FilmLook> {
+            None
+        }
+
+        pub fn curve_for_photo(_photo: Option<&str>) -> Vec<super::raw_tone::ToneCurvePoint> {
+            Vec::new()
+        }
+
+        pub fn number_of(_look: &FilmLook) -> u32 {
+            0
+        }
+    }
+
     /// `mods::decode`: the decode hook and the profile's daylight matrix,
     /// neither of which the tests reach.
     pub mod decode {

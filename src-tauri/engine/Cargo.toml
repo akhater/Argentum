@@ -35,6 +35,9 @@ half = { version = "2.7.1", features = ["bytemuck"] }
 glam = "0.33.5"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# Inflates RAWmakase's look tables, which its files keep as zlib (src/rm_film_looks.rs).
+# Already built here and in the app (backtrace, png): no new crate.
+miniz_oxide = "0.8"
 # The interface's TypeScript types, generated from src/contract.rs by
 # tests/contract.rs. Only the tests turn it on (the "ts" feature, below).
 ts-rs = { version = "10.1", features = ["no-serde-warnings"], optional = true }

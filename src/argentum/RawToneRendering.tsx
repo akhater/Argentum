@@ -11,7 +11,9 @@
  * curve, the neutral base a film-simulation LUT is made for; Camera Look is
  * DNG Standard with a colour look fitted to the embedded JPEG
  * (mods/camera_look.rs), which falls back to Auto-Matched, and says so, when
- * the look does not beat DNG Standard on the photo.
+ * the look does not beat DNG Standard on the photo. The Fuji-ish film looks
+ * are RAWmakase's twenty looks measured from a Fujifilm X100F and X100VI, over DNG
+ * Standard too (mods/fuji_ish.rs): `fujiLook:<name>`, listed by the app.
  *
  * The curve is fitted to this photo, so Copy settings and presets carry the
  * rendering but never `rawToneCurve` (mods/copy_keys.rs). `rawToneCurveMode`
@@ -24,7 +26,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
 import { useEditorActions } from '../hooks/useEditorActions';
 import { ag } from './ag';
-import { rawToneRenderingOf } from './editSections';
+import { FUJI_LOOK_PREFIX, isReadByRenderer, rawToneRenderingOf } from './editSections';
 import { useAgTranslation } from './locales';
 import type { CameraLookStatus, HeldBack } from './ag.generated';
 
@@ -32,11 +34,28 @@ type RawToneRenderingMode = 'default' | 'baseCurve' | 'autoMatched' | 'dngStanda
 
 const MODES: RawToneRenderingMode[] = ['default', 'baseCurve', 'autoMatched', 'dngStandard', 'linear', 'cameraLook'];
 
-/**
- * The renderings the renderer fills in from the photo itself: nothing to fit
- * here. Camera Look's fit is made and kept by the app (`camera_look_fit`).
- */
-const READ_BY_RENDERER: RawToneRenderingMode[] = ['dngStandard', 'linear', 'cameraLook'];
+/** The Fuji-ish film looks' names, asked of the app once. */
+let fujiLooks: Promise<string[]> | null = null;
+const fujiLookNames = (): Promise<string[]> => {
+  fujiLooks ??= ag('fuji_looks').catch((error) => {
+    console.warn('Could not list the Fuji-ish film looks', error);
+    fujiLooks = null;
+    return [];
+  });
+  return fujiLooks;
+};
+
+function useFujiLooks(): string[] {
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    let current = true;
+    fujiLookNames().then((found) => current && setNames(found));
+    return () => {
+      current = false;
+    };
+  }, []);
+  return names;
+}
 
 const HELD_BACK_NAMES = {
   fujifilmDr200: 'heldBackFujifilmDr200',
@@ -111,9 +130,9 @@ export default function RawToneRendering() {
   const path: string | undefined = selectedImage?.path;
   const isRaw = selectedImage?.isRaw === true;
   const asked = rawToneRenderingOf(adjustments);
-  const current: RawToneRenderingMode = MODES.includes(asked as RawToneRenderingMode)
-    ? (asked as RawToneRenderingMode)
-    : 'default';
+  const fujiLooks = useFujiLooks();
+  const current: string =
+    MODES.includes(asked as RawToneRenderingMode) || asked.startsWith(FUJI_LOOK_PREFIX) ? asked : 'default';
   const [busy, setBusy] = useState(false);
 
   const ensureCurve = useCallback(
@@ -144,17 +163,17 @@ export default function RawToneRendering() {
   // rendering is pasted onto the photo - counts as none.
   const fitted = adjustments?.rawToneCurve?.length >= 2 && (adjustments?.rawToneCurveMode ?? current) === current;
   useEffect(() => {
-    if (!isRaw || !path || current === 'default' || READ_BY_RENDERER.includes(current) || fitted || busy) {
+    if (!isRaw || !path || current === 'default' || isReadByRenderer(current) || fitted || busy) {
       return;
     }
-    ensureCurve(current);
+    ensureCurve(current as Exclude<RawToneRenderingMode, 'default'>);
   }, [fitted, busy, current, ensureCurve, isRaw, path]);
 
   if (!isRaw) return null;
 
-  const choose = async (mode: RawToneRenderingMode) => {
+  const choose = async (mode: string) => {
     if (busy || mode === current) return;
-    if (mode === 'default' || mode === 'cameraLook') {
+    if (mode === 'default' || mode === 'cameraLook' || mode.startsWith(FUJI_LOOK_PREFIX)) {
       setAdjustments((prev: any) => ({
         ...prev,
         rawToneRendering: mode,
@@ -163,8 +182,9 @@ export default function RawToneRendering() {
       }));
       return;
     }
-    await ensureCurve(mode);
+    await ensureCurve(mode as Exclude<RawToneRenderingMode, 'default'>);
   };
+  const fujiLook = current.startsWith(FUJI_LOOK_PREFIX);
 
   return (
     <div>
@@ -173,7 +193,7 @@ export default function RawToneRendering() {
         <select
           value={current}
           disabled={busy}
-          onChange={(e) => choose(e.target.value as RawToneRenderingMode)}
+          onChange={(e) => choose(e.target.value)}
           className="min-w-0 flex-1 text-xs bg-bg-primary text-text-primary rounded px-2 py-1.5 truncate disabled:opacity-50"
           data-tooltip={t('rawToneHelp')}
         >
@@ -183,11 +203,28 @@ export default function RawToneRendering() {
           <option value="dngStandard">{t('rawToneDngStandard')}</option>
           <option value="linear">{t('rawToneLinear')}</option>
           <option value="cameraLook">{t('rawToneCameraLook')}</option>
+          {fujiLooks.length > 0 && (
+            <optgroup label={t('rawToneFujiGroup')}>
+              {fujiLooks.map((name) => (
+                <option key={name} value={FUJI_LOOK_PREFIX + name}>
+                  {name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {fujiLook && !fujiLooks.includes(current.slice(FUJI_LOOK_PREFIX.length)) && (
+            <option value={current}>{current.slice(FUJI_LOOK_PREFIX.length)}</option>
+          )}
         </select>
       </div>
       {busy && <p className="mt-1 text-xs text-text-secondary">{t('rawToneCalculating')}</p>}
       {current === 'cameraLook' && path && <CameraLookNote path={path} />}
-      {READ_BY_RENDERER.includes(current) && path && <HeldBackNote path={path} />}
+      {fujiLook && (
+        <p className="mt-1 text-xs text-text-secondary" data-tooltip={t('rawToneFujiTip')}>
+          {t('rawToneFujiNote')}
+        </p>
+      )}
+      {isReadByRenderer(current) && path && <HeldBackNote path={path} />}
     </div>
   );
 }

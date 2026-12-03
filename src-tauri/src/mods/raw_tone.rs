@@ -52,13 +52,15 @@ pub fn mode_index(mode: &str) -> u32 {
         crate::mods::dng_standard::MODE => 3,
         crate::mods::dng_standard::LINEAR_MODE => 4,
         crate::mods::camera_look::MODE => 5,
+        // A Fuji-ish film look renders as Camera Look does (mods/fuji_ish.rs).
+        m if crate::mods::fuji_ish::is_fuji_look(m) => 5,
         _ => 0,
     }
 }
 
 /// The renderings Camera Raw would make: DNG Standard, Linear (the same
-/// with a linear camera profile) and Camera Look (DNG Standard with a look
-/// on it). They bring Camera Raw's default sharpening.
+/// with a linear camera profile) and Camera Look or a Fuji-ish film look
+/// (DNG Standard with a look on it). They bring Camera Raw's default sharpening.
 pub fn is_camera_raw_style(mode: u32) -> bool {
     (3..=5).contains(&mode)
 }
@@ -104,8 +106,10 @@ pub fn points_of(js: &Value, mode: u32, photo: Option<&str>) -> Vec<Value> {
 /// curve points, and the Camera Look it uses. Camera Look (5) is drawn as the
 /// photo's fit says (mods/camera_look.rs): its look over DNG Standard's
 /// curve; Auto-Matched (2) with the fallback curve when the fit was refused;
-/// DNG Standard (3) when there is nothing to draw it with. Every other mode
-/// is `mode_of` and `points_of`, as before.
+/// DNG Standard (3) when there is nothing to draw it with. A Fuji-ish film
+/// look (5 too) is drawn over DNG Standard's curve with its body's offset
+/// (mods/fuji_ish.rs), or as DNG Standard when this app has no look of its
+/// name. Every other mode is `mode_of` and `points_of`, as before.
 pub fn resolve(
     js: &Value,
     is_raw: bool,
@@ -121,6 +125,20 @@ pub fn resolve(
     };
     if mode != mode_index(camera_look::MODE) {
         return (mode, points_of(js, mode, photo), Params::default());
+    }
+    let named = js.get("rawToneRendering").and_then(Value::as_str);
+    if named.is_some_and(crate::mods::fuji_ish::is_fuji_look) {
+        return match crate::mods::fuji_ish::chosen(js) {
+            Some(look) => (
+                mode,
+                crate::mods::fuji_ish::curve_for_photo(photo)
+                    .into_iter()
+                    .map(|p| json!({ "x": p.x, "y": p.y }))
+                    .collect(),
+                Params::of(crate::mods::fuji_ish::number_of(look)),
+            ),
+            None => (standard, filled(standard), Params::default()),
+        };
     }
     match camera_look::rendering_for(photo) {
         Rendering::Look(number) => (mode, filled(standard), Params::of(number)),

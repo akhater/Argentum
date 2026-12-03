@@ -16,6 +16,10 @@ pub const TABLE_DIMS: [usize; 3] = [72, 8, 8];
 /// Samples of a tone curve over 0..1, and of the look's curve.
 pub const CURVE_SAMPLES: usize = 4097;
 const STEPS: usize = CURVE_SAMPLES - 1;
+/// The floats `Look::to_gpu` writes: the table's nodes, the curve, the
+/// gains, the channel curves' flag and the three channel curves.
+pub const GPU_LEN: usize =
+    TABLE_DIMS[0] * TABLE_DIMS[1] * TABLE_DIMS[2] * 3 + CURVE_SAMPLES + 3 + 1 + 3 * CURVE_SAMPLES;
 
 /// A nondecreasing tone curve of linear light over 0..1, sampled, with its
 /// inverse: DNG Standard's for a photo (its exposure offset and Adobe's
@@ -111,15 +115,23 @@ pub(super) fn gained(p: Rgb, gains: [f32; 3]) -> Rgb {
     [p[0] * gains[0], p[1] * gains[1], p[2] * gains[2]]
 }
 
-/// A fitted look: per table node (value outermost, then hue, then saturation,
-/// as DNG tables are stored) a hue shift in degrees and saturation and value
-/// scales; the look's tone curve sampled at `CURVE_SAMPLES` points of
-/// sRGB-encoded input; and gains on linear ProPhoto applied before the table.
+/// A look: per table node (value outermost, then hue, then saturation, as DNG
+/// tables are stored) a hue shift in degrees and saturation and value scales;
+/// the look's tone curve sampled at `CURVE_SAMPLES` points of sRGB-encoded
+/// input; gains on linear ProPhoto applied before the table; and, for a look
+/// that has them, red, green and blue curves (`channels`). A fitted Camera
+/// Look has none; a Fuji-ish film look may (`crate::rm_film_looks`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Look {
     pub table: Vec<[f32; 3]>,
     pub curve: Vec<f32>,
     pub gains: [f32; 3],
+    /// The look's red, green and blue curves, each sampled as `curve` is and
+    /// applied after it to its own sRGB-encoded channel (RAWmakase
+    /// `Enhanced::channels`, v0.10.0). Omitted when none, so a look saved
+    /// before them reads back the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<Box<[Vec<f32>; 3]>>,
 }
 
 impl Look {
@@ -129,12 +141,21 @@ impl Look {
             table: vec![[0., 1., 1.]; TABLE_DIMS.iter().product()],
             curve: (0..=STEPS).map(|i| i as f32 / STEPS as f32).collect(),
             gains: [1.; 3],
+            channels: None,
         }
     }
 
-    /// Whether the look is whole: the table's and the curve's sizes, finite
-    /// values in the bounds a DNG table allows, a nondecreasing curve.
+    /// Whether the look is whole and a fit could have made it: `is_whole`
+    /// and a nondecreasing curve, which a fit's curve always is.
     pub fn is_valid(&self) -> bool {
+        self.is_whole() && self.curve.windows(2).all(|w| w[0] <= w[1])
+    }
+
+    /// Whether the look is whole: the table's and the curves' sizes, finite
+    /// values in the bounds a DNG table allows, positive gains. A look made
+    /// from points (a Fuji-ish film look's natural spline) may dip, as
+    /// RAWmakase allows a look's curve to.
+    pub fn is_whole(&self) -> bool {
         self.table.len() == TABLE_DIMS.iter().product::<usize>()
             && self.curve.len() == CURVE_SAMPLES
             && self.table.iter().all(|p| {
@@ -144,8 +165,12 @@ impl Look {
                     && (0. ..=10.).contains(&p[2])
             })
             && self.curve.iter().all(|v| v.is_finite())
-            && self.curve.windows(2).all(|w| w[0] <= w[1])
             && self.gains.iter().all(|g| g.is_finite() && *g > 0.)
+            && self.channels.as_deref().is_none_or(|curves| {
+                curves
+                    .iter()
+                    .all(|c| c.len() == CURVE_SAMPLES && c.iter().all(|v| v.is_finite()))
+            })
     }
 
     /// What the table makes of linear ProPhoto `pro`, clamped to 0..1 first.
@@ -153,10 +178,15 @@ impl Look {
         apply_table(&self.table, pro.map(|v| v.clamp(0., 1.)))
     }
 
-    /// The look's curve on the darkest and brightest sRGB-encoded channels.
+    /// The look's curve on the darkest and brightest sRGB-encoded channels,
+    /// then its red, green and blue curves, if any, each on its own.
     pub(super) fn apply_curve(&self, rgb: Rgb) -> Rgb {
         let p = rgb.map(|v| srgb_encode(v.clamp(0., 1.)));
-        extrema(p, |v| at(&self.curve, v)).map(srgb_decode)
+        let toned = extrema(p, |v| at(&self.curve, v));
+        match self.channels.as_deref() {
+            Some(curves) => std::array::from_fn(|c| srgb_decode(at(&curves[c], toned[c]))),
+            None => toned.map(srgb_decode),
+        }
     }
 
     /// The look's render of what the RAW tone stage receives, in linear
@@ -168,12 +198,20 @@ impl Look {
     }
 
     /// The look as the RAW tone stage's buffer holds it: the table's nodes
-    /// (three floats each, in their order), the curve, then the gains.
+    /// (three floats each, in their order), the curve, the gains, then 1 and
+    /// the red, green and blue curves, or 0 and as many zeros when it has none.
     pub fn to_gpu(&self) -> Vec<f32> {
-        let mut out = Vec::with_capacity(self.table.len() * 3 + CURVE_SAMPLES + 3);
+        let mut out = Vec::with_capacity(GPU_LEN);
         out.extend(self.table.iter().flatten());
         out.extend(&self.curve);
         out.extend(self.gains);
+        match self.channels.as_deref() {
+            Some(curves) => {
+                out.push(1.);
+                out.extend(curves.iter().flatten());
+            }
+            None => out.resize(GPU_LEN, 0.),
+        }
         out
     }
 }
@@ -312,14 +350,52 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn the_gpu_layout_is_table_then_curve_then_gains() {
+    fn the_gpu_layout_is_table_then_curve_then_gains_then_channels() {
         let mut look = known_look();
         look.gains = [1.01, 0.99, 1.02];
         let gpu = look.to_gpu();
         let nodes = TABLE_DIMS.iter().product::<usize>();
-        assert_eq!(gpu.len(), nodes * 3 + CURVE_SAMPLES + 3);
+        let gains_at = nodes * 3 + CURVE_SAMPLES;
+        assert_eq!(gpu.len(), GPU_LEN);
         assert_eq!(gpu[3..6], look.table[1]);
         assert_eq!(gpu[nodes * 3 + 10], look.curve[10]);
-        assert_eq!(gpu[gpu.len() - 3..], look.gains);
+        assert_eq!(gpu[gains_at..gains_at + 3], look.gains);
+        // No channel curves: the flag and everything after it are 0.
+        assert!(gpu[gains_at + 3..].iter().all(|v| *v == 0.));
+        let red: Vec<f32> = (0..CURVE_SAMPLES)
+            .map(|i| (i as f32 / 8192.).min(1.))
+            .collect();
+        let identity: Vec<f32> = (0..CURVE_SAMPLES)
+            .map(|i| i as f32 / STEPS as f32)
+            .collect();
+        look.channels = Some(Box::new([red.clone(), identity.clone(), identity]));
+        let gpu = look.to_gpu();
+        assert_eq!(gpu.len(), GPU_LEN);
+        assert_eq!(gpu[gains_at + 3], 1.);
+        assert_eq!(gpu[gains_at + 4 + 100], red[100]);
+        assert_eq!(gpu[gains_at + 4 + CURVE_SAMPLES + 100], 100. / STEPS as f32);
+    }
+
+    /// Channel curves move their own channel, after the look's curve.
+    #[test]
+    fn channel_curves_move_their_own_channel() {
+        let base = base();
+        let plain = Look::identity();
+        let mut tinted = Look::identity();
+        let lift: Vec<f32> = (0..CURVE_SAMPLES)
+            .map(|i| (i as f32 / STEPS as f32 * 0.9 + 0.1).min(1.))
+            .collect();
+        let identity = plain.curve.clone();
+        tinted.channels = Some(Box::new([lift, identity.clone(), identity]));
+        assert!(tinted.is_valid());
+        let pro = [0.2, 0.2, 0.2];
+        let (a, b) = (plain.render(&base, pro), tinted.render(&base, pro));
+        assert!(b[0] > a[0] + 0.01, "{a:?} {b:?}");
+        assert!((b[1] - a[1]).abs() < 1e-5 && (b[2] - a[2]).abs() < 1e-5);
+        // And they survive the round trip a cache makes; a look without them
+        // is written as before.
+        let json = serde_json::to_string(&tinted).unwrap();
+        assert_eq!(serde_json::from_str::<Look>(&json).unwrap(), tinted);
+        assert!(!serde_json::to_string(&plain).unwrap().contains("channels"));
     }
 }

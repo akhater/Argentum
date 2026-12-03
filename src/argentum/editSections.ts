@@ -47,6 +47,21 @@ export const SECTION_EYES_OPEN: SectionVisibility = AG_DEFAULT_ADJUSTMENTS.secti
 export const rawToneRenderingOf = (adjustments: Record<string, any> | null | undefined): string =>
   adjustments?.rawToneRendering ?? AG_DEFAULT_ADJUSTMENTS.rawToneRendering;
 
+/**
+ * A Fuji-ish film look's rendering is this and the look's name, as
+ * mods/fuji_ish.rs `PREFIX` reads it (a test there holds the two together).
+ */
+export const FUJI_LOOK_PREFIX = 'fujiLook:';
+
+/**
+ * The renderings the renderer fills in from the photo itself, nothing fitted
+ * in the editor: DNG Standard, Linear, Camera Look (fitted and kept by the
+ * app) and the Fuji-ish film looks. The same renderings bring Camera Raw's
+ * sharpening (mods/raw_tone.rs `is_camera_raw_style`).
+ */
+export const isReadByRenderer = (rendering: string): boolean =>
+  ['dngStandard', 'linear', 'cameraLook'].includes(rendering) || rendering.startsWith(FUJI_LOOK_PREFIX);
+
 /** Moved into Basic from Color and Details. `whiteBalanceAuto` is ours (WhiteBalanceMenu.tsx). */
 const INTO_BASIC = [
   'temperature',

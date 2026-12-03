@@ -55,7 +55,7 @@ pub mod pairs;
 mod solve;
 
 pub use gate::Scores;
-pub use look::{CURVE_SAMPLES, Look, TABLE_DIMS, Tone};
+pub use look::{CURVE_SAMPLES, GPU_LEN, Look, TABLE_DIMS, Tone};
 pub use pairs::{Alignment, Preview, Proxy};
 
 use crate::colour::{PROPHOTO_TO_SRGB, mul};

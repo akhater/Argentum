@@ -153,7 +153,11 @@ export const CREDITS: CreditGroup[] = [
           'colour, measured on a colour chart; and Color Grading for new edits and Looks is ' +
           'RAWmakase’s measured copy of Lightroom’s. Camera Look is RAWmakase’s Camera Look: a ' +
           'colour look fitted to the JPEG the camera embedded in each RAW, kept only when it beats ' +
-          'DNG Standard on the part of the photo it did not learn from. The camera’s own lens correction is read as ' +
+          'DNG Standard on the part of the photo it did not learn from. The Fuji-ish film looks ' +
+          '(Provia-ish, Classic Chrome-ish, Eterna-ish and the rest) are RAWmakase’s: twenty looks its ' +
+          'contributors measured from a Fujifilm X100F’s and X100VI’s own RAW conversion, with the Fuji-ish Grain ' +
+          'presets; they are not made, affiliated with or endorsed by Fujifilm, whose trademarks the ' +
+          'film names are. The camera’s own lens correction is read as ' +
           'RAWmakase reads it: the distortion, colour fringing and vignetting tables each make ' +
           'stores in its RAW files, which of them Lightroom applies, the optical centre they turn ' +
           'about and how Lightroom frames the corrected photo. Which Lensfun lens a photo was ' +
@@ -167,7 +171,7 @@ export const CREDITS: CreditGroup[] = [
           'so very high ISO deep shadows stay neutral. Highlight Recovery in new edits rebuilds clipped highlights by RAWmakase’s ' +
           'rule, measured on Camera Raw: each channel pulled towards the mean of the other two. ' +
           'The presets that come with Argentum (Color, Creative, B&W, ' +
-          'Curve, Grain and Vignetting, 26 Lightroom XMP files) are RAWmakase’s, shipped ' +
+          'Curve, Grain and Vignetting, 28 Lightroom XMP files) are RAWmakase’s, shipped ' +
           'unchanged. Lightroom 3 and 4 presets import as RAWmakase converts them, the way ' +
           'Lightroom 5 updates them to its current process. HEIC photos open as RAWmakase opens them: the file’s header read for its ' +
           'size, crop, turn and colour, and its pixels decoded by the system’s own HEVC decoder ' +

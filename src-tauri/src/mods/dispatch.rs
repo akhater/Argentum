@@ -794,6 +794,10 @@ commands! {
             .await
             .map_err(|e| e.to_string())??
     }
+    "fuji_looks" => () -> Vec<String> {
+        // The Fuji-ish film looks' names, for the Rendering menu (mods/fuji_ish.rs).
+        crate::mods::fuji_ish::names()
+    }
     "dng_standard_held_back" => (a: PathArgs) -> Option<crate::mods::highlight_protection::HeldBack> {
         // What a highlight-protecting camera mode held back, for the note
         // under Rendering.

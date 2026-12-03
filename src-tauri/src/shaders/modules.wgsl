@@ -252,7 +252,8 @@ fn ag_stage_color(color: vec3<f32>) -> vec3<f32> {
 //   mode 1 Base Curve, 2 Auto-Matched   sRGB, then the curve on each channel
 //   mode 3 DNG Standard                 the curve applied as Adobe applies it
 //   mode 4 Linear                       the same, its curve the exposure offset alone
-//   mode 5 Camera Look                  DNG Standard with a look fitted to the camera's JPEG
+//   mode 5 Camera Look                  DNG Standard with a look fitted to the camera's JPEG,
+//                                       or a Fuji-ish film look (mods/fuji_ish.rs)
 //
 // Their struct carries the mode and the photo's 16 points; this reads them
 // from `adjustments` directly, so the call line in their file never has to
@@ -387,8 +388,9 @@ struct AgCameraLook {
 
 /// The look as `Look::to_gpu` lays it out: 72 x 8 x 8 nodes of (hue shift in
 /// degrees, saturation scale, value scale), value outermost, then hue, then
-/// saturation; the curve's 4097 samples; the three gains. Written when a
-/// render asks for Camera Look.
+/// saturation; the curve's 4097 samples; the three gains; 1 when the look has
+/// red, green and blue curves (a Fuji-ish film look, mods/fuji_ish.rs), and
+/// their 4097 samples each. Written when a render asks for a look.
 @group(0) @binding(19) var<storage, read> ag_camera_look: array<f32>;
 
 const AG_LOOK_HUES = 72u;
@@ -397,6 +399,7 @@ const AG_LOOK_VALS = 8u;
 const AG_LOOK_CURVE_AT = 13824u;   // 72 * 8 * 8 nodes of three
 const AG_LOOK_CURVE_STEPS = 4096u;
 const AG_LOOK_GAINS_AT = 17921u;   // the curve's 4097 samples after it
+const AG_LOOK_CHANNELS_AT = 17924u; // after the three gains: 1 when the channel curves follow
 
 /// The table's three channels at node (`h`, `s`, `v`).
 fn rm_look_node(h: u32, s: u32, v: u32) -> vec3<f32> {
@@ -489,8 +492,21 @@ fn rm_look_curve_at(e: f32) -> f32 {
     return a + (b - a) * (p - f32(i));
 }
 
+/// Channel curve `c` (0 red, 1 green, 2 blue) at encoded `e`, as
+/// `rm_look_curve_at` reads the look's own.
+fn rm_look_channel_at(c: u32, e: f32) -> f32 {
+    let p = clamp(e, 0.0, 1.0) * f32(AG_LOOK_CURVE_STEPS);
+    let i = min(u32(p), AG_LOOK_CURVE_STEPS - 1u);
+    let at = AG_LOOK_CHANNELS_AT + 1u + c * (AG_LOOK_CURVE_STEPS + 1u) + i;
+    let a = ag_camera_look[at];
+    let b = ag_camera_look[at + 1u];
+    return a + (b - a) * (p - f32(i));
+}
+
 /// enhanced.rs `apply_curve`: the curve on the darkest and brightest
-/// sRGB-encoded channels, the middle one kept in its place between them.
+/// sRGB-encoded channels, the middle one kept in its place between them;
+/// then a look's red, green and blue curves, if it has them, each on its own
+/// channel (RAWmakase v0.10.0 `Enhanced::channels`).
 fn rm_look_curve(rgb: vec3<f32>) -> vec3<f32> {
     let e = vec3<f32>(ag_srgb_encode(rgb.r), ag_srgb_encode(rgb.g), ag_srgb_encode(rgb.b));
     let lo = min(e.r, min(e.g, e.b));
@@ -500,6 +516,9 @@ fn rm_look_curve(rgb: vec3<f32>) -> vec3<f32> {
     var out = vec3<f32>(a);
     if (hi - lo > 1.0e-8) {
         out = vec3<f32>(a) + (e - vec3<f32>(lo)) * ((b - a) / (hi - lo));
+    }
+    if (ag_camera_look[AG_LOOK_CHANNELS_AT] > 0.5) {
+        out = vec3<f32>(rm_look_channel_at(0u, out.r), rm_look_channel_at(1u, out.g), rm_look_channel_at(2u, out.b));
     }
     return vec3<f32>(ag_srgb_decode(out.r), ag_srgb_decode(out.g), ag_srgb_decode(out.b));
 }
