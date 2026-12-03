@@ -16,6 +16,7 @@ import {
   moveCropInsideBounds,
   zoomCrop,
   normalizeCropChange,
+  percentToPixelCrop,
 } from '../../utils/cropUtils';
 import ImageCanvas from './editor/ImageCanvas';
 import { overlayAdjustments, overlayMaskDef } from '../../argentum/overlayRequest';
@@ -1827,6 +1828,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
   useEffect(() => {
     if (!isCropping || !selectedImage?.width) {
       setCrop(null);
+      lastValidCropRef.current = null;
       return;
     }
 
@@ -2149,7 +2151,10 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
   );
 
   const handleCropComplete = useCallback(
-    (_: any, pc: PercentCrop) => {
+    (_: any, completedCrop: PercentCrop) => {
+      // RapidRAW e9d41275: ReactCrop reports the crop from its last render, which can lag behind the
+      // last validated drag or nudge, so that one is kept.
+      const pc = lastValidCropRef.current ?? completedCrop;
       if (!pc.width || !pc.height || !selectedImage?.width) {
         return;
       }
@@ -2163,13 +2168,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
       const baseW = isSwapped ? selectedImage.height : selectedImage.width;
       const baseH = isSwapped ? selectedImage.width : selectedImage.height;
 
-      const newPixelCrop: Crop = {
-        unit: 'px',
-        x: Math.ceil((pc.x / 100) * baseW),
-        y: Math.ceil((pc.y / 100) * baseH),
-        width: Math.floor((pc.width / 100) * baseW),
-        height: Math.floor((pc.height / 100) * baseH),
-      };
+      const newPixelCrop = percentToPixelCrop(pc, baseW, baseH);
 
       setAdjustments((prev: Adjustments) => {
         const nextCrop = normalizeCropChange(

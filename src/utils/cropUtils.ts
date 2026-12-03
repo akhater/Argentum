@@ -1,4 +1,4 @@
-import { Crop } from 'react-image-crop';
+import { Crop, PercentCrop } from 'react-image-crop';
 
 // aspectRatio 0 locks the crop to the image's own ratio, null leaves it free.
 // 0 is the default, because the image ratio differs per image and cannot be stored as one number.
@@ -24,6 +24,19 @@ export function getOrientedDimensions(
   return {
     width: isSwapped ? imageHeight : imageWidth,
     height: isSwapped ? imageWidth : imageHeight,
+  };
+}
+
+// RapidRAW 50bb4067: src/components/panel/Editor.tsx. The crop overlay works in percent; the
+// epsilon keeps a crop that was whole pixels from moving by one on the way back.
+/** A percent crop of the oriented image (`baseW` x `baseH`) in whole pixels, never outside it. */
+export function percentToPixelCrop(pc: PercentCrop, baseW: number, baseH: number): Crop {
+  return {
+    unit: 'px',
+    x: Math.max(0, Math.ceil((pc.x / 100) * baseW - 1e-6)),
+    y: Math.max(0, Math.ceil((pc.y / 100) * baseH - 1e-6)),
+    width: Math.floor((pc.width / 100) * baseW + 1e-6),
+    height: Math.floor((pc.height / 100) * baseH + 1e-6),
   };
 }
 
@@ -128,10 +141,31 @@ export function calculateAreaPreservingCrop(
   const { width: W, height: H } = getOrientedDimensions(imageWidth, imageHeight, orientationSteps);
 
   const area = currentCrop.width * currentCrop.height;
-  const newH = Math.sqrt(area / aspectRatio);
-  const newW = aspectRatio * newH;
   const centerX = currentCrop.x + currentCrop.width / 2;
   const centerY = currentCrop.y + currentCrop.height / 2;
+
+  // RapidRAW 3e93097a: src/utils/cropUtils.ts. A crop as large as its ratio allows stays the largest
+  // for the new ratio, kept where it was: keeping its area would fit a smaller crop on a straightened photo.
+  const largestForCurrentRatio = calculateCenteredCrop(
+    imageWidth,
+    imageHeight,
+    orientationSteps,
+    currentCrop.width / currentCrop.height,
+    rotation,
+  );
+  if (largestForCurrentRatio && area >= largestForCurrentRatio.width * largestForCurrentRatio.height * 0.99) {
+    const largest = calculateCenteredCrop(imageWidth, imageHeight, orientationSteps, aspectRatio, rotation);
+    if (!largest) return null;
+    const moved: Crop = {
+      ...largest,
+      x: Math.round(Math.min(Math.max(centerX - largest.width / 2, 0), W - largest.width)),
+      y: Math.round(Math.min(Math.max(centerY - largest.height / 2, 0), H - largest.height)),
+    };
+    return isCropWithinBounds(moved, W, H, rotation) ? moved : largest;
+  }
+
+  const newH = Math.sqrt(area / aspectRatio);
+  const newW = aspectRatio * newH;
 
   const candidate: Crop = {
     unit: 'px',
