@@ -39,7 +39,7 @@ pub fn picks_its_own() -> bool {
 /// The first backend in `ORDER` with an adapter, its instance and adapter.
 pub fn first_adapter() -> Option<(wgpu::Instance, wgpu::Adapter)> {
     ORDER.into_iter().find_map(|backends| {
-        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
         desc.backends = backends;
         let instance = wgpu::Instance::new(desc);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {

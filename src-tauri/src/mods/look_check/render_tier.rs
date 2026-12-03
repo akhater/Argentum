@@ -74,7 +74,7 @@ pub fn film_look() -> std::path::PathBuf {
 /// hardware. The full name is printed.
 pub fn device() -> Result<(GpuContext, String), String> {
     #[allow(unused_mut)]
-    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    let mut desc = argentum_engine::gpu_instance::instance_descriptor();
     #[cfg(target_os = "windows")]
     if std::env::var("WGPU_BACKEND").is_err() {
         desc.backends = wgpu::Backends::PRIMARY;

@@ -1546,12 +1546,15 @@ pub(crate) mod tests {
     // ------------------------------------------------------------------
 
     pub(crate) fn device(fallback: bool) -> Option<GpuContext> {
-        device_on(wgpu::Instance::default(), fallback)
+        device_on(
+            wgpu::Instance::new(argentum_engine::gpu_instance::instance_descriptor()),
+            fallback,
+        )
     }
 
     /// The OpenGL backend, as RapidRAW selects it: WGPU_BACKEND=gl.
     fn gl_device() -> Option<GpuContext> {
-        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
         desc.backends = wgpu::Backends::GL;
         let ctx = device_on(wgpu::Instance::new(desc), false)?;
         assert_eq!(ctx.device.adapter_info().backend, wgpu::Backend::Gl);
@@ -1954,7 +1957,7 @@ pub(crate) mod tests {
     #[ignore = "needs GPUs; run with --ignored"]
     fn every_backend_we_offer() {
         let on = |backends: wgpu::Backends, fallback: bool| {
-            let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+            let mut desc = argentum_engine::gpu_instance::instance_descriptor();
             desc.backends = backends;
             device_on(wgpu::Instance::new(desc), fallback)
         };
@@ -1998,7 +2001,7 @@ pub(crate) mod tests {
             ("Vulkan", wgpu::Backends::VULKAN),
             ("DirectX 12", wgpu::Backends::DX12),
         ] {
-            let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+            let mut desc = argentum_engine::gpu_instance::instance_descriptor();
             desc.backends = backends;
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;
@@ -2200,7 +2203,7 @@ pub(crate) mod tests {
         // "measure first" an earlier answer.
         let mut photo = 0u64;
         for (name, backends) in std::iter::repeat_n(all_backends, 3).flatten() {
-            let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+            let mut desc = argentum_engine::gpu_instance::instance_descriptor();
             desc.backends = backends;
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;
@@ -2380,7 +2383,7 @@ pub(crate) mod tests {
         // backend; that was this test's order, not the app's.
         let mut to_fill = rounds.iter_mut();
         for (name, backends) in std::iter::repeat_n(all_backends, 3).flatten() {
-            let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+            let mut desc = argentum_engine::gpu_instance::instance_descriptor();
             desc.backends = backends;
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;

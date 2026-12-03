@@ -20,6 +20,7 @@ mod error;
 pub mod flashraw;
 mod frame;
 mod gpu;
+pub mod gpu_instance;
 mod image;
 pub mod pipeline;
 mod pixels;

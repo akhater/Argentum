@@ -292,7 +292,7 @@ pub fn get_or_init_gpu_context(
     }
 
     #[allow(unused_mut)]
-    let mut instance_desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    let mut instance_desc = argentum_engine::gpu_instance::instance_descriptor();
 
     #[cfg(target_os = "windows")]
     if std::env::var("WGPU_BACKEND").is_err() {
@@ -372,7 +372,7 @@ pub fn get_or_init_gpu_context(
         first,
         gpu_backend_fallback::ORDER,
         |backends| {
-            let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+            let mut desc = argentum_engine::gpu_instance::instance_descriptor();
             desc.backends = backends;
             let instance = wgpu::Instance::new(desc);
             #[cfg(not(target_os = "linux"))]
