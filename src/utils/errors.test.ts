@@ -28,6 +28,27 @@ describe('errorReason', () => {
     expect(long.endsWith('…')).toBe(true);
   });
 
+  it("reads an os error's number as the platform that made it means it", () => {
+    // Windows' numbers, in a language whose message the patterns cannot read.
+    expect(errorReason('Accès refusé. (os error 5)', 'windows')).toBe('Permission denied.');
+    expect(errorReason('Le disque est plein. (os error 39)', 'windows')).toBe('The disk is full.');
+    expect(errorReason('Le chemin d’accès spécifié est introuvable. (os error 3)', 'windows')).toBe(
+      'The folder is missing.',
+    );
+    // The same numbers elsewhere are other errors: EIO, ENOTEMPTY, EHOSTDOWN, ESRCH.
+    for (const os of ['linux', 'macos']) {
+      expect(errorReason('Input/output error (os error 5)', os)).toBe('Input/output error (os error 5)');
+      expect(errorReason('Directory not empty (os error 39)', os)).toBe('Directory not empty (os error 39)');
+      expect(errorReason('Host is down (os error 112)', os)).toBe('Host is down (os error 112)');
+      expect(errorReason('No such process (os error 3)', os)).toBe('No such process (os error 3)');
+      expect(errorReason('Permission denied (os error 13)', os)).toBe('Permission denied.');
+    }
+    // And Windows' 13 is "the data is invalid", not a permission.
+    expect(errorReason('Les données ne sont pas valides. (os error 13)', 'windows')).toBe(
+      'Les données ne sont pas valides. (os error 13)',
+    );
+  });
+
   it('does not take a number inside another os error for a missing file', () => {
     expect(errorReason('Something failed (os error 21)')).toBe('Something failed (os error 21)');
   });
