@@ -20,48 +20,19 @@ name: Shaders
 # The matrix and the Mesa packages follow RapidRAW's shader CI
 # (CyberTimon/RapidRAW ec60abc3, .github/workflows/shaders.yml).
 #
-# Runs only when a file that goes into a GPU pipeline changes: the shaders, the
-# files that build the pipelines, and the one that composes the main shader.
-# GPU modules are matched by name (`*gpu*.rs`); any other file that builds a
-# shader module or pipeline needs its path added here.
-# A wgpu update is worth a run by hand from the Actions tab.
+# Runs on every pull request and push to main, so the "Shaders" job at the end
+# always reports and can be a required check. The backends themselves run only
+# when a file that goes into a GPU pipeline changed: the shaders, the files
+# that build the pipelines, and the one that composes the main shader (the
+# list in the "changes" job). GPU modules are matched by name (`*gpu*.rs`); any
+# other file that builds a shader module or pipeline needs its path added
+# there. A wgpu update is worth a run by hand from the Actions tab, which runs
+# every backend.
 on:
   push:
     branches:
       - main
-    paths:
-      - 'src-tauri/**/*.wgsl'
-      - 'src-tauri/**/*gpu*.rs'
-      - 'src-tauri/engine/src/pixels/**'
-      - 'src-tauri/engine/src/tools/rr_basic_tone/**'
-      - 'src-tauri/engine/tests/common/app_shader.rs'
-      - 'src-tauri/engine/tests/parity_basic_tone.rs'
-      - 'src-tauri/src/mods/camera_look.rs'
-      - 'src-tauri/src/mods/export_precision.rs'
-      - 'src-tauri/src/mods/film_lut.rs'
-      - 'src-tauri/src/mods/input_stage.rs'
-      - 'src-tauri/src/mods/look_check/**'
-      - 'src-tauri/src/mods/look_grain.rs'
-      - 'src-tauri/src/mods/preview_surface.rs'
-      - 'src-tauri/src/mods/shader_check.rs'
-      - '.github/workflows/shaders.yml'
   pull_request:
-    paths:
-      - 'src-tauri/**/*.wgsl'
-      - 'src-tauri/**/*gpu*.rs'
-      - 'src-tauri/engine/src/pixels/**'
-      - 'src-tauri/engine/src/tools/rr_basic_tone/**'
-      - 'src-tauri/engine/tests/common/app_shader.rs'
-      - 'src-tauri/engine/tests/parity_basic_tone.rs'
-      - 'src-tauri/src/mods/camera_look.rs'
-      - 'src-tauri/src/mods/export_precision.rs'
-      - 'src-tauri/src/mods/film_lut.rs'
-      - 'src-tauri/src/mods/input_stage.rs'
-      - 'src-tauri/src/mods/look_check/**'
-      - 'src-tauri/src/mods/look_grain.rs'
-      - 'src-tauri/src/mods/preview_surface.rs'
-      - 'src-tauri/src/mods/shader_check.rs'
-      - '.github/workflows/shaders.yml'
   workflow_dispatch:
 
 # A new push to a pull request cancels the run it replaces; runs on main always finish.
@@ -74,8 +45,58 @@ permissions:
   contents: read
 
 jobs:
+  # Did anything that goes into a GPU pipeline change? Against the pull
+  # request's base, or the commit main had before this push. A run by hand, or
+  # a push with no earlier commit, checks every backend.
+  changes:
+    name: Shader files changed?
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Compare with the base
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE"
+          changed=$(git diff --name-only "$BASE" HEAD -- \
+            ':(glob)src-tauri/**/*.wgsl' \
+            ':(glob)src-tauri/**/*gpu*.rs' \
+            ':(glob)src-tauri/engine/src/pixels/**' \
+            ':(glob)src-tauri/engine/src/tools/rr_basic_tone/**' \
+            src-tauri/engine/tests/common/app_shader.rs \
+            src-tauri/engine/tests/parity_basic_tone.rs \
+            src-tauri/src/mods/camera_look.rs \
+            src-tauri/src/mods/export_precision.rs \
+            src-tauri/src/mods/film_lut.rs \
+            src-tauri/src/mods/input_stage.rs \
+            ':(glob)src-tauri/src/mods/look_check/**' \
+            src-tauri/src/mods/look_grain.rs \
+            src-tauri/src/mods/preview_surface.rs \
+            src-tauri/src/mods/shader_check.rs \
+            .github/workflows/shaders.yml)
+          if [ -z "$changed" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "## Shaders: SKIPPED - no file that goes into a GPU pipeline changed" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Shaders: files that go into a GPU pipeline changed"
+              echo "$changed" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   backends:
     name: Shaders on ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -128,3 +149,24 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: src-tauri
         run: cargo test --lib mods::preview_surface::tests::the_metal_layer_is_tagged_srgb_through_every_configure -- --exact --nocapture
+
+  # The one check branch protection requires. It always runs: it fails when
+  # the change check or any backend failed or was cancelled, and passes when
+  # every backend passed or none had to run.
+  shaders:
+    name: Shaders
+    needs: [changes, backends]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every backend passed or had nothing to check
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BACKENDS: ${{ needs.backends.result }}
+        run: |
+          echo "Shader files changed?: $CHANGES. Backends: $BACKENDS."
+          if [ "$CHANGES" != "success" ]; then exit 1; fi
+          case "$BACKENDS" in
+            success|skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac
