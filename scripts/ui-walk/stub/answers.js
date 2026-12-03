@@ -44,7 +44,6 @@ const SETTINGS = {
   keybinds: {},
   myLenses: [],
   folderTreeSort: { key: 'name', order: 'asc' },
-  libraryDisplayMode: 'grid',
 };
 
 const clone = (value) => JSON.parse(JSON.stringify(value));

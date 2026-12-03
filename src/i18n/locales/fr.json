@@ -989,31 +989,6 @@
         "name": "Nom (A-Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Ajouter un tag...",
-      "altCullingPreviewHighRes": "Aperçu de sélection haute résolution",
-      "altThumbnailLoading": "Chargement de la miniature",
-      "aperture": "Ouverture",
-      "cameraSettings": "Paramètres de l'appareil",
-      "clickThumbnailsHint": "Cliquez sur les miniatures dans la barre latérale droite pour les ajouter à la vue de comparaison.",
-      "colorLabel": "Étiquette de couleur",
-      "dimensions": "Dimensions",
-      "editImage": "Modifier l'image",
-      "focalLength": "Distance focale",
-      "iso": "ISO",
-      "metadata": "Métadonnées",
-      "noMetadataAvailable": "Aucune métadonnée disponible",
-      "noTagsAdded": "Aucun tag ajouté",
-      "none": "Aucun",
-      "rateAndLabel": "Noter et Étiqueter",
-      "rating": "Note",
-      "selectImagesToCompare": "Sélectionnez des images à comparer",
-      "shutterSpeed:": "Vitesse d'obturation",
-      "syncZoomAndPan": "Synchroniser le zoom et le panoramique",
-      "tags": "Tags",
-      "toggleFit": "Basculer 1:1 / Ajuster",
-      "vc": "CV"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} ne correspond plus au filtre",
       "hiddenMultiple_many": "{{count}} images ne correspondent plus au filtre",
@@ -1083,18 +1058,6 @@
         "sortFolders": "Trier les dossiers"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Ouverture",
-        "focal": "Focale",
-        "iso": "ISO",
-        "label": "Étiquette",
-        "modified": "Modifié le",
-        "name": "Nom",
-        "rating": "Note",
-        "shutter": "Obturation"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Ajouter un filtre ou rechercher...",
@@ -1150,7 +1113,6 @@
       "imagesCount_many": "{{count}} images",
       "imagesCount_one": "1 image",
       "imagesCount_other": "{{count}} images",
-      "rejected": "Rejetée",
       "tooltipAperture": "Ouverture",
       "tooltipFocalLength": "Longueur focale",
       "tooltipIso": "ISO",

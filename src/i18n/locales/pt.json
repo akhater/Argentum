@@ -989,31 +989,6 @@
         "name": "Nome (A-Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Adicionar tag...",
-      "altCullingPreviewHighRes": "Visualização de seleção em alta resolução",
-      "altThumbnailLoading": "Carregando miniatura",
-      "aperture": "Abertura",
-      "cameraSettings": "Configurações da câmera",
-      "clickThumbnailsHint": "Clique nas miniaturas na barra lateral direita para adicioná-las à visualização de comparação.",
-      "colorLabel": "Rótulo de cor",
-      "dimensions": "Dimensões",
-      "editImage": "Editar imagem",
-      "focalLength": "Distância focal",
-      "iso": "ISO",
-      "metadata": "Metadados",
-      "noMetadataAvailable": "Nenhum metadado disponível",
-      "noTagsAdded": "Nenhuma tag adicionada",
-      "none": "Nenhum",
-      "rateAndLabel": "Avaliar e Rotular",
-      "rating": "Avaliação",
-      "selectImagesToCompare": "Selecione imagens para comparar",
-      "shutterSpeed": "Velocidade do obturador",
-      "syncZoomAndPan": "Sincronizar zoom e deslocamento",
-      "tags": "Tags",
-      "toggleFit": "Alternar 1:1 / Ajustar",
-      "vc": "CV"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} não corresponde mais ao filtro",
       "hiddenMultiple_many": "{{count}} imagens não correspondem mais ao filtro",
@@ -1083,18 +1058,6 @@
         "sortFolders": "Ordenar pastas"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Abertura",
-        "focal": "Focal",
-        "iso": "ISO",
-        "label": "Rótulo",
-        "modified": "Modificado",
-        "name": "Nome",
-        "rating": "Avaliação",
-        "shutter": "Obturador"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Adicionar filtro ou pesquisar...",
@@ -1150,7 +1113,6 @@
       "imagesCount_many": "{{count}} imagens",
       "imagesCount_one": "1 imagem",
       "imagesCount_other": "{{count}} imagens",
-      "rejected": "Rejeitada",
       "tooltipAperture": "Abertura",
       "tooltipFocalLength": "Distância Focal",
       "tooltipIso": "ISO",

@@ -1,141 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { List, useListCallbackRef } from 'react-window';
-import { ChevronUp, ChevronDown } from 'lucide-react';
 import debounce from 'lodash.debounce';
-import { useTranslation } from 'react-i18next';
 import { Row } from './LibraryItems';
-import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore } from '../../../store/useLibraryStore';
-import {
-  LibraryViewMode,
-  SortDirection,
-  LibraryDisplayMode,
-  ThumbnailAspectRatio,
-  ExifOverlay,
-  ImageFile,
-} from '../../ui/AppProperties';
-import Text from '../../ui/Text';
-import { TextColors, TextVariants, TextWeights, TEXT_COLOR_KEYS } from '../../../types/typography';
+import { LibraryViewMode, ThumbnailAspectRatio, ImageFile } from '../../ui/AppProperties';
 import { useProcessStore } from '../../../store/useProcessStore';
-import { useSettingsStore } from '../../../store/useSettingsStore';
 import { gridRowsOf } from '../../../argentum/modern/gridRows';
 import { physicalPathOf } from '../../../argentum/paths';
-
-function ListHeader({ widths, setWidths, containerRef, sortCriteria, onSortChange }: any) {
-  const { t } = useTranslation();
-  const exifOverlay = useSettingsStore((s) => s.appSettings?.exifOverlay || ExifOverlay.Off);
-  const showExifCols = exifOverlay !== ExifOverlay.Off;
-  const totalRawWidth =
-    widths.thumbnail +
-    widths.name +
-    widths.date +
-    widths.rating +
-    widths.color +
-    (showExifCols ? widths.shutter + widths.aperture + widths.iso + widths.focal : 0);
-
-  const handleResize = (e: React.MouseEvent, leftCol: string, rightCol: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const startX = e.clientX;
-    const startLeftWidth = widths[leftCol];
-    const startRightWidth = widths[rightCol];
-    const containerWidth = containerRef.current?.clientWidth || 1000;
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const deltaX = moveEvent.clientX - startX;
-      const deltaPercent = (deltaX / containerWidth) * 100;
-
-      let newLeft = startLeftWidth + deltaPercent;
-      let newRight = startRightWidth - deltaPercent;
-
-      if (newLeft < 1) {
-        newRight -= 1 - newLeft;
-        newLeft = 1;
-      }
-      if (newRight < 1) {
-        newLeft -= 1 - newRight;
-        newRight = 1;
-      }
-
-      setWidths((prev: any) => ({
-        ...prev,
-        [leftCol]: newLeft,
-        [rightCol]: newRight,
-      }));
-    };
-
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-  };
-
-  const Column = ({ title, widthKey, nextKey, sortKey }: any) => {
-    const isSorted = sortCriteria.key === sortKey;
-    const isAsc = sortCriteria.order === SortDirection.Ascending;
-    const actualWidth = `${(widths[widthKey] / totalRawWidth) * 100}%`;
-
-    return (
-      <div
-        style={{ width: actualWidth }}
-        className={`relative flex items-center px-3 h-full select-none ${
-          sortKey ? 'cursor-pointer hover:bg-bg-primary/50 transition-colors' : ''
-        }`}
-        onClick={() => sortKey && onSortChange(sortKey)}
-      >
-        <Text
-          variant={TextVariants.small}
-          weight={TextWeights.semibold}
-          color={isSorted ? TextColors.primary : TextColors.secondary}
-          className="uppercase tracking-wider text-[11px]"
-        >
-          {title}
-        </Text>
-        {isSorted && (
-          <span className={`ml-1 flex items-center ${TEXT_COLOR_KEYS[TextColors.primary]}`}>
-            {isAsc ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-          </span>
-        )}
-        {nextKey && (
-          <div
-            className="absolute right-[-3px] top-1.5 bottom-1.5 w-[6px] cursor-col-resize z-10 group flex items-center justify-center"
-            onMouseDown={(e) => handleResize(e, widthKey, nextKey)}
-          >
-            <div className="w-px h-full bg-border-color/40 group-hover:bg-accent transition-colors" />
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  return (
-    <div className="flex items-center w-full h-9 bg-bg-secondary/80 backdrop-blur-sm border-b border-border-color/50 shrink-0">
-      <Column title="" widthKey="thumbnail" nextKey="name" />
-      <Column title={t('library.grid.columns.name')} widthKey="name" nextKey="date" sortKey="name" />
-      <Column title={t('library.grid.columns.modified')} widthKey="date" nextKey="rating" sortKey="date" />
-      <Column title={t('library.grid.columns.rating')} widthKey="rating" nextKey="color" sortKey="rating" />
-      {showExifCols ? (
-        <>
-          <Column title={t('library.grid.columns.label')} widthKey="color" nextKey="shutter" />
-          <Column
-            title={t('library.grid.columns.shutter')}
-            widthKey="shutter"
-            nextKey="aperture"
-            sortKey="shutter_speed"
-          />
-          <Column title={t('library.grid.columns.aperture')} widthKey="aperture" nextKey="iso" sortKey="aperture" />
-          <Column title={t('library.grid.columns.iso')} widthKey="iso" nextKey="focal" sortKey="iso" />
-          <Column title={t('library.grid.columns.focal')} widthKey="focal" sortKey="focal_length" />
-        </>
-      ) : (
-        <Column title={t('library.grid.columns.label')} widthKey="color" />
-      )}
-    </div>
-  );
-}
 
 const groupImagesByFolder = (images: any[], baseFolderPath: string | null) => {
   const groups: Record<string, any[]> = {};
@@ -226,7 +97,6 @@ export default function LibraryGrid(props: any) {
     imageList,
     libraryViewMode,
     thumbnailSize,
-    libraryDisplayMode,
     currentFolderPath,
     activePath,
     multiSelectedPaths,
@@ -240,14 +110,7 @@ export default function LibraryGrid(props: any) {
     onThumbnailSizeChange,
     groupBadgeInfo,
   } = props;
-  const { listColumnWidths, setLibrary, sortCriteria, setSortCriteria } = useLibraryStore(
-    useShallow((state) => ({
-      listColumnWidths: state.listColumnWidths,
-      setLibrary: state.setLibrary,
-      sortCriteria: state.sortCriteria,
-      setSortCriteria: state.setSortCriteria,
-    })),
-  );
+  const setLibrary = useLibraryStore((state) => state.setLibrary);
 
   const [gridSize, setGridSize] = useState({ height: 0, width: 0 });
   const [listHandle, setListHandle] = useListCallbackRef();
@@ -257,8 +120,6 @@ export default function LibraryGrid(props: any) {
   const loadedThumbnailsRef = useRef(new Set<string>());
   const requestQueueRef = useRef<Set<string>>(new Set());
   const requestTimeoutRef = useRef<any>(null);
-  const exifOverlay = useSettingsStore((s) => s.appSettings?.exifOverlay || ExifOverlay.Off);
-  const showExifCols = exifOverlay !== ExifOverlay.Off;
 
   const isClickSelectionRef = useRef(false);
   const clickTimerRef = useRef<any>(null);
@@ -406,33 +267,18 @@ export default function LibraryGrid(props: any) {
   const gridData = useMemo(() => {
     if (gridSize.width === 0 || imageList.length === 0) return null;
 
-    const isListView = libraryDisplayMode === LibraryDisplayMode.List;
-    const OUTER_PADDING = isListView ? 0 : 12;
-    const ITEM_GAP = isListView ? 0 : 12;
+    const OUTER_PADDING = 12;
+    const ITEM_GAP = 12;
     const minThumbWidth = thumbnailSizeOptions.find((o: any) => o.id === thumbnailSize)?.size || 240;
 
     const availableWidth = gridSize.width - OUTER_PADDING * 2;
-    const columnCount = isListView
-      ? 1
-      : Math.max(1, Math.floor((availableWidth + ITEM_GAP) / (minThumbWidth + ITEM_GAP)));
-    const itemWidth = isListView ? availableWidth : (availableWidth - ITEM_GAP * (columnCount - 1)) / columnCount;
-
-    const totalBase =
-      listColumnWidths.thumbnail +
-      listColumnWidths.name +
-      listColumnWidths.date +
-      listColumnWidths.rating +
-      listColumnWidths.color +
-      (showExifCols
-        ? listColumnWidths.shutter + listColumnWidths.aperture + listColumnWidths.iso + listColumnWidths.focal
-        : 0);
-
-    const listRowHeight = Math.max(36, Math.min(300, (availableWidth * listColumnWidths.thumbnail) / totalBase));
-    const rowHeight = isListView ? listRowHeight : itemWidth + ITEM_GAP;
+    const columnCount = Math.max(1, Math.floor((availableWidth + ITEM_GAP) / (minThumbWidth + ITEM_GAP)));
+    const itemWidth = (availableWidth - ITEM_GAP * (columnCount - 1)) / columnCount;
+    const rowHeight = itemWidth + ITEM_GAP;
     const headerHeight = 40;
 
     const rows: any[] = [];
-    const isJustified = thumbnailAspectRatio === ThumbnailAspectRatio.Justified && !isListView;
+    const isJustified = thumbnailAspectRatio === ThumbnailAspectRatio.Justified;
 
     if (libraryViewMode === LibraryViewMode.Recursive) {
       const groups = groupImagesByFolder(imageList, currentFolderPath);
@@ -478,21 +324,17 @@ export default function LibraryGrid(props: any) {
       rows,
       itemWidth,
       rowHeight,
-      listRowHeight,
       OUTER_PADDING,
       ITEM_GAP,
       columnCount,
-      isListView,
       headerHeight,
     };
   }, [
     gridSize.width,
     imageList,
     libraryViewMode,
-    libraryDisplayMode,
     collapsedRecursiveFolders,
     thumbnailSize,
-    listColumnWidths.thumbnail,
     currentFolderPath,
     thumbnailSizeOptions,
     thumbnailAspectRatio,
@@ -546,15 +388,14 @@ export default function LibraryGrid(props: any) {
       if (!gridData) return 0;
       const row = gridData.rows[index];
       if (!row) return 0;
-      if (row.type === 'footer') return gridData.isListView ? 24 : gridData.OUTER_PADDING;
+      if (row.type === 'footer') return gridData.OUTER_PADDING;
       if (row.type === 'header') return gridData.headerHeight;
-      return gridData.isListView ? gridData.listRowHeight : (row.rowHeight || gridData.itemWidth) + gridData.ITEM_GAP;
+      return (row.rowHeight || gridData.itemWidth) + gridData.ITEM_GAP;
     },
     [gridData],
   );
 
   const prevActivePath = useRef<string | null>(null);
-  const prevDisplayMode = useRef<LibraryDisplayMode | null>(null);
   const prevListElement = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -563,23 +404,20 @@ export default function LibraryGrid(props: any) {
 
     if (!listHandle?.element || !gridData || multiSelectedPaths.length > 1) {
       prevActivePath.current = activePath;
-      prevDisplayMode.current = libraryDisplayMode;
       if (listHandle?.element) prevListElement.current = listHandle.element as HTMLElement;
       return;
     }
 
     const element = listHandle.element as HTMLElement;
     const isPathSame = activePath === prevActivePath.current;
-    const isModeSame = libraryDisplayMode === prevDisplayMode.current;
     const isElementSame = element === prevListElement.current;
 
-    if (isPathSame && isModeSame && isElementSame) return;
+    if (isPathSame && isElementSame) return;
 
     prevActivePath.current = activePath;
-    prevDisplayMode.current = libraryDisplayMode;
     prevListElement.current = element;
 
-    if (isClick && isModeSame && isElementSame) {
+    if (isClick && isElementSame) {
       return;
     }
 
@@ -609,7 +447,7 @@ export default function LibraryGrid(props: any) {
       const itemBottom = targetTop + targetRowHeight;
       const SCROLL_OFFSET = 120;
 
-      if (!isModeSame || !isElementSame) {
+      if (!isElementSame) {
         element.scrollTo({
           top: Math.max(0, targetTop - clientHeight / 2 + targetRowHeight / 2),
           behavior: 'instant',
@@ -626,7 +464,7 @@ export default function LibraryGrid(props: any) {
         });
       }
     }
-  }, [activePath, gridData, getItemSize, multiSelectedPaths.length, listHandle, libraryDisplayMode]);
+  }, [activePath, gridData, getItemSize, multiSelectedPaths.length, listHandle]);
 
   const memoizedRowProps = useMemo(() => {
     if (!gridData) return {};
@@ -643,11 +481,9 @@ export default function LibraryGrid(props: any) {
       imageRatings,
       baseFolderPath: currentFolderPath,
       itemWidth: gridData.itemWidth,
-      itemHeight: gridData.isListView ? gridData.listRowHeight : gridData.itemWidth,
+      itemHeight: gridData.itemWidth,
       outerPadding: gridData.OUTER_PADDING,
       gap: gridData.ITEM_GAP,
-      isListView: gridData.isListView,
-      columnWidths: listColumnWidths,
       queueThumbnailRequest,
       onToggleRecursiveFolder: handleToggleRecursiveFolder,
       groupBadgeInfo,
@@ -666,7 +502,6 @@ export default function LibraryGrid(props: any) {
     handleImageLoad,
     imageRatings,
     currentFolderPath,
-    listColumnWidths,
     queueThumbnailRequest,
     handleToggleRecursiveFolder,
     groupBadgeInfo,
@@ -684,20 +519,6 @@ export default function LibraryGrid(props: any) {
     );
   }
 
-  const handleHeaderSort = (key: string) => {
-    props.onClearSelection();
-    setSortCriteria((prev: any) => {
-      if (prev.key === key) {
-        if (prev.order === SortDirection.Ascending) {
-          return { ...prev, order: SortDirection.Descending };
-        } else {
-          return { key: 'name', order: SortDirection.Ascending };
-        }
-      }
-      return { key, order: SortDirection.Ascending };
-    });
-  };
-
   return (
     <div
       ref={libraryContainerRef}
@@ -706,16 +527,7 @@ export default function LibraryGrid(props: any) {
       onContextMenu={props.onEmptyAreaContextMenu}
     >
       <div className="flex flex-col w-full h-full min-h-0">
-        {gridData.isListView && (
-          <ListHeader
-            widths={listColumnWidths}
-            setWidths={(w: any) => setLibrary({ listColumnWidths: typeof w === 'function' ? w(listColumnWidths) : w })}
-            containerRef={libraryContainerRef}
-            sortCriteria={sortCriteria}
-            onSortChange={handleHeaderSort}
-          />
-        )}
-        <div style={{ height: gridData.isListView ? gridSize.height - 36 : gridSize.height, width: gridSize.width }}>
+        <div style={{ height: gridSize.height, width: gridSize.width }}>
           <List
             listRef={setListHandle}
             rowCount={gridData.rows.length}

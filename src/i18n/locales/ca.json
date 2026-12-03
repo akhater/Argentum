@@ -966,31 +966,6 @@
         "name": "Nom (A-Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Afegir etiqueta...",
-      "altCullingPreviewHighRes": "Vista prèvia de cribratge d'alta resolució",
-      "altThumbnailLoading": "S'està carregant la miniatura",
-      "aperture": "Obertura",
-      "cameraSettings": "Configuració de la càmera",
-      "clickThumbnailsHint": "Feu clic a les miniatures a la barra lateral dreta per afegir-les a la vista de comparació.",
-      "colorLabel": "Etiqueta de color",
-      "dimensions": "Dimensions",
-      "editImage": "Editar imatge",
-      "focalLength": "Distància focal",
-      "iso": "ISO",
-      "metadata": "Metadades",
-      "noMetadataAvailable": "No hi ha metadades disponibles",
-      "noTagsAdded": "No s'han afegit etiquetes",
-      "none": "Cap",
-      "rateAndLabel": "Puntuar i Etiquetar",
-      "rating": "Puntuació",
-      "selectImagesToCompare": "Seleccioneu imatges per comparar",
-      "shutterSpeed": "Velocitat d'obturació",
-      "syncZoomAndPan": "Sincronitzar zoom i desplaçament",
-      "tags": "Etiquetes",
-      "toggleFit": "Alternar 1:1 / Ajustar",
-      "vc": "CV"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} ja no coincideix amb el filtre",
       "hiddenMultiple_many": "{{count}} imatges ja no coincideixen amb el filtre",
@@ -1060,18 +1035,6 @@
         "sortFolders": "Ordenar carpetes"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Obertura",
-        "focal": "Focal",
-        "iso": "ISO",
-        "label": "Etiqueta",
-        "modified": "Modificat",
-        "name": "Nom",
-        "rating": "Puntuació",
-        "shutter": "Obturador"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Afegir filtre o cercar...",
@@ -1126,7 +1089,6 @@
       "expandFolder": "Expandir carpeta",
       "imagesCount_one": "1 imatge",
       "imagesCount_other": "{{count}} imatges",
-      "rejected": "Rebutjada",
       "tooltipAperture": "Obertura",
       "tooltipFocalLength": "Distància focal",
       "tooltipIso": "ISO",

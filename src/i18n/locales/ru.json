@@ -1013,31 +1013,6 @@
         "name": "Имя (А-Я)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Добавить тег...",
-      "altCullingPreviewHighRes": "Предпросмотр отбора в высоком разрешении",
-      "altThumbnailLoading": "Загрузка миниатюры",
-      "aperture": "Диафрагма",
-      "cameraSettings": "Настройки камеры",
-      "clickThumbnailsHint": "Нажмите на миниатюры на правой боковой панели, чтобы добавить их в режим сравнения.",
-      "colorLabel": "Цветовая метка",
-      "dimensions": "Размеры",
-      "editImage": "Редактировать изображение",
-      "focalLength": "Фокусное расстояние",
-      "iso": "ISO",
-      "metadata": "Метаданные",
-      "noMetadataAvailable": "Метаданные недоступны",
-      "noTagsAdded": "Теги не добавлены",
-      "none": "Нет",
-      "rateAndLabel": "Оценка и метка",
-      "rating": "Оценка",
-      "selectImagesToCompare": "Выберите изображения для сравнения",
-      "shutterSpeed": "Выдержка",
-      "syncZoomAndPan": "Синхронизировать масштаб и панорамирование",
-      "tags": "Теги",
-      "toggleFit": "Переключить 1:1 / Вписать",
-      "vc": "ВК"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} больше не соответствует фильтру",
       "hiddenMultiple_few": "Снимки ({{count}}) больше не соответствуют фильтру",
@@ -1108,18 +1083,6 @@
         "sortFolders": "Сортировать папки"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Диафрагма",
-        "focal": "Фокус",
-        "iso": "ISO",
-        "label": "Метка",
-        "modified": "Изменен",
-        "name": "Имя",
-        "rating": "Рейтинг",
-        "shutter": "Выдержка"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Добавить фильтр или найти...",
@@ -1176,7 +1139,6 @@
       "imagesCount_many": "{{count}} изображений",
       "imagesCount_one": "{{count}} изображение",
       "imagesCount_other": "{{count}} изображений",
-      "rejected": "Отклонено",
       "tooltipAperture": "Диафрагма",
       "tooltipFocalLength": "Фокусное расстояние",
       "tooltipIso": "ISO",

@@ -966,31 +966,6 @@
         "name": "Name (A-Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Add tag...",
-      "altCullingPreviewHighRes": "Culling Preview High Res",
-      "altThumbnailLoading": "Thumbnail Loading",
-      "aperture": "Aperture",
-      "cameraSettings": "Camera Settings",
-      "clickThumbnailsHint": "Click thumbnails in the right sidebar to add them to the comparison view.",
-      "colorLabel": "Color Label",
-      "dimensions": "Dimensions",
-      "editImage": "Edit Image",
-      "focalLength": "Focal Length",
-      "iso": "ISO",
-      "metadata": "Metadata",
-      "noMetadataAvailable": "No metadata available",
-      "noTagsAdded": "No tags added",
-      "none": "None",
-      "rateAndLabel": "Rate & Label",
-      "rating": "Rating",
-      "selectImagesToCompare": "Select images to compare",
-      "shutterSpeed": "Shutter Speed",
-      "syncZoomAndPan": "Sync Zoom and Pan",
-      "tags": "Tags",
-      "toggleFit": "Toggle 1:1 / Fit",
-      "vc": "VC"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} no longer matches the filter",
       "hiddenMultiple_one": "{{count}} images no longer match the filter",
@@ -1059,18 +1034,6 @@
         "sortFolders": "Sort Folders"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Aperture",
-        "focal": "Focal",
-        "iso": "ISO",
-        "label": "Label",
-        "modified": "Modified",
-        "name": "Name",
-        "rating": "Rating",
-        "shutter": "Shutter"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Add filter or search...",
@@ -1125,7 +1088,6 @@
       "expandFolder": "Expand Folder",
       "imagesCount_one": "1 image",
       "imagesCount_other": "{{count}} images",
-      "rejected": "Rejected",
       "tooltipAperture": "Aperture",
       "tooltipFocalLength": "Focal Length",
       "tooltipIso": "ISO",

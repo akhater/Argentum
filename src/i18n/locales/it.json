@@ -991,31 +991,6 @@
         "name": "Nome (A-Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Aggiungi tag...",
-      "altCullingPreviewHighRes": "Anteprima di selezione ad alta risoluzione",
-      "altThumbnailLoading": "Caricamento miniatura",
-      "aperture": "Apertura",
-      "cameraSettings": "Impostazioni fotocamera",
-      "clickThumbnailsHint": "Fai clic sulle miniature nella barra laterale destra per aggiungerle alla vista di confronto.",
-      "colorLabel": "Etichetta colore",
-      "dimensions": "Dimensioni",
-      "editImage": "Modifica immagine",
-      "focalLength": "Lunghezza focale",
-      "iso": "ISO",
-      "metadata": "Metadati",
-      "noMetadataAvailable": "Nessun metadato disponibile",
-      "noTagsAdded": "Nessun tag aggiunto",
-      "none": "Nessuno",
-      "rateAndLabel": "Valuta ed Etichetta",
-      "rating": "Valutazione",
-      "selectImagesToCompare": "Seleziona le immagini da confrontare",
-      "shutterSpeed": "Tempo di posa",
-      "syncZoomAndPan": "Sincronizza zoom e panoramica",
-      "tags": "Tag",
-      "toggleFit": "Alterna 1:1 / Adatta",
-      "vc": "CV"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} non corrisponde più al filtro",
       "hiddenMultiple_many": "{{count}} immagini non corrispondono più al filtro",
@@ -1085,18 +1060,6 @@
         "sortFolders": "Ordina cartelle"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Apertura",
-        "focal": "Focale",
-        "iso": "ISO",
-        "label": "Etichetta",
-        "modified": "Modificata",
-        "name": "Nome",
-        "rating": "Valutazione",
-        "shutter": "Esposizione"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Aggiungi filtro o cerca...",
@@ -1152,7 +1115,6 @@
       "imagesCount_many": "{{count}} immagini",
       "imagesCount_one": "1 immagine",
       "imagesCount_other": "{{count}} immagini",
-      "rejected": "Rifiutata",
       "tooltipAperture": "Apertura",
       "tooltipFocalLength": "Lunghezza Focale",
       "tooltipIso": "ISO",

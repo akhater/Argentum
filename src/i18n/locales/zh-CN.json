@@ -963,31 +963,6 @@
         "name": "名称（A-Z）"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "添加标签...",
-      "altCullingPreviewHighRes": "高分辨率筛选预览",
-      "altThumbnailLoading": "缩略图加载中",
-      "aperture": "光圈",
-      "cameraSettings": "相机设置",
-      "clickThumbnailsHint": "在右侧边栏中单击缩略图以将它们添加到比较视图中。",
-      "colorLabel": "颜色标签",
-      "dimensions": "尺寸",
-      "editImage": "编辑图像",
-      "focalLength": "焦距",
-      "iso": "ISO",
-      "metadata": "元数据",
-      "noMetadataAvailable": "无可用元数据",
-      "noTagsAdded": "未添加标签",
-      "none": "无",
-      "rateAndLabel": "评分与标签",
-      "rating": "评分",
-      "selectImagesToCompare": "选择要比较的图像",
-      "shutterSpeed": "快门速度",
-      "syncZoomAndPan": "同步缩放和平移",
-      "tags": "标签",
-      "toggleFit": "切换 1:1 / 适应",
-      "vc": "VC"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} 已不再符合筛选条件",
       "hiddenMultiple_other": "{{count}} 张图像已不再符合筛选条件",
@@ -1055,18 +1030,6 @@
         "sortFolders": "对文件夹排序"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "光圈",
-        "focal": "焦距",
-        "iso": "ISO",
-        "label": "标签",
-        "modified": "修改日期",
-        "name": "名称",
-        "rating": "评分",
-        "shutter": "快门"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "添加过滤或搜索...",
@@ -1121,7 +1084,6 @@
       "expandFolder": "展开文件夹",
       "imagesCount_one": "1 张图像",
       "imagesCount_other": "{{count}} 张图像",
-      "rejected": "已拒绝",
       "tooltipAperture": "光圈",
       "tooltipFocalLength": "焦距",
       "tooltipIso": "ISO",

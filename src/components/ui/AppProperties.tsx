@@ -249,7 +249,6 @@ export interface AppSettings {
   fontFamily?: string;
   folderTreeSort?: FolderTreeSort;
   taggingShortcuts?: string[];
-  libraryDisplayMode?: LibraryDisplayMode;
   grouping?: GroupingMode;
   groupPreferredType?: GroupPreference; // legacy
   alwaysDecodeRawThumbnails?: boolean;
@@ -401,12 +400,6 @@ export interface SortCriteria {
 export interface SupportedTypes {
   nonRaw: Array<string>;
   raw: Array<string>;
-}
-
-export enum LibraryDisplayMode {
-  Grid = 'grid',
-  Cull = 'cull',
-  List = 'list',
 }
 
 export enum ThumbnailSize {

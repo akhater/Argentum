@@ -820,7 +820,6 @@ const SETTINGS_JSON: &str = r##"{
   "exifOverlay": "hover",
   "language": "fr",
   "folderTreeSort": { "key": "modified", "order": "desc" },
-  "libraryDisplayMode": "list",
   "grouping": "raw",
   "alwaysDecodeRawThumbnails": true,
   "customAspectRatios": [{ "width": 5.0, "height": 7.0 }],

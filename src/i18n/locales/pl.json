@@ -1013,31 +1013,6 @@
         "name": "Nazwa (A-Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Dodaj tag...",
-      "altCullingPreviewHighRes": "Podgląd selekcji w wysokiej rozdzielczości",
-      "altThumbnailLoading": "Ładowanie miniatury",
-      "aperture": "Przysłona",
-      "cameraSettings": "Ustawienia aparatu",
-      "clickThumbnailsHint": "Kliknij miniatury na prawym pasku bocznym, aby dodać je do widoku porównania.",
-      "colorLabel": "Etykieta koloru",
-      "dimensions": "Wymiary",
-      "editImage": "Edytuj obraz",
-      "focalLength": "Ogniskowa",
-      "iso": "ISO",
-      "metadata": "Metadane",
-      "noMetadataAvailable": "Brak dostępnych metadanych",
-      "noTagsAdded": "Nie dodano tagów",
-      "none": "Brak",
-      "rateAndLabel": "Oceń i Oznacz",
-      "rating": "Ocena",
-      "selectImagesToCompare": "Wybierz obrazy do porównania",
-      "shutterSpeed": "Czas otwarcia migawki",
-      "syncZoomAndPan": "Synchronizuj powiększenie i przesuwanie",
-      "tags": "Tagi",
-      "toggleFit": "Przełącz 1:1 / Dopasuj",
-      "vc": "KW"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} nie pasuje już do filtra",
       "hiddenMultiple_few": "Obrazy ({{count}}) nie pasują już do filtra",
@@ -1108,18 +1083,6 @@
         "sortFolders": "Sortuj foldery"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Przysłona",
-        "focal": "Ognisk.",
-        "iso": "ISO",
-        "label": "Etykieta",
-        "modified": "Zmodyfikowano",
-        "name": "Nazwa",
-        "rating": "Ocena",
-        "shutter": "Migawka"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Dodaj filtr lub wyszukaj...",
@@ -1176,7 +1139,6 @@
       "imagesCount_many": "{{count}} obrazów",
       "imagesCount_one": "1 obraz",
       "imagesCount_other": "{{count}} obrazów",
-      "rejected": "Odrzucone",
       "tooltipAperture": "Przysłona",
       "tooltipFocalLength": "Ogniskowa",
       "tooltipIso": "ISO",

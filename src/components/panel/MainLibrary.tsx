@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { Loader2, Search, SlidersHorizontal } from 'lucide-react';
-import CullingView from './library/CullingView';
 import { useTranslation } from 'react-i18next';
 import {
   AppSettings,
@@ -9,7 +8,6 @@ import {
   Progress,
   ThumbnailSize,
   ThumbnailAspectRatio,
-  LibraryDisplayMode,
 } from '../ui/AppProperties';
 import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
 import Text from '../ui/Text';
@@ -21,18 +19,6 @@ import ModernEmpty from '../../argentum/modern/ModernEmpty';
 import NoPhotosMatch from '../../argentum/modern/NoPhotosMatch';
 import { activeFilterNames } from '../../argentum/modern/shownFilters';
 import { useAgTranslation } from '../../argentum/locales';
-
-export interface ColumnWidths {
-  thumbnail: number;
-  name: number;
-  date: number;
-  rating: number;
-  color: number;
-  shutter: number;
-  aperture: number;
-  iso: number;
-  focal: number;
-}
 
 interface MainLibraryProps {
   activePath: string | null;
@@ -66,8 +52,6 @@ interface MainLibraryProps {
 export default function MainLibrary(props: MainLibraryProps) {
   const { t } = useTranslation();
 
-  const libraryDisplayMode = props.appSettings?.libraryDisplayMode || LibraryDisplayMode.Grid;
-
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const activeFilters = activeFilterNames(
     useLibraryStore((state) => state.filterCriteria),
@@ -90,15 +74,7 @@ export default function MainLibrary(props: MainLibraryProps) {
   return (
     <div className="relative z-20 flex-1 flex flex-col min-w-0 min-h-0 overflow-visible agm-grid-root">
       {props.imageList.length > 0 ? (
-        libraryDisplayMode === LibraryDisplayMode.Cull ? (
-          <CullingView {...props} />
-        ) : (
-          <LibraryGrid
-            {...props}
-            libraryDisplayMode={libraryDisplayMode}
-            thumbnailSizeOptions={translatedThumbnailSizeOptions}
-          />
-        )
+        <LibraryGrid {...props} thumbnailSizeOptions={translatedThumbnailSizeOptions} />
       ) : props.isIndexing || props.aiModelDownloadStatus ? (
         <div className="flex-1 flex flex-col items-center justify-center" onContextMenu={props.onEmptyAreaContextMenu}>
           <Loader2 className="h-12 w-12 text-secondary animate-spin mb-4" />

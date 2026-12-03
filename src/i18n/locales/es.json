@@ -989,31 +989,6 @@
         "name": "Nombre (A-Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Añadir etiqueta...",
-      "altCullingPreviewHighRes": "Vista previa de selección en alta resolución",
-      "altThumbnailLoading": "Cargando miniatura",
-      "aperture": "Apertura",
-      "cameraSettings": "Ajustes de cámara",
-      "clickThumbnailsHint": "Haz clic en las miniaturas de la barra lateral derecha para añadirlas a la vista de comparación.",
-      "colorLabel": "Etiqueta de color",
-      "dimensions": "Dimensiones",
-      "editImage": "Editar imagen",
-      "focalLength": "Distancia focal",
-      "iso": "ISO",
-      "metadata": "Metadatos",
-      "noMetadataAvailable": "No hay metadatos disponibles",
-      "noTagsAdded": "No se han añadido etiquetas",
-      "none": "Ninguno",
-      "rateAndLabel": "Puntuar y Etiquetar",
-      "rating": "Puntuación",
-      "selectImagesToCompare": "Selecciona imágenes para comparar",
-      "shutterSpeed": "Velocidad de obturación",
-      "syncZoomAndPan": "Sincronizar zoom y desplazamiento",
-      "tags": "Etiquetas",
-      "toggleFit": "Alternar 1:1 / Ajustar",
-      "vc": "CV"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} ya no coincide con el filtro",
       "hiddenMultiple_many": "{{count}} imágenes ya no coinciden con el filtro",
@@ -1083,18 +1058,6 @@
         "sortFolders": "Ordenar carpetas"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Apertura",
-        "focal": "Focal",
-        "iso": "ISO",
-        "label": "Etiqueta",
-        "modified": "Modificado",
-        "name": "Nombre",
-        "rating": "Puntuación",
-        "shutter": "Obturador"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Añadir filtro o buscar...",
@@ -1150,7 +1113,6 @@
       "imagesCount_many": "{{count}} imágenes",
       "imagesCount_one": "1 imagen",
       "imagesCount_other": "{{count}} imágenes",
-      "rejected": "Rechazada",
       "tooltipAperture": "Apertura",
       "tooltipFocalLength": "Distancia focal",
       "tooltipIso": "ISO",
