@@ -1034,7 +1034,7 @@ pub(crate) mod gpu {
     use std::sync::{Arc, Mutex};
 
     pub(crate) fn device() -> Option<GpuContext> {
-        let instance = wgpu::Instance::default();
+        let instance = wgpu::Instance::new(argentum_engine::gpu_instance::instance_descriptor());
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             force_fallback_adapter: false,

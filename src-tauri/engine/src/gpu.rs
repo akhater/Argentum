@@ -19,7 +19,7 @@ pub struct Gpu {
 impl Gpu {
     /// The fastest adapter wgpu finds, with every limit it offers.
     pub fn new() -> Result<Gpu> {
-        let instance = wgpu::Instance::default();
+        let instance = wgpu::Instance::new(crate::gpu_instance::instance_descriptor());
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             force_fallback_adapter: false,

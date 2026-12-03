@@ -47,7 +47,7 @@ const SIZES: [u32; 2] = [1920, 3200];
 /// every limit it has.
 pub(super) fn device() -> GpuContext {
     #[allow(unused_mut)]
-    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    let mut desc = argentum_engine::gpu_instance::instance_descriptor();
     #[cfg(target_os = "windows")]
     if std::env::var("WGPU_BACKEND").is_err() {
         desc.backends = wgpu::Backends::PRIMARY;
