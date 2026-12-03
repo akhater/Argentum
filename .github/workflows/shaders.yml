@@ -42,6 +42,7 @@ on:
       - 'src-tauri/src/mods/input_stage.rs'
       - 'src-tauri/src/mods/look_check/**'
       - 'src-tauri/src/mods/look_grain.rs'
+      - 'src-tauri/src/mods/preview_surface.rs'
       - 'src-tauri/src/mods/shader_check.rs'
       - '.github/workflows/shaders.yml'
   pull_request:
@@ -58,6 +59,7 @@ on:
       - 'src-tauri/src/mods/input_stage.rs'
       - 'src-tauri/src/mods/look_check/**'
       - 'src-tauri/src/mods/look_grain.rs'
+      - 'src-tauri/src/mods/preview_surface.rs'
       - 'src-tauri/src/mods/shader_check.rs'
       - '.github/workflows/shaders.yml'
   workflow_dispatch:
@@ -119,3 +121,10 @@ jobs:
       - name: Every backend we offer
         working-directory: src-tauri
         run: cargo test --lib mods::sharpen_gpu::tests::every_backend_we_offer -- --ignored --exact --nocapture
+
+      # The preview's Metal layer is tagged sRGB through every configure
+      # (src-tauri/src/mods/preview_surface.rs), on a bare layer, no window.
+      - name: Preview surface tagged sRGB
+        if: runner.os == 'macOS'
+        working-directory: src-tauri
+        run: cargo test --lib mods::preview_surface::tests::the_metal_layer_is_tagged_srgb_through_every_configure -- --exact --nocapture

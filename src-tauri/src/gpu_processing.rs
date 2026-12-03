@@ -71,7 +71,7 @@ impl WgpuDisplay {
                 wgpu::CurrentSurfaceTexture::Success(tex)
                 | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
                 wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                    self.surface.configure(device, &self.config);
+                    crate::mods::preview_surface::configure(&self.surface, device, &self.config); // Argentum
                     match self.surface.get_current_texture() {
                         wgpu::CurrentSurfaceTexture::Success(tex)
                         | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
@@ -447,7 +447,7 @@ pub fn get_or_init_gpu_context(
             view_formats: vec![],
             desired_maximum_frame_latency: 2,
         };
-        surface.configure(&device, &config);
+        crate::mods::preview_surface::configure(&surface, &device, &config); // Argentum: tagged sRGB on macOS
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Display Shader"),

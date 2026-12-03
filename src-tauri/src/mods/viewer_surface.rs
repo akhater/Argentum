@@ -89,7 +89,7 @@ fn fit_and_render(display: &mut WgpuDisplay, ctx: &GpuContext, size: PhysicalSiz
     if display.config.width != size.width || display.config.height != size.height {
         display.config.width = size.width;
         display.config.height = size.height;
-        display.surface.configure(&ctx.device, &display.config);
+        super::preview_surface::configure(&display.surface, &ctx.device, &display.config);
     }
     display.render(&ctx.device, &ctx.queue)
 }
