@@ -7,6 +7,9 @@
 //!
 //! `AG_RAWS='a.CR3;b.CR2' cargo test --lib mods::icc_input_measure -- --ignored --nocapture`
 //!
+//! `linear_float_files_today_and_as_linear` does the same for an EXR, a
+//! Radiance HDR and a float TIFF of each RAW's linear light, with no profile.
+//!
 //! And, with no file: how far each way of bringing a colour outside sRGB
 //! inside lands from that colour (`out_of_gamut`).
 
@@ -182,6 +185,63 @@ fn wide_gamut_files_today_and_with_their_profile() {
                     "| {name} | {space_name} | {kind} | {today_mean:.2} | {today_p99:.2} | {fixed_mean:.2} | {fixed_p99:.2} |"
                 );
             }
+        }
+    }
+}
+
+/// Each RAW's linear light, highlights above white kept, written with no
+/// profile as an EXR, a Radiance HDR and a 32-bit float TIFF, loaded back
+/// as before the linear rule and since, against the light itself, as a
+/// screen shows each (clipped to 0..1).
+#[test]
+#[ignore = "reads RAW files; run by hand"]
+fn linear_float_files_today_and_as_linear() {
+    let raws = std::env::var("AG_RAWS").expect("set AG_RAWS");
+    let shown = |image: &Rgb32FImage| -> Vec<f32> {
+        image.as_raw().iter().map(|v| v.clamp(0.0, 1.0)).collect()
+    };
+    println!("| photo | file | today mean | today p99 | linear mean | linear p99 |");
+    println!("|---|---|---|---|---|---|");
+    for path in raws.split(';').filter(|p| !p.trim().is_empty()) {
+        let bytes = std::fs::read(path).expect("read raw");
+        let linear = crate::raw_processing::develop_raw_image(
+            &bytes,
+            false,
+            2.5,
+            "default".to_string(),
+            None,
+            Some(path),
+        )
+        .expect("decodes")
+        .thumbnail(LONG_SIDE, LONG_SIDE)
+        .into_rgb32f();
+        let reference: Vec<f32> = linear
+            .as_raw()
+            .iter()
+            .map(|v| crate::image_processing::linear_channel_to_srgb(*v).min(1.0))
+            .collect();
+        let name = std::path::Path::new(path)
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        for format in [
+            image::ImageFormat::OpenExr,
+            image::ImageFormat::Hdr,
+            image::ImageFormat::Tiff,
+        ] {
+            let mut file = Vec::new();
+            image::DynamicImage::ImageRgb32F(linear.clone())
+                .write_to(&mut Cursor::new(&mut file), format)
+                .unwrap();
+            let (today_mean, today_p99) = delta(
+                &reference,
+                &shown(&loaded(&file, Rule::PullShadowsDemosaicProfiles)),
+            );
+            let (now_mean, now_p99) = delta(&reference, &shown(&loaded(&file, Rule::LATEST)));
+            println!(
+                "| {name} | {format:?} | {today_mean:.2} | {today_p99:.2} | {now_mean:.2} | {now_p99:.2} |"
+            );
         }
     }
 }

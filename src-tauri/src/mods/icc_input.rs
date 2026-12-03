@@ -22,6 +22,21 @@
 //! 9.9, 8.6 against 7.2, 28.5 against 25.3: `icc_input_measure.rs`), so it
 //! is not taken.
 //!
+//! LINEAR FLOATS
+//!
+//! An EXR, a Radiance HDR or a 32-bit float TIFF holds linear light, not
+//! sRGB-encoded numbers, and usually says nothing about it: no profile, or a
+//! matrix profile with a linear curve. Read as sRGB, as it was, it looks
+//! washed out (mid-grey 0.18 shown as 0.18 instead of 0.46). Such a file is
+//! encoded to sRGB here instead (`convert_linear_to_srgb`), its primaries
+//! moved to sRGB's when a profile names them. Above one is kept, below zero
+//! clipped, as for any profile. From RapidRAW `a3307960`
+//! (`src-tauri/src/decode/hdr_source.rs`: `is_linear_float`,
+//! `has_linear_trc`), without its roll-off of the peak to white: our working
+//! RGB keeps values above one for Highlights or Exposure to bring back. Edits
+//! saved before the linear rule keep reading the numbers as sRGB
+//! (`highlight_rule.rs`).
+//!
 //! WHAT IS LEFT ALONE
 //!
 //! A file with no profile, or whose profile is sRGB (or within 2/255 of it),
@@ -78,6 +93,48 @@ fn with_linear_trc(mut profile: ColorProfile) -> ColorProfile {
     profile.blue_trc = Some(identity);
     profile.cicp = None;
     profile
+}
+
+// RapidRAW a3307960: src-tauri/src/decode/hdr_source.rs
+/// The profile's curve is the identity: an empty or gamma-1.0 table, or a
+/// parametric curve of gamma 1.0.
+fn has_linear_trc(profile: &ColorProfile) -> bool {
+    match &profile.red_trc {
+        Some(ToneReprCurve::Lut(lut)) => lut.is_empty() || lut.as_slice() == [256],
+        Some(ToneReprCurve::Parametric(parameters)) => {
+            parameters.len() == 1 && (parameters[0] - 1.0).abs() < 1e-3
+        }
+        None => false,
+    }
+}
+
+// RapidRAW a3307960: src-tauri/src/decode/hdr_source.rs
+/// A decoded file holds linear light: 32-bit float RGB (an EXR, a Radiance
+/// HDR, a float TIFF) with no profile, or a matrix profile with a linear curve.
+pub fn is_linear_float(decoded: image::ColorType, profile: Option<&ColorProfile>) -> bool {
+    matches!(
+        decoded,
+        image::ColorType::Rgb32F | image::ColorType::Rgba32F
+    ) && profile.is_none_or(|profile| profile.is_matrix_shaper() && has_linear_trc(profile))
+}
+
+/// Interleaved linear RGB samples, in `source`'s primaries or sRGB's when
+/// there is none, converted in place to sRGB-encoded floats: not a number is
+/// zero, below zero clipped, above one kept (the module's LINEAR FLOATS).
+pub fn convert_linear_to_srgb(samples: &mut [f32], source: Option<&ColorProfile>) {
+    let to_srgb = source.map_or(Mat3::IDENTITY, |source| {
+        (colorants(&ColorProfile::new_srgb()).inverse() * colorants(source)).as_mat3()
+    });
+    samples.par_chunks_exact_mut(3).for_each(|pixel| {
+        let rgb =
+            [pixel[0], pixel[1], pixel[2]].map(|c| if c.is_finite() { c.max(0.0) } else { 0.0 });
+        for (out, c) in pixel
+            .iter_mut()
+            .zip((to_srgb * Vec3::from_array(rgb)).to_array())
+        {
+            *out = linear_channel_to_srgb(c);
+        }
+    });
 }
 
 fn colorants(profile: &ColorProfile) -> DMat3 {
@@ -225,6 +282,56 @@ mod tests {
         // ProPhoto's yellow is brighter than sRGB's white in red: kept.
         let yellow = converted(&ColorProfile::new_pro_photo_rgb(), [1.0, 1.0, 0.0]);
         assert!(yellow[0] > 1.0 && yellow[2] == 0.0, "{yellow:?}");
+    }
+
+    #[test]
+    fn float_rgb_with_no_profile_or_a_linear_one_is_linear_light() {
+        use image::ColorType;
+        let linear_p3 = with_linear_trc(ColorProfile::new_display_p3());
+        assert!(is_linear_float(ColorType::Rgb32F, None));
+        assert!(is_linear_float(ColorType::Rgba32F, None));
+        assert!(is_linear_float(ColorType::Rgb32F, Some(&linear_p3)));
+        // An encoded curve says the numbers are encoded, float or not.
+        assert!(!is_linear_float(
+            ColorType::Rgb32F,
+            Some(&ColorProfile::new_srgb())
+        ));
+        assert!(!is_linear_float(ColorType::Rgb16, None));
+        assert!(!is_linear_float(ColorType::Rgb8, None));
+    }
+
+    #[test]
+    fn linear_light_is_encoded_to_srgb_and_keeps_what_is_above_one() {
+        // Mid-grey, white, two stops over, below zero, not a number.
+        let mut grey = vec![
+            0.18,
+            0.18,
+            0.18,
+            1.0,
+            1.0,
+            1.0,
+            4.0,
+            4.0,
+            4.0,
+            -0.1,
+            0.5,
+            f32::NAN,
+        ];
+        convert_linear_to_srgb(&mut grey, None);
+        assert!((grey[0] - 0.4614).abs() < 1e-3, "{grey:?}");
+        assert!((grey[3] - 1.0).abs() < 1e-5, "{grey:?}");
+        assert!(grey[6] > 1.8, "{grey:?}");
+        assert_eq!([grey[9], grey[11]], [0.0, 0.0], "{grey:?}");
+        assert!((grey[10] - 0.7354).abs() < 1e-3, "{grey:?}");
+        // In linear Display P3, its red is outside sRGB: above one in red,
+        // clipped in green and blue; its white is sRGB's white.
+        let linear_p3 = with_linear_trc(ColorProfile::new_display_p3());
+        let mut p3 = vec![1.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        convert_linear_to_srgb(&mut p3, Some(&linear_p3));
+        assert!(p3[0] > 1.0 && p3[1] == 0.0 && p3[2] == 0.0, "{p3:?}");
+        for c in &p3[3..] {
+            assert!((c - 1.0).abs() < 2e-3, "{p3:?}");
+        }
     }
 
     /// A camera set to Adobe RGB writes no profile, only EXIF's

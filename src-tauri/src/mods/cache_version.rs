@@ -84,7 +84,10 @@ use std::path::{Path, PathBuf};
 /// 17. Photos with no edit yet show a JPEG, TIFF, PNG or HEIC in the colour
 ///     space its embedded profile (or EXIF) names (`mods/icc_input.rs`);
 ///     edits saved before keep theirs (`mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 18;
+/// 18. Photos with no edit yet read an EXR, a Radiance HDR or a float TIFF with
+///     no profile (or a linear one) as linear light (`mods/icc_input.rs`);
+///     edits saved before keep theirs (`mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 19;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";
