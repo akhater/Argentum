@@ -16,4 +16,4 @@ corners: red top left, green top right, blue bottom left, white bottom right.
 | `p3.heic` | Display P3 primaries (`nclx` 12 / 13) |
 | `grid.heic` | 120 x 100 in a 2 x 2 grid of 64 x 64 tiles, as an iPhone writes one: the ICC profile on the grid, the `nclx` on the tiles |
 | `ten-bit.heic` | 10 bits per sample |
-| `pq.heic` | HDR (PQ transfer), which Argentum refuses |
+| `pq.heic` | HDR (PQ transfer, BT.2020 primaries), made SDR on opening |
