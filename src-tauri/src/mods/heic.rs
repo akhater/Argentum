@@ -11,6 +11,15 @@
 //! colour. The result is what a JPEG
 //! gives (`image_loader::load_image_with_orientation`): sRGB-encoded floats.
 //!
+//! An HDR one (PQ or HLG, as a camera set to HDR or HLG writes) is made SDR
+//! here: its code values to light, everything above white rolled off into it
+//! (`hdr_transfer.rs`, from RapidRAW `3e854111`), then to sRGB from its
+//! primaries (`icc_input::convert_linear_to_srgb`). The system decoders give
+//! the code values back as coded: libheif always; ImageIO drawn into the
+//! image's own space (as RAWmakase v0.10.0 does); WIC with its `nclx` told PQ
+//! over BT.709, decoded to floats and coded back (as RapidRAW `3e854111`
+//! does), so its own tone mapping and gamut change never apply.
+//!
 //! When the system cannot decode it, the photo is still listed, and opening
 //! it says what to install ([`HeicError`]). Depth maps, gain maps, alpha,
 //! Live Photo video and the other images of a burst are not shown: only the
@@ -27,6 +36,7 @@
 // it is sound.
 #![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
 
+use super::hdr_transfer::{HdrTransfer, sdr_rolloff};
 use super::highlight_rule::Rule;
 use image::{DynamicImage, Rgb32FImage};
 use moxcms::{
@@ -64,7 +74,7 @@ pub enum HeicError {
     /// The system has no decoder for it, or its decoder failed: what to
     /// install.
     NoDecoder(String),
-    /// A HEIF Argentum does not show: HDR, or not HEVC.
+    /// A HEIF Argentum does not show: HDR it cannot read, or not HEVC.
     Unsupported(&'static str),
     /// The file is not a HEIF it can read: cut off, or corrupt.
     Corrupt(&'static str),
@@ -194,9 +204,38 @@ struct Header {
     /// More than 8 bits per sample, from `hvcC`.
     deep: bool,
     /// The ICC profile of the pixels: the file's, or one built from its CICP
-    /// code points; `None` for sRGB.
+    /// code points; `None` for sRGB, and for HDR, whose light is read here.
     icc: Option<Vec<u8>>,
+    /// PQ or HLG, and what goes with it; `None` for SDR.
+    hdr: Option<Hdr>,
     orientation: Orientation,
+}
+
+/// What an HDR image needs to be made SDR.
+#[derive(Debug, Clone, PartialEq)]
+struct Hdr {
+    transfer: HdrTransfer,
+    /// CICP primaries: BT.709 (1), BT.2020 (9) or Display P3 (12).
+    primaries: u16,
+    /// Its brightest light, relative to white: from `clli` for PQ, else the
+    /// transfer's usual peak.
+    peak: f32,
+    /// Where in the file each HDR `nclx`'s primaries and transfer are, four
+    /// bytes, for a decoder that must be told otherwise (`wic.rs`).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    code_points: Vec<usize>,
+}
+
+impl Hdr {
+    /// Its primaries as a profile for `convert_linear_to_srgb`; none for
+    /// sRGB's own (BT.709).
+    fn primaries_profile(&self) -> Option<ColorProfile> {
+        match self.primaries {
+            9 => Some(ColorProfile::new_bt2020()),
+            12 => Some(ColorProfile::new_display_p3()),
+            _ => None,
+        }
+    }
 }
 
 impl Header {
@@ -241,15 +280,31 @@ impl Header {
         let (icc, nclx) = colour(&props);
         let (tile_icc, tile_nclx) = colour(&tile_props);
         let (icc, nclx) = (icc.or(tile_icc), nclx.or(tile_nclx));
-        if nclx.is_some_and(Nclx::hdr) {
-            return Err(HeicError::Unsupported("HDR"));
-        }
+        let hdr = match nclx.and_then(|n| Some((n, HdrTransfer::from_cicp(n.transfer)?))) {
+            None => None,
+            // An ICC profile beside it would describe the pixels instead, and
+            // primaries other than these are not read (as RAWmakase v0.10.0).
+            Some((n, _)) if icc.is_some() || !matches!(n.primaries, 1 | 2 | 9 | 12) => {
+                return Err(HeicError::Unsupported("these HDR"));
+            }
+            Some((n, transfer)) => Some(Hdr {
+                transfer,
+                primaries: n.primaries,
+                peak: hdr_peak(transfer, &props, &tile_props),
+                code_points: heif.hdr_code_points(bytes),
+            }),
+        };
         Ok(Self {
             width,
             height,
             crop: crop(&props, width, height)?,
             deep,
-            icc: profile(icc, nclx),
+            icc: if hdr.is_some() {
+                None
+            } else {
+                profile(icc, nclx)
+            },
+            hdr,
             orientation: transforms(&props),
         })
     }
@@ -267,6 +322,9 @@ impl Header {
     /// non-RAW photo is under a rule that reads profiles (`icc_input.rs`), or
     /// clipped to 0 to 1 channel by channel for an edit saved before.
     fn to_srgb(&self, samples: Vec<f32>, rule: Rule) -> Result<Vec<f32>, HeicError> {
+        if let Some(hdr) = &self.hdr {
+            return Ok(hdr_to_srgb(hdr, samples));
+        }
         let Some(icc) = &self.icc else {
             return Ok(samples);
         };
@@ -356,13 +414,43 @@ fn hevc_depth(hvcc: &[u8]) -> Option<u8> {
 struct Nclx {
     primaries: u16,
     transfer: u16,
+    /// The address of its primaries in memory, inside the file's bytes: where
+    /// it is in the file once the file's own address is taken off.
+    at: usize,
 }
 
 impl Nclx {
     /// An HDR transfer: PQ or HLG.
     fn hdr(self) -> bool {
-        matches!(self.transfer, 16 | 18)
+        HdrTransfer::from_cicp(self.transfer).is_some()
     }
+}
+
+/// An HDR image's brightest light, relative to white: a PQ image's
+/// `clli` maximum content light when it has one, else its transfer's usual
+/// peak. From RapidRAW `3e854111` (`src-tauri/src/decode/heic.rs`: `hdr_peak`).
+fn hdr_peak(transfer: HdrTransfer, props: &[&Property], tile_props: &[&Property]) -> f32 {
+    let max_content_light = props.iter().chain(tile_props).find_map(|p| match p {
+        Property::ContentLight(nits) if *nits > 0 => Some(*nits),
+        _ => None,
+    });
+    match (transfer, max_content_light) {
+        (HdrTransfer::Pq, Some(nits)) => {
+            f32::from(nits) / super::hdr_transfer::REFERENCE_WHITE_NITS
+        }
+        _ => transfer.default_peak(),
+    }
+}
+
+/// An HDR image's samples, code values from 0 to 1, as sRGB-encoded floats:
+/// to light, rolled off under white, then from its primaries to sRGB.
+fn hdr_to_srgb(hdr: &Hdr, mut samples: Vec<f32>) -> Vec<f32> {
+    samples.par_chunks_exact_mut(3).for_each(|pixel| {
+        let light = hdr.transfer.to_relative([pixel[0], pixel[1], pixel[2]]);
+        pixel.copy_from_slice(&sdr_rolloff(light, hdr.peak));
+    });
+    super::icc_input::convert_linear_to_srgb(&mut samples, hdr.primaries_profile().as_ref());
+    samples
 }
 
 /// An item's colour: its ICC profile and its `nclx`, either when it has one.
@@ -503,6 +591,8 @@ enum Property {
     Icc(Vec<u8>),
     /// `colr` of CICP code points (`nclx`).
     Nclx(Nclx),
+    /// `clli`: the brightest light in the image, in nits.
+    ContentLight(u16),
     /// `ispe`: width and height.
     Size(u32, u32),
     /// `irot`: anticlockwise quarter turns, 0–3.
@@ -597,6 +687,19 @@ impl Heif {
             .iter()
             .filter(|(k, f, _)| *k == kind && *f == from)
             .map(|(_, _, to)| *to)
+            .collect()
+    }
+
+    /// Where in `bytes`, the file this was read from, every HDR `nclx`'s
+    /// primaries and transfer are.
+    fn hdr_code_points(&self, bytes: &[u8]) -> Vec<usize> {
+        self.properties
+            .iter()
+            .filter_map(|p| match p {
+                Property::Nclx(n) if n.hdr() => n.at.checked_sub(bytes.as_ptr().addr()),
+                _ => None,
+            })
+            .filter(|at| at + 4 <= bytes.len())
             .collect()
     }
 
@@ -800,12 +903,14 @@ fn property(kind: [u8; 4], body: &[u8]) -> Option<Property> {
         b"colr" => match &b.kind()? {
             // The matrix and range are the system decoder's to apply.
             b"nclx" => Property::Nclx(Nclx {
+                at: b.0.as_ptr().addr(),
                 primaries: b.u16()?,
                 transfer: b.u16()?,
             }),
             b"prof" | b"rICC" => Property::Icc(b.0.to_vec()),
             _ => Property::Other,
         },
+        b"clli" => Property::ContentLight(b.u16()?),
         b"ispe" => {
             b.take(4)?;
             Property::Size(b.u32()?, b.u32()?)
@@ -1133,11 +1238,72 @@ mod tests {
         assert!(old[0] <= 1.0 && new[0] > 1.0, "{old:?} {new:?}");
     }
 
+    /// A PQ HEIF is read as HDR: its light is made SDR here, not by a
+    /// profile, and where its `nclx` code points are is known.
     #[test]
-    fn hdr_is_refused_with_its_reason() {
-        let error = Header::read(&fixture("pq.heic")).unwrap_err();
-        assert_eq!(error, HeicError::Unsupported("HDR"));
-        assert_eq!(error.to_string(), "Argentum can't open HDR HEIF photos yet");
+    fn a_pq_heif_is_read_as_hdr() {
+        let bytes = fixture("pq.heic");
+        let header = Header::read(&bytes).unwrap();
+        let hdr = header.hdr.as_ref().expect("HDR");
+        assert_eq!((hdr.transfer, hdr.primaries), (HdrTransfer::Pq, 9));
+        assert_eq!(hdr.peak, HdrTransfer::Pq.default_peak(), "no clli");
+        assert!(header.deep && header.icc.is_none());
+        assert!(!hdr.code_points.is_empty());
+        for &at in &hdr.code_points {
+            assert_eq!(bytes[at..at + 4], [0, 9, 0, 16]);
+        }
+        // Ten bits, as coded. An SDR one is not HDR.
+        assert!(Header::read(&fixture("p3.heic")).unwrap().hdr.is_none());
+    }
+
+    /// Mid-grey light stays mid-grey, white and above roll off under white
+    /// (brighter staying brighter), BT.2020's red is sRGB's red kept above
+    /// one, and every sample is a number.
+    #[test]
+    fn hdr_light_is_made_sdr_in_srgb() {
+        use super::super::hdr_transfer::pq_from_nits;
+        let hdr = Header::read(&fixture("pq.heic")).unwrap().hdr.unwrap();
+        let code = |nits: f32| pq_from_nits(nits);
+        let grey = code(0.18 * 203.0);
+        let out = hdr_to_srgb(
+            &hdr,
+            vec![
+                grey,
+                grey,
+                grey,
+                code(203.0),
+                code(203.0),
+                code(203.0),
+                code(1000.0),
+                code(1000.0),
+                code(1000.0),
+                code(600.0),
+                0.0,
+                0.0,
+            ],
+        );
+        assert!(
+            out[..3].iter().all(|v| (v - 0.4614).abs() < 2e-3),
+            "{out:?}"
+        );
+        assert!(out[3] < out[6] && out[6] <= 1.0 + 1e-5, "{out:?}");
+        assert!((out[6] - 1.0).abs() < 1e-3, "the peak is white: {out:?}");
+        assert!(out[9] > 1.0 && out[10] == 0.0 && out[11] == 0.0, "{out:?}");
+        assert!(out.iter().all(|v| v.is_finite()));
+    }
+
+    /// Through the system decoder: the PQ fixture opens, its BT.2020 corners
+    /// sRGB's red, green, white and blue, its grey (a PQ code of one half,
+    /// 92 nits) sRGB 0.70, nothing brighter than white but red and green kept
+    /// above it.
+    #[test]
+    fn a_pq_heif_opens_as_sdr() {
+        if !decoder_here() {
+            return;
+        }
+        let image = decode(&fixture("pq.heic"), Rule::LATEST, Purpose::Open).unwrap();
+        assert_corners(&image, [RED, GREEN, WHITE, BLUE]);
+        assert!(near(at(&image, 8, 6), [179; 3]), "{:?}", at(&image, 8, 6));
     }
 
     #[test]

@@ -8,6 +8,10 @@
 //! CoreGraphics converts them when the two differ. A profile is used only
 //! when moxcms, which converts from it afterwards, finds it an RGB one, and
 //! CoreGraphics reads it as RGB too; otherwise the pixels are drawn as sRGB.
+//! An HDR image (PQ or HLG) is drawn into the space ImageIO decoded it into,
+//! CoreGraphics' own of its CICP, so CoreGraphics leaves its code values as
+//! coded for the caller to read (RAWmakase v0.10.0, `88a86a50`, measured
+//! there to within a 10-bit code value).
 //!
 //! The image ImageIO makes is not turned (the caller turns it by the header's
 //! `irot` and `imir`); whether it is cropped by the `clap` or not, the caller
@@ -21,8 +25,8 @@
 //! the background, and is an error.
 //!
 //! Adapted from RAWmakase v0.4.12 (`704ab207`),
-//! `crates/rawmakase-decode/src/raster/heic/imageio.rs`, without its HDR
-//! colour spaces (Argentum refuses HDR HEIF) and alpha.
+//! `crates/rawmakase-decode/src/raster/heic/imageio.rs`, without alpha; its
+//! HDR drawing from v0.10.0 (`88a86a50`).
 use super::{Header, HeicError, Pixels};
 use moxcms::{ColorProfile, DataColorSpace};
 use objc2::rc::autoreleasepool;
@@ -140,7 +144,14 @@ fn decode(header: &Header, bytes: &[u8]) -> Result<Pixels, HeicError> {
     if !header.expects(size(width)?, size(height)?) {
         return Err(HeicError::Corrupt("the picture is not the size it says"));
     }
-    let space = space(header).ok_or_else(failed)?;
+    // RAWmakase 88a86a50: crates/rawmakase-decode/src/raster/heic/imageio.rs
+    let space = if header.hdr.is_some() {
+        CGImage::color_space(Some(&image))
+            .filter(|space| CGColorSpace::model(Some(space)) == CGColorSpaceModel::RGB)
+    } else {
+        space(header)
+    }
+    .ok_or_else(failed)?;
     // RGB with an unused fourth sample, as CoreGraphics draws no packed RGB:
     // 8-bit, or 16-bit in the Mac's own (little-endian) order.
     let (bits, order) = if header.deep {

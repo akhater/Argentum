@@ -84,6 +84,7 @@ pub mod gpu_setup_mark;
 pub mod gpu_size_limit;
 #[cfg(test)]
 mod gpu_tests;
+pub mod hdr_transfer;
 pub mod headless_gpu;
 pub mod heic;
 pub mod highlight_protection;
