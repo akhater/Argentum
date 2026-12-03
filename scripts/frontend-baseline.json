@@ -13,9 +13,6 @@
     "src/components/panel/editor/Waveform.tsx": {
       "TS2345": 1
     },
-    "src/components/panel/library/CullingView.tsx": {
-      "TS2322": 1
-    },
     "src/components/panel/library/LibraryGrid.tsx": {
       "TS2322": 1
     },
@@ -208,16 +205,12 @@
     "src/components/panel/editor/Waveform.tsx": {
       "@typescript-eslint/no-explicit-any": 2
     },
-    "src/components/panel/library/CullingView.tsx": {
-      "@typescript-eslint/no-explicit-any": 7,
-      "@typescript-eslint/no-unused-vars": 1
-    },
     "src/components/panel/library/LibraryGrid.tsx": {
-      "@typescript-eslint/no-explicit-any": 21,
+      "@typescript-eslint/no-explicit-any": 16,
       "@typescript-eslint/no-unused-expressions": 1
     },
     "src/components/panel/library/LibraryItems.tsx": {
-      "@typescript-eslint/no-explicit-any": 8
+      "@typescript-eslint/no-explicit-any": 5
     },
     "src/components/panel/right/AIPanel.tsx": {
       "@typescript-eslint/no-explicit-any": 26,

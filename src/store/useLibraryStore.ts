@@ -8,7 +8,6 @@ import {
   AlbumItem,
 } from '../components/ui/AppProperties';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
-import { ColumnWidths } from '../components/panel/MainLibrary';
 import type { GridRows } from '../argentum/modern/gridRows';
 
 export interface NavHistoryItem {
@@ -54,7 +53,6 @@ interface LibraryState {
   isTreeLoading: boolean;
   isViewLoading: boolean;
   libraryScrollTop: number;
-  listColumnWidths: ColumnWidths;
   /** The grid's rows as laid out, for Up and Down (argentum/modern/gridRows.ts). RapidRAW ecf7730f. */
   libraryGridRows: GridRows;
 
@@ -95,17 +93,6 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   isViewLoading: false,
   libraryScrollTop: 0,
   libraryGridRows: [],
-  listColumnWidths: {
-    thumbnail: 4,
-    name: 20,
-    date: 15,
-    rating: 8,
-    color: 8,
-    shutter: 10,
-    aperture: 10,
-    iso: 10,
-    focal: 15,
-  },
 
   navHistory: [],
   navIndex: -1,

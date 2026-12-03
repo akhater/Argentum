@@ -965,31 +965,6 @@
         "name": "Name (A-Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Tag hinzufügen...",
-      "altCullingPreviewHighRes": "Culling-Vorschau in hoher Auflösung",
-      "altThumbnailLoading": "Miniaturansicht wird geladen",
-      "aperture": "Blende",
-      "cameraSettings": "Kameraeinstellungen",
-      "clickThumbnailsHint": "Klicken Sie auf Miniaturansichten in der rechten Seitenleiste, um sie zur Vergleichsansicht hinzuzufügen.",
-      "colorLabel": "Farbmarkierung",
-      "dimensions": "Abmessungen",
-      "editImage": "Bild bearbeiten",
-      "focalLength": "Brennweite",
-      "iso": "ISO",
-      "metadata": "Metadaten",
-      "noMetadataAvailable": "Keine Metadaten verfügbar",
-      "noTagsAdded": "Keine Tags hinzugefügt",
-      "none": "Keine",
-      "rateAndLabel": "Bewerten & Markieren",
-      "rating": "Bewertung",
-      "selectImagesToCompare": "Wählen Sie Bilder zum Vergleichen aus",
-      "shutterSpeed": "Verschlusszeit",
-      "syncZoomAndPan": "Zoom und Schwenken synchronisieren",
-      "tags": "Tags",
-      "toggleFit": "1:1 / Einpassen umschalten",
-      "vc": "VK"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} entspricht nicht mehr dem Filter",
       "hiddenMultiple_one": "{{count}} Bilder entsprechen nicht mehr dem Filter",
@@ -1058,18 +1033,6 @@
         "sortFolders": "Ordner sortieren"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Blende",
-        "focal": "Brennweite",
-        "iso": "ISO",
-        "label": "Markierung",
-        "modified": "Geändert",
-        "name": "Name",
-        "rating": "Bewertung",
-        "shutter": "Verschluss"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Filter oder Suche hinzufügen...",
@@ -1124,7 +1087,6 @@
       "expandFolder": "Ordner aufklappen",
       "imagesCount_one": "1 Bild",
       "imagesCount_other": "{{count}} Bilder",
-      "rejected": "Abgelehnt",
       "tooltipAperture": "Blende",
       "tooltipFocalLength": "Brennweite",
       "tooltipIso": "ISO",

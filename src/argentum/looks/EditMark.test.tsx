@@ -6,11 +6,7 @@ import EditMark from './EditMark';
 
 // Every view that draws the mark, as Vite reads it.
 const views = import.meta.glob(
-  [
-    '../../components/panel/Filmstrip.tsx',
-    '../../components/panel/library/LibraryItems.tsx',
-    '../../components/panel/library/CullingView.tsx',
-  ],
+  ['../../components/panel/Filmstrip.tsx', '../../components/panel/library/LibraryItems.tsx'],
   { query: '?raw', import: 'default', eager: true },
 ) as Record<string, string>;
 

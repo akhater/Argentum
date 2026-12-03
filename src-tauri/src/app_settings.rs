@@ -607,8 +607,6 @@ pub struct AppSettings {
     #[serde(default)]
     pub folder_tree_sort: Option<FolderTreeSort>,
     #[serde(default)]
-    pub library_display_mode: Option<String>,
-    #[serde(default)]
     pub grouping: Option<String>,
     #[serde(default, skip_serializing)] // legacy
     #[allow(dead_code)]
@@ -704,7 +702,6 @@ impl Default for AppSettings {
             exif_overlay: Some("off".to_string()),
             language: Some("en".to_string()),
             folder_tree_sort: Some(FolderTreeSort::default()),
-            library_display_mode: Some("grid".to_string()),
             grouping: Some("off".to_string()),
             group_associated_files: Some(false),
             group_preferred_type: Some("raw".to_string()),

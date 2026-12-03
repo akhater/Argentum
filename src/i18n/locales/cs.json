@@ -966,31 +966,6 @@
         "name": "Jméno (A–Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Přidat značku...",
-      "altCullingPreviewHighRes": "Náhled třídění ve vysokém rozlišení",
-      "altThumbnailLoading": "Načítání miniatury",
-      "aperture": "Clona",
-      "cameraSettings": "Nastavení fotoaparátu",
-      "clickThumbnailsHint": "Kliknutím na miniatury v pravém postranním panelu je přidáte do porovnávacího zobrazení.",
-      "colorLabel": "Barevný štítek",
-      "dimensions": "Rozměry",
-      "editImage": "Upravit snímek",
-      "focalLength": "Ohnisková vzdálenost",
-      "iso": "ISO",
-      "metadata": "Metadata",
-      "noMetadataAvailable": "Nejsou k dispozici žádná metadata",
-      "noTagsAdded": "Nebyly přidány žádné značky",
-      "none": "Žádné",
-      "rateAndLabel": "Hodnocení a štítek",
-      "rating": "Hodnocení",
-      "selectImagesToCompare": "Vyberte snímky k porovnání",
-      "shutterSpeed": "Rychlost závěrky",
-      "syncZoomAndPan": "Synchronizovat přiblížení a posun",
-      "tags": "Tagy",
-      "toggleFit": "Přepnout 1:1 / Přizpůsobit",
-      "vc": "VC"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} již neodpovídá filtru",
       "hiddenMultiple_few": "Snímky ({{count}}) již neodpovídají filtru",
@@ -1061,18 +1036,6 @@
         "sortFolders": "Seřadit složky"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "Clona",
-        "focal": "Ohnisko",
-        "iso": "ISO",
-        "label": "Štítek",
-        "modified": "Upraveno",
-        "name": "Název",
-        "rating": "Hodnocení",
-        "shutter": "Závěrka"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "Přidat filtr nebo hledat...",
@@ -1127,7 +1090,6 @@
       "expandFolder": "Rozbalit složku",
       "imagesCount_one": "1 snímek",
       "imagesCount_other": "{{count}} snímků",
-      "rejected": "Odmítnuté",
       "tooltipAperture": "Clona",
       "tooltipFocalLength": "Ohnisková vzdálenost",
       "tooltipIso": "ISO",

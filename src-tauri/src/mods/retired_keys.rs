@@ -101,6 +101,12 @@ pub const DROPPED: &[Dropped] = &[
         reason: "the decoded-photo cache is limited by size now; the stored count is converted once to decodedPhotoCacheMb",
         pr: "#487",
     },
+    Dropped {
+        file: SETTINGS,
+        path: "/libraryDisplayMode",
+        reason: "it chose the Cull or List view, which nothing in the interface could switch on; the grid is the only view",
+        pr: "#493",
+    },
 ];
 
 /// Removes from `extra`, the unknown top-level keys of `file` (`SETTINGS` or
@@ -118,6 +124,19 @@ pub fn strip(extra: &mut Map<String, Value>, file: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stored_view_choice_is_dropped_when_settings_are_read() {
+        for view in ["cull", "list"] {
+            let mut settings: crate::app_settings::AppSettings =
+                serde_json::from_value(serde_json::json!({
+                    "rootFolders": [], "libraryDisplayMode": view
+                }))
+                .expect("an old settings file");
+            assert!(strip(&mut settings.extra, SETTINGS));
+            assert!(settings.extra.is_empty());
+        }
+    }
 
     #[test]
     fn only_the_retired_top_level_keys_of_that_file_are_removed() {

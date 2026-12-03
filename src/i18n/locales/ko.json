@@ -963,31 +963,6 @@
         "name": "이름 (가나다순)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "태그 추가...",
-      "altCullingPreviewHighRes": "고해상도 선별 미리보기",
-      "altThumbnailLoading": "썸네일 로딩 중",
-      "aperture": "조리개",
-      "cameraSettings": "카메라 설정",
-      "clickThumbnailsHint": "비교 뷰에 추가하려면 오른쪽 사이드바에서 썸네일을 클릭하세요.",
-      "colorLabel": "색상 라벨",
-      "dimensions": "크기",
-      "editImage": "이미지 편집",
-      "focalLength": "초점 거리",
-      "iso": "ISO",
-      "metadata": "메타데이터",
-      "noMetadataAvailable": "메타데이터 없음",
-      "noTagsAdded": "추가된 태그 없음",
-      "none": "없음",
-      "rateAndLabel": "평가 및 라벨",
-      "rating": "평가",
-      "selectImagesToCompare": "비교할 이미지 선택",
-      "shutterSpeed": "셔터 속도",
-      "syncZoomAndPan": "줌 및 이동 동기화",
-      "tags": "태그",
-      "toggleFit": "1:1 / 맞춤 전환",
-      "vc": "VC"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}}이(가) 더 이상 필터와 일치하지 않습니다",
       "hiddenMultiple_other": "이미지 {{count}}개가 더 이상 필터와 일치하지 않습니다",
@@ -1055,18 +1030,6 @@
         "sortFolders": "폴더 정렬"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "조리개",
-        "focal": "초점",
-        "iso": "ISO",
-        "label": "레이블",
-        "modified": "수정됨",
-        "name": "이름",
-        "rating": "평점",
-        "shutter": "셔터"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "필터 추가 또는 검색...",
@@ -1121,7 +1084,6 @@
       "expandFolder": "폴더 펼치기",
       "imagesCount_one": "이미지 1개",
       "imagesCount_other": "이미지 {{count}}개",
-      "rejected": "거부됨",
       "tooltipAperture": "조리개",
       "tooltipFocalLength": "초점 거리",
       "tooltipIso": "ISO",

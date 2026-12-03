@@ -959,31 +959,6 @@
         "name": "Naam (A-Z)"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "Tag toevoegen...",
-      "altCullingPreviewHighRes": "Selectievoorbeeld hoge resolutie",
-      "altThumbnailLoading": "Miniatuur laden",
-      "aperture": "Diafragma",
-      "cameraSettings": "Camera-instellingen",
-      "clickThumbnailsHint": "Klik op miniaturen in de rechterzijbalk om ze toe te voegen aan de vergelijkingsweergave.",
-      "colorLabel": "Kleurlabel",
-      "dimensions": "Afmetingen",
-      "editImage": "Afbeelding bewerken",
-      "focalLength": "Brandpuntsafstand",
-      "iso": "ISO",
-      "metadata": "Metadata",
-      "noMetadataAvailable": "Geen metadata beschikbaar",
-      "noTagsAdded": "Geen tags toegevoegd",
-      "none": "Geen",
-      "rateAndLabel": "Beoordelen & labelen",
-      "rating": "Beoordeling",
-      "selectImagesToCompare": "Selecteer afbeeldingen om te vergelijken",
-      "shutterSpeed": "Sluitertijd",
-      "syncZoomAndPan": "Zoom en pan synchroniseren",
-      "tags": "Tags",
-      "toggleFit": "1:1 / Passend aan/uit",
-      "vc": "VK"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} komt niet meer overeen met het filter",
       "hiddenMultiple_one": "{{count}} afbeeldingen komen niet meer overeen met het filter",
@@ -1044,18 +1019,6 @@
         "navBack": "Terug",
         "navForward": "Vooruit",
         "sortFolders": "Mappen sorteren"
-      }
-    },
-    "grid": {
-      "columns": {
-        "aperture": "Diafragma",
-        "focal": "Brandpunt",
-        "iso": "ISO",
-        "label": "Label",
-        "modified": "Gewijzigd",
-        "name": "Naam",
-        "rating": "Beoordeling",
-        "shutter": "Sluitertijd"
       }
     },
     "header": {

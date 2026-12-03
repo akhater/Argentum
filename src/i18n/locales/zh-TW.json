@@ -963,31 +963,6 @@
         "name": "名稱（A-Z）"
       }
     },
-    "culling": {
-      "addTagPlaceholder": "新增標籤...",
-      "altCullingPreviewHighRes": "高解析度篩選預覽",
-      "altThumbnailLoading": "縮圖載入中",
-      "aperture": "光圈",
-      "cameraSettings": "相機設定",
-      "clickThumbnailsHint": "按一下右側邊欄中的縮圖，將其新增至比較檢視中。",
-      "colorLabel": "顏色標籤",
-      "dimensions": "尺寸",
-      "editImage": "編輯影像",
-      "focalLength": "焦距",
-      "iso": "ISO",
-      "metadata": "中繼資料",
-      "noMetadataAvailable": "無可用中繼資料",
-      "noTagsAdded": "未新增標籤",
-      "none": "無",
-      "rateAndLabel": "評分與標籤",
-      "rating": "評分",
-      "selectImagesToCompare": "選擇要比較的影像",
-      "shutterSpeed": "快門速度",
-      "syncZoomAndPan": "同步縮放與平移",
-      "tags": "標籤",
-      "toggleFit": "切換 1:1 / 適應",
-      "vc": "VC"
-    },
     "filterExit": {
       "hiddenSingle": "{{name}} 已不再符合篩選條件",
       "hiddenMultiple_other": "{{count}} 張影像已不再符合篩選條件",
@@ -1055,18 +1030,6 @@
         "sortFolders": "對資料夾排序"
       }
     },
-    "grid": {
-      "columns": {
-        "aperture": "光圈",
-        "focal": "焦距",
-        "iso": "ISO",
-        "label": "標籤",
-        "modified": "修改日期",
-        "name": "名稱",
-        "rating": "評分",
-        "shutter": "快門"
-      }
-    },
     "header": {
       "search": {
         "addFilterOrSearch": "新增過濾或搜尋...",
@@ -1121,7 +1084,6 @@
       "expandFolder": "展開資料夾",
       "imagesCount_one": "1 張影像",
       "imagesCount_other": "{{count}} 張影像",
-      "rejected": "已拒絕",
       "tooltipAperture": "光圈",
       "tooltipFocalLength": "焦距",
       "tooltipIso": "ISO",
