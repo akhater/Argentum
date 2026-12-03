@@ -101,6 +101,26 @@ mod tests {
         }
     }
 
+    /// GL has no robust buffer access: an index past `mask_adjustments` read
+    /// nothing there and left the photo black (RapidRAW 4a11c30b). The curve
+    /// lookups take any source index, so they clamp it to the last slot.
+    #[test]
+    fn curve_lookups_never_index_past_the_mask_slots() {
+        let shader = compact_shader(SOURCE);
+        assert!(!shader.contains("mask_adjustments[src]"));
+        assert_eq!(
+            shader.matches("letmask=min(src,LAST_MASK_SLOT);").count(),
+            2,
+            "curve_point and curve_count each clamp their index"
+        );
+        assert!(shader.contains(&format!(
+            "constLAST_MASK_SLOT:u32={}u;",
+            crate::image_processing::MAX_MASKS - 1
+        )));
+        assert!(shader.contains("array<MaskAdjustments,32>"));
+        assert_eq!(crate::image_processing::MAX_MASKS, 32);
+    }
+
     fn compact_shader(source: &str) -> String {
         source.chars().filter(|ch| !ch.is_whitespace()).collect()
     }
