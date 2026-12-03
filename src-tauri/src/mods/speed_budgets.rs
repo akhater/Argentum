@@ -28,8 +28,8 @@
 //! RAWmakase's rule, local_tone.rs: a photo's first map, the map made again for the
 //! render that ends an Exposure drag, both kept, and a tick of the drag, which reads
 //! the picture's last map) were measured on 2026-12-03 in one run of three rounds,
-//! on a busy machine, each budget 1.5 x the fastest: to be measured again ten times
-//! on a quiet one.
+//! with every other row within its budget, each budget 1.5 x the fastest: to be
+//! measured again ten times by the rule above.
 //!
 //! A slower GPU fails them, so the test stays `#[ignore]`d and is run by hand
 //! on that laptop before every release (docs/RELEASING.md). Anywhere else,
