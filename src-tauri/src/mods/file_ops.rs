@@ -654,6 +654,12 @@ pub fn write_unique_output(
                 Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
                     temporary = error.file;
                 }
+                Err(error) if is_exclusive_rename_unsupported(&error.error) => {
+                    match persist_through_placeholder(error.file, &path)? {
+                        None => return Ok(path),
+                        Some(file) => temporary = file,
+                    }
+                }
                 Err(error) => return Err(error.error),
             }
         }
@@ -661,6 +667,47 @@ pub fn write_unique_output(
             .checked_add(1)
             .ok_or_else(|| io::Error::other("No available output file name"))?;
     }
+}
+
+// RapidRAW 7af29d6f: src-tauri/src/library/file_ops.rs `is_exclusive_rename_unsupported`.
+/// Whether a no-clobber rename failed because the drive cannot do one, not
+/// because of the name: exFAT and network shares on macOS answer os error 45.
+fn is_exclusive_rename_unsupported(error: &io::Error) -> bool {
+    match error.kind() {
+        io::ErrorKind::Unsupported | io::ErrorKind::PermissionDenied => true,
+        #[cfg(unix)]
+        _ => matches!(
+            error.raw_os_error(),
+            Some(code) if code == libc::ENOTSUP || code == libc::EOPNOTSUPP
+        ),
+        #[cfg(not(unix))]
+        _ => false,
+    }
+}
+
+// RapidRAW 7af29d6f: src-tauri/src/library/file_ops.rs `write_unique_output`.
+/// Saves `temporary` at `path` on a drive with no exclusive rename: claims the
+/// name with an exclusive create, then renames over that empty placeholder.
+/// Gives the file back when the name is already taken.
+fn persist_through_placeholder(
+    temporary: tempfile::NamedTempFile,
+    path: &Path,
+) -> io::Result<Option<tempfile::NamedTempFile>> {
+    let claimed = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path);
+    match claimed {
+        // The placeholder's handle is closed before the rename replaces it.
+        Ok(placeholder) => drop(placeholder),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(Some(temporary)),
+        Err(error) => return Err(error),
+    }
+    if let Err(error) = temporary.persist(path) {
+        let _ = fs::remove_file(path);
+        return Err(error.error);
+    }
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -2167,6 +2214,49 @@ mod unique_output_tests {
         });
         assert!(failed_write.is_err());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_drive_without_exclusive_rename_is_told_apart_from_a_taken_name() {
+        let unsupported = |kind| is_exclusive_rename_unsupported(&io::Error::from(kind));
+        assert!(unsupported(io::ErrorKind::Unsupported));
+        assert!(unsupported(io::ErrorKind::PermissionDenied));
+        assert!(!unsupported(io::ErrorKind::AlreadyExists));
+        assert!(!unsupported(io::ErrorKind::NotFound));
+        #[cfg(unix)]
+        {
+            // macOS answers os error 45 (ENOTSUP) on exFAT and network shares.
+            let code = |code| is_exclusive_rename_unsupported(&io::Error::from_raw_os_error(code));
+            assert!(code(libc::ENOTSUP));
+            assert!(code(libc::EOPNOTSUPP));
+            assert!(!code(libc::EEXIST));
+        }
+    }
+
+    #[test]
+    fn the_placeholder_route_saves_into_a_free_name_and_gives_the_file_back_on_a_taken_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let temporary = |bytes: &[u8]| {
+            let mut file = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+            file.write_all(bytes).unwrap();
+            file
+        };
+
+        let free = dir.path().join("IMG_Pano.tiff");
+        assert!(
+            persist_through_placeholder(temporary(b"pano"), &free)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(fs::read(&free).unwrap(), b"pano");
+
+        let returned = persist_through_placeholder(temporary(b"second"), &free)
+            .unwrap()
+            .expect("a taken name gives the file back");
+        assert_eq!(fs::read(&free).unwrap(), b"pano");
+        assert_eq!(fs::read(returned.path()).unwrap(), b"second");
+        drop(returned);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[cfg(unix)]
