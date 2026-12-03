@@ -182,11 +182,11 @@ mod tests {
     /// per look.
     ///
     /// ```text
-    /// AG_RAWS="a.CR3;b.CR2" cargo test --lib mods::fuji_ish::tests::gpu_against_cpu -- --ignored --nocapture
+    /// AG_RAWS="a.CR3;b.CR2" cargo test --lib mods::fuji_ish::tests::sheet_renders_match_the_cpu_twin -- --ignored --nocapture
     /// ```
     #[test]
-    #[ignore]
-    fn gpu_against_cpu() {
+    #[ignore = "reads local photos and needs a GPU"]
+    fn sheet_renders_match_the_cpu_twin() {
         use crate::mods::camera_look::{stage_for, tone_of};
         use crate::mods::look_check::render_tier;
         use argentum_engine::colour::{

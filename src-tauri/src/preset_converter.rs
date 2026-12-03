@@ -408,15 +408,31 @@ mod tests {
     }
 
     /// Presets from process version 2012 on convert exactly as they did
-    /// before older process versions were read: the 26 bundled presets and
-    /// one carrying the old controls too. The hash is of this converter's
-    /// output before that change.
+    /// before older process versions were read: the 26 bundled presets of
+    /// then and one carrying the old controls too. The hash is of this
+    /// converter's output before that change. The two Fuji-ish Grain presets
+    /// bundled since (RAWmakase 36e6e4ea) are checked on their own: their
+    /// Lightroom grain lands on the Grain sliders as written.
     #[test]
     fn process_2012_presets_convert_as_before() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/presets");
         let mut files = Vec::new();
         xmp_files(&root, &mut files);
         files.sort();
+        assert_eq!(files.len(), 28);
+        let (fuji, mut files): (Vec<_>, Vec<_>) = files
+            .into_iter()
+            .partition(|p| p.to_string_lossy().contains("Fuji-ish"));
+        files.sort();
+        for (path, amount) in fuji.iter().zip([25, 13]) {
+            let preset = convert_xmp_to_preset(&std::fs::read_to_string(path).unwrap()).unwrap();
+            let a = &preset.adjustments;
+            assert_eq!(a["grainAmount"], amount, "{}", path.display());
+            assert_eq!(
+                (&a["grainSize"], &a["grainRoughness"]),
+                (&0.into(), &50.into())
+            );
+        }
         assert_eq!(files.len(), 26);
         let mut inputs: Vec<(String, String)> = files
             .iter()
