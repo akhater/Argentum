@@ -1,0 +1,1 @@
+- Merged, stacked, enlarged and other generated photos now save on drives that cannot rename a file without replacing another (exFAT and network shares on macOS, os error 45): the name is claimed with an exclusive create first. From RapidRAW `7af29d6f` (`src-tauri/src/library/file_ops.rs`).
