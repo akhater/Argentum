@@ -1858,7 +1858,7 @@ fn frontend_ready(
         // Tokio context, where `tokio::task::spawn_blocking` panics at start.
         if is_first_run {
             let app_handle = app_handle.clone();
-            tauri::async_runtime::spawn_blocking(move || {
+            tokio::task::spawn_blocking(move || {
                 app_handle.state::<AppState>().lens_db.get();
             });
         }
