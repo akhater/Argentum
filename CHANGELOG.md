@@ -4,6 +4,14 @@ Newest first.
 
 **Forked from RapidRAW `1.6.6` @ `52138689`**; later releases are harvested by hand, read up to `v1.7.2`.
 
+## 26.49.2 — 2026-12-04
+
+### Changed
+
+- **Camera Look and the Fuji-ish film looks moved to the Looks tab.** They are a new first group there, "Camera looks": Camera Look (matches the camera's JPEG), then the Fuji-ish colour looks, then the Fuji-ish black and white ones, with swatches, hover preview, favourites and search like every other look. "On this photo" shows the one on, with a button to take it off. A camera look and a Film LUT replace each other, since only one can show; LUTs and presets still go on top, and each group's heading says which it does. Edit > Profile > Rendering lists only its five technical choices again; with a camera look on it shows the look's name, and picking a rendering there takes the look off. Edits, presets and copied settings that use these looks render exactly as before.
+- **The Looks list works from the keyboard.** Click the list (or Tab to it), then Up and Down preview each look on the photo, Enter applies it, and Esc puts the photo back. Left and Right still change photo.
+- **The Fuji-ish film looks take 0.44 MB less in every installer.** Their HSV tables were kept as the look files hold them, Adobe's base 85 over zlib, which an installer cannot compress further: 790 KB of text, 636 KB gzipped. They are now `src-tauri/engine/src/rm_film_looks.bin`, written by `scripts/rawmakase-film-looks.mjs` from the same RAWmakase v0.11.0 files (`9f6a5033`), as fixed point (hue shifts to 1/64 of a degree, saturation and value scales to 1/4096), each node stored as its difference from its neighbours; the curves stay in `rm_film_looks.tsv` (16 KB). Compressed, the looks' data goes from 636 KB to 194 KB with gzip, 637 to 171 KB with xz and 635 to 188 KB with zstd. Every look, on the GPU and on its CPU twin, on five test RAWs: at most 0.015 ΔE00 from before, 0.0015 on average. The engine no longer depends on `miniz_oxide` directly.
+
 ## 26.49.1 — 2026-12-04
 
 ### Added
