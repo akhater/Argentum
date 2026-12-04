@@ -197,8 +197,9 @@ contributors measured from a Fujifilm X100F's and X100VI's own RAW conversion of
 curves, with the exposure offsets of the Fujifilm bodies whose JPEGs sit above the
 X100F's and the colour correction of other makes' bodies measured against a
 Fujifilm (`assets/looks/fuji-ish`, `camera_profiles/film_looks.rs`). They are kept in
-Argentum as `src-tauri/engine/src/rm_film_looks.tsv`, regenerated from each
-RAWmakase release, which the table names, with the table decoding and curve
+Argentum as `src-tauri/engine/src/rm_film_looks.tsv` and, their HSV tables in
+fixed point, `rm_film_looks.bin`, regenerated from each RAWmakase release,
+which the table names, with the table decoding and curve
 interpolation of `camera_profiles/enhanced.rs` and `color/curve.rs`, and render
 on Camera Look's stage over Argentum's DNG Standard. Their **Grain > Fuji-ish
 Weak and Strong** presets come with the other presets. The looks are not made,

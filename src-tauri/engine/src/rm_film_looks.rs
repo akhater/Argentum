@@ -10,16 +10,17 @@
 //! Fuji-ish film looks measured from an X100F", #1413, v0.10.0); the X100VI's
 //! five (Classic Neg-ish, Eterna-ish, Eterna Bleach Bypass-ish, Nostalgic
 //! Neg-ish, Reala Ace-ish) and the Nikon Z f's correction (d69b5110) in v0.11.0:
-//! - `assets/looks/fuji-ish/*.xmp`: each look's HSV table and curves, kept in
-//!   `rm_film_looks.tsv`, which scripts/rawmakase-film-looks.mjs writes from
-//!   them (DEC-34), with the camera each was measured on.
+//! - `assets/looks/fuji-ish/*.xmp`: each look's curves, kept in
+//!   `rm_film_looks.tsv` with the camera each was measured on, and its HSV
+//!   table, kept in `rm_film_looks.bin`; scripts/rawmakase-film-looks.mjs
+//!   writes both from them (DEC-34).
 //! - `crates/rawmakase-model/src/camera_profiles/film_looks.rs`: the looks'
 //!   names and order; `EXPOSURE`, the Fujifilm bodies whose JPEGs sit above
 //!   the X100F's for the same raw data; and `MATRIX`, other makes' bodies
 //!   whose colours are brought to where a Fujifilm's land before the look.
 //! - `.../camera_profiles/enhanced.rs` `expand` and `decode_table`: the table
-//!   attribute's encoding (Adobe's base 85 over zlib) and its layout, as
-//!   written.
+//!   attribute's encoding (Adobe's base 85 over zlib) and its layout, which
+//!   the script expands as written.
 //! - `crates/rawmakase-model/src/color/curve.rs` `NaturalSpline` and
 //!   `CurveLut::new`: how a look's curve points become its curve, as written.
 //!
@@ -37,6 +38,10 @@
 //!   RAWmakase, as Camera Raw, applies them after the user's Exposure,
 //!   Contrast and point curves; with those at rest it is the same render.
 //! - No Profile Amount: a look renders at 100%, where RAWmakase's starts.
+//! - The tables are kept as fixed point, not as RAWmakase's 32-bit floats:
+//!   hue shifts to 1/64 of a degree, saturation and value scales to 1/4096.
+//!   As text they cost 0.64 MB compressed in every installer; the rounding
+//!   moved no pixel of any look on five test RAWs by more than 0.02 ΔE00.
 
 use crate::rm_camera_look::{CURVE_SAMPLES, Look, TABLE_DIMS};
 use std::sync::OnceLock;
@@ -106,7 +111,11 @@ struct Data {
 fn data() -> &'static Data {
     static DATA: OnceLock<Data> = OnceLock::new();
     DATA.get_or_init(|| {
-        parse(include_str!("rm_film_looks.tsv")).unwrap_or(Data {
+        parse(
+            include_str!("rm_film_looks.tsv"),
+            include_bytes!("rm_film_looks.bin"),
+        )
+        .unwrap_or(Data {
             looks: Vec::new(),
             exposure: Vec::new(),
             matrix: Vec::new(),
@@ -114,8 +123,10 @@ fn data() -> &'static Data {
     })
 }
 
-/// The table's rows: `look` rows as `FilmLook`s, `exposure` rows as offsets.
-fn parse(text: &str) -> Result<Data, String> {
+/// The table's rows: `look` rows as `FilmLook`s, each with the next of
+/// `tables`' HSV tables, `exposure` rows as offsets.
+fn parse(text: &str, tables: &[u8]) -> Result<Data, String> {
+    let mut tables = decode_tables(tables)?.into_iter();
     let mut data = Data {
         looks: Vec::new(),
         exposure: Vec::new(),
@@ -128,7 +139,10 @@ fn parse(text: &str) -> Result<Data, String> {
         let row: Vec<&str> = line.split('\t').collect();
         let at = |e: String| format!("rm_film_looks.tsv line {}: {e}", i + 1);
         match row.as_slice() {
-            ["look", name, camera, curve, red, green, blue, _check, table] => {
+            ["look", name, camera, curve, red, green, blue] => {
+                let table = tables
+                    .next()
+                    .ok_or_else(|| at("the look has no table".into()))?;
                 let look = look_of(curve, [red, green, blue], table).map_err(at)?;
                 data.looks.push(FilmLook {
                     name: (*name).into(),
@@ -155,11 +169,14 @@ fn parse(text: &str) -> Result<Data, String> {
             _ => return Err(at("not a row of this table".into())),
         }
     }
+    if tables.next().is_some() {
+        return Err("rm_film_looks.bin has more tables than the table has looks".into());
+    }
     Ok(data)
 }
 
 /// A look from its row's curves and table.
-fn look_of(curve: &str, channels: [&str; 3], table: &str) -> Result<Look, String> {
+fn look_of(curve: &str, channels: [&str; 3], table: Vec<[f32; 3]>) -> Result<Look, String> {
     let curve = points(curve)?.ok_or("the look has no tone curve")?;
     let channels: Vec<Option<Vec<[f32; 2]>>> = channels
         .iter()
@@ -174,7 +191,7 @@ fn look_of(curve: &str, channels: [&str; 3], table: &str) -> Result<Look, String
         }))
     });
     let look = Look {
-        table: decode_table(table)?,
+        table,
         curve: sampled(&curve),
         gains: [1.; 3],
         channels,
@@ -277,70 +294,57 @@ impl NaturalSpline {
     }
 }
 
-const ALPHABET: &[u8] =
-    b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?`'|()[]{}@%$#";
-
-/// A table attribute's bytes: Adobe's base 85 over zlib, with the expanded
-/// length first. RAWmakase `enhanced.rs` `expand`.
-fn expand(text: &str) -> Result<Vec<u8>, String> {
-    let digits = text.as_bytes();
-    if digits.len() % 5 == 1 {
-        return Err("truncated base 85 table".into());
+/// The looks' HSV tables, `rm_film_looks.bin` as scripts/rawmakase-film-looks.mjs
+/// `encodeTables` writes it: "AgFL", layout 1, the number of looks, and the
+/// fixed-point steps per degree of hue shift and per unit of saturation and
+/// value scale (u16); then each look's three planes, hue shift, saturation
+/// scale and value scale, a node for each of the table's 72 x 8 x 8 in its
+/// order (value, hue, then saturation fastest), stored as the difference
+/// from `predict` (16 bits, wrapping), all the high bytes and then all the
+/// low bytes.
+fn decode_tables(bytes: &[u8]) -> Result<Vec<Vec<[f32; 3]>>, String> {
+    let (header, body) = bytes
+        .split_at_checked(10)
+        .ok_or("rm_film_looks.bin is cut short")?;
+    if &header[..5] != b"AgFL\x01" {
+        return Err("rm_film_looks.bin is not a layout this engine reads".into());
     }
-    let mut compressed = Vec::with_capacity(digits.len() * 4 / 5);
-    for chunk in digits.chunks(5) {
-        let mut value = 0u64;
-        let mut power = 1u64;
-        for b in chunk {
-            let digit = ALPHABET
-                .iter()
-                .position(|c| c == b)
-                .ok_or("not a base 85 table")?;
-            value += digit as u64 * power;
-            power *= 85;
+    let looks = usize::from(header[5]);
+    let scale = u16::from_le_bytes([header[8], header[9]]);
+    let steps = [u16::from_le_bytes([header[6], header[7]]), scale, scale].map(f32::from);
+    let count = TABLE_DIMS.iter().product::<usize>();
+    let total = looks * 3 * count;
+    if body.len() != total * 2 || steps.contains(&0.) {
+        return Err("rm_film_looks.bin is the wrong size".into());
+    }
+    let (high, low) = body.split_at(total);
+    let mut tables = vec![vec![[0f32; 3]; count]; looks];
+    let mut plane = vec![0i16; count];
+    for (p, (high, low)) in high.chunks(count).zip(low.chunks(count)).enumerate() {
+        for n in 0..count {
+            plane[n] = i16::from_be_bytes([high[n], low[n]]).wrapping_add(predict(&plane, n));
         }
-        let value = u32::try_from(value).map_err(|_| "base 85 overflow")?;
-        compressed.extend_from_slice(&value.to_le_bytes()[..chunk.len() - 1]);
+        let c = p % 3;
+        for (node, q) in tables[p / 3].iter_mut().zip(&plane) {
+            node[c] = f32::from(*q) / steps[c];
+        }
     }
-    if compressed.len() < 5 {
-        return Err("truncated table".into());
-    }
-    let expected =
-        u32::from_le_bytes([compressed[0], compressed[1], compressed[2], compressed[3]]) as usize;
-    let data = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&compressed[4..], expected)
-        .map_err(|e| format!("the table does not expand: {e}"))?;
-    if data.len() != expected {
-        return Err("the table expands to the wrong size".into());
-    }
-    Ok(data)
+    Ok(tables)
 }
 
-/// The HSV table's nodes, from its attribute: RAWmakase `enhanced.rs`
-/// `decode_table`, for the one kind every look here has: 72 x 8 x 8, value
-/// sRGB-encoded (the script refuses any other).
-fn decode_table(text: &str) -> Result<Vec<[f32; 3]>, String> {
-    let data = expand(text)?;
-    let word = |i: usize| -> Result<u32, String> {
-        data.get(i..i + 4)
-            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-            .ok_or_else(|| "the table is cut short".into())
-    };
-    if word(0)? != 0 || !matches!(word(4)?, 1 | 2) {
-        return Err("not an HSV look table".into());
+/// What node `n` of a plane is predicted to be from the nodes before it:
+/// the one at the previous saturation plus the one at the previous hue, less
+/// the one at both (the script's `predict`).
+fn predict(plane: &[i16], n: usize) -> i16 {
+    let [hues, sats, _] = TABLE_DIMS;
+    match (!n.is_multiple_of(sats), !(n / sats).is_multiple_of(hues)) {
+        (true, true) => plane[n - 1]
+            .wrapping_add(plane[n - sats])
+            .wrapping_sub(plane[n - sats - 1]),
+        (true, false) => plane[n - 1],
+        (false, true) => plane[n - sats],
+        (false, false) => 0,
     }
-    let dims = [word(8)?, word(12)?, word(16)?].map(|d| d as usize);
-    if dims != TABLE_DIMS {
-        return Err(format!("the table is {dims:?}, not {TABLE_DIMS:?}"));
-    }
-    let count = dims.iter().product::<usize>();
-    let end = 20 + count * 12;
-    if word(end)? != 1 {
-        return Err("the table's value is not sRGB-encoded".into());
-    }
-    let float = |i: usize| f32::from_le_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]]);
-    Ok((0..count)
-        .map(|n| std::array::from_fn(|c| float(20 + n * 12 + c * 4)))
-        .collect())
 }
 
 #[cfg(test)]
@@ -371,13 +375,6 @@ mod tests {
         "Reala Ace-ish",
     ];
 
-    fn fnv1a(bytes: &[u8]) -> String {
-        let hash = bytes.iter().fold(0x811c_9dc5u32, |h, b| {
-            (h ^ *b as u32).wrapping_mul(0x0100_0193)
-        });
-        format!("{hash:08x}")
-    }
-
     /// Every look reads and is whole, under the name it is listed by.
     #[test]
     fn every_look_reads() {
@@ -395,19 +392,19 @@ mod tests {
         }
     }
 
-    /// Each table expands to the bytes the script expanded it to, read
-    /// apart by node's zlib (its FNV-1a column).
+    /// Every node reads back as a whole number of its fixed-point steps, one
+    /// table for each look.
     #[test]
-    fn tables_expand_as_the_script_expanded_them() {
-        let text = include_str!("rm_film_looks.tsv");
-        let rows: Vec<Vec<&str>> = text
-            .lines()
-            .filter(|l| l.starts_with("look\t"))
-            .map(|l| l.split('\t').collect())
-            .collect();
-        assert_eq!(rows.len(), NAMES.len());
-        for row in rows {
-            assert_eq!(fnv1a(&expand(row[8]).unwrap()), row[7], "{}", row[1]);
+    fn tables_read_back_in_fixed_point_steps() {
+        let tables = decode_tables(include_bytes!("rm_film_looks.bin")).unwrap();
+        assert_eq!(tables.len(), NAMES.len());
+        for (table, look) in tables.iter().zip(looks()) {
+            assert_eq!(table, &look.look.table, "{}", look.name);
+            for node in table {
+                for (v, steps) in node.iter().zip([64., 4096., 4096.]) {
+                    assert_eq!((v * steps).fract(), 0., "{} {v}", look.name);
+                }
+            }
         }
     }
 
@@ -496,11 +493,18 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_row_is_refused() {
-        assert!(parse("look\tA\tX100F\t0,0 255,255\t-\t-\t-\t0\t00000").is_err());
-        assert!(parse("look\tA\tX100F\t0,0\t-\t-\t-\t0\t00000").is_err());
-        assert!(parse("matrix\tNikon\tZ f\t1 0 0").is_err());
-        assert!(parse("exposure\tX-T5\tlots").is_err());
-        assert!(parse("anything").is_err());
+    fn a_damaged_row_or_tables_file_is_refused() {
+        let none = b"AgFL\x01\x00\x40\x00\x00\x10";
+        let bin = include_bytes!("rm_film_looks.bin");
+        assert!(parse("look\tA\tX100F\t0,0 255,255\t-\t-\t-", none).is_err());
+        assert!(parse("look\tA\tX100F\t0,0\t-\t-\t-", bin).is_err());
+        assert!(parse("matrix\tNikon\tZ f\t1 0 0", none).is_err());
+        assert!(parse("exposure\tX-T5\tlots", none).is_err());
+        assert!(parse("anything", none).is_err());
+        assert!(parse("", none).is_ok());
+        // More tables than looks, a cut file, another layout.
+        assert!(parse("", bin).is_err());
+        assert!(decode_tables(&bin[..bin.len() - 1]).is_err());
+        assert!(decode_tables(b"AgFL\x02\x00\x40\x00\x00\x10").is_err());
     }
 }
