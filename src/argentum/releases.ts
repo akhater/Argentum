@@ -32,6 +32,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.49.2',
+    date: '2026-12-04',
+    notes: [
+      'Camera Look and the 20 Fuji-ish film looks moved to the Looks tab, as its first group, next to your other looks. RAW rendering keeps only its technical choices.',
+      'Walk through the Looks list with the arrow keys: the photo follows; Enter keeps a look, Esc puts the photo back.',
+      'A smaller download: the Fuji-ish looks take less space, with exactly the same colours.',
+    ],
+  },
+  {
     version: '26.49.1',
     date: '2026-12-04',
     notes: [
