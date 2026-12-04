@@ -1,10 +1,11 @@
 /**
  * What the Looks tab lists, and what it has put on the open photo. Ours.
  *
- * Three sources, read once and on demand: the presets that come with the app
+ * Four sources, read once and on demand: the presets that come with the app
  * (mods/looks.rs), the LUTs, the app's own film looks among them
- * (lut_processing.rs `list_luts`, `list_lut_libraries`), and the starred ids
- * (mods/looks.rs). The user's own presets come from their usePresets hook in
+ * (lut_processing.rs `list_luts`, `list_lut_libraries`), the Fuji-ish film
+ * looks' names (mods/fuji_ish.rs, for the camera looks: cameraLooks.ts) and
+ * the starred ids (mods/looks.rs). The user's own presets come from their usePresets hook in
  * the panel itself.
  *
  * A preset put on the photo from here is remembered with what the photo was
@@ -48,6 +49,8 @@ interface LooksState {
   builtin: BuiltinGroup[];
   luts: LutEntry[];
   libraries: LutLibrary[];
+  /** The Fuji-ish film looks' names, in RAWmakase's order. */
+  fujiLooks: string[];
   favourites: string[];
   /** Whether `favourites` came from the file: until then a star is not written. */
   favouritesRead: boolean;
@@ -65,6 +68,7 @@ export const useLooks = create<LooksState>((set, get) => ({
   builtin: [],
   luts: [],
   libraries: [],
+  fujiLooks: [],
   favourites: [],
   favouritesRead: false,
   applied: null,
@@ -74,15 +78,19 @@ export const useLooks = create<LooksState>((set, get) => ({
   load: async () => {
     if (get().loaded) return;
     set({ loaded: true });
-    const [builtin, favourites] = await Promise.all([
+    const [builtin, fujiLooks, favourites] = await Promise.all([
       ag('builtin_presets').catch(() => []),
+      ag('fuji_looks').catch((err) => {
+        console.warn('Looks: could not list the Fuji-ish film looks:', err);
+        return [];
+      }),
       ag('looks_favourites').catch((err) => {
         console.error('Looks: could not read the starred looks:', err);
         return null;
       }),
       get().refreshLuts(),
     ]);
-    set({ builtin, favourites: favourites ?? [], favouritesRead: favourites !== null });
+    set({ builtin, fujiLooks, favourites: favourites ?? [], favouritesRead: favourites !== null });
   },
 
   refreshLuts: async () => {

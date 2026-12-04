@@ -1389,6 +1389,30 @@ html[data-ag-look='modern'] .agm-left .lucide-star {
   padding: 2px 0 12px;
 }
 
+/* The list takes the arrows (LooksPanel.tsx): the look they are on is outlined while it has focus. */
+.agm-looks-list:focus {
+  outline: none;
+}
+
+.agm-looks-list:focus .agm-look.agm-cursor {
+  outline: 1px solid var(--agm-accent);
+  outline-offset: -1px;
+}
+
+/* A group's head says whether its looks replace the rendering or go on top. */
+.agm-stacking {
+  margin-left: auto;
+  color: var(--agm-dim);
+  font-size: calc(10px * var(--agm-text-scale, 1));
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.agm-stacking + .agm-count {
+  margin-left: 6px;
+}
+
 /* Provider looks (ProviderLooks.tsx). Their switch turns the regular lists off. */
 .agm-look-dim,
 .agm-looks-off .agm-look {

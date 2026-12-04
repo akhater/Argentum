@@ -260,6 +260,8 @@ const AG = {
   // The Looks tab: no presets of its own, nothing starred.
   builtin_presets: empty,
   looks_favourites: empty,
+  // Its camera looks: a few of the Fuji-ish names, colour and black and white (mods/fuji_ish.rs).
+  fuji_looks: () => ['Provia-ish', 'Classic Chrome-ish', 'Acros-ish'],
   // No provider set, as for everyone who has not added one.
   provider_looks: none,
   lens_builtin: () => ({ correction: null, defaultOn: false }),

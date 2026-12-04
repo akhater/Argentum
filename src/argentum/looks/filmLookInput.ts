@@ -31,6 +31,16 @@ export const lutKeys = (path: string, isBuiltIn: boolean) => ({
   [DECLARED_INPUT_KEY]: true,
 });
 
+/** The keys that take a photo's LUT off, as the Looks tab's take-off writes them. */
+export const LUT_OFF = {
+  lutPath: null,
+  lutName: null,
+  lutData: null,
+  lutSize: 0,
+  lutIntensity: 100,
+  lutIsSceneReferred: false,
+};
+
 const lutGroup = Object.values(ADJUSTMENT_GROUPS)
   .flat()
   .find((group) => group.label === 'modals.copyPaste.groups.lut');
