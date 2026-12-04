@@ -14,9 +14,15 @@
 //   * the rows are generated, never edited by hand;
 //   * check:sources warns when RAWmakase releases past the version named.
 //
-// Each look's table is kept as the look file holds it (Adobe's base 85 over
-// zlib, `crs:Table_<id>`), its curves' points as written; the engine decodes
-// them. No exceptions list: the looks are fitted as a whole, so a value of
+// Each look's curves' points are kept as written. Its HSV table (Adobe's base
+// 85 over zlib in the look file, `crs:Table_<id>`) is expanded here and kept
+// in a binary file beside the table, as fixed point: hue shifts in 1/64ths of
+// a degree, saturation and value scales in 1/4096ths (`HUE_STEPS`,
+// `SCALE_STEPS`), each node stored as its difference from what its
+// neighbours predict, high bytes first, then low bytes. The text table cost
+// 0.64 MB compressed in every installer; this is under a third of that, and
+// the rounding (at most 1/128 of a degree, 1/8192 of a scale) moved no pixel
+// of any look on five test RAWs by more than 0.02 ΔE00. No exceptions list: the looks are fitted as a whole, so a value of
 // ours that differs from theirs would be a different look. Anything in a look
 // file this table has no column for stops the script, so a new kind of
 // setting is read by a person rather than dropped. The table's other comments
@@ -36,6 +42,8 @@ import { releases } from './rawmakase-cameras.mjs';
 export const LIST_PATH = 'crates/rawmakase-model/src/camera_profiles/film_looks.rs';
 export const LOOKS_DIR = 'assets/looks/fuji-ish';
 export const TABLE = 'src-tauri/engine/src/rm_film_looks.tsv';
+/** The looks' HSV tables, in the table's order (`encodeTables`). */
+export const TABLES = 'src-tauri/engine/src/rm_film_looks.bin';
 
 /** The group every look is listed under, which the interface names too. */
 export const GROUP = 'Fuji-ish';
@@ -54,6 +62,12 @@ export const description = (camera) =>
 
 /** The HSV table every look has: 72 hues, 8 saturations, 8 values, value sRGB-encoded. */
 export const TABLE_DIMS = [72, 8, 8];
+/** Fixed-point steps per degree of hue shift and per unit of saturation or value scale. */
+export const HUE_STEPS = 64;
+export const SCALE_STEPS = 4096;
+/** The binary file's first bytes, and its layout's version. */
+export const MAGIC = 'AgFL';
+export const VERSION = 1;
 
 /** Attributes a look file may carry that say nothing about how it renders. */
 const META = [
@@ -231,19 +245,67 @@ export function checkTable(data, where) {
   if (word(end) !== 1) throw new Error(`${where}'s table does not look its value up sRGB-encoded`);
 }
 
-/** FNV-1a (32-bit) of `bytes`, which the engine's test checks its own expansion against. */
-export function fnv1a(bytes) {
-  let hash = 0x811c9dc5;
-  for (const b of bytes) hash = Math.imul(hash ^ b, 0x01000193) >>> 0;
-  return hash.toString(16).padStart(8, '0');
+/**
+ * A look's HSV table as three planes (hue shift, saturation scale, value
+ * scale) of fixed-point integers, nodes in the file's order: value, then hue,
+ * then saturation fastest.
+ */
+export function tablePlanes(look) {
+  const where = `the ${look.name} look`;
+  const data = expand(look.table);
+  checkTable(data, where);
+  const count = TABLE_DIMS.reduce((a, b) => a * b, 1);
+  return [HUE_STEPS, SCALE_STEPS, SCALE_STEPS].map((steps, c) =>
+    Int16Array.from({ length: count }, (_, n) => {
+      const q = Math.round(data.readFloatLE(20 + n * 12 + c * 4) * steps);
+      if (q < -32768 || q > 32767) throw new Error(`${where}'s table has a node out of fixed-point range`);
+      return q;
+    }),
+  );
 }
 
-/** A look's row: its name, camera, curves' points ("-" for none), its table's check and its table. */
+/**
+ * What a node's neighbours predict it is, from the nodes before it in its
+ * plane: the one at the previous saturation plus the one at the previous hue,
+ * less the one at both (the engine's `rm_film_looks::predict`).
+ */
+export function predict(plane, n) {
+  const [hues, sats] = TABLE_DIMS;
+  const s = n % sats;
+  const h = Math.floor(n / sats) % hues;
+  if (s && h) return plane[n - 1] + plane[n - sats] - plane[n - sats - 1];
+  if (s) return plane[n - 1];
+  if (h) return plane[n - sats];
+  return 0;
+}
+
+/**
+ * The looks' tables, as the engine reads them: `MAGIC`, `VERSION`, the
+ * number of looks, `HUE_STEPS` and `SCALE_STEPS` (u16), then every plane
+ * of every look in order, each node its difference from `predict` (16 bits,
+ * wrapping), all the high bytes first and then all the low bytes, which
+ * leaves the installer's compressor runs of near-zero bytes.
+ */
+export function encodeTables(planes) {
+  const residuals = planes.flat().flatMap((plane) => Array.from(plane, (q, n) => (q - predict(plane, n)) & 0xffff));
+  const header = Buffer.alloc(10);
+  header.write(MAGIC, 0, 'ascii');
+  header.writeUInt8(VERSION, 4);
+  header.writeUInt8(planes.length, 5);
+  header.writeUInt16LE(HUE_STEPS, 6);
+  header.writeUInt16LE(SCALE_STEPS, 8);
+  const body = Buffer.alloc(residuals.length * 2);
+  residuals.forEach((r, i) => {
+    body[i] = r >> 8;
+    body[residuals.length + i] = r & 0xff;
+  });
+  return Buffer.concat([header, body]);
+}
+
+/** A look's row: its name, camera and curves' points ("-" for none). Its table is in `TABLES`. */
 export function lookRow(look) {
-  const data = expand(look.table);
-  checkTable(data, `the ${look.name} look`);
   const points = (key) => look.curves[key]?.join(' ') ?? '-';
-  return ['look', look.name, look.camera, ...CURVES.map(points), fnv1a(data), look.table].join('\t');
+  return ['look', look.name, look.camera, ...CURVES.map(points)].join('\t');
 }
 
 /** The "# Source:" line: which RAWmakase commit, its release, and what it holds. */
@@ -260,7 +322,10 @@ export function recordedSource(tsv) {
   return m ? { sha: m[1], tag: m[2] ?? null } : null;
 }
 
-/** The table rewritten from the source's files: our comments kept, the Source line and rows replaced. */
+/**
+ * The table rewritten from the source's files, our comments kept and the
+ * Source line and rows replaced, and the tables' binary file (`TABLES`).
+ */
 export function regenerate(tsv, { list, looks }, source) {
   const lines = tsv.split('\n');
   const end = lines.findIndex((l) => !l.startsWith('#'));
@@ -269,15 +334,17 @@ export function regenerate(tsv, { list, looks }, source) {
   if (at === -1) throw new Error(`${TABLE} has no "# Source:" line in its header`);
   const { files, exposure, matrix } = parseList(list);
   header[at] = sourceLine(source, files.length, exposure.length, matrix.length);
+  const parsed = files.map(({ name, file }) => {
+    if (!(file in looks)) throw new Error(`no ${file} was fetched`);
+    return parseLook(looks[file], name);
+  });
+  const tables = encodeTables(parsed.map(tablePlanes));
   const rows = [
-    ...files.map(({ name, file }) => {
-      if (!(file in looks)) throw new Error(`no ${file} was fetched`);
-      return lookRow(parseLook(looks[file], name));
-    }),
+    ...parsed.map(lookRow),
     ...exposure.map(({ model, ev }) => ['exposure', model, ev].join('\t')),
     ...matrix.map(({ make, model, values }) => ['matrix', make, model, values.join(' ')].join('\t')),
   ];
-  return `${[...header, ...rows].join('\n')}\n`;
+  return { tsv: `${[...header, ...rows].join('\n')}\n`, tables };
 }
 
 async function fetchText(sha, path) {
@@ -323,11 +390,17 @@ async function main(ref) {
 
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const path = join(root, TABLE);
-  const before = readFileSync(path, 'utf8');
-  const after = regenerate(before, await fetchSource(source.sha), source);
-  writeFileSync(path, after);
-  console.log(`  ${TABLE}: ${source.tag ?? 'commit'} ${source.sha.slice(0, 8)}`);
-  console.log(before === after ? '  unchanged' : '  changed - measure the looks on the sheet RAWs before merging');
+  const binary = join(root, TABLES);
+  const before = {
+    tsv: readFileSync(path, 'utf8'),
+    tables: existsSync(binary) ? readFileSync(binary) : Buffer.alloc(0),
+  };
+  const after = regenerate(before.tsv, await fetchSource(source.sha), source);
+  writeFileSync(path, after.tsv);
+  writeFileSync(binary, after.tables);
+  console.log(`  ${TABLE} and ${TABLES}: ${source.tag ?? 'commit'} ${source.sha.slice(0, 8)}`);
+  const same = before.tsv === after.tsv && before.tables.equals(after.tables);
+  console.log(same ? '  unchanged' : '  changed - measure the looks on the sheet RAWs before merging');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

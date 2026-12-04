@@ -70,7 +70,6 @@ dependencies = [
  "glam",
  "half",
  "image",
- "miniz_oxide",
  "naga",
  "pollster",
  "rawler",

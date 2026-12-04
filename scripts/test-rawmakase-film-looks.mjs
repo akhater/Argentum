@@ -1,14 +1,15 @@
 // Tests for scripts/rawmakase-film-looks.mjs.
 //
-// The one that matters: the committed table is exactly what the script makes
-// from the RAWmakase commit it names, byte for byte. A hand edit to a row, or a
+// The one that matters: the committed table and its tables' binary file are
+// exactly what the script makes from the RAWmakase commit it names, byte for
+// byte. A hand edit to a row, or a
 // script change that would alter one, fails here. It reads the looks from
 // GitHub; offline it is skipped, in CI it fails.
 //
 // Run:  npm run test:checks   (or node scripts/test-rawmakase-film-looks.mjs)
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
@@ -16,18 +17,25 @@ import { deflateSync } from 'node:zlib';
 import {
   BASE,
   GROUP,
+  HUE_STEPS,
+  MAGIC,
+  SCALE_STEPS,
   TABLE,
+  TABLES,
   TABLE_DIMS,
+  VERSION,
   description,
+  encodeTables,
   expand,
   fetchSource,
-  fnv1a,
   lookRow,
   parseList,
   parseLook,
+  predict,
   recordedSource,
   regenerate,
   sourceLine,
+  tablePlanes,
 } from './rawmakase-film-looks.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -67,18 +75,17 @@ function compress(bytes) {
   return text;
 }
 
-/** An HSV look table of the looks' size whose nodes change nothing, value sRGB-encoded. */
-function identityTable({ dims = TABLE_DIMS, srgb = 1 } = {}) {
+/**
+ * An HSV look table of the looks' size, value sRGB-encoded, whose nodes change
+ * nothing, or are `node(n)`.
+ */
+function identityTable({ dims = TABLE_DIMS, srgb = 1, node = () => [0, 1, 1] } = {}) {
   const count = dims.reduce((a, b) => a * b, 1);
   const data = Buffer.alloc(20 + count * 12 + 4);
   data.writeUInt32LE(0, 0);
   data.writeUInt32LE(1, 4);
   dims.forEach((d, i) => data.writeUInt32LE(d, 8 + 4 * i));
-  for (let n = 0; n < count; n++) {
-    data.writeFloatLE(0, 20 + n * 12);
-    data.writeFloatLE(1, 24 + n * 12);
-    data.writeFloatLE(1, 28 + n * 12);
-  }
+  for (let n = 0; n < count; n++) node(n).forEach((v, c) => data.writeFloatLE(v, 20 + n * 12 + c * 4));
   data.writeUInt32LE(srgb, 20 + count * 12);
   return data;
 }
@@ -133,18 +140,55 @@ await test('the list gives each look its file, each body its offset and correcti
   assert.throws(() => parseList('const FILES: &[(&str, &str)] = files![];'), /EXPOSURE/);
 });
 
-await test('a table expands back to its bytes, and its check is theirs', () => {
+await test('a table expands back to its bytes', () => {
   const bytes = identityTable();
   assert.deepEqual(expand(compress(bytes)), bytes);
-  assert.equal(fnv1a(Buffer.from('a')), 'e40c292c');
 });
 
-await test('a look row is its name, camera, curves, check and table', () => {
+/** The nodes `encodeTables` wrote, as the engine reads them (rm_film_looks.rs `decode_tables`). */
+function decodeTables(bin) {
+  assert.equal(bin.toString('ascii', 0, 4), MAGIC);
+  assert.equal(bin[4], VERSION);
+  const looks = bin[5];
+  const steps = [bin.readUInt16LE(6), bin.readUInt16LE(8), bin.readUInt16LE(8)];
+  const count = TABLE_DIMS.reduce((a, b) => a * b, 1);
+  const total = looks * 3 * count;
+  assert.equal(bin.length, 10 + total * 2);
+  const residual = (i) => (((bin[10 + i] << 8) | bin[10 + total + i]) << 16) >> 16;
+  return Array.from({ length: looks }, (_, l) =>
+    [0, 1, 2].map((c) => {
+      const plane = new Int16Array(count);
+      const at = (l * 3 + c) * count;
+      for (let n = 0; n < count; n++) plane[n] = residual(at + n) + predict(plane, n);
+      return Array.from(plane, (q) => q / steps[c]);
+    }),
+  );
+}
+
+await test('the tables round to their fixed-point steps and read back', () => {
+  // Nodes that move on every axis, and one past the 16-bit residual's range.
+  const node = (n) => [((n * 7919) % 6001) / 100 - 30, 0.5 + ((n * 104729) % 1501) / 1000, 2 - (n % 577) / 400];
+  const look = parseLook(lookFile({ table: compress(identityTable({ node })) }), 'Test-ish');
+  const planes = tablePlanes(look);
+  const bin = encodeTables([planes, tablePlanes(parseLook(lookFile(), 'Test-ish'))]);
+  const [read, identity] = decodeTables(bin);
+  const count = TABLE_DIMS.reduce((a, b) => a * b, 1);
+  for (let n = 0; n < count; n++) {
+    const want = node(n).map(Math.fround);
+    assert.ok(Math.abs(read[0][n] - want[0]) <= 0.5 / HUE_STEPS, `hue ${n}`);
+    for (const c of [1, 2]) assert.ok(Math.abs(read[c][n] - want[c]) <= 0.5 / SCALE_STEPS, `scale ${c} ${n}`);
+    assert.deepEqual([identity[0][n], identity[1][n], identity[2][n]], [0, 1, 1]);
+  }
+  assert.throws(
+    () => tablePlanes(parseLook(lookFile({ table: compress(identityTable({ node: () => [0, 9, 1] })) }), 'Test-ish')),
+    /fixed-point range/,
+  );
+});
+
+await test('a look row is its name, camera and curves', () => {
   const look = parseLook(lookFile(), 'Test-ish');
   const row = lookRow(look).split('\t');
-  assert.deepEqual(row.slice(0, 7), ['look', 'Test-ish', 'X100F', '0.000,0.000 255.000,255.000', '-', '-', '-']);
-  assert.equal(row[7], fnv1a(identityTable()));
-  assert.equal(row[8], look.table);
+  assert.deepEqual(row, ['look', 'Test-ish', 'X100F', '0.000,0.000 255.000,255.000', '-', '-', '-']);
   assert.equal(lookRow(parseLook(lookFile({ camera: 'X100VI' }), 'Test-ish')).split('\t')[2], 'X100VI');
   const red =
     '<crs:ToneCurvePV2012Red><rdf:Seq><rdf:li>0, 10</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012Red>';
@@ -158,11 +202,11 @@ await test('anything the table has no column for stops the script', () => {
   assert.throws(() => parseLook(lookFile().replace('Measured', 'Fitted'), 'Test-ish'), /description changed/);
   assert.throws(() => parseLook(lookFile({ camera: 'X-T5' }), 'Test-ish'), /description changed/);
   assert.throws(
-    () => lookRow(parseLook(lookFile({ table: compress(identityTable({ dims: [90, 30, 1] })) }), 'Test-ish')),
+    () => tablePlanes(parseLook(lookFile({ table: compress(identityTable({ dims: [90, 30, 1] })) }), 'Test-ish')),
     /not 72 x 8 x 8/,
   );
   assert.throws(
-    () => lookRow(parseLook(lookFile({ table: compress(identityTable({ srgb: 0 })) }), 'Test-ish')),
+    () => tablePlanes(parseLook(lookFile({ table: compress(identityTable({ srgb: 0 })) }), 'Test-ish')),
     /sRGB-encoded/,
   );
 });
@@ -176,7 +220,8 @@ await test('the Source line names the commit and release, and is read back', () 
 await test('regenerating keeps our comments and replaces the Source line and rows', () => {
   const sha = 'b'.repeat(40);
   const tsv = '# ours\n# Source: old\n# also ours\nlook\told\n';
-  const lines = regenerate(tsv, { list: LIST, looks: { 'test-ish.xmp': lookFile() } }, { sha, tag: null }).split('\n');
+  const made = regenerate(tsv, { list: LIST, looks: { 'test-ish.xmp': lookFile() } }, { sha, tag: null });
+  const lines = made.tsv.split('\n');
   assert.equal(lines[0], '# ours');
   assert.equal(lines[1], sourceLine({ sha, tag: null }, 1, 1, 1));
   assert.equal(lines[2], '# also ours');
@@ -184,10 +229,13 @@ await test('regenerating keeps our comments and replaces the Source line and row
   assert.equal(lines[4], 'exposure\tX-T5\t0.25');
   assert.equal(lines[5], 'matrix\tNikon\tZ f\t1.0951 -0.0908 -0.0011 0.144 0.8539 0.0088 0.0548 -0.021 0.9614');
   assert.equal(lines.length, 7);
+  assert.deepEqual(made.tables, encodeTables([tablePlanes(parseLook(lookFile(), 'Test-ish'))]));
 });
 
-await test(`${TABLE} is what the script makes from the RAWmakase commit it names`, async () => {
+await test(`${TABLE} and ${TABLES} are what the script makes from the RAWmakase commit it names`, async () => {
   const tsv = readFileSync(join(root, TABLE), 'utf8');
+  assert.ok(existsSync(join(root, TABLES)), `${TABLES} is missing`);
+  const tables = readFileSync(join(root, TABLES));
   const source = recordedSource(tsv);
   assert.ok(source, 'the table has no "# Source:" line');
   let fetched;
@@ -198,8 +246,9 @@ await test(`${TABLE} is what the script makes from the RAWmakase commit it names
     return `could not fetch the looks: ${error.cause?.code ?? error.message}`;
   }
   const made = regenerate(tsv, fetched, source);
-  if (made !== tsv) {
-    const [a, b] = [tsv.split('\n'), made.split('\n')];
+  assert.ok(made.tables.equals(tables), `${TABLES} differs - regenerate it, never edit it`);
+  if (made.tsv !== tsv) {
+    const [a, b] = [tsv.split('\n'), made.tsv.split('\n')];
     let i = 0;
     while (a[i] === b[i]) i += 1;
     assert.fail(

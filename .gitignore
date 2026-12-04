@@ -30,6 +30,8 @@ build/
 *.safetensors
 *.pt
 *.bin
+# Not a model: the Fuji-ish looks' tables (scripts/rawmakase-film-looks.mjs).
+!src-tauri/engine/src/rm_film_looks.bin
 ai-models/
 
 # ── Local runtime data ───────────────────────────────────────────────────
