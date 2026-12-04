@@ -8,11 +8,19 @@
  * LUTs suggested for the open photo, learned from the LUTs put on photos
  * before (suggestions.ts); then what
  * is on the photo, with a LUT's Strength and a preset's Amount; then the
- * groups: Presets (those that come with the app,
- * RAWmakase's, by group), My presets and My LUTs. Pointing at a look shows it
- * on the photo; a click puts it on, a click on the one on takes it off; the
- * star keeps it in Favourites. In the grid a click puts the look on every
- * selected photo at once, with an Undo in the note that says so.
+ * groups: Camera looks (Camera Look and the Fuji-ish film looks, RAW
+ * renderings: cameraLooks.ts), Presets (those that come with the app,
+ * RAWmakase's, by group), My presets and My LUTs. Each group's head says
+ * whether its looks replace the rendering or go on top. Pointing at a look
+ * shows it on the photo; a click puts it on, a click on the one on takes it
+ * off; the star keeps it in Favourites. In the grid a click puts the look on
+ * every selected photo at once, with an Undo in the note that says so.
+ *
+ * With the list focused, Up and Down step through the looks on screen and
+ * show each on the photo, Enter puts it on as a click does, and Esc puts the
+ * photo back; Left and Right still change the photo. As RAWmakase's Looks
+ * browser (docs/looks-browser-plan.md, v0.11.0), whose tiles, hover and
+ * click this tab already had.
  *
  * Save makes a preset of the open photo's settings (their Configure dialog) or
  * a LUT file of them (the Export tab, set to CUBE). A preset of the user's has
@@ -36,7 +44,7 @@
  * did these separately; the Modern window shows this instead of both.
  */
 
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { ChevronDown, ChevronRight, Download, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react';
@@ -68,7 +76,18 @@ import { useUIStore } from '../../store/useUIStore';
 import { type Adjustments, getActiveTools, INITIAL_ADJUSTMENTS, setToolActive } from '../../utils/adjustments';
 import { type AgKey, useAgTranslation } from '../locales';
 import { leaveCommunity, openCommunity, useCommunity, useCommunityOverPhoto } from './community';
-import { lutKeys } from './filmLookInput';
+import { LUT_OFF, lutKeys } from './filmLookInput';
+import {
+  CAMERA_LOOK,
+  CAMERA_LOOK_OFF,
+  cameraLookOf,
+  cameraLookOnto,
+  fujiGroups,
+  fujiNameOf,
+  fujiRendering,
+  lutSwap,
+} from './cameraLooks';
+import { CameraLookNote } from '../RawToneRendering';
 import { presetAt } from './presetAmount';
 import { lookOf, lookOnto, PROVIDER_LOOK_PATH, providerLookOff } from './providerLook';
 import ProviderLooks, { OnPhotoLook } from './ProviderLooks';
@@ -79,7 +98,7 @@ import { findMasksAgain } from '../selection/findAgain';
 import { type Light, MIN_PICKS, SHOWN, type Suggested, type Suggestion, useSuggested } from './suggestions';
 import { errorReason } from '../../utils/errors';
 
-type Kind = 'preset' | 'lut';
+type Kind = 'preset' | 'lut' | 'camera';
 type Chip = 'all' | 'favourites' | 'presets' | 'luts';
 
 interface Look {
@@ -88,16 +107,31 @@ interface Look {
   kind: Kind;
   lut?: LutEntry;
   preset?: Partial<Adjustments>;
+  /** A camera look: its rendering, which is also its id. */
+  rendering?: string;
   /** A preset of the user's: its record, for their menu. */
   own?: Preset;
 }
+
+/** What a group's looks do to the rendering, said on its head. */
+type Stacking = 'replaces' | 'onTop';
 
 interface Group {
   id: string;
   name: string;
   looks: Look[];
   folders?: Group[];
+  stacking?: Stacking;
+  /** Its head's tooltip. */
+  tip?: string;
+  /** Its own looks above its folders (Camera Look above the Fuji-ish ones). */
+  looksFirst?: boolean;
 }
+
+const STACKING: Record<Stacking, { label: AgKey; tip: AgKey }> = {
+  replaces: { label: 'looksReplaces', tip: 'looksReplacesTip' },
+  onTop: { label: 'looksOnTop', tip: 'looksOnTopTip' },
+};
 
 const CHIPS: { id: Chip; label: AgKey }[] = [
   { id: 'all', label: 'looksAll' },
@@ -106,7 +140,7 @@ const CHIPS: { id: Chip; label: AgKey }[] = [
   { id: 'luts', label: 'looksLuts' },
 ];
 
-const KIND_LABEL: Record<Kind, AgKey> = { preset: 'looksKindPreset', lut: 'looksKindLut' };
+const KIND_LABEL: Record<Kind, AgKey> = { preset: 'looksKindPreset', lut: 'looksKindLut', camera: 'looksKindCamera' };
 
 const LUT_FILES = ['cube', '3dl', 'png', 'jpg', 'jpeg', 'tiff'];
 const PRESET_FILES = ['rrpreset', 'xmp', 'lrtemplate'];
@@ -152,6 +186,8 @@ const lutLook = (entry: LutEntry): Look => ({
   lut: entry,
 });
 
+const cameraLook = (rendering: string, name: string): Look => ({ id: rendering, name, kind: 'camera', rendering });
+
 const presetLook = (preset: Preset): Look => ({
   id: preset.id,
   name: preset.name,
@@ -190,7 +226,10 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
   const adjustments = useEditorStore((s) => s.adjustments);
   const photo = useEditorStore((s) => (editing || overCommunity ? s.selectedImage : null));
   const setEditor = useEditorStore((s) => s.setEditor);
-  const { builtin, luts, libraries, favourites, applied, load, refreshLuts, toggleFavourite, setApplied } = useLooks();
+  const { builtin, luts, libraries, fujiLooks, favourites, applied, load, refreshLuts, toggleFavourite, setApplied } =
+    useLooks();
+  /** Camera looks are RAW renderings: listed for a RAW, or for the grid's selection. */
+  const showCameraLooks = !photo || photo.isRaw === true;
   const regularOff = useProviderLooks(regularLooksAreOff);
   const cancelProviderLook = useProviderLooks((s) => s.cancel);
   const {
@@ -210,7 +249,11 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
   const [modal, setModal] = useState<Modal>(null);
   const [chip, setChip] = useState<Chip>('all');
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState<Set<string>>(() => new Set(['suggested', 'presets', 'mine', 'luts', 'lib:film']));
+  const [open, setOpen] = useState<Set<string>>(
+    () => new Set(['suggested', 'camera', 'camera:colour', 'camera:mono', 'presets', 'mine', 'luts', 'lib:film']),
+  );
+  /** The look the arrows are on, in the list. */
+  const [cursor, setCursor] = useState<string | null>(null);
   const hover = useRef<number | undefined>(undefined);
   const { suggested, lutWentOn, lutCameOff, setLearning, forget } = useSuggested(photo?.path ?? null, !!photo?.isReady);
   /** What the hint says for a moment after a pick, in place of the usual hint. */
@@ -257,12 +300,32 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
 
   const sections = useMemo(() => {
     const mine = userGroups(userItems);
+    // Camera Look, then RAWmakase's Fuji-ish looks, colour and black and white.
+    const fuji = fujiGroups(fujiLooks);
+    const fujiFolder = (id: string, name: string, names: string[]): Group => ({
+      id,
+      name,
+      tip: t('rawToneFujiTip'),
+      looks: names.map((n) => cameraLook(fujiRendering(n), n)),
+    });
+    const camera: Group = {
+      id: 'camera',
+      name: t('looksGroupCamera'),
+      stacking: 'replaces',
+      looksFirst: true,
+      looks: [cameraLook(CAMERA_LOOK, t('looksCameraLook'))],
+      folders: [
+        fujiFolder('camera:colour', t('looksGroupFujiColour'), fuji.colour),
+        fujiFolder('camera:mono', t('looksGroupFujiMono'), fuji.blackAndWhite),
+      ].filter((group) => group.looks.length > 0),
+    };
     // The shipped looks are named with where they come from: these presets are
     // RAWmakase's (resources/presets/rawmakase), the film LUTs spektrafilm's.
     // The user's own stay unnamed, under My presets.
     const presets: Group = {
       id: 'presets',
       name: t('looksGroupPresets'),
+      stacking: 'onTop',
       looks: [],
       folders: builtin
         .map((group) => ({
@@ -277,16 +340,25 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         }))
         .sort(byName),
     };
-    const own: Group = { id: 'mine', name: t('looksGroupMine'), looks: mine.root, folders: mine.folders.sort(byName) };
-    // The film looks are LUTs that come with the app: a folder of LUTs like the user's.
+    const own: Group = {
+      id: 'mine',
+      name: t('looksGroupMine'),
+      stacking: 'onTop',
+      looks: mine.root,
+      folders: mine.folders.sort(byName),
+    };
+    // The film looks are LUTs that come with the app: a folder of LUTs like the
+    // user's, but one that replaces the rendering (cameraLooks.ts).
     const lutGroup: Group = {
       id: 'luts',
       name: t('looksGroupLuts'),
+      stacking: 'onTop',
       looks: [],
       folders: [
         {
           id: 'lib:film',
           name: t('looksGroupFilm'),
+          stacking: 'replaces' as const,
           looks: luts
             .filter((l) => l.isBuiltIn)
             .map(lutLook)
@@ -308,13 +380,15 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         .filter((group) => group.looks.length > 0)
         .sort(byName),
     };
-    return { presets, own, lutGroup };
-  }, [builtin, luts, libraries, userItems, t]);
+    return { camera, presets, own, lutGroup };
+  }, [builtin, luts, libraries, userItems, fujiLooks, t]);
 
   const everyLook = useMemo(() => {
     const flat = (g: Group): Look[] => [...g.looks, ...(g.folders ?? []).flatMap(flat)];
-    return [sections.presets, sections.own, sections.lutGroup].flatMap(flat);
-  }, [sections]);
+    return [...(showCameraLooks ? [sections.camera] : []), sections.presets, sections.own, sections.lutGroup].flatMap(
+      flat,
+    );
+  }, [sections, showCameraLooks]);
 
   // A picked look that was moved away or deleted drops out on its own.
   const pickedLooks = useMemo(() => everyLook.filter((l) => picked.includes(l.id)), [everyLook, picked]);
@@ -335,7 +409,14 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
 
   // ------------------------------------------------------------- actions
 
-  const isOn = (look: Look) => (look.lut ? adjustments.lutPath === look.lut.path : onPhoto?.id === look.id);
+  /** The camera look on the open RAW; in the grid none is. */
+  const lookOn = photo?.isRaw ? cameraLookOf(adjustments) : null;
+  const isOn = (look: Look) =>
+    look.rendering
+      ? lookOn === look.rendering
+      : look.lut
+        ? adjustments.lutPath === look.lut.path
+        : onPhoto?.id === look.id;
 
   /** Back to the photo as it is: the pointer has left the list, or a look was clicked. */
   const stopPreview = () => {
@@ -356,9 +437,16 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     window.clearTimeout(hover.current);
     hover.current = window.setTimeout(() => {
       const now = useEditorStore.getState().adjustments;
-      if (look.lut) {
+      if (look.rendering) {
+        setEditor({ previewOverride: { ...now, ...cameraLookOnto(now, look.rendering) } });
+      } else if (look.lut) {
         setEditor({
-          previewOverride: { ...now, ...providerLookOff(now), ...lutKeys(look.lut.path, look.lut.isBuiltIn) },
+          previewOverride: {
+            ...now,
+            ...providerLookOff(now),
+            ...lutSwap(now, look.lut.isBuiltIn),
+            ...lutKeys(look.lut.path, look.lut.isBuiltIn),
+          },
         });
       } else if (look.preset) {
         const preset = withoutOutlines(look.preset, asksOf(look.preset.masks));
@@ -375,6 +463,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
       setAdjustments((prev: Adjustments) => ({
         ...prev,
         ...providerLookOff(prev),
+        ...lutSwap(prev, lut.isBuiltIn),
         ...lutKeys(lut.path, lut.isBuiltIn),
         lutSize: size,
         lutIntensity: 100,
@@ -388,18 +477,17 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
 
   const clearLut = () => {
     if (photo) cancelProviderLook(photo.path);
-    setAdjustments((prev: Adjustments) => ({
-      ...prev,
-      ...providerLookOff(prev),
-      lutPath: null,
-      lutName: null,
-      lutData: null,
-      lutSize: 0,
-      lutIntensity: 100,
-      lutIsSceneReferred: false,
-    }));
+    setAdjustments((prev: Adjustments) => ({ ...prev, ...providerLookOff(prev), ...LUT_OFF }));
     tellPick(lutCameOff(), 'looksSuggestForgotOne');
   };
+
+  /** A camera look onto the open photo, in place of a film LUT or provider look that would hide it. */
+  const putOnCameraLook = (rendering: string) => {
+    if (photo) cancelProviderLook(photo.path);
+    setAdjustments((prev: Adjustments) => ({ ...prev, ...cameraLookOnto(prev, rendering) }));
+  };
+
+  const takeOffCameraLook = () => setAdjustments((prev: Adjustments) => ({ ...prev, ...CAMERA_LOOK_OFF }));
 
   /** Say in the hint that a pick was remembered or forgotten, while learning. */
   const tellPick = (answer: Promise<Suggested | null>, key: AgKey) =>
@@ -428,12 +516,23 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     }
     try {
       let changes: Partial<Adjustments>;
+      /** What the look writes on a photo that has `was`. */
+      let onto: (was: Partial<Adjustments>) => Partial<Adjustments>;
       const asks = asksOf(look.preset?.masks);
-      if (look.lut) {
+      if (look.rendering) {
+        const rendering = look.rendering;
+        changes = {};
+        onto = (was) => cameraLookOnto(was, rendering);
+      } else if (look.lut) {
+        const film = look.lut.isBuiltIn;
         const { size } = await invoke<{ size: number }>('load_and_parse_lut', { path: look.lut.path });
-        changes = { ...lutKeys(look.lut.path, look.lut.isBuiltIn), lutSize: size, lutIntensity: 100 };
+        const lut = { ...lutKeys(look.lut.path, film), lutSize: size, lutIntensity: 100 };
+        changes = lut;
+        onto = (was) => ({ ...lookOnto(was, lut), ...lutSwap(was, film) });
       } else if (look.preset) {
-        changes = withoutOutlines(look.preset, asks);
+        const preset = withoutOutlines(look.preset, asks);
+        changes = preset;
+        onto = (was) => lookOnto(was, preset);
       } else return;
       const before = await Promise.all(
         paths.map(async (path) => {
@@ -441,7 +540,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
             () => null,
           );
           const was = meta?.adjustments ?? {};
-          const own = lookOnto(was, changes);
+          const own = onto(was);
           const keys = Object.keys(own) as (keyof Adjustments)[];
           return {
             path,
@@ -495,6 +594,11 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     stopPreview();
     if (!photo) {
       applyToSelection(look);
+      return;
+    }
+    if (look.rendering) {
+      if (isOn(look)) takeOffCameraLook();
+      else putOnCameraLook(look.rendering);
       return;
     }
     if (look.lut) {
@@ -610,7 +714,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         },
       );
     }
-    if ((!own && look.preset) || look.lut?.isBuiltIn) {
+    if ((!own && look.preset) || look.lut?.isBuiltIn || look.rendering) {
       options.push({ type: OPTION_SEPARATOR }, { label: t('looksComesWithApp'), disabled: true });
     }
     if (look.lut && !look.lut.isBuiltIn) {
@@ -933,18 +1037,21 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
       ? [sections.presets, sections.own]
       : chip === 'luts'
         ? [sections.lutGroup]
-        : [sections.presets, sections.own, sections.lutGroup];
+        : [...(showCameraLooks ? [sections.camera] : []), sections.presets, sections.own, sections.lutGroup];
 
   // What is on screen, in its order: swatches only for these (a group asks for
-  // its own when it opens), and Shift picks a run of them.
+  // its own when it opens), Shift picks a run of them and the arrows step through them.
   const visible = flatList
     ? shownFlat
-    : shownSections.flatMap((section) =>
-        open.has(section.id)
-          ? [...(section.folders ?? []).flatMap((f) => (open.has(f.id) ? f.looks : [])), ...section.looks]
-          : [],
-      );
-  const onPhotoLooks = everyLook.filter((l) => l.id === adjustments.lutPath || l.id === onPhoto?.id);
+    : shownSections.flatMap((section) => {
+        if (!open.has(section.id)) return [];
+        const inFolders = (section.folders ?? []).flatMap((f) => (open.has(f.id) ? f.looks : []));
+        return section.looksFirst ? [...section.looks, ...inFolders] : [...inFolders, ...section.looks];
+      });
+  const onPhotoLooks = everyLook.filter(
+    (l) => l.id === adjustments.lutPath || l.id === onPhoto?.id || (!!lookOn && l.id === lookOn),
+  );
+  const cameraLookOn = lookOn ? everyLook.find((l) => l.id === lookOn) : undefined;
   // Suggested for this photo: the LUTs it still has, under the list's header
   // and above what is on the photo, so they stay put while one is tried.
   const showSuggested = !!photo && !!suggested && !flatList && chip !== 'presets';
@@ -976,6 +1083,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     if (!adding && !event.shiftKey) {
       setPicked([]);
       anchor.current = look.id;
+      setCursor(look.id);
       choose(look);
       return;
     }
@@ -993,11 +1101,54 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     anchor.current = look.id;
   };
 
+  /**
+   * The list's keys: Up and Down step through the looks on screen and show
+   * each on the photo (the one on shows the photo as it is), Enter puts it
+   * on or takes it off as a click does, Esc puts the photo back. The keys used
+   * stop here, so the photo does not zoom as well; Left and Right go on to
+   * change the photo.
+   */
+  const listKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) return;
+    const used = () => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const at = visible.findIndex((l) => l.id === cursor);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      used();
+      if (visible.length === 0) return;
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const next =
+        visible[at === -1 ? (step > 0 ? 0 : visible.length - 1) : Math.min(visible.length - 1, Math.max(0, at + step))];
+      setCursor(next.id);
+      [...event.currentTarget.querySelectorAll<HTMLElement>('[data-look]')]
+        .find((el) => el.dataset.look === next.id)
+        ?.scrollIntoView({ block: 'nearest' });
+      if (isOn(next)) stopPreview();
+      else startPreview(next);
+    } else if (event.key === 'Enter' && at !== -1) {
+      used();
+      anchor.current = visible[at].id;
+      choose(visible[at]);
+    } else if (event.key === 'Escape' && !anyPicked) {
+      // Only a preview on screen keeps Esc here; otherwise it does what it does anywhere.
+      if (useEditorStore.getState().previewOverride) used();
+      stopPreview();
+    }
+  };
+
   /** A look's row; a suggested one says why under its name. */
   const row = (look: Look, showKind = false, why?: string) => (
     <div
       key={look.id}
-      className={clsx('agm-look', isOn(look) && 'agm-on', picked.includes(look.id) && 'agm-picked')}
+      data-look={look.id}
+      className={clsx(
+        'agm-look',
+        isOn(look) && 'agm-on',
+        picked.includes(look.id) && 'agm-picked',
+        cursor === look.id && 'agm-cursor',
+      )}
       onClick={(e) => click(e, look)}
       onMouseEnter={() => startPreview(look)}
       onMouseLeave={leaveLook}
@@ -1034,9 +1185,15 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
       className={folder ? 'agm-look-folder' : 'agm-sec-head'}
       onClick={() => toggle(group.id)}
       onContextMenu={(e) => groupMenu(e, group)}
+      data-tooltip={group.tip}
     >
       {open.has(group.id) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
       <span className="min-w-0 truncate">{group.name}</span>
+      {group.stacking && (
+        <span className="agm-stacking" data-tooltip={t(STACKING[group.stacking].tip)}>
+          {t(STACKING[group.stacking].label)}
+        </span>
+      )}
       <span className="agm-count">{count}</span>
     </div>
   );
@@ -1141,9 +1298,32 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         </div>
       )}
 
-      {photo && (lutOn || adjustments.lutPath || onPhoto) && (
+      {photo && (lutOn || adjustments.lutPath || onPhoto || lookOn) && (
         <div className="agm-onphoto">
           <div className="agm-sec-head">{t('looksOnPhoto')}</div>
+          {lookOn && (
+            <div className="agm-onphoto-item">
+              <div className="agm-look agm-on">
+                <span
+                  className="agm-swatch"
+                  style={swatches[lookOn] ? { backgroundImage: `url(${swatches[lookOn]})` } : undefined}
+                />
+                <span className="agm-look-name">
+                  {cameraLookOn?.name ?? fujiNameOf(lookOn) ?? t('looksCameraLook')}
+                </span>
+                <span className="agm-kind">{t('looksKindCamera')}</span>
+                <button className="agm-btn" onClick={takeOffCameraLook} data-tooltip={t('looksTakeOff')}>
+                  <X size={12} />
+                </button>
+              </div>
+              {lookOn === CAMERA_LOOK && <CameraLookNote path={photo.path} />}
+              {fujiNameOf(lookOn) !== null && (
+                <p className="text-xs text-text-secondary" data-tooltip={t('rawToneFujiTip')}>
+                  {t('rawToneFujiNote')}
+                </p>
+              )}
+            </div>
+          )}
           {adjustments.lutPath === PROVIDER_LOOK_PATH && (
             <OnPhotoLook
               photo={photo.path}
@@ -1209,7 +1389,14 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         </div>
       )}
 
-      <div className={clsx('agm-looks-list', regularOff && 'agm-looks-off')} onMouseLeave={stopPreview}>
+      <div
+        className={clsx('agm-looks-list', regularOff && 'agm-looks-off')}
+        onMouseLeave={stopPreview}
+        tabIndex={regularOff ? -1 : 0}
+        aria-label={t('looksList')}
+        onKeyDown={listKeys}
+        onBlur={stopPreview}
+      >
         {flatList ? (
           shownFlat.length ? (
             shownFlat.map((look) => row(look, true))
@@ -1224,13 +1411,14 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
               {groupHead(section, countOf(section))}
               {open.has(section.id) && (
                 <>
+                  {section.looksFirst && section.looks.map((l) => row(l))}
                   {(section.folders ?? []).map((folder) => (
                     <div key={folder.id}>
                       {groupHead(folder, folder.looks.length, true)}
                       {open.has(folder.id) && <div className="agm-look-inner">{folder.looks.map((l) => row(l))}</div>}
                     </div>
                   ))}
-                  {section.looks.map((l) => row(l))}
+                  {!section.looksFirst && section.looks.map((l) => row(l))}
                 </>
               )}
             </div>
@@ -1304,11 +1492,15 @@ function inChip(look: Look, chip: Chip): boolean {
   return true;
 }
 
+/** What a swatch renders a preset or a camera look with, over the app's defaults. */
+const swatchEdit = (look: Look): Partial<Adjustments> | null =>
+  look.rendering ? cameraLookOnto({}, look.rendering) : (look.preset ?? null);
+
 /**
  * Swatches for the looks in open groups, on the open photo: LUTs through their
- * generate_lut_previews in one call, presets one at a time through their
- * generate_preset_preview, as today's presets panel does, on the app's
- * defaults. Kept for the photo until another one opens.
+ * generate_lut_previews in one call, presets and camera looks one at a time
+ * through their generate_preset_preview, as today's presets panel does, on the
+ * app's defaults. Kept for the photo until another one opens.
  */
 function useSwatches(looks: Look[], photoPath: string | null, ready: boolean) {
   const [swatches, setSwatches] = useState<Record<string, string>>({});
@@ -1331,7 +1523,7 @@ function useSwatches(looks: Look[], photoPath: string | null, ready: boolean) {
     if (!photoPath || !ready) return;
     const path = photoPath;
     const luts = looks.filter((l) => l.lut && !asked.current.has(l.id));
-    const presets = looks.filter((l) => l.preset && !asked.current.has(l.id));
+    const presets = looks.filter((l) => swatchEdit(l) && !asked.current.has(l.id));
     luts.forEach((l) => asked.current.add(l.id));
     if (luts.length) {
       invoke<{ path: string; thumb: string | null }[]>('generate_lut_previews', {
@@ -1355,7 +1547,7 @@ function useSwatches(looks: Look[], photoPath: string | null, ready: boolean) {
         asked.current.add(look.id);
         try {
           const bytes: Uint8Array = await invoke('generate_preset_preview', {
-            jsAdjustments: { ...INITIAL_ADJUSTMENTS, ...look.preset },
+            jsAdjustments: { ...INITIAL_ADJUSTMENTS, ...swatchEdit(look) },
           });
           if (forPhoto.current !== path) return;
           const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }));

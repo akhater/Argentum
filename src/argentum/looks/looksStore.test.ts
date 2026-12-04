@@ -6,6 +6,7 @@ let favouritesRead: () => Promise<string[]>;
 vi.mock('../ag', () => ({
   ag: vi.fn(async (name: string, args: { ids?: string[] }) => {
     if (name === 'builtin_presets') return [];
+    if (name === 'fuji_looks') return ['Provia-ish', 'Acros-ish'];
     if (name === 'looks_favourites') return favouritesRead();
     if (name === 'set_looks_favourites') writes.push(args.ids);
     return null;
@@ -33,5 +34,14 @@ describe('starred looks', () => {
     await useLooks.getState().load();
     useLooks.getState().toggleFavourite('fuji-classic-chrome');
     expect(writes).toEqual([['kodak-portra', 'fuji-classic-chrome']]);
+  });
+});
+
+describe('the camera looks', () => {
+  it('list the Fuji-ish names the app has, in its order', async () => {
+    favouritesRead = async () => [];
+    useLooks.setState({ loaded: false, fujiLooks: [] });
+    await useLooks.getState().load();
+    expect(useLooks.getState().fujiLooks).toEqual(['Provia-ish', 'Acros-ish']);
   });
 });
