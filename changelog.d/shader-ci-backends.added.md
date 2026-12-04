@@ -1,1 +1,0 @@
-- CI runs the shaders on OpenGL (Mesa llvmpipe), Vulkan (Mesa lavapipe) and Metal as well as DirectX 12: `dx12.yml` is now `shaders.yml`, one job per runner, and each job fails if a backend it should have did not run. Taken from RapidRAW's shader CI (`.github/workflows/shaders.yml`, ec60abc3).
