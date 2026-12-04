@@ -1,1 +1,0 @@
-- Esc or a right-click with the white balance picker, the relight lights, the centre marker or straighten on now puts that tool away, instead of leaving the editor or opening the menu. From RapidRAW `4d52ecd4` (`src/store/useEditorStore.ts`, `src/hooks/useKeyboardShortcuts.ts`, `src/components/panel/Editor.tsx`).

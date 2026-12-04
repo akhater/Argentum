@@ -1,1 +1,0 @@
-- On Linux and macOS a failed file operation no longer says "Permission denied." for an input/output error (a card pulled out mid-copy), nor "The disk is full." when a folder is not empty: the plain sentences read an os error's number only as the platform that gave it means it. Windows' numbers still match its messages in any language.

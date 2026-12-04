@@ -32,6 +32,23 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.49.1',
+    date: '2026-12-04',
+    notes: [
+      'New: 20 Fuji-ish film looks under RAW > Rendering (Provia, Velvia, Classic Chrome, Classic Neg, Eterna, Acros and more), plus two Fuji-style grain presets.',
+      "Shadows and Highlights in new edits now behave like Lightroom's. Existing edits keep their look.",
+      'Windows: AI Denoise runs on the graphics card, about 3 times faster, with the same result.',
+      'AI Denoise no longer leaves a faint grid pattern or a colour cast in dark areas.',
+      'HDR HEIF/HIF photos, EXR, Radiance HDR and 32-bit TIFF files open with their real tones instead of being refused or washed out.',
+      'Colours: the preview is no longer converted twice with Windows HDR on, and wide-gamut Macs show true colours.',
+      'Exports use much less memory, with the same pixels.',
+      'Crop keeps exactly where you left it; Esc or a right-click puts a picker away; one-photo export fills in the file name template.',
+      'Clearer error messages, and generated photos save on exFAT and network drives.',
+      "Windows: no more crash when another app's graphics compiler is on the system path.",
+      'Removed: albums, AI tagging and the Cull views, which could not be reached from the window (Shoebox does these). Your tags, ratings and flags stay.',
+    ],
+  },
+  {
     version: '26.48.2',
     date: '2026-11-24',
     notes: ['Fixes 26.48.1 closing itself half a second after its window opened.'],

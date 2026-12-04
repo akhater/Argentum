@@ -1,1 +1,0 @@
-- The Cull compare view and the List view. Neither could be opened from the interface; a settings file that still asks for one opens the grid. The Cull dialog (right-click) stays.

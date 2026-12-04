@@ -1,1 +1,0 @@
-- Error messages say what went wrong in plain words when the cause is a common one: out of GPU memory, permission denied, a missing file or folder, a full disk, or no internet connection. Other errors show their first line only. From RapidRAW `8e84c0aa` (`src/utils/errors.ts`), through the existing messages.

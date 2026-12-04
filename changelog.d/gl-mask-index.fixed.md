@@ -1,1 +1,0 @@
-- On the OpenGL fallback (computers with no Vulkan or DirectX 12), the tone curve lookups no longer read past the 32 mask slots, which left the photo black there. Nothing changes on Vulkan, DirectX 12 or Metal. From RapidRAW `4a11c30b` (`src-tauri/src/shaders/shader.wgsl`).
