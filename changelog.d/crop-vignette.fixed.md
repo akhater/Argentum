@@ -1,1 +1,0 @@
-- The Crop view showed lens vignetting correction at 40% (80% for JPEGs) of its strength, so the photo seemed to get it twice when you returned to editing. Crop now shows the same correction as the editor and the export ([#529](https://github.com/akhater/Argentum/issues/529)). The same damping was removed in RapidRAW `f9d95eaa7` (`src-tauri/src/lib.rs`).

@@ -1,1 +1,0 @@
-- A Deflate-compressed floating-point DNG stored without a predictor, or in strips, no longer crashes the decode, and a damaged one fails with an error instead of a crash. Our rawler fork follows dnglab `e8f03dbac` (`rawler/src/decompressors/deflate.rs`, `rawler/src/decoders/mod.rs`) in fork commit `4b9df773`.

@@ -32,6 +32,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.49.3',
+    date: '2026-12-05',
+    notes: [
+      'Crop no longer makes lens vignetting correction look doubled: it shows the same correction as the editor and the export.',
+      'New edits crop lens corrections exactly: no extra zoom on barrel lenses, no black slivers at the edges. Existing edits keep their framing.',
+      'Undo, Crop, masks, Clone and Heal, keyboard shortcuts and tooltips behave as expected in many small cases where they did not.',
+      'Safer saving when several things write a photo edit at once, and fewer hangs with big folders, slow drives and failed previews.',
+      'Exports from TIFF keep their EXIF; float RAWs, DNG vignetting and HEIC photos render more faithfully.',
+      'Argentum no longer stops at start with "the requested resource is in use" after a run that was closed abruptly.',
+    ],
+  },
+  {
     version: '26.49.2',
     date: '2026-12-04',
     notes: [
