@@ -1040,6 +1040,30 @@ mod tests {
         ));
     }
 
+    // RAWmakase c084fa2a: crates/rawmakase-decode/src/raster.rs
+    // (`a_heic_with_alpha_is_shown_over_black`)
+    /// A HEIC with alpha (an auxiliary image) is read by its size; on macOS it
+    /// is decoded composited over black, a transparent one as black rather
+    /// than refused as a decode that drew nothing.
+    #[test]
+    fn a_heic_with_alpha_is_shown_over_black() {
+        for name in ["transparent.heic", "half-alpha.heic"] {
+            let header = Header::read(&fixture(name)).unwrap();
+            assert_eq!((header.crop.width, header.crop.height), (16, 12), "{name}");
+        }
+        if cfg!(target_os = "macos") {
+            let open = |name| decode(&fixture(name), Rule::LATEST, Purpose::Open).unwrap();
+            let image = open("transparent.heic");
+            assert!(corners(&image).iter().all(|c| near(*c, [0; 3])));
+            let image = open("half-alpha.heic");
+            assert!(
+                near(at(&image, 8, 6), [128, 0, 0]),
+                "{:?}",
+                at(&image, 8, 6)
+            );
+        }
+    }
+
     /// Every sample HEIC, iPhone grids included, still opens: what they mark
     /// essential (hvcC, irot, imir, clap) is read.
     #[test]
