@@ -1140,7 +1140,9 @@ export default function MasksPanel() {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.2, ease: 'easeOut' }}
-                    className="flex-1 min-h-0"
+                    // RapidRAW b6365892b: src/components/panel/right/MasksPanel.tsx
+                    // Grows with its sections; squeezed, they spilled over the panel's bottom padding.
+                    className="grow shrink-0"
                   >
                     <Text variant={TextVariants.heading} className="mb-2">
                       {t('editor.masks.maskAdjustmentsTitle')}
