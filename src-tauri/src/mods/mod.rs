@@ -140,6 +140,7 @@ pub mod mask_feather;
 #[cfg(test)]
 pub mod mem_probe;
 pub mod memory;
+pub mod merge_results;
 pub mod mirror;
 pub mod model_catalog;
 pub mod model_download;

@@ -1417,6 +1417,7 @@ async fn merge_hdr(
     }
 
     let hdr_result_handle = state.hdr_result.clone();
+    let started = crate::mods::merge_results::generation();
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
     let mut frames = load_hdr_frames(&paths, &app_handle, &settings)?;
@@ -1448,7 +1449,10 @@ async fn merge_hdr(
 
     let _ = app_handle.emit("hdr-progress", "Creating preview...");
 
-    *hdr_result_handle.lock().unwrap() = Some(hdr_merged);
+    // Closed without saving meanwhile: nothing to keep or show.
+    if !crate::mods::merge_results::store_if_current(&hdr_result_handle, started, hdr_merged) {
+        return Ok(());
+    }
 
     let _ = app_handle.emit(
         "hdr-complete",
@@ -2385,6 +2389,7 @@ fn run_app() {
             save_collage,
             merge_hdr,
             save_hdr,
+            mods::merge_results::discard_merge_results,
             lut_processing::load_and_parse_lut,
             lut_processing::list_luts,
             lut_processing::list_lut_libraries,

@@ -49,6 +49,7 @@ export enum Invokes {
   CreateFolder = 'create_folder',
   CreateVirtualCopy = 'create_virtual_copy',
   DeleteFolder = 'delete_folder',
+  DiscardMergeResults = 'discard_merge_results',
   DuplicateFile = 'duplicate_file',
   EstimateExportSizes = 'estimate_export_sizes',
   ExportImages = 'export_images',
