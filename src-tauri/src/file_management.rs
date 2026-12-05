@@ -2367,15 +2367,17 @@ pub async fn reset_adjustments_for_paths(
     paths: Vec<String>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
+    // RapidRAW ad1dc9b9: src-tauri/src/library/sidecars.rs. Returns once every
+    // sidecar is reset, so a caller that reads one back sees the reset.
     tauri::async_runtime::spawn_blocking(move || {
         update_sidecars_and_thumbnails(paths, app_handle, |_, sidecar_path| {
             let mut metadata = crate::exif_processing::try_load_sidecar(sidecar_path)?;
             metadata.adjustments = default_adjustments();
             Ok(metadata)
         });
-    });
-
-    Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 // RapidRAW cabc73a4: src-tauri/src/file_management.rs. Each photo's thumbnail
