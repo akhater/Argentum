@@ -28,6 +28,7 @@ import {
   type ZoomView,
 } from '../argentum/zoomScale';
 import { errorReason } from '../utils/errors';
+import { dialogHasKeys } from '../argentum/modalGate';
 
 interface KeyboardShortcutsProps {
   sortedImageList: Array<ImageFile>;
@@ -639,18 +640,9 @@ export const useKeyboardShortcuts = ({
     const handleKeyDown = (event: KeyboardEvent) => {
       const state = getStoreState();
 
-      const isModalOpen =
-        state.ui.isCreateFolderModalOpen ||
-        state.ui.isRenameFolderModalOpen ||
-        state.ui.isRenameFileModalOpen ||
-        state.ui.isCopyPasteSettingsModalOpen ||
-        state.ui.confirmModalState.isOpen ||
-        state.ui.panoramaModalState.isOpen ||
-        state.ui.collageModalState.isOpen ||
-        state.ui.denoiseModalState.isOpen ||
-        state.ui.negativeModalState.isOpen;
-
-      if (isModalOpen) return;
+      // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts. Every open dialog counts itself
+      // (argentum/modalGate.ts), HDR, Focus Stack and Configure Preset included.
+      if (dialogHasKeys(state.ui.openModals)) return;
 
       if (state.ui.isSettingsOpen) {
         if (event.code === 'Escape') {

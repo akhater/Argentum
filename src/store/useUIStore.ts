@@ -134,6 +134,8 @@ export interface UIState {
   negativeModalState: NegativeConversionModalState;
   denoiseModalState: DenoiseModalState;
   collageModalState: CollageModalState;
+  /** Dialogs open now, each counted by its own useModalGate (argentum/modalGate.ts): shortcuts wait while any is. */
+  openModals: number;
 
   setUI: (updater: Partial<UIState> | ((state: UIState) => Partial<UIState>)) => void;
   setPanel: (panel: Panel | null) => void;
@@ -208,6 +210,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     isRaw: false,
   },
   collageModalState: { isOpen: false, sourceImages: [] },
+  openModals: 0,
 
   setUI: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
 

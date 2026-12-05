@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface FolderModalProps {
   isOpen: boolean;
@@ -20,6 +21,8 @@ export default function CreateFolderModal({
   placeholder,
   buttonText,
 }: FolderModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/CreateFolderModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
   const [name, setName] = useState('');
   const [isMounted, setIsMounted] = useState(false);

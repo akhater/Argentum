@@ -24,6 +24,7 @@ import { LAYOUTS, type Layout, type LayoutDefinition } from '../../utils/Collage
 import Text from '../ui/Text';
 import { normalizeHexColor, useParsedTextField } from '../ui/ColorField';
 import { TextVariants } from '../../types/typography';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface CollageModalProps {
   isOpen: boolean;
@@ -57,6 +58,8 @@ const INITIAL_SPACING = 15;
 const INITIAL_BORDER_RADIUS = 0;
 
 export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: CollageModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/CollageModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
 
   const ASPECT_RATIO_PRESETS: AspectRatioPreset[] = useMemo(

@@ -12,6 +12,7 @@ import Text from '../ui/Text';
 import { createBlobUrlSlot } from '../../argentum/objectUrl';
 import { TextColors, TextVariants } from '../../types/typography';
 import { AG_EVENTS } from '../../argentum/ag.generated';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface NegativeParams {
   red_weight: number;
@@ -42,6 +43,8 @@ export default function NegativeConversionModal({
   targetPaths,
   onSave,
 }: NegativeConversionModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/NegativeConversionModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
   const [params, setParams] = useState<NegativeParams>(DEFAULT_PARAMS);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);

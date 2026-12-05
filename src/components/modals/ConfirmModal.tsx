@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import Button from '../ui/Button';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface ConfirmModalProps {
   cancelText?: string;
@@ -29,6 +30,8 @@ export default function ConfirmModal({
   onConfirm,
   title,
 }: ConfirmModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/ConfirmModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
   const [isMounted, setIsMounted] = useState(false);
   const [show, setShow] = useState(false);

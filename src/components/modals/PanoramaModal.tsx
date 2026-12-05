@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import Button from '../ui/Button';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface PanoramaModalProps {
   error: string | null;
@@ -33,6 +34,8 @@ export default function PanoramaModal({
   onStitch,
   progressMessage,
 }: PanoramaModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/PanoramaModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
   const [isMounted, setIsMounted] = useState(false);
   const [show, setShow] = useState(false);

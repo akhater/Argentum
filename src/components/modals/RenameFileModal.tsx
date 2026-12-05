@@ -4,6 +4,7 @@ import { FILENAME_VARIABLES, isUniqueFilenameTemplate } from '../ui/ExportImport
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
 import { fileNameOf } from '../../argentum/paths';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface RenameFileModalProps {
   filesToRename: Array<string>;
@@ -13,6 +14,8 @@ interface RenameFileModalProps {
 }
 
 export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave }: RenameFileModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/RenameFileModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
   const [nameTemplate, setNameTemplate] = useState('');
   const [isMounted, setIsMounted] = useState(false);
