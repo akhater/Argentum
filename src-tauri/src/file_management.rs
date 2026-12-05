@@ -1708,9 +1708,7 @@ pub fn update_thumbnail_queue(
 
     queue.retain(|p| !seen.contains(p));
 
-    while queue.len() + unique_paths.len() > 500 {
-        queue.pop_front();
-    }
+    crate::mods::thumbnail_queue::make_room(&mut queue, &mut unique_paths);
 
     if state
         .thumbnail_manager
