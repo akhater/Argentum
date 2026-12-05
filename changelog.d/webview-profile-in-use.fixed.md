@@ -1,0 +1,1 @@
+- Argentum no longer stops at start with "Failed to build window ... The requested resource is in use" when its WebView2 profile folder is briefly held, for example by WebView2 processes left behind by a run that was closed abruptly. It closes those leftover processes (only the ones on Argentum's own profile) and builds the window again, up to five times.
