@@ -1,32 +1,68 @@
 name: 'Release: Build & Package App'
 
-# The only definition of the eight desktop builds. Creating a release runs it and attaches every
-# installer; run it by hand from the Actions tab to build them all without a release (each
-# build's files are kept as an artifact for 7 days). Fast checks run on every push in lint.yml,
-# app.yml and engine.yml.
+# The only definition of the eight desktop builds.
+#
+# A release is created as a draft (docs/RELEASING.md step 5), then this workflow is run with its
+# tag: it builds every installer into the draft, launches the Windows build
+# (scripts/launch-check.mjs), writes the Download table and only then publishes the release. A
+# build that fails, or crashes at start, leaves the release a draft that no one can download.
+# GitHub runs no workflow when a draft is created, so the run is started by hand:
+#
+#   gh workflow run release.yml -f tag=<version>
+#
+# Run with no tag, it builds them all without a release (each build's files are kept as an
+# artifact for 7 days). Fast checks run on every push in lint.yml, app.yml and engine.yml.
 on:
-  release:
-    types: [created]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Draft release to build, check and publish (e.g. 26.49.4). Empty: build only.'
+        required: false
+        default: ''
+
+# One run per release at a time: a second run on the same draft waits for the first.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.run_id }}
 
 # Read-only by default; the jobs that write to the release say so.
 permissions:
   contents: read
 
 jobs:
+  # The draft to build into and the commit it was created on (scripts/release-draft.mjs). With no
+  # tag, the commit this run started on and no release.
+  draft:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.find.outputs.id }}
+      sha: ${{ steps.find.outputs.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Draft release for this tag
+        id: find
+        if: inputs.tag != ''
+        run: node scripts/release-draft.mjs "$TAG"
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
   # The compatibility corpus has this version's folder and snapshot (docs/RELEASING.md step 2).
   # Nothing is built without them: a forgotten step stops here, before any installer.
   corpus:
+    needs: draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.draft.outputs.sha }}
       - name: Corpus folder for this version
         run: node scripts/check-compat-corpus.mjs "$TAG"
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag }}
 
   release:
-    needs: corpus
+    needs: [draft, corpus]
     strategy:
       fail-fast: false
       matrix:
@@ -61,7 +97,8 @@ jobs:
             bundles: 'deb,rpm'
     uses: ./.github/workflows/build.yml
     with:
-      release-id: ${{ github.event.release.id }}
+      release-id: ${{ needs.draft.outputs.id }}
+      ref: ${{ needs.draft.outputs.sha }}
       platform: ${{ matrix.platform }}
       target: ${{ matrix.target }}
       asset-name-pattern: '[name]_v[version]_[platform]_[arch][ext]'
@@ -71,12 +108,12 @@ jobs:
     permissions:
       contents: write
 
-  # Once every installer is attached, the notes open with the Download table
-  # (scripts/release-downloads.mjs). A failed build skips this, so a release
-  # never links a file that is not there.
+  # Once every installer is attached and the Windows build has started, the draft's notes open
+  # with the Download table (scripts/release-downloads.mjs). A failed build or launch check skips
+  # this and everything after it, so the release stays a draft.
   downloads:
     needs: release
-    if: github.event_name == 'release'
+    if: inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -85,16 +122,31 @@ jobs:
       - name: Download table
         run: node scripts/release-downloads.mjs "$TAG"
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-  # Once the installers are attached, each issue labelled "fixed: next release" whose fix this
+  # Publishing creates the tag on the draft's commit and makes the release and its files public.
+  publish:
+    needs: downloads
+    if: inputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release
+        run: gh release edit "$TAG" --draft=false
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  # Once the release is published, each issue labelled "fixed: next release" whose fix this
   # release contains is closed with a link to it (scripts/release-issues.mjs). A pre-release
   # closes nothing; issues.yml's Run workflow closes the ones a release missed.
   issues:
-    needs: downloads
-    if: github.event_name == 'release'
+    needs: publish
+    if: inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -104,22 +156,23 @@ jobs:
       - name: Close the issues this release fixed
         run: node scripts/release-issues.mjs released "$TAG"
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
   # Each installer against the same file of the release before: one that grew by more than 3%
   # fails this job until the notes say why, in a line starting "Installer size:"; then re-run it
-  # (scripts/installer-size.mjs). North star 7: installer size is the smoke alarm.
+  # (scripts/installer-size.mjs). North star 7: installer size is the smoke alarm. It runs once
+  # the release is published: it finds the release before by publication date.
   installer-size:
-    needs: release
-    if: github.event_name == 'release'
+    needs: publish
+    if: inputs.tag != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Installer size against the last release
         run: node scripts/installer-size.mjs "$TAG"
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

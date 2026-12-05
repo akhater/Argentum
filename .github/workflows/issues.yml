@@ -2,7 +2,7 @@ name: Issues close at release
 
 # Issues close when a release has their fix, not when the fix merges (scripts/release-issues.mjs).
 # A PR merged into main reopens each issue it closed ("Fixes #N") and labels it
-# "fixed: next release"; release.yml closes them once a release's installers are attached.
+# "fixed: next release"; release.yml closes them once it has published a release.
 # Run it by hand with a tag to close the issues a release missed. Not a required check.
 # It runs on the push a merge makes, not on pull_request_target: GitHub blocks that event
 # on public repositories by default, and the run then fails before any job starts.
