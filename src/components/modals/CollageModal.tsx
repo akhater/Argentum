@@ -22,7 +22,9 @@ import Switch from '../ui/Switch';
 import clsx from 'clsx';
 import { LAYOUTS, type Layout, type LayoutDefinition } from '../../utils/CollageVariants';
 import Text from '../ui/Text';
+import { normalizeHexColor, useParsedTextField } from '../ui/ColorField';
 import { TextVariants } from '../../types/typography';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface CollageModalProps {
   isOpen: boolean;
@@ -56,6 +58,8 @@ const INITIAL_SPACING = 15;
 const INITIAL_BORDER_RADIUS = 0;
 
 export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: CollageModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/CollageModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
 
   const ASPECT_RATIO_PRESETS: AspectRatioPreset[] = useMemo(
@@ -85,6 +89,10 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: 
   const [spacing, setSpacing] = useState(INITIAL_SPACING);
   const [borderRadius, setBorderRadius] = useState(INITIAL_BORDER_RADIUS);
   const [backgroundColor, setBackgroundColor] = useState('#FFFFFF');
+  // RapidRAW 94cb4f5b6: src/components/modals/CollageModal.tsx (the shared colour field).
+  // Text being typed reaches the collage only once it is a whole colour: a part like "#12"
+  // painted the canvas black and saved the collage black.
+  const backgroundField = useParsedTextField(backgroundColor, setBackgroundColor, normalizeHexColor);
   const [exportWidth, setExportWidth] = useState(DEFAULT_EXPORT_WIDTH);
   const [exportHeight, setExportHeight] = useState(
     Math.round(DEFAULT_EXPORT_WIDTH / (ASPECT_RATIO_PRESETS[0].value || 1)),
@@ -723,8 +731,9 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: 
           />
           <input
             type="text"
-            value={backgroundColor}
-            onChange={(e) => setBackgroundColor(e.target.value)}
+            value={backgroundField.text}
+            onChange={(e) => backgroundField.handleChange(e.target.value)}
+            onBlur={backgroundField.resetText}
             className="w-full bg-bg-primary text-center rounded-md p-1 border border-surface focus:border-accent focus:ring-accent"
           />
         </div>

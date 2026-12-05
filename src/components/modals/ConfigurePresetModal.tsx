@@ -7,6 +7,7 @@ import { TextVariants } from '../../types/typography';
 import Switch from '../ui/Switch';
 import { Preset } from '../ui/AppProperties';
 import { ADJUSTMENT_GROUPS } from '../../utils/adjustments';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface ConfigurePresetModalProps {
   isOpen: boolean;
@@ -100,6 +101,8 @@ const PresetTypeSwitch = ({ selectedType, onChange }: PresetTypeSwitchProps) => 
 };
 
 export default function ConfigurePresetModal({ isOpen, onClose, onSave, initialPreset }: ConfigurePresetModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/ConfigurePresetModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
   const [name, setName] = useState('');
   const [includeMasks, setIncludeMasks] = useState(false);

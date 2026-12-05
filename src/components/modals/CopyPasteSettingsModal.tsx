@@ -7,6 +7,7 @@ import Button from '../ui/Button';
 import Switch from '../ui/Switch';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface CopyPasteSettingsModalProps {
   isOpen: boolean;
@@ -119,6 +120,8 @@ const PasteModeSwitch = ({ selectedMode, onModeChange, isVisible }: PasteModeSwi
 };
 
 export default function CopyPasteSettingsModal({ isOpen, onClose, onSave, settings }: CopyPasteSettingsModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/CopyPasteSettingsModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
   const [isMounted, setIsMounted] = useState(false);
   const [show, setShow] = useState(false);

@@ -12,6 +12,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Invokes } from '../ui/AppProperties';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { AG_EVENTS } from '../../argentum/ag.generated';
+import { useModalGate } from '../../argentum/modalGate';
 
 export type DenoiseMethod = 'ai' | 'bm3d' | 'raw9';
 
@@ -361,6 +362,8 @@ export default function DenoiseModal({
   loadingImageUrl,
   targetPaths,
 }: DenoiseModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/DenoiseModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
   const isAiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const [isMounted, setIsMounted] = useState(false);

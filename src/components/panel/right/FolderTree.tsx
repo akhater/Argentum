@@ -335,6 +335,9 @@ function TreeNode({
   depth = 0,
 }: TreeNodeProps) {
   const hasChildren = node.hasSubdirs || (node.children && node.children.length > 0);
+  // RapidRAW b407d3482: src/components/panel/right/FolderTree.tsx. A folder with nothing under it
+  // never shows as open, even when it is the expanded one.
+  const isOpen = isExpanded && hasChildren;
   const isSelected = node.path === selectedPath;
   const isPinned = pinnedFolders.includes(node.path);
   // Argentum: a disk at the top of the Modern window's This computer, and a star for a favourite there.
@@ -392,7 +395,7 @@ function TreeNode({
   };
 
   const currentFolderIconKey = folderIcons[node.path];
-  let ResolvedIcon = isExpanded ? FolderOpen : Folder;
+  let ResolvedIcon = isOpen ? FolderOpen : Folder;
 
   if (currentFolderIconKey && FOLDER_ICONS[currentFolderIconKey]) {
     ResolvedIcon = FOLDER_ICONS[currentFolderIconKey];
@@ -412,7 +415,7 @@ function TreeNode({
     ? 'drop-target'
     : drive
       ? 'drive'
-      : currentFolderIconKey || (isExpanded ? 'folder-open' : 'folder-closed');
+      : currentFolderIconKey || (isOpen ? 'folder-open' : 'folder-closed');
 
   return (
     <Text as="div" color={TextColors.primary} weight={TextWeights.medium}>

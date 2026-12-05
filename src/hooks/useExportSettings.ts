@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect, useLayoutEffect } from 'react';
 import {
   BorderBasis,
   DEFAULT_EXPORT_DPI,
@@ -6,7 +6,14 @@ import {
   WatermarkAnchor,
 } from '../components/ui/ExportImportProperties';
 
+// RapidRAW 8e84c0aa3: src/hooks/useExportSettings.ts (`sessionSettings`). The Export panel's settings
+// outlive the panel: switching tab unmounted it, and its changes not yet exported were lost.
+type SessionSettings = Omit<ExportPreset, 'id' | 'name'>;
+
+let sessionSettings: SessionSettings | null = null;
+
 export function useExportSettings() {
+  const [restored] = useState(() => sessionSettings);
   const [fileFormat, setFileFormat] = useState('jpeg');
   const [jpegQuality, setJpegQuality] = useState(90);
   const [dpi, setDpi] = useState(DEFAULT_EXPORT_DPI);
@@ -38,7 +45,7 @@ export function useExportSettings() {
   const [destinationType, setDestinationType] = useState<string>('customFolder');
   const [subfolder, setSubfolder] = useState<string>('');
 
-  const handleApplyPreset = useCallback((preset: ExportPreset) => {
+  const handleApplyPreset = useCallback((preset: SessionSettings) => {
     setFileFormat(preset.fileFormat);
     setJpegQuality(preset.jpegQuality);
     setDpi(preset.dpi ?? DEFAULT_EXPORT_DPI);
@@ -138,7 +145,18 @@ export function useExportSettings() {
     ],
   );
 
+  // RapidRAW 8e84c0aa3: src/hooks/useExportSettings.ts. Back as they were when the panel went.
+  useLayoutEffect(() => {
+    if (restored) handleApplyPreset(restored);
+  }, [restored, handleApplyPreset]);
+
+  useEffect(() => {
+    sessionSettings = currentSettingsObject;
+  }, [currentSettingsObject]);
+
   return {
+    /** The settings came back from before the panel last closed: the last-used preset is not applied over them. */
+    restored: restored !== null,
     fileFormat,
     setFileFormat,
     jpegQuality,

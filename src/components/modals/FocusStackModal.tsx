@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import Button from '../ui/Button';
 import Text from '../ui/Text';
 import { TextColors, TextVariants } from '../../types/typography';
+import { useModalGate } from '../../argentum/modalGate';
 
 interface FocusStackModalProps {
   error: string | null;
@@ -36,6 +37,8 @@ export default function FocusStackModal({
   onMerge,
   progressMessage,
 }: FocusStackModalProps) {
+  // RapidRAW 8e84c0aa3: src/components/modals/FocusStackModal.tsx. Shortcuts wait while it is open.
+  useModalGate(isOpen);
   const { t } = useTranslation();
   const [isMounted, setIsMounted] = useState(false);
   const [show, setShow] = useState(false);
