@@ -11,7 +11,7 @@ use crate::app_state::AppState;
 use crate::image_loader::composite_patches_on_image;
 use crate::image_processing::apply_linear_to_srgb;
 use crate::mask_generation::{AiPatchDefinition, MaskDefinition, generate_mask_bitmap};
-use crate::mods::touch_up;
+use crate::mods::{clone_source, touch_up};
 use crate::resolve_warped_image_for_masks;
 
 fn prepare_source_image(
@@ -227,19 +227,16 @@ pub async fn generate_manual_cleanup_patch(
 
     let (min_x, max_x, min_y, max_y) = calculate_mask_bounds(&mask_bitmap)?;
 
-    let center_x = (min_x + max_x) as f64 / 2.0;
-    let center_y = (min_y + max_y) as f64 / 2.0;
-
-    let source_point_untransformed = crate::image_processing::inverse_transform_point(
-        source_point.0,
-        source_point.1,
-        trans_w as f64,
-        trans_h as f64,
+    // RapidRAW 19427777f: src-tauri/src/inpainting.rs
+    // From the strokes' centre, where the editor draws the source line, not the mapped-back mask's.
+    let anchor = clone_source::stroke_anchor(&patch_definition.sub_masks)
+        .ok_or("No brush strokes found for this spot.")?;
+    let (offset_x, offset_y) = clone_source::source_offset_px(
+        anchor,
+        source_point,
+        (trans_w as f64, trans_h as f64),
         &current_adjustments,
     );
-
-    let offset_x = (source_point_untransformed.0 - center_x).round() as i32;
-    let offset_y = (source_point_untransformed.1 - center_y).round() as i32;
 
     let min_x_u32 = min_x as u32;
     let min_y_u32 = min_y as u32;

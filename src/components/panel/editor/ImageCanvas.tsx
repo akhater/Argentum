@@ -24,6 +24,7 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import type { OverlayMode } from '../right/CropPanel';
 import CompositionOverlays from './overlays/CompositionOverlays';
 import { GUIDE_EDGE, GUIDE_LINE } from '../../../argentum/guideStroke';
+import { screenToImagePx, screenToStagePx } from '../../../argentum/canvasThresholds';
 import { type RelightBasis } from './overlays/RelightLightShape';
 import { CENTER_MARKERS } from './overlays/CenterMarkerShape';
 import { calculateStraightenAngle, resolveAspectRatio } from '../../../utils/cropUtils';
@@ -2767,7 +2768,8 @@ const ImageCanvas = memo(
           const distX = x - dragStartPointer.current.x;
           const distY = y - dragStartPointer.current.y;
           const screenThreshold = 15;
-          if (Math.sqrt(distX * distX + distY * distY) < screenThreshold / scale) {
+          // RapidRAW dc4032588: src/components/panel/editor/ImageCanvas.tsx
+          if (Math.sqrt(distX * distX + distY * distY) < screenToImagePx(screenThreshold, scale, effectiveZoomScale)) {
             return;
           }
 
@@ -2826,7 +2828,9 @@ const ImageCanvas = memo(
           if (lastPoint) {
             const dx = pos.x - lastPoint.x;
             const dy = pos.y - lastPoint.y;
-            if (dx * dx + dy * dy < 4) {
+            // RapidRAW dc4032588: src/components/panel/editor/ImageCanvas.tsx
+            const minDistance = Math.max(screenToStagePx(2, effectiveZoomScale), imageRenderSize.scale);
+            if (dx * dx + dy * dy < minDistance * minDistance) {
               if (e.evt && e.evt.cancelable) e.evt.preventDefault();
               return;
             }
@@ -2983,7 +2987,8 @@ const ImageCanvas = memo(
         const dx = sc2.x - sc1.x;
         const dy = sc2.y - sc1.y;
 
-        if (Math.hypot(dx, dy) >= 15) {
+        // RapidRAW dc4032588: src/components/panel/editor/ImageCanvas.tsx
+        if (Math.hypot(dx, dy) >= screenToStagePx(15, effectiveZoomScale)) {
           const tan35 = Math.tan((35 * Math.PI) / 180);
           const isVert = Math.abs(dx) <= Math.abs(dy) * tan35;
           const isHoriz = Math.abs(dy) <= Math.abs(dx) * tan35;
@@ -3034,11 +3039,17 @@ const ImageCanvas = memo(
         const newParams = { ...localInitialDrawParams };
         delete newParams.isInitialDraw;
 
-        if (activeSubMask.type === Mask.Radial && newParams.radiusX < 10 && newParams.radiusY < 10) {
+        // RapidRAW dc4032588: src/components/panel/editor/ImageCanvas.tsx
+        const minDrawnSize = screenToImagePx(10, imageRenderSize.scale, effectiveZoomScale);
+        if (
+          activeSubMask.type === Mask.Radial &&
+          newParams.radiusX < minDrawnSize &&
+          newParams.radiusY < minDrawnSize
+        ) {
           newParams.radiusX = 100;
           newParams.radiusY = 100;
         } else if (activeSubMask.type === Mask.Linear) {
-          if (!newParams.range || newParams.range < 10) {
+          if (!newParams.range || newParams.range < minDrawnSize) {
             const handleDist = Math.min(effectiveImageDimensions.width, effectiveImageDimensions.height) * 0.2;
             newParams.startX = dragStartPointer.current!.x + handleDist;
             newParams.startY = dragStartPointer.current!.y;
@@ -3078,7 +3089,8 @@ const ImageCanvas = memo(
 
         const dx = box.end.x - box.start.x;
         const dy = box.end.y - box.start.y;
-        if (Math.sqrt(dx * dx + dy * dy) < 5) {
+        // RapidRAW dc4032588: src/components/panel/editor/ImageCanvas.tsx
+        if (Math.sqrt(dx * dx + dy * dy) < screenToStagePx(5, effectiveZoomScale)) {
           endPoint = { x: startPoint.x, y: startPoint.y };
         }
 
@@ -3170,6 +3182,7 @@ const ImageCanvas = memo(
         }
       }
     }, [
+      effectiveZoomScale,
       isGuidedPerspectiveActive,
       isCropping,
       draftGuideLine,
