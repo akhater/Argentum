@@ -21,10 +21,14 @@ describe('claimKey', () => {
     }
   });
 
-  it('lets the key go on when this handler does not own it', () => {
-    const e = press('Escape');
-    expect(claimKey(e, ['Escape'], false)).toBe(false);
-    expect(e.stopPropagation).not.toHaveBeenCalled();
+  it('stops Escape only while a thumbnail drag is on (App.tsx)', () => {
+    const dragging = press('Escape');
+    expect(claimKey(dragging, ['Escape'], true)).toBe(true);
+    expect(dragging.stopPropagation).toHaveBeenCalledOnce();
+
+    const idle = press('Escape');
+    expect(claimKey(idle, ['Escape'], false)).toBe(false);
+    expect(idle.stopPropagation).not.toHaveBeenCalled();
   });
 });
 
