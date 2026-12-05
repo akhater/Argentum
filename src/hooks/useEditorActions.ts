@@ -113,6 +113,44 @@ export function copySourcePath(from: {
   return from.named || editingPath || from.libraryActivePath || from.multiSelectedPaths[0] || from.loadedPath;
 }
 
+/** What Show Original renders: the photo before its edits, in the frame the edits gave it. */
+const ORIGINAL_PRESERVED_KEYS: Array<keyof Adjustments> = [
+  'baselineExposure',
+  'crop',
+  'rotation',
+  'flipHorizontal',
+  'flipVertical',
+  'orientationSteps',
+  'aspectRatio',
+  'transformDistortion',
+  'transformVertical',
+  'transformHorizontal',
+  'transformRotate',
+  'transformAspect',
+  'transformScale',
+  'transformXOffset',
+  'transformYOffset',
+  // RapidRAW ad0b36370: src/hooks/useEditorActions.ts - guided perspective stays, so the frame holds.
+  'guidedPerspective',
+  'lensDistortionAmount',
+  'lensVignetteAmount',
+  'lensTcaAmount',
+  'lensDistortionParams',
+  'lensMaker',
+  'lensModel',
+  'lensDistortionEnabled',
+  'lensTcaEnabled',
+  'lensVignetteEnabled',
+];
+
+export const getOriginalAdjustments = (adjustments: Adjustments): Adjustments => {
+  const original = { ...INITIAL_ADJUSTMENTS };
+  ORIGINAL_PRESERVED_KEYS.forEach((key) => {
+    (original as any)[key] = adjustments[key];
+  });
+  return Object.assign(original, builtinKeys(adjustments)); // Argentum: argentum/lensBuiltin.ts
+};
+
 export function useEditorActions() {
   const { t } = useTranslation();
   const setEditor = useEditorStore((s) => s.setEditor);
@@ -207,40 +245,7 @@ export function useEditorActions() {
       const isShowing = !state.showOriginal;
 
       if (isShowing) {
-        const override = { ...INITIAL_ADJUSTMENTS };
-        const preservedKeys: Array<keyof Adjustments> = [
-          'baselineExposure',
-          'crop',
-          'rotation',
-          'flipHorizontal',
-          'flipVertical',
-          'orientationSteps',
-          'aspectRatio',
-          'transformDistortion',
-          'transformVertical',
-          'transformHorizontal',
-          'transformRotate',
-          'transformAspect',
-          'transformScale',
-          'transformXOffset',
-          'transformYOffset',
-          'lensDistortionAmount',
-          'lensVignetteAmount',
-          'lensTcaAmount',
-          'lensDistortionParams',
-          'lensMaker',
-          'lensModel',
-          'lensDistortionEnabled',
-          'lensTcaEnabled',
-          'lensVignetteEnabled',
-        ];
-
-        preservedKeys.forEach((key) => {
-          (override as any)[key] = state.adjustments[key];
-        });
-        Object.assign(override, builtinKeys(state.adjustments)); // Argentum: argentum/lensBuiltin.ts
-
-        return { showOriginal: true, previewOverride: override };
+        return { showOriginal: true, previewOverride: getOriginalAdjustments(state.adjustments) };
       } else {
         return { showOriginal: false, previewOverride: null };
       }
