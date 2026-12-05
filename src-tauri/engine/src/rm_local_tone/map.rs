@@ -2,7 +2,8 @@
 //! copy's log2 luminance, and the guided upsampling that carries it back to every
 //! pixel.
 //!
-//! RAWmakase v0.11.0 (9f6a5033), `crates/rawmakase-engine/src/develop/local_tone.rs`:
+//! RAWmakase v0.12.0 (0170c9c9; the same as at v0.11.0, 9f6a5033),
+//! `crates/rawmakase-engine/src/develop/local_tone.rs`:
 //! `MAP_EDGE`, `FLOOR`, `LAPLACIAN_SIGMA`, `UPSAMPLE_RADIUS`, `UPSAMPLE_EPSILON`,
 //! `LAPLACIAN_STEP`, `level`, `laplacian_base`, `blur`, `MapBase::guided` and
 //! `LocalToneMap::base` as written there (local Laplacian base c57b4d1f, per-corner

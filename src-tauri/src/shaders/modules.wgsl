@@ -168,9 +168,9 @@ fn ag_stage_scene_linear(
 // them together).
 //
 // from RAWmakase crates/rawmakase-engine/src/develop/gpu/develop.wgsl @
-// 9f6a5033 (v0.11.0, MIT): `local_curve`, `pair_ramp` and `local_gain`'s
-// path for a pixel's own Shadows and Highlights (c57b4d1f, 79738a3f,
-// 0669bbee). Its loop over the four map corners is written out, as
+// 0170c9c9 (v0.12.0, the same as at v0.11.0 9f6a5033, MIT): `local_curve`,
+// `pair_ramp` and `local_gain`'s path for a pixel's own Shadows and
+// Highlights (c57b4d1f, 79738a3f, 0669bbee). Its loop over the four map corners is written out, as
 // rm_look_lookup's is, for DirectX 12's WARP.
 // ============================================================================
 
@@ -179,8 +179,8 @@ fn ag_stage_scene_linear(
 struct AgLocalTone {
     on: u32,
     drag: u32,               // read by mods/local_tone.rs, not here
-    _pad1: u32,
-    _pad2: u32,
+    fit_v0_11: u32,          // read by mods/local_tone.rs, not here
+    _pad: u32,
 }
 
 /// The photo's map and curves, as rm_local_tone.rs `layout` lays them out.

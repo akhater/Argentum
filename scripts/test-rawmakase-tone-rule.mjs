@@ -56,13 +56,23 @@ await test('a bare copy is their file alone', () => {
   assert.equal(regenerate(bare, theirs, { sha: 'c'.repeat(40), tag: null }), theirs);
 });
 
-await test('every copy names the same RAWmakase commit', () => {
-  const sources = FILES.filter((f) => !f.bare).map((f) => recordedSource(readFileSync(join(root, f.table), 'utf8')));
-  for (const [i, s] of sources.entries()) assert.ok(s, `${FILES[i].table} has no "// Source:" line`);
+await test('every copy names the same RAWmakase commit, but a pinned one', () => {
+  const copies = FILES.filter((f) => !f.bare && !f.pinned);
+  const sources = copies.map((f) => recordedSource(readFileSync(join(root, f.table), 'utf8')));
+  for (const [i, s] of sources.entries()) assert.ok(s, `${copies[i].table} has no "// Source:" line`);
   assert.ok(
     sources.every((s) => s.sha === sources[0].sha),
     'the files name different commits: copy them from one release',
   );
+});
+
+await test('a pinned copy names the release it is pinned to', () => {
+  const pinned = FILES.filter((f) => f.pinned);
+  assert.ok(pinned.length > 0, 'the v0.11.0 first ensemble is pinned');
+  for (const file of pinned) {
+    const source = recordedSource(readFileSync(join(root, file.table), 'utf8'));
+    assert.equal(source?.tag, file.pinned, `${file.table} names ${source?.tag}, not ${file.pinned}`);
+  }
 });
 
 /** The commit a file was copied at: its own Source line, or the first file's for a bare one. */

@@ -7,6 +7,9 @@
 //! the camera profile and white balance), and hands the shader the map and curves
 //! (`ag_local_tone`). Edits made before the rule keep RapidRAW's Shadows and
 //! Highlights: the photo's mark says which (`highlight_rule::Rule::tones_by_rule`).
+//! The mark also says which fit of the rule's weights an edit reads
+//! (`Rule::refits_skies`, `rm_local_tone::Fit`): one made before RAWmakase v0.12.0's
+//! refit keeps v0.11.0's.
 //!
 //! The copy is made once per picture; the map and curves once per Exposure, profile
 //! and white balance, the last few kept, so a Shadows or Highlights tick only sends
@@ -18,7 +21,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use argentum_engine::rm_local_tone::{LocalTone, layout};
+use argentum_engine::rm_local_tone::{Fit, LocalTone, layout};
 use image::DynamicImage;
 
 use crate::image_processing::AllAdjustments;
@@ -45,7 +48,11 @@ pub struct Params {
     /// 1 while a slider is dragged (`process_preview_job`'s `is_interactive`): the
     /// render may read the picture's last map ([`prepare`]). The shader never reads it.
     pub drag: u32,
-    _pad: [u32; 2],
+    /// 1 when the edit keeps RAWmakase v0.11.0's weights, made before v0.12.0's
+    /// refit; 0 for the latest, so a new edit's words are as before ([`Params::fit`]).
+    /// Read by [`prepare`]; the shader never reads it.
+    pub fit_v0_11: u32,
+    _pad: u32,
 }
 
 impl Params {
@@ -61,9 +68,20 @@ impl Params {
             || masks
                 .iter()
                 .any(|m| m.shadows != 0.0 || m.highlights != 0.0);
+        let on = rule.tones_by_rule() && set;
         Self {
-            on: u32::from(rule.tones_by_rule() && set),
+            on: u32::from(on),
+            fit_v0_11: u32::from(on && !rule.refits_skies()),
             ..Self::default()
+        }
+    }
+
+    /// The weights the edit's curves are read with.
+    pub fn fit(&self) -> Fit {
+        if self.fit_v0_11 != 0 {
+            Fit::V0_11
+        } else {
+            Fit::LATEST
         }
     }
 }
@@ -85,7 +103,7 @@ struct Copy {
 }
 
 /// A copy's map and curves, by what they were made from.
-type Kept = Vec<((u64, u32, u32, u32), [u32; 4], Arc<Prepared>)>;
+type Kept = Vec<((u64, u32, u32, u32), [u32; 5], Arc<Prepared>)>;
 
 static COPY: Mutex<Option<Arc<Copy>>> = Mutex::new(None);
 static PREPARED: Mutex<Kept> = Mutex::new(Vec::new());
@@ -119,6 +137,7 @@ pub fn prepare(
         weights[1].to_bits(),
         weights[2].to_bits(),
         exposure.to_bits(),
+        global.ag_local_tone.fit_v0_11,
     ];
     let lock = || {
         PREPARED
@@ -149,7 +168,14 @@ pub fn prepare(
                     + weights[2] * copy.rgb[2][i])
         })
         .collect();
-    let tone = LocalTone::new(&lum, copy.width, copy.height, rendered, exposure);
+    let tone = LocalTone::new(
+        &lum,
+        copy.width,
+        copy.height,
+        rendered,
+        exposure,
+        global.ag_local_tone.fit(),
+    );
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let prepared = Arc::new(Prepared {
         id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -287,6 +313,13 @@ mod tests {
             Params::of(Rule::PullShadowsDemosaicProfiles, &all.global, &[]).on,
             0
         );
+        // An edit made before RAWmakase v0.12.0's refit keeps v0.11.0's weights.
+        // A new edit's words are as they were before the refit.
+        assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).fit_v0_11, 0);
+        assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).fit(), Fit::Skies);
+        let before = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens;
+        assert_eq!(Params::of(before, &all.global, &[]).on, 1);
+        assert_eq!(Params::of(before, &all.global, &[]).fit(), Fit::V0_11);
         all.global.shadows = 0.0;
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).on, 0);
         let mut mask = crate::image_processing::MaskAdjustments::default();
@@ -335,6 +368,40 @@ mod tests {
         let export = prepare(&image, None, &at(0.3, true)).unwrap();
         assert_eq!(export.data, own.data);
         assert_ne!(export.id, own.id);
+    }
+
+    /// An edit made before RAWmakase v0.12.0's refit and one made since read the
+    /// same picture through different weights, so neither reads the other's map.
+    #[test]
+    fn each_fit_makes_its_own_map() {
+        let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(96, 64, |x, y| {
+            let v = if y < 20 {
+                0.9
+            } else if (x / 8) % 2 == 0 {
+                0.2
+            } else {
+                0.02
+            };
+            image::Rgb([v, v * 0.95, v * 0.9])
+        }));
+        let picture = Some(0x5EED_0002);
+        let at = |fit_v0_11: u32| {
+            let mut all = crate::image_processing::get_all_adjustments_from_json(
+                &serde_json::json!({ "highlights": -100 }),
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            all.global.ag_local_tone.fit_v0_11 = fit_v0_11;
+            all
+        };
+        let skies = prepare(&image, picture, &at(0)).unwrap();
+        let before = prepare(&image, picture, &at(1)).unwrap();
+        assert_ne!(skies.id, before.id);
+        assert_ne!(skies.data, before.data);
+        // An export, kept nowhere, reads the same weights as the editor.
+        assert_eq!(prepare(&image, None, &at(1)).unwrap().data, before.data);
     }
 
     #[test]

@@ -10,7 +10,7 @@
 mod common;
 
 use argentum_engine::colour::{delta_e2000, lab, luma};
-use argentum_engine::rm_local_tone::LocalTone;
+use argentum_engine::rm_local_tone::{Fit, LocalTone};
 use argentum_engine::{Pipeline, Registry, Rgb, Size};
 use common::app_shader::{AppShader, Job};
 
@@ -80,7 +80,7 @@ fn tone_of(rgb: &Rgb) -> LocalTone {
     let (lum, w, h) = LocalTone::reduce(rgb.width, rgb.height, |x, y| {
         luma(rgb.pixels[y * rgb.width + x])
     });
-    LocalTone::new(&lum, w, h, false, 0.0)
+    LocalTone::new(&lum, w, h, false, 0.0, Fit::LATEST)
 }
 
 /// A picture with light, shade, edges and texture, in values a half float holds.

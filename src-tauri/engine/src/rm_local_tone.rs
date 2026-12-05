@@ -17,14 +17,17 @@
 //!
 //! FROM RAWMAKASE
 //!
-//! RAWmakase v0.11.0 (9f6a5033, MIT; these files are as they were at v0.10.0),
+//! RAWmakase v0.12.0 (0170c9c9, MIT; the code as it was at v0.10.0 and v0.11.0, the
+//! first ensemble's weights refitted in 01ba9a5d),
 //! `crates/rawmakase-engine/src/develop/`:
 //! `local_tone.rs` (`LocalToneMap::gain_with`, the map and its upsampling),
 //! `local_tone_rule.rs`, `local_tone_rule_*data.rs`, `laplacian.rs`, and
 //! `gpu/develop.wgsl` (`local_gain`), from the commits that fitted them to Camera Raw:
 //! c57b4d1f (local Laplacian base, additive `G_pix`), f317e3ba (refit), 79738a3f
 //! (Shadows with Highlights), 171cd679 and 0669bbee (per-corner guided upsampling,
-//! halos). Their docs/scene-tone-stage.md describes the measurements.
+//! halos), 01ba9a5d (Highlights −100 on bright and clipped skies, [`Fit::Skies`]). Their
+//! docs/scene-tone-stage.md describes the measurements. Edits made before that refit
+//! keep v0.11.0's weights ([`Fit::V0_11`]), so they look as they did.
 //!
 //! WHAT CHANGED IN THE COPY
 //!
@@ -39,6 +42,7 @@
 
 mod data_ext;
 mod data_first;
+mod data_first_v0_11;
 mod data_pair;
 mod laplacian;
 mod map;
@@ -47,7 +51,7 @@ mod rule;
 mod theirs;
 
 pub use map::{FLOOR, LAPLACIAN_SIGMA, MAP_EDGE, level};
-pub use rule::{Curve, LEVELS, PAIR_OPPOSITE_RATE, PAIR_SAME_POWER, Pair, RuleCurve};
+pub use rule::{Curve, Fit, LEVELS, PAIR_OPPOSITE_RATE, PAIR_SAME_POWER, Pair, RuleCurve};
 
 use map::MapBase;
 use rule::RuleStats;
@@ -129,10 +133,25 @@ impl LocalTone {
     /// From the scene luminance `lum` of a `width` × `height` copy ([`Self::reduce`]).
     /// `rendered` for a JPEG, PNG or TIFF; `exposure` (EV) is the Exposure already in
     /// the luminance, which anchors the rendered files' trims to the file's levels.
-    pub fn new(lum: &[f32], width: usize, height: usize, rendered: bool, exposure: f32) -> Self {
+    /// `fit` is the weights the curves are read with: the edit's.
+    pub fn new(
+        lum: &[f32],
+        width: usize,
+        height: usize,
+        rendered: bool,
+        exposure: f32,
+        fit: Fit,
+    ) -> Self {
         let map = MapBase::new(lum, width, height);
-        let stats =
-            RuleStats::new_for(&map.logs, &map.laplacian, width, height, rendered, exposure);
+        let stats = RuleStats::new_for(
+            &map.logs,
+            &map.laplacian,
+            width,
+            height,
+            rendered,
+            exposure,
+            fit,
+        );
         let units = RuleCurve::ALL.map(|kind| stats.curve(kind));
         let pix = std::array::from_fn(|k| stats.curve_pix(RuleCurve::ALL[k], &units[k]));
         let pair = stats.pair([&units[0], &units[1], &units[2], &units[3]]);
@@ -263,7 +282,7 @@ mod tests {
     fn shadows_lift_the_dark_and_highlights_pull_the_light() {
         let (w, h) = (256, 192);
         let lum = scene(w, h);
-        let lt = LocalTone::new(&lum, w, h, false, 0.);
+        let lt = LocalTone::new(&lum, w, h, false, 0., Fit::LATEST);
         let dark = lt.log_gain(100., 150., [w, h], lum[150 * w + 100], 1., 0.);
         let light = lt.log_gain(100., 10., [w, h], lum[10 * w + 100], 1., 0.);
         assert!(dark > 0.3, "Shadows +100 lifts the ground: {dark}");
@@ -273,11 +292,31 @@ mod tests {
         assert_eq!(lt.log_gain(3., 3., [w, h], 0.1, 0., 0.), 0.);
     }
 
+    /// RAWmakase v0.12.0 refitted the first ensemble alone: v0.11.0's weights, which
+    /// older edits keep, give other Shadows +100 and Highlights −100 curves and the
+    /// same Shadows −100 and Highlights +100.
+    #[test]
+    fn the_refit_moves_the_first_ensemble_only() {
+        let (w, h) = (128, 96);
+        let lum = scene(w, h);
+        let old = LocalTone::new(&lum, w, h, false, 0., Fit::V0_11);
+        let new = LocalTone::new(&lum, w, h, false, 0., Fit::Skies);
+        assert_eq!(Fit::LATEST, Fit::Skies);
+        for k in [0, 1] {
+            assert_ne!(old.units[k], new.units[k], "{:?}", RuleCurve::ALL[k]);
+            assert_ne!(old.pix[k], new.pix[k], "{:?}", RuleCurve::ALL[k]);
+        }
+        for k in [2, 3] {
+            assert_eq!(old.units[k], new.units[k], "{:?}", RuleCurve::ALL[k]);
+            assert_eq!(old.pix[k], new.pix[k], "{:?}", RuleCurve::ALL[k]);
+        }
+    }
+
     #[test]
     fn half_a_slider_is_half_the_gain() {
         let (w, h) = (128, 96);
         let lum = scene(w, h);
-        let lt = LocalTone::new(&lum, w, h, false, 0.);
+        let lt = LocalTone::new(&lum, w, h, false, 0., Fit::LATEST);
         for (x, y) in [(10., 80.), (60., 5.), (100., 50.)] {
             let l = lum[y as usize * w + x as usize];
             let full = lt.log_gain(x, y, [w, h], l, -1., 0.);
@@ -289,7 +328,7 @@ mod tests {
     #[test]
     fn the_gpu_data_is_laid_out_as_layout_says() {
         let (w, h) = (64, 48);
-        let lt = LocalTone::new(&scene(w, h), w, h, false, 0.);
+        let lt = LocalTone::new(&scene(w, h), w, h, false, 0., Fit::LATEST);
         let v = lt.gpu_data();
         assert_eq!(v.len(), layout::GRIDS_AT + 4 * w * h);
         assert!(v.len() <= layout::LEN);

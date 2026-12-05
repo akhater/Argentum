@@ -255,7 +255,10 @@ RAWmakase's, copied as data (`local_tone_rule_data.rs`, `local_tone_rule_ext_dat
 `local_tone_rule_pair_data.rs`) by `scripts/rawmakase-tone-rule.mjs` into
 `src-tauri/engine/src/rm_local_tone/`, with RAWmakase's own tests and its Camera Raw
 fixture for clipped spots. Edits saved before keep Argentum's earlier Shadows and
-Highlights.
+Highlights. The first ensemble's weights are v0.12.0's refit (`0170c9c9`, from
+`01ba9a5d`), which stops Highlights −100 darkening bright and clipped skies more
+than Camera Raw; edits made before it keep v0.11.0's weights
+(`data_first_v0_11.rs`, copied by the same script).
 
 **The names Adobe profiles some cameras under** - the Lumix G97 and its twins as
 the DC-G99, the E-M10 Mark III S as the Mark III, and a few more - are RAWmakase's
