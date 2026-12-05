@@ -1,6 +1,7 @@
 import { useAutoDetectOnLoad } from '../../../argentum/useAutoDetectOnLoad';
 import { putLensOn } from '../../../argentum/lensPick';
 import { typingInto } from '../../../argentum/typingInto';
+import { TYPED_VALUE_KEYS, claimKey } from '../../../argentum/keyOwner';
 import LensBuiltinSwitch from '../../../argentum/LensBuiltinSwitch'; // Argentum: the camera's own lens correction
 import { LENS_BUILTIN_RESET, LENSFUN_UNUSED, builtinInUse } from '../../../argentum/lensBuiltin';
 import { isLensShown, withLensShown } from '../../../argentum/lensEye'; // Argentum: the Lens Correction eye
@@ -402,6 +403,9 @@ export default function CropPanel() {
   };
 
   const handleCustomInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // RapidRAW 442a9227: src/components/panel/right/CropPanel.tsx. Enter applies and Escape reverts the
+    // ratio here; past the blur the window's Enter or Escape would also apply or leave the crop.
+    claimKey(e, TYPED_VALUE_KEYS);
     if (e.key === 'Enter') {
       e.preventDefault();
       handleApplyCustomRatio();

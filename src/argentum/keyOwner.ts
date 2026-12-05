@@ -8,6 +8,23 @@
  * Ported from RapidRAW 442a9227 and 8e84c0aa3; each use names its source.
  */
 
+/** Enter confirms and Escape reverts a typed value: both are the text box's, never a shortcut. */
+export const TYPED_VALUE_KEYS: readonly string[] = ['Enter', 'Escape'];
+
+/** The part of a keyboard event this module reads or stops. */
+type ClaimableKey = Pick<KeyboardEvent, 'key' | 'stopPropagation'>;
+
+/**
+ * Stops `e` here when it is one of `keys` and this handler acts on it (`owns`),
+ * so the window's shortcuts never see it. True when it was stopped.
+ */
+// RapidRAW 442a9227: src/components/ui/Slider.tsx, src/components/panel/right/CropPanel.tsx (stopPropagation)
+export function claimKey(e: ClaimableKey, keys: readonly string[], owns = true): boolean {
+  if (!owns || !keys.includes(e.key)) return false;
+  e.stopPropagation();
+  return true;
+}
+
 /** The editor state the Delete shortcuts read. */
 interface MaskSelection {
   activeMaskContainerId?: string | null;

@@ -1,5 +1,31 @@
-import { describe, expect, it } from 'vitest';
-import { deleteRemovesMask } from './keyOwner';
+import { describe, expect, it, vi } from 'vitest';
+import { TYPED_VALUE_KEYS, claimKey, deleteRemovesMask } from './keyOwner';
+
+const press = (key: string) => ({ key, stopPropagation: vi.fn() });
+
+describe('claimKey', () => {
+  it('stops Enter and Escape at a typed value, so the window shortcuts never see them', () => {
+    for (const key of ['Enter', 'Escape']) {
+      const e = press(key);
+      expect(claimKey(e, TYPED_VALUE_KEYS)).toBe(true);
+      expect(e.stopPropagation).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('lets every other key go on', () => {
+    for (const key of ['ArrowUp', 'a', 'Delete', 'Tab']) {
+      const e = press(key);
+      expect(claimKey(e, TYPED_VALUE_KEYS)).toBe(false);
+      expect(e.stopPropagation).not.toHaveBeenCalled();
+    }
+  });
+
+  it('lets the key go on when this handler does not own it', () => {
+    const e = press('Escape');
+    expect(claimKey(e, ['Escape'], false)).toBe(false);
+    expect(e.stopPropagation).not.toHaveBeenCalled();
+  });
+});
 
 describe('deleteRemovesMask', () => {
   it('removes the selected mask or AI patch in the editor', () => {

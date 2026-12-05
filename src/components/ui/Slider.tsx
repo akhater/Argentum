@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GLOBAL_KEYS } from './AppProperties';
+import { TYPED_VALUE_KEYS, claimKey } from '../../argentum/keyOwner';
 
 export type SliderChangeEvent =
   | React.ChangeEvent<HTMLInputElement>
@@ -516,6 +517,9 @@ const Slider = ({
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (disabled) return;
+    // RapidRAW 442a9227: src/components/ui/Slider.tsx. Enter and Escape end the typing here; past the blur
+    // the window's Escape would also deselect the mask, leave Crop or leave the editor.
+    claimKey(e, TYPED_VALUE_KEYS);
 
     if (e.key === 'Enter') {
       handleInputCommit();
