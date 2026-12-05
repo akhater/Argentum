@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { Option as AppOption, OPTION_SEPARATOR } from '../components/ui/AppProperties';
 import clsx from 'clsx';
+import { claimKey } from '../argentum/keyOwner';
 
 interface ContextMenuProviderProps {
   children: any;
@@ -353,7 +354,10 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      // RapidRAW 8e84c0aa3: src/context/ContextMenuContext.tsx. The Escape that closes the menu stops here:
+      // on the window it would also deselect, leave Crop or leave the editor.
+      if (claimKey(event, ['Escape'])) {
+        event.preventDefault();
         hideContextMenu();
       }
     };

@@ -3,6 +3,7 @@ import Argentum from './argentum/Argentum';
 import { ModernWindow, refreshModernTrees, startModernLibrary } from './argentum/modern';
 import { useLightPalette } from './argentum/layout/editorLayout';
 import { usePhotoStep } from './argentum/photoStep';
+import { claimKey } from './argentum/keyOwner';
 import { useSaveOnClose } from './argentum/saveOnClose';
 import { type PointerEvent as ReactPointerEvent, lazy, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -620,7 +621,16 @@ function App() {
   };
 
   const layoutSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  // RapidRAW 8e84c0aa3: src/App.tsx. Escape cancels a thumbnail drag (dnd-kit listens on the document) and
+  // stops there: on the window it would also leave the folder or the editor.
+  const isDndDragging = useRef(false);
+  useEffect(() => {
+    const keepDragEscape = (event: KeyboardEvent) => claimKey(event, ['Escape'], isDndDragging.current);
+    document.addEventListener('keydown', keepDragEscape);
+    return () => document.removeEventListener('keydown', keepDragEscape);
+  }, []);
   const handleDragStart = (e: any) => {
+    isDndDragging.current = true;
     if (e.active.data.current?.type === 'library-image') {
       const path = e.active.data.current.path;
       const multiSelected = useLibraryStore.getState().multiSelectedPaths;
@@ -629,7 +639,13 @@ function App() {
     }
   };
 
+  const handleDragCancel = () => {
+    isDndDragging.current = false;
+    setActiveImageDragItem(null);
+  };
+
   const handleDragEnd = (e: any) => {
+    isDndDragging.current = false;
     setActiveImageDragItem(null);
     const { active, over } = e;
 
@@ -672,6 +688,7 @@ function App() {
             sensors={layoutSensors}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
             collisionDetection={pointerWithin}
             measuring={{
               droppable: {
