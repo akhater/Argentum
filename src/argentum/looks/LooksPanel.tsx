@@ -97,7 +97,7 @@ import { type LutEntry, useLooks } from './looksStore';
 import { asksOf, withOutlines, withoutOutlines } from '../selection/foundAgain';
 import { findMasksAgain } from '../selection/findAgain';
 import { type Light, MIN_PICKS, SHOWN, type Suggested, type Suggestion, useSuggested } from './suggestions';
-import { errorReason } from '../../utils/errors';
+import { loggedReason } from '../../utils/errors';
 
 type Kind = 'preset' | 'lut' | 'camera';
 type Chip = 'all' | 'favourites' | 'presets' | 'luts';
@@ -472,7 +472,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
       }));
       tellPick(lutWentOn(lut.path), 'looksSuggestRemembered');
     } catch (err) {
-      toast.error(`Failed to load LUT: ${errorReason(err)}`);
+      toast.error(`Failed to load LUT: ${loggedReason('Looks: load LUT', err)}`);
     }
   };
 
@@ -586,8 +586,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         </span>,
       );
     } catch (err) {
-      console.error('Looks: could not apply to the selection:', err);
-      toast.error(errorReason(err));
+      toast.error(loggedReason('Looks: apply to the selection', err));
     }
   };
 
@@ -731,7 +730,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
             onClick: () =>
               invoke('set_lut_library', { path, libraryId: library.id })
                 .then(refreshLuts)
-                .catch((err) => toast.error(errorReason(err))),
+                .catch((err) => toast.error(loggedReason('Looks: move LUT to library', err))),
           })),
       });
       options.push({
@@ -788,7 +787,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
           await invoke('set_lut_library', { path: look.lut.path, libraryId });
       }
     } catch (err) {
-      toast.error(errorReason(err));
+      toast.error(loggedReason('Looks: move LUTs to library', err));
     }
     await refreshLuts();
   };
@@ -824,7 +823,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     try {
       for (const look of looks) if (look.lut) await invoke('remove_lut', { path: look.lut.path });
     } catch (err) {
-      toast.error(errorReason(err));
+      toast.error(loggedReason('Looks: delete LUTs', err));
     }
     await refreshLuts();
   };
@@ -833,7 +832,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
   const savePresetList = (items: UserPreset[]) =>
     invoke(Invokes.SavePresets, { presets: items })
       .then(refreshPresets)
-      .catch((err) => toast.error(errorReason(err)));
+      .catch((err) => toast.error(loggedReason('Looks: save presets', err)));
 
   /** A copy of what comes with the app, as the user's own: it can be renamed and changed. */
   const copyToMine = (item: UserPreset) =>
@@ -842,7 +841,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         refreshPresets();
         setOpen((was) => new Set([...was, 'mine']));
       })
-      .catch((err) => toast.error(errorReason(err)));
+      .catch((err) => toast.error(loggedReason('Looks: copy to mine', err)));
 
   /**
    * Imported is their uncategorized library, which cannot be renamed: its LUTs
@@ -892,7 +891,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         onClick: () =>
           invoke('delete_lut_library', { libraryId: library.id })
             .then(refreshLuts)
-            .catch((err) => toast.error(errorReason(err))),
+            .catch((err) => toast.error(loggedReason('Looks: delete LUT library', err))),
       },
     ]);
   };
@@ -1425,7 +1424,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         onSave={(name) => {
           invoke('create_lut_library', { name })
             .then(refreshLuts)
-            .catch((err) => toast.error(errorReason(err)));
+            .catch((err) => toast.error(loggedReason('Looks: create LUT library', err)));
           setModal(null);
         }}
       />
@@ -1440,7 +1439,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
               : invoke('rename_lut_library', { libraryId: modal.id, name })
             )
               .then(refreshLuts)
-              .catch((err) => toast.error(errorReason(err)));
+              .catch((err) => toast.error(loggedReason('Looks: rename LUT library', err)));
           }
           setModal(null);
         }}

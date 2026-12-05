@@ -36,8 +36,11 @@ const CAUSES: Array<[string, OsCodes | null, ParseKeys]> = [
     { windows: '39|112', elsewhere: '' },
     'ui.errors.causes.diskFull',
   ],
+  // Only what says the network could not be reached. reqwest's "error sending request" is every
+  // failed request (a proxy's certificate, a timeout, HTTP/2 refused): the cause the backend
+  // joins after it (`error_chain::why`) decides, and a request that matches none keeps its words.
   [
-    'offline|no internet|network is unreachable|dns error|failed to fetch|error sending request|connection (refused|reset)',
+    'offline|no internet|network is unreachable|no route to host|dns error|failed to fetch|connection (refused|reset)',
     { windows: '10051|10060|10061|11001', elsewhere: '' },
     'ui.errors.causes.offline',
   ],
@@ -68,13 +71,26 @@ export const errorText = (error: unknown) => (error instanceof Error ? error.mes
 /**
  * Why something failed, for a message: a plain sentence when the error is one
  * people meet (GPU memory, permission, missing file or folder, full disk, no
- * internet), else the error's first line, shortened. `os` is the platform the
- * error came from, this one unless a test says otherwise.
+ * internet), else the error's first line, shortened, without the URL a failed
+ * request names (so its cause fits). `os` is the platform the error came from,
+ * this one unless a test says otherwise.
  */
 export const errorReason = (error: unknown, os: string = hostOs()): string => {
   const text = errorText(error);
   const cause = CAUSES.find(([words, codes]) => patternOn(words, codes, os).test(text));
   if (cause) return String(i18n.t(cause[2]));
-  const line = text.split('\n')[0].trim();
+  const line = text
+    .split('\n')[0]
+    .replace(/ for url \([^)]*\)/, '')
+    .trim();
   return line.length > MAX_DETAIL_LENGTH ? `${line.slice(0, MAX_DETAIL_LENGTH - 1)}…` : line;
+};
+
+/**
+ * `errorReason` for a message, after logging the whole error under `context`: the reason may be a
+ * plain sentence or a shortened line, and the log keeps what it left out.
+ */
+export const loggedReason = (context: string, error: unknown, os?: string): string => {
+  console.error(`${context}:`, error);
+  return errorReason(error, os);
 };

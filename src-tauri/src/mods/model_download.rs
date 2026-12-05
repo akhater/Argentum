@@ -39,6 +39,7 @@ use std::time::Duration;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::error_chain::why;
 use super::model_catalog::{self, File, Stored};
 
 /// The error a stopped download ends with.
@@ -415,8 +416,10 @@ impl Drop for Part {
 
 /// `wait`, a request or the next piece of a body, failing when nothing
 /// arrives for `stall`, and with `STOPPED` soon after Stop, not when the
-/// server next speaks.
-async fn waiting<T, E: ToString>(
+/// server next speaks. A failure says its cause (`error_chain::why`): a
+/// request that fails says whether it was the network, a certificate or a
+/// timeout, not only its URL.
+async fn waiting<T, E: std::error::Error>(
     wait: impl std::future::Future<Output = Result<T, E>>,
     stall: Duration,
 ) -> Result<T, String> {
@@ -428,7 +431,7 @@ async fn waiting<T, E: ToString>(
         }
         let poll = STOP_POLL.min(stall.saturating_sub(silent));
         match tokio::time::timeout(poll, wait.as_mut()).await {
-            Ok(done) => return done.map_err(|e| e.to_string()),
+            Ok(done) => return done.map_err(|e| why(&e)),
             Err(_) => silent += poll,
         }
         if silent >= stall {
@@ -454,7 +457,7 @@ async fn fetch<F: Fn(&Progress)>(
     let client = reqwest::Client::builder()
         .connect_timeout(limits.connect)
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| why(&e))?;
     let mut response = waiting(client.get(url).send(), limits.stall).await?;
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));

@@ -1,8 +1,8 @@
 // Error messages say what went wrong (RapidRAW 8e84c0aa `src/utils/errors.ts`).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '../i18n';
-import { errorReason } from './errors';
+import { errorReason, loggedReason } from './errors';
 
 describe('errorReason', () => {
   it('turns the errors people meet into a plain sentence, on every platform', () => {
@@ -15,9 +15,50 @@ describe('errorReason', () => {
       ['There is not enough space on the disk. (os error 112)', 'The disk is full.'],
       ['No space left on device (os error 28 ENOSPC)', 'The disk is full.'],
       [new Error('Device lost: Out of GPU memory while creating texture'), 'Out of GPU memory.'],
-      ['error sending request for url (https://example.org/model.onnx)', 'No internet connection.'],
     ];
     for (const [error, reason] of cases) expect(errorReason(error)).toBe(reason);
+  });
+
+  it('says "No internet connection." only when the network could not be reached', () => {
+    const offline: Array<[string, string]> = [
+      [
+        'error sending request for url (https://example.org/model.onnx): client error (Connect): dns error: failed to lookup address information: Name or service not known',
+        'linux',
+      ],
+      [
+        'error sending request for url (https://example.org/model.onnx): client error (Connect): tcp connect error: Connection refused (os error 111)',
+        'linux',
+      ],
+      [
+        'error sending request for url (https://example.org/model.onnx): client error (Connect): tcp connect error: Network is unreachable (os error 101)',
+        'macos',
+      ],
+      [
+        'error sending request for url (https://example.org/model.onnx): client error (Connect): tcp connect error: Une tentative de connexion a échoué. (os error 10060)',
+        'windows',
+      ],
+    ];
+    for (const [error, os] of offline) expect(errorReason(error, os)).toBe('No internet connection.');
+  });
+
+  it('keeps the cause of any other failed request, without its URL', () => {
+    const cases: Array<[string, string]> = [
+      [
+        'error sending request for url (https://example.org/model.onnx): client error (Connect): invalid peer certificate: UnknownIssuer',
+        'error sending request: client error (Connect): invalid peer certificate: UnknownIssuer',
+      ],
+      [
+        'error sending request for url (https://example.org/model.onnx): operation timed out',
+        'error sending request: operation timed out',
+      ],
+      [
+        'error sending request for url (https://api.github.com/x): client error (SendRequest): http2 error: stream error received: refused stream',
+        'error sending request: client error (SendRequest): http2 error: stream error received: refused stream',
+      ],
+      // An older backend's message, with no cause after it: not taken for being offline.
+      ['error sending request for url (https://example.org/model.onnx)', 'error sending request'],
+    ];
+    for (const [error, reason] of cases) expect(errorReason(error, 'linux')).toBe(reason);
   });
 
   it('keeps any other error, its first line only, shortened past 160 characters', () => {
@@ -47,6 +88,14 @@ describe('errorReason', () => {
     expect(errorReason('Les données ne sont pas valides. (os error 13)', 'windows')).toBe(
       'Les données ne sont pas valides. (os error 13)',
     );
+  });
+
+  it('logs the whole error when a caller shows only its reason', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const error = 'error sending request for url (https://example.org/m.onnx): dns error: no such host';
+    expect(loggedReason('Effect map: x', error, 'linux')).toBe('No internet connection.');
+    expect(logged).toHaveBeenCalledWith('Effect map: x:', error);
+    logged.mockRestore();
   });
 
   it('does not take a number inside another os error for a missing file', () => {
