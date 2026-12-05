@@ -367,7 +367,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         if (!isLatest()) return;
         clearThumbnailQueue();
         setLibrary({ isViewLoading: true, libraryScrollTop: 0 });
-        setProcess({ thumbnails: {} });
+        // RapidRAW 346a49eab: src/hooks/useAppNavigation.ts (the medium ones went with the folder too)
+        setProcess({ thumbnails: {}, mediumThumbnails: {} });
         globalImageCache.clear();
         setUI({ activeView: 'library' });
       } else {
