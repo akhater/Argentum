@@ -92,7 +92,7 @@ pub(super) fn fuji_file() -> Vec<u8> {
 }
 
 /// An opcode list holding `ops` (id, parameters), big-endian.
-fn opcode_list(ops: &[(u32, Vec<u8>)]) -> Vec<u8> {
+pub(super) fn opcode_list(ops: &[(u32, Vec<u8>)]) -> Vec<u8> {
     let mut b = (ops.len() as u32).to_be_bytes().to_vec();
     for (id, params) in ops {
         for v in [*id, 0x0103_0000, 0, params.len() as u32] {
