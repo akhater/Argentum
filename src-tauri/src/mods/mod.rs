@@ -191,6 +191,7 @@ pub mod snapshots;
 #[cfg(test)]
 mod speed_budgets;
 pub mod sraw_levels;
+pub mod stamped_cache;
 pub mod startup;
 pub mod startup_marks;
 pub mod super_resolution;

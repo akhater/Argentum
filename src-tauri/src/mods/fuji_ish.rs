@@ -21,10 +21,10 @@
 //!   where the Fujifilm's land before the look (`colour_correction`).
 
 use crate::mods::raw_tone::ToneCurvePoint;
+use crate::mods::stamped_cache::{PHOTO_FACTS_KEPT, StampedCache};
 use argentum_engine::rm_film_looks::{self, FilmLook};
 use serde_json::Value;
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 /// What `rawToneRendering` starts with for a Fuji-ish look; its name follows.
 pub const PREFIX: &str = "fujiLook:";
@@ -108,31 +108,25 @@ struct Body {
 }
 
 /// The photo's body's offset and correction, read from its metadata once per
-/// photo and kept, since every render asks again.
+/// file and kept, since every render asks again (`stamped_cache`: a file
+/// replaced at the same path is read again; the last `PHOTO_FACTS_KEPT`
+/// files kept).
 fn body(photo: Option<&str>) -> Body {
-    static KEPT: OnceLock<Mutex<HashMap<String, Body>>> = OnceLock::new();
+    static KEPT: StampedCache<Body> = StampedCache::new(PHOTO_FACTS_KEPT);
     let Some(photo) = photo else {
         return Body::default();
     };
-    let kept = KEPT.get_or_init(Default::default);
-    if let Some(&found) = kept.lock().unwrap_or_else(|e| e.into_inner()).get(photo) {
-        return found;
-    }
     let (source, _) = crate::file_management::parse_virtual_path(photo);
-    let facts = crate::file_management::read_file_mapped(&source)
-        .map_err(|e| e.to_string())
-        .and_then(|bytes| crate::mods::dng_standard::facts(&bytes));
-    match facts {
-        Ok(facts) => {
-            let found = Body {
-                ev: rm_film_looks::exposure_offset(&facts.make, &facts.model),
-                correction: rm_film_looks::colour_correction(&facts.make, &facts.model),
-            };
-            kept.lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert(photo.to_string(), found);
-            found
-        }
+    let found = KEPT.get_or_read(&source, || {
+        let bytes = crate::file_management::read_file_mapped(&source).map_err(|e| e.to_string())?;
+        let facts = crate::mods::dng_standard::facts(&bytes)?;
+        Ok(Body {
+            ev: rm_film_looks::exposure_offset(&facts.make, &facts.model),
+            correction: rm_film_looks::colour_correction(&facts.make, &facts.model),
+        })
+    });
+    match found {
+        Ok(found) => found,
         // Not kept: a file that is busy now is read again on the next render.
         Err(e) => {
             log::warn!("Fuji-ish looks: {e}; nothing of the body's for now");
