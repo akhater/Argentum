@@ -106,6 +106,13 @@ interface Batch {
   before: Before[];
 }
 
+/** A look file the tool made for a photo: its camera and look name it. */
+export interface MadeFile {
+  photo: string;
+  camera: string;
+  look: string;
+}
+
 /** Preview all on its way, for the open photo. */
 interface Previewing {
   /** Tells this press from a later one. */
@@ -134,8 +141,8 @@ interface ProviderLooksState {
   deleting: boolean;
   /** The last batch, for its Undo. */
   undoable: Before[];
-  /** Counts the look files made, so what reads them reads again. */
-  filesMade: number;
+  /** The look file made last, a new object each time, so what reads them reads again. */
+  lastMade: MadeFile | null;
   /** What is offered, with the look files of `options`. */
   load: (photo: string | null, options?: LookOptions) => Promise<void>;
   reset: () => void;
@@ -187,7 +194,7 @@ const FIRST = {
   previewing: null,
   deleting: false,
   undoable: [],
-  filesMade: 0,
+  lastMade: null,
 };
 
 /** A photo's missing file is asked for once a session: never in a loop. */
@@ -200,6 +207,11 @@ let previewRuns = 0;
 let tickets = 0;
 /** What arrived before its request heard its job's id. */
 let early: LookProgress[] = [];
+/**
+ * Previews Preview all made since the last reading of the files that started after
+ * them: a reading already on its way does not hold them, and adds them when it lands.
+ */
+let madePreviews: { photo: string; options: LookOptions; files: LookFile[]; afterLoad: number } | null = null;
 /** Ends the watch on the open photo that a running Preview all keeps. */
 let stopWatching = () => {};
 
@@ -387,17 +399,37 @@ export const useProviderLooks = create<ProviderLooksState>((set, get) => {
     );
   }
 
+  /** A preview Preview all made, into the list at once: the files are read again only at the end. */
+  function addPreview(progress: LookProgress, path: string) {
+    const file = { camera: progress.camera, look: progress.look, path };
+    const { path: photo, options } = progress;
+    if (!madePreviews || madePreviews.photo !== photo || !sameOptions(madePreviews.options, options)) {
+      madePreviews = { photo, options, files: [], afterLoad: loads };
+    }
+    madePreviews.files.push(file);
+    madePreviews.afterLoad = loads;
+    set((state) =>
+      state.offer && state.offerOf?.photo === photo && sameOptions(state.offerOf.options, options)
+        ? { offer: withPreview(state.offer, file) }
+        : {},
+    );
+  }
+
   /** One look of Preview all: nothing goes on the photo, and a failed look stays blank. */
   async function settlePreview(progress: LookProgress) {
     const running = get().previewing;
     if (!running || running.photo !== progress.path || progress.outcome === 'cancelled') return;
     if (running.job !== null && running.job !== progress.jobId) return;
+    if (progress.outcome === 'done' && progress.file) addPreview(progress, progress.file);
     const ended = running.ended + 1;
-    if (ended >= running.total) {
-      stopWatching();
-      set({ previewing: null });
-    } else set({ previewing: { ...running, ended } });
-    if (progress.outcome === 'done' && progress.path === openPhoto()) {
+    if (ended < running.total) {
+      set({ previewing: { ...running, ended } });
+      return;
+    }
+    stopWatching();
+    set({ previewing: null });
+    // Once, for what the list shows beside the previews: what Delete all previews would clear.
+    if (progress.path === openPhoto()) {
       await get().load(progress.path, get().optionsOf(progress.path, useEditorStore.getState().adjustments));
     }
   }
@@ -414,7 +446,7 @@ export const useProviderLooks = create<ProviderLooksState>((set, get) => {
     forget([progress.path]);
     const note = (text: AgKey) => set({ note: { photo: progress.path, look: progress.look, text } });
     if (progress.outcome === 'done') {
-      set((state) => ({ filesMade: state.filesMade + 1 }));
+      set({ lastMade: { photo: progress.path, camera: progress.camera, look: progress.look } });
       if (waited.then === 'put') {
         await putOn(progress, waited.name, waited.batch, waited.grain);
         // The edit has them now, so an Undo shows on the checkbox.
@@ -466,7 +498,12 @@ export const useProviderLooks = create<ProviderLooksState>((set, get) => {
       );
       if (mine !== loads) return;
       if (offer && !listening) startListening();
-      set({ offer, offerOf: { photo, options } });
+      let landed = offer;
+      if (madePreviews && mine > madePreviews.afterLoad) madePreviews = null;
+      else if (landed && madePreviews?.photo === photo && sameOptions(madePreviews.options, options)) {
+        landed = madePreviews.files.reduce(withPreview, landed);
+      }
+      set({ offer: landed, offerOf: { photo, options } });
     },
 
     reset: () => {
@@ -475,6 +512,7 @@ export const useProviderLooks = create<ProviderLooksState>((set, get) => {
       stopWatching();
       stopFollowing();
       early = [];
+      madePreviews = null;
       set(FIRST);
     },
 
@@ -641,6 +679,17 @@ export const useProviderLooks = create<ProviderLooksState>((set, get) => {
     },
   };
 });
+
+/**
+ * `offer` with `file` among its photo's previews, as the next reading of its files
+ * would have it; as it was when the list already has that file.
+ */
+export function withPreview(offer: ProviderLooks, file: LookFile): ProviderLooks {
+  const photo = offer.photo;
+  if (!photo || [...photo.files, ...photo.previews].some((f) => f.path === file.path)) return offer;
+  const others = photo.previews.filter((f) => f.camera !== file.camera || f.look !== file.look);
+  return { ...offer, photo: { ...photo, previews: [...others, file], clearable: photo.clearable + 1 } };
+}
 
 /** Whether the regular Presets and LUTs are the list that can't be used now. */
 export const regularLooksAreOff = (state: Pick<ProviderLooksState, 'offer'>): boolean =>

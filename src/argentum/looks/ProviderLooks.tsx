@@ -28,8 +28,9 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useUIStore } from '../../store/useUIStore';
 import { ag } from '../ag';
-import type { OfferedLook } from '../ag.generated';
+import type { LookFile, OfferedLook } from '../ag.generated';
 import { useAgTranslation } from '../locales';
+import { type FileSwatch, fileSwatches } from './fileSwatches';
 import GrainRow from './GrainRow';
 import LookGroup, { groupFolded, groupsOf } from './LookGroup';
 import { onListKey } from './listKeys';
@@ -55,41 +56,30 @@ const SWATCH_PX = 72;
  */
 const FOLDED = 'providerLooksFolded';
 
-/**
- * Swatches from the look files of the open photo, by file, one at a time so a whole
- * set of previews never holds the app up. Files added later only add their own.
- */
-function useFileSwatches(files: { path: string }[], photo: string | null, ready: boolean) {
-  const [swatches, setSwatches] = useState<Record<string, string>>({});
-  const made = useProviderLooks((s) => s.filesMade);
-  const asked = useRef<{ round: number; paths: Set<string> }>({ round: 0, paths: new Set() });
-  const key = files.map((f) => f.path).join('|');
+/** Draws these look files' swatches on the open photo, in one call (fileSwatches.ts). */
+const askSwatches = (paths: string[]) =>
+  invoke<FileSwatch[]>('generate_lut_previews', {
+    luts: paths.map((path) => ({ path, isBuiltIn: false, linear: true })),
+    size: SWATCH_PX,
+  });
+
+/** Swatches from the look files of the open photo: see fileSwatches.ts. */
+function useFileSwatches(files: readonly LookFile[], photo: string | null, ready: boolean) {
+  const [swatches, setSwatches] = useState<Readonly<Record<string, string>>>({});
+  const [book] = useState(() => fileSwatches(askSwatches, setSwatches));
+  const lastMade = useProviderLooks((s) => s.lastMade);
+  const heard = useRef(lastMade);
+  // Keyed on which files, not the array, which is new on every render.
+  const key = files.map((f) => `${f.camera}\t${f.look}\t${f.path}`).join('\n');
 
   useEffect(() => {
-    asked.current = { round: asked.current.round + 1, paths: new Set() };
-    setSwatches({});
-  }, [photo, made]);
+    book.show(photo, ready ? files : []);
+  }, [book, photo, ready, key]);
 
   useEffect(() => {
-    if (!photo || !ready || !key) return;
-    const { round, paths } = asked.current;
-    const wanted = key.split('|').filter((path) => !paths.has(path));
-    wanted.forEach((path) => paths.add(path));
-    (async () => {
-      for (const path of wanted) {
-        const results = await invoke<{ path: string; thumb: string | null }[]>('generate_lut_previews', {
-          luts: [{ path, isBuiltIn: false, linear: true }],
-          size: SWATCH_PX,
-        }).catch((err) => {
-          console.warn('Provider looks: swatches:', err);
-          return [];
-        });
-        if (asked.current.round !== round) return;
-        const thumb = results[0]?.thumb;
-        if (thumb) setSwatches((was) => ({ ...was, [path]: thumb }));
-      }
-    })();
-  }, [key, photo, ready, made]);
+    if (lastMade && lastMade !== heard.current) book.remade(lastMade);
+    heard.current = lastMade;
+  }, [book, lastMade]);
 
   return swatches;
 }
@@ -244,8 +234,8 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
     }));
 
   const lookRow = (look: OfferedLook) => {
-    const file = fileOf(look) ?? previewOf(look);
-    const swatch = file && swatches[file.path];
+    // A look just made shows its preview's swatch until its file's comes.
+    const swatch = [fileOf(look), previewOf(look)].map((f) => f && swatches[f.path]).find(Boolean);
     return (
       <div key={look.id}>
         <div
@@ -449,7 +439,7 @@ export function OnPhotoLook({
 }) {
   const t = useAgTranslation();
   const adjustments = useEditorStore((s) => s.adjustments);
-  const { offer, filesMade, keepLook } = useProviderLooks();
+  const { offer, lastMade, keepLook } = useProviderLooks();
   const on = lookOf(adjustments);
   const camera = on?.camera ?? '';
   const look = on?.look ?? '';
@@ -466,7 +456,7 @@ export function OnPhotoLook({
     return () => {
       current = false;
     };
-  }, [photo, camera, look, optionsKey, ownWbKey, filesMade]);
+  }, [photo, camera, look, optionsKey, ownWbKey, lastMade]);
 
   const file = offer?.photo?.files.find((f) => f.camera === camera && f.look === look);
   const swatches = useFileSwatches(file ? [file] : [], photo, true);

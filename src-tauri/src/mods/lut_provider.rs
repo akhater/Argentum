@@ -871,6 +871,9 @@ pub struct LookProgress {
     pub outcome: LookOutcome,
     /// For Preview all: nothing goes on a photo.
     pub preview: bool,
+    /// The look's file once it is done: the preview Preview all made, or the
+    /// file beside the photo. None for any other outcome.
+    pub file: Option<String>,
 }
 
 /// Where one request's result goes.
@@ -940,6 +943,11 @@ struct Waiter {
 
 impl Waiter {
     fn tell(&self, key: &Key, outcome: LookOutcome) {
+        self.tell_of(key, outcome, &self.file);
+    }
+
+    /// [`Waiter::tell`], when the file that answers is `file`, not its own.
+    fn tell_of(&self, key: &Key, outcome: LookOutcome, file: &Path) {
         (self.report)(LookProgress {
             job_id: self.job,
             path: self.photo.clone(),
@@ -949,6 +957,7 @@ impl Waiter {
             own_wb: key.own_wb.clone(),
             outcome,
             preview: self.preview,
+            file: (outcome == LookOutcome::Done).then(|| file.to_string_lossy().into_owned()),
         });
     }
 }
@@ -1148,7 +1157,7 @@ impl Queue {
         }
 
         if !remake && good_file(&beside).is_some() {
-            waiter.tell(&key, LookOutcome::Done);
+            waiter.tell_of(&key, LookOutcome::Done, &beside);
             return;
         }
         if let Err(why) = folder_takes_files(&waiter.file) {
@@ -1278,6 +1287,7 @@ impl Queue {
                     own_wb: None,
                     outcome: LookOutcome::Unsupported,
                     preview: true,
+                    file: None,
                 }),
             }
         }
@@ -1982,6 +1992,7 @@ pub fn make(app: &AppHandle, args: ProviderLookMakeArgs) -> Result<u64, String> 
                         own_wb: None,
                         outcome: LookOutcome::Unsupported,
                         preview: false,
+                        file: None,
                     });
                 }
             }
@@ -3617,9 +3628,16 @@ fn main() {
         let heard = queue_offering(&exe, &[("optionA", false)]);
         let on = options(&[("optionA", true)]);
         heard.ask_with(&photo_beside(&exe, "A.CR3"), &on, 1);
-        assert_eq!(heard.next().outcome, LookOutcome::Failed);
+        let refused = heard.next();
+        assert_eq!(refused.outcome, LookOutcome::Failed);
+        assert_eq!(refused.file, None);
         heard.ask_with(&photo_beside(&exe, "B.CR3"), &LookOptions::new(), 2);
-        assert_eq!(heard.next().outcome, LookOutcome::Done);
+        let made = heard.next();
+        assert_eq!(made.outcome, LookOutcome::Done);
+        assert_eq!(
+            made.file.as_deref(),
+            Some(&*look_file_of_photo(&photo_beside(&exe, "B.CR3")).to_string_lossy())
+        );
         heard.ask_with(&photo_beside(&exe, "C.CR3"), &on, 3);
         assert_eq!(heard.next().outcome, LookOutcome::Failed);
         assert_eq!(calls(&exe), 2);
@@ -3985,7 +4003,10 @@ fn main() {
         assert!(told.preview);
         assert_eq!(told.job_id, 1);
         assert_eq!(told.path, photo.to_string_lossy());
-        assert!(heard.preview_of(&photo, "look1").is_file());
+        let preview = heard.preview_of(&photo, "look1");
+        assert!(preview.is_file());
+        // The interface shows it from this, without reading the photo's files again.
+        assert_eq!(told.file.as_deref(), Some(&*preview.to_string_lossy()));
         assert!(!look_file_of_photo(&photo).exists());
     }
 
@@ -4323,7 +4344,13 @@ fn main() {
         let photo = photo_beside(&exe, "IMG.CR3");
         write_png(&look_file_of_photo(&photo), 512);
         heard.preview_all(&photo, 1, 1);
-        assert!(heard.all_done(1)[0].preview);
+        let told = heard.all_done(1).remove(0);
+        assert!(told.preview);
+        // It names the file that answers, beside the photo, not a preview never made.
+        assert_eq!(
+            told.file.as_deref(),
+            Some(&*look_file_of_photo(&photo).to_string_lossy())
+        );
         assert_eq!(calls(&exe), 0);
         assert!(!heard.preview_of(&photo, "look1").exists());
     }

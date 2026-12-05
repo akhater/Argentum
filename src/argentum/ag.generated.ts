@@ -506,7 +506,12 @@ export type LookProgress = { jobId: number, path: string, camera: string, look: 
 /**
  * For Preview all: nothing goes on a photo.
  */
-preview: boolean, };
+preview: boolean, 
+/**
+ * The look's file once it is done: the preview Preview all made, or the
+ * file beside the photo. None for any other outcome.
+ */
+file: string | null, };
 
 /**
  * A white balance as a look file is named for it: whole kelvin and whole tint,
