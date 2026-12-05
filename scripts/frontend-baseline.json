@@ -111,9 +111,7 @@
       "@typescript-eslint/no-explicit-any": 2
     },
     "src/argentum/useThresholdPreview.ts": {
-      "@typescript-eslint/no-explicit-any": 5,
-      "@typescript-eslint/no-unused-vars": 1,
-      "react-hooks/exhaustive-deps": 1
+      "@typescript-eslint/no-explicit-any": 4
     },
     "src/components/adjustments/Basic.tsx": {
       "@typescript-eslint/no-explicit-any": 5
@@ -335,7 +333,6 @@
     "src/argentum/AboutPanel.tsx",
     "src/argentum/RenderStatus.tsx",
     "src/argentum/knownIssues.ts",
-    "src/argentum/roadmap.ts",
-    "src/argentum/useThresholdPreview.ts"
+    "src/argentum/roadmap.ts"
   ]
 }

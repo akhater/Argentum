@@ -6,7 +6,7 @@ import { BLACK_POINT, THRESHOLD_SLIDERS, WHITE_POINT, thresholdViewFor } from '.
 
 /** The table with English labels, as the interface hands it over. */
 const translated = THRESHOLD_SLIDERS.map((s) => ({
-  label: s.label.split('.').reduce((node: any, part) => node?.[part], en) as string,
+  label: s.label.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], en) as string,
   view: s.view,
 }));
 

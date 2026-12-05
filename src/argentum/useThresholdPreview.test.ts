@@ -18,7 +18,9 @@ import { BLACK_POINT, WHITE_POINT, type ThresholdView } from './thresholdSliders
 import { attachThresholdPreview } from './useThresholdPreview';
 
 const PATH = 'C:/photos/a.raf';
-const editor = () => useEditorStore.getState() as any;
+type Edit = Record<string, unknown>;
+/** The parts of the editor's state the view reads and writes. */
+const editor = () => useEditorStore.getState() as unknown as { adjustments: Edit; previewOverride: Edit | null };
 
 /** The slider under the pointer, as the DOM lookup would find it. */
 let under: ThresholdView | null = null;
@@ -39,13 +41,15 @@ beforeEach(() => {
   calls.length = 0;
   written = [];
   under = null;
-  useUIStore.setState({ activeView: 'editor' } as any);
+  useUIStore.setState({ activeView: 'editor' } as never);
   useEditorStore.setState({
     selectedImage: { path: PATH, isReady: true },
     adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 0.5 },
     previewOverride: null,
-  } as any);
-  unsubscribe = useEditorStore.subscribe((s: any, prev: any) => {
+  } as never);
+  unsubscribe = useEditorStore.subscribe((now, before) => {
+    const s = now as unknown as Edit;
+    const prev = before as unknown as Edit;
     if (!ours) written.push(Object.keys(s).filter((k) => s[k] !== prev[k]));
   });
   win = new EventTarget();
@@ -60,7 +64,7 @@ afterEach(() => {
 /** A change the test makes, as a slider drag would. */
 function drag(change: Record<string, number>) {
   ours = true;
-  useEditorStore.setState({ adjustments: { ...editor().adjustments, ...change } } as any);
+  useEditorStore.setState({ adjustments: { ...editor().adjustments, ...change } } as never);
   ours = false;
 }
 
@@ -116,7 +120,7 @@ describe('holding the key while dragging a tone slider', () => {
 
   it('never goes over somebody else’s override, such as before/after', () => {
     const theirs = { mine: true };
-    useEditorStore.setState({ previewOverride: theirs } as any);
+    useEditorStore.setState({ previewOverride: theirs } as never);
     under = WHITE_POINT;
     fire(win, 'pointerdown', { ctrlKey: true });
     fire(win, 'pointerup');
