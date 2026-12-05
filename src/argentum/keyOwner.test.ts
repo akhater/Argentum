@@ -21,6 +21,13 @@ describe('claimKey', () => {
     }
   });
 
+  it('stops the Escape that closes a context menu, and only that key (ContextMenuContext.tsx)', () => {
+    const escape = press('Escape');
+    expect(claimKey(escape, ['Escape'])).toBe(true);
+    expect(escape.stopPropagation).toHaveBeenCalledOnce();
+    expect(claimKey(press('Enter'), ['Escape'])).toBe(false);
+  });
+
   it('stops Escape only while a thumbnail drag is on (App.tsx)', () => {
     const dragging = press('Escape');
     expect(claimKey(dragging, ['Escape'], true)).toBe(true);
