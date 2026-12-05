@@ -151,6 +151,17 @@ const Slider = ({
     onDragStateChangeRef.current(isDragging);
   }, [isDragging]);
 
+  // RapidRAW 346a49eab: src/components/ui/Slider.tsx. A slider removed mid-drag (its panel closed,
+  // the photo changed) still reports the drag ended, or the editor stays in its dragging state.
+  const isDraggingRef = useRef(false);
+  isDraggingRef.current = isDragging;
+  useEffect(
+    () => () => {
+      if (isDraggingRef.current) onDragStateChangeRef.current(false);
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!disabled) return;
 
