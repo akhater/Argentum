@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { useMemo, type MouseEvent } from 'react';
+import { Images, Search, SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AppSettings, ImageFile, LibraryViewMode, ThumbnailSize, ThumbnailAspectRatio } from '../ui/AppProperties';
 import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
@@ -12,6 +12,7 @@ import ModernEmpty from '../../argentum/modern/ModernEmpty';
 import NoPhotosMatch from '../../argentum/modern/NoPhotosMatch';
 import { activeFilterNames } from '../../argentum/modern/shownFilters';
 import { useAgTranslation } from '../../argentum/locales';
+import { emptyGrid } from '../../argentum/modern/emptyGrid';
 
 interface MainLibraryProps {
   activePath: string | null;
@@ -41,12 +42,15 @@ interface MainLibraryProps {
  */
 export default function MainLibrary(props: MainLibraryProps) {
   const { t } = useTranslation();
+  const ag = useAgTranslation();
 
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const activeFilters = activeFilterNames(
     useLibraryStore((state) => state.filterCriteria),
-    useAgTranslation(),
+    ag,
   );
+  const isViewLoading = useLibraryStore((state) => state.isViewLoading);
+  const unfilteredCount = useLibraryStore((state) => state.imageList.length);
 
   const translatedThumbnailSizeOptions = useMemo(
     () => [
@@ -65,10 +69,45 @@ export default function MainLibrary(props: MainLibraryProps) {
     <div className="relative z-20 flex-1 flex flex-col min-w-0 min-h-0 overflow-visible agm-grid-root">
       {props.imageList.length > 0 ? (
         <LibraryGrid {...props} thumbnailSizeOptions={translatedThumbnailSizeOptions} />
-      ) : searchCriteria.tags.length > 0 || searchCriteria.text ? (
+      ) : (
+        <EmptyGridView
+          kind={emptyGrid({
+            isLoading: isViewLoading,
+            hasSearch: searchCriteria.tags.length > 0 || !!searchCriteria.text,
+            hasShownFilters: !!activeFilters,
+            unfilteredCount,
+          })}
+          activeFilters={activeFilters}
+          emptyFolderText={ag('mwEmptyFolder')}
+          onContextMenu={props.onEmptyAreaContextMenu}
+        />
+      )}
+    </div>
+  );
+}
+
+// RapidRAW 8e84c0aa3: src/components/panel/MainLibrary.tsx. A loading folder shows nothing yet, and an
+// empty one says so, instead of "No images found that match your filter".
+function EmptyGridView({
+  kind,
+  activeFilters,
+  emptyFolderText,
+  onContextMenu,
+}: {
+  kind: ReturnType<typeof emptyGrid>;
+  activeFilters: string;
+  emptyFolderText: string;
+  onContextMenu(event: MouseEvent): void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {kind === 'loading' ? (
+        <div className="flex-1" onContextMenu={onContextMenu} />
+      ) : kind === 'noSearchResults' ? (
         <div
           className="flex-1 flex flex-col items-center justify-center text-text-secondary text-center"
-          onContextMenu={props.onEmptyAreaContextMenu}
+          onContextMenu={onContextMenu}
         >
           <Search className="h-12 w-12 text-secondary mb-4" />
           <Text variant={TextVariants.heading} color={TextColors.secondary}>
@@ -76,14 +115,18 @@ export default function MainLibrary(props: MainLibraryProps) {
           </Text>
           <Text className="mt-2 max-w-sm">{t('library.search.noResultsDesc')}</Text>
         </div>
-      ) : activeFilters ? (
-        <NoPhotosMatch filters={activeFilters} onContextMenu={props.onEmptyAreaContextMenu} />
+      ) : kind === 'filtersHideAll' ? (
+        <NoPhotosMatch filters={activeFilters} onContextMenu={onContextMenu} />
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center" onContextMenu={props.onEmptyAreaContextMenu}>
-          <SlidersHorizontal className="h-12 w-12 mb-4 text-text-secondary" />
-          <Text>{t('library.filters.noMatch')}</Text>
+        <div className="flex-1 flex flex-col items-center justify-center" onContextMenu={onContextMenu}>
+          {kind === 'emptyFolder' ? (
+            <Images className="h-12 w-12 mb-4 text-text-secondary" />
+          ) : (
+            <SlidersHorizontal className="h-12 w-12 mb-4 text-text-secondary" />
+          )}
+          <Text>{kind === 'emptyFolder' ? emptyFolderText : t('library.filters.noMatch')}</Text>
         </div>
       )}
-    </div>
+    </>
   );
 }
