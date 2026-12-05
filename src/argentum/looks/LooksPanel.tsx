@@ -77,6 +77,7 @@ import { type Adjustments, getActiveTools, INITIAL_ADJUSTMENTS, setToolActive } 
 import { type AgKey, useAgTranslation } from '../locales';
 import { leaveCommunity, openCommunity, useCommunity, useCommunityOverPhoto } from './community';
 import { LUT_OFF, lutKeys } from './filmLookInput';
+import { onListKey } from './listKeys';
 import {
   CAMERA_LOOK,
   CAMERA_LOOK_OFF,
@@ -1101,42 +1102,21 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     anchor.current = look.id;
   };
 
-  /**
-   * The list's keys: Up and Down step through the looks on screen and show
-   * each on the photo (the one on shows the photo as it is), Enter puts it
-   * on or takes it off as a click does, Esc puts the photo back. The keys used
-   * stop here, so the photo does not zoom as well; Left and Right go on to
-   * change the photo.
-   */
-  const listKeys = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) return;
-    const used = () => {
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    const at = visible.findIndex((l) => l.id === cursor);
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      used();
-      if (visible.length === 0) return;
-      const step = event.key === 'ArrowDown' ? 1 : -1;
-      const next =
-        visible[at === -1 ? (step > 0 ? 0 : visible.length - 1) : Math.min(visible.length - 1, Math.max(0, at + step))];
-      setCursor(next.id);
-      [...event.currentTarget.querySelectorAll<HTMLElement>('[data-look]')]
-        .find((el) => el.dataset.look === next.id)
-        ?.scrollIntoView({ block: 'nearest' });
-      if (isOn(next)) stopPreview();
-      else startPreview(next);
-    } else if (event.key === 'Enter' && at !== -1) {
-      used();
-      anchor.current = visible[at].id;
-      choose(visible[at]);
-    } else if (event.key === 'Escape' && !anyPicked) {
-      // Only a preview on screen keeps Esc here; otherwise it does what it does anywhere.
-      if (useEditorStore.getState().previewOverride) used();
-      stopPreview();
-    }
-  };
+  /** The list's keys (listKeys.ts); Esc is for the picked looks first. */
+  const listKeys = (event: KeyboardEvent<HTMLDivElement>) =>
+    onListKey(event, {
+      looks: visible,
+      cursor,
+      setCursor,
+      isOn,
+      startPreview,
+      stopPreview,
+      choose: (look) => {
+        anchor.current = look.id;
+        choose(look);
+      },
+      escapeElsewhere: anyPicked,
+    });
 
   /** A look's row; a suggested one says why under its name. */
   const row = (look: Look, showKind = false, why?: string) => (

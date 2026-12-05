@@ -106,6 +106,13 @@ interface Batch {
   before: Before[];
 }
 
+/** A look file the tool made for a photo: its camera and look name it. */
+export interface MadeFile {
+  photo: string;
+  camera: string;
+  look: string;
+}
+
 /** Preview all on its way, for the open photo. */
 interface Previewing {
   /** Tells this press from a later one. */
@@ -134,8 +141,8 @@ interface ProviderLooksState {
   deleting: boolean;
   /** The last batch, for its Undo. */
   undoable: Before[];
-  /** Counts the look files made, so what reads them reads again. */
-  filesMade: number;
+  /** The look file made last, a new object each time, so what reads them reads again. */
+  lastMade: MadeFile | null;
   /** What is offered, with the look files of `options`. */
   load: (photo: string | null, options?: LookOptions) => Promise<void>;
   reset: () => void;
@@ -187,7 +194,7 @@ const FIRST = {
   previewing: null,
   deleting: false,
   undoable: [],
-  filesMade: 0,
+  lastMade: null,
 };
 
 /** A photo's missing file is asked for once a session: never in a loop. */
@@ -414,7 +421,7 @@ export const useProviderLooks = create<ProviderLooksState>((set, get) => {
     forget([progress.path]);
     const note = (text: AgKey) => set({ note: { photo: progress.path, look: progress.look, text } });
     if (progress.outcome === 'done') {
-      set((state) => ({ filesMade: state.filesMade + 1 }));
+      set({ lastMade: { photo: progress.path, camera: progress.camera, look: progress.look } });
       if (waited.then === 'put') {
         await putOn(progress, waited.name, waited.batch, waited.grain);
         // The edit has them now, so an Undo shows on the checkbox.

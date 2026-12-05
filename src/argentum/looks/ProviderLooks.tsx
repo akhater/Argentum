@@ -19,7 +19,7 @@
  * on the open photo (GrainRow.tsx).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import clsx from 'clsx';
@@ -28,10 +28,12 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useUIStore } from '../../store/useUIStore';
 import { ag } from '../ag';
-import type { OfferedLook } from '../ag.generated';
+import type { LookFile, OfferedLook } from '../ag.generated';
 import { useAgTranslation } from '../locales';
+import { type FileSwatch, fileSwatches } from './fileSwatches';
 import GrainRow from './GrainRow';
-import LookGroup, { groupsOf } from './LookGroup';
+import LookGroup, { groupFolded, groupsOf } from './LookGroup';
+import { onListKey } from './listKeys';
 import {
   grainOf,
   grainShown,
@@ -54,41 +56,30 @@ const SWATCH_PX = 72;
  */
 const FOLDED = 'providerLooksFolded';
 
-/**
- * Swatches from the look files of the open photo, by file, one at a time so a whole
- * set of previews never holds the app up. Files added later only add their own.
- */
-function useFileSwatches(files: { path: string }[], photo: string | null, ready: boolean) {
-  const [swatches, setSwatches] = useState<Record<string, string>>({});
-  const made = useProviderLooks((s) => s.filesMade);
-  const asked = useRef<{ round: number; paths: Set<string> }>({ round: 0, paths: new Set() });
-  const key = files.map((f) => f.path).join('|');
+/** Draws these look files' swatches on the open photo, in one call (fileSwatches.ts). */
+const askSwatches = (paths: string[]) =>
+  invoke<FileSwatch[]>('generate_lut_previews', {
+    luts: paths.map((path) => ({ path, isBuiltIn: false, linear: true })),
+    size: SWATCH_PX,
+  });
+
+/** Swatches from the look files of the open photo: see fileSwatches.ts. */
+function useFileSwatches(files: readonly LookFile[], photo: string | null, ready: boolean) {
+  const [swatches, setSwatches] = useState<Readonly<Record<string, string>>>({});
+  const [book] = useState(() => fileSwatches(askSwatches, setSwatches));
+  const lastMade = useProviderLooks((s) => s.lastMade);
+  const heard = useRef(lastMade);
+  // Keyed on which files, not the array, which is new on every render.
+  const key = files.map((f) => `${f.camera}\t${f.look}\t${f.path}`).join('\n');
 
   useEffect(() => {
-    asked.current = { round: asked.current.round + 1, paths: new Set() };
-    setSwatches({});
-  }, [photo, made]);
+    book.show(photo, ready ? files : []);
+  }, [book, photo, ready, key]);
 
   useEffect(() => {
-    if (!photo || !ready || !key) return;
-    const { round, paths } = asked.current;
-    const wanted = key.split('|').filter((path) => !paths.has(path));
-    wanted.forEach((path) => paths.add(path));
-    (async () => {
-      for (const path of wanted) {
-        const results = await invoke<{ path: string; thumb: string | null }[]>('generate_lut_previews', {
-          luts: [{ path, isBuiltIn: false, linear: true }],
-          size: SWATCH_PX,
-        }).catch((err) => {
-          console.warn('Provider looks: swatches:', err);
-          return [];
-        });
-        if (asked.current.round !== round) return;
-        const thumb = results[0]?.thumb;
-        if (thumb) setSwatches((was) => ({ ...was, [path]: thumb }));
-      }
-    })();
-  }, [key, photo, ready, made]);
+    if (lastMade && lastMade !== heard.current) book.remade(lastMade);
+    heard.current = lastMade;
+  }, [book, lastMade]);
 
   return swatches;
 }
@@ -130,7 +121,10 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
   const folded = useUIStore(
     (s) => (s.collapsibleSectionsState as unknown as Record<string, boolean | undefined>)[FOLDED] === true,
   );
+  const sections = useUIStore((s) => s.collapsibleSectionsState as unknown as Record<string, boolean | undefined>);
   const hover = useRef<number | undefined>(undefined);
+  /** The look the arrows are on. */
+  const [cursor, setCursor] = useState<string | null>(null);
   const files = offer?.photo?.files ?? [];
 
   // In the grid there is no open edit: what shows is the hand choice alone.
@@ -221,6 +215,13 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
     else pick(photo, look, camera, options);
   };
 
+  const groups = groupsOf(offer.looks);
+  // What is on screen, in its order, for the arrows: none in a folded group.
+  const visible = groups.flatMap(({ name, looks }) => (name !== null && groupFolded(sections, name) ? [] : looks));
+  const listKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (on) onListKey(event, { looks: visible, cursor, setCursor, isOn, startPreview, stopPreview, choose });
+  };
+
   const previewCount =
     previewing &&
     t('looksProviderPreviewing')
@@ -238,8 +239,17 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
     return (
       <div key={look.id}>
         <div
-          className={clsx('agm-look', isOn(look) && 'agm-on', !on && 'agm-look-dim')}
-          onClick={() => choose(look)}
+          className={clsx(
+            'agm-look',
+            isOn(look) && 'agm-on',
+            cursor === look.id && 'agm-cursor',
+            !on && 'agm-look-dim',
+          )}
+          data-look={look.id}
+          onClick={() => {
+            setCursor(look.id);
+            choose(look);
+          }}
           onMouseEnter={() => startPreview(look)}
         >
           <span className="agm-swatch" style={swatch ? { backgroundImage: `url(${swatch})` } : undefined} />
@@ -329,8 +339,14 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
               </button>
             </div>
           )}
-          <div className={clsx(!on && 'agm-looks-off')}>
-            {groupsOf(offer.looks).map(({ name, looks }) =>
+          <div
+            aria-label={t('looksProvider')}
+            className={clsx('agm-provider-list', !on && 'agm-looks-off')}
+            onBlur={stopPreview}
+            onKeyDown={listKeys}
+            tabIndex={on ? 0 : -1}
+          >
+            {groups.map(({ name, looks }) =>
               name === null ? (
                 looks.map(lookRow)
               ) : (
@@ -423,7 +439,7 @@ export function OnPhotoLook({
 }) {
   const t = useAgTranslation();
   const adjustments = useEditorStore((s) => s.adjustments);
-  const { offer, filesMade, keepLook } = useProviderLooks();
+  const { offer, lastMade, keepLook } = useProviderLooks();
   const on = lookOf(adjustments);
   const camera = on?.camera ?? '';
   const look = on?.look ?? '';
@@ -440,7 +456,7 @@ export function OnPhotoLook({
     return () => {
       current = false;
     };
-  }, [photo, camera, look, optionsKey, ownWbKey, filesMade]);
+  }, [photo, camera, look, optionsKey, ownWbKey, lastMade]);
 
   const file = offer?.photo?.files.find((f) => f.camera === camera && f.look === look);
   const swatches = useFileSwatches(file ? [file] : [], photo, true);

@@ -16,6 +16,7 @@ const { useProviderLooks } = await import('./providerLooksStore');
 const { useLibraryStore } = await import('../../store/useLibraryStore');
 const { useUIStore } = await import('../../store/useUIStore');
 const { useEditorStore } = await import('../../store/useEditorStore');
+const { invoke } = await import('@tauri-apps/api/core');
 
 const OPEN = 'D:/photos/open.cr3';
 
@@ -764,5 +765,122 @@ describe('grain', () => {
     Object.assign(useLibraryStore.getInitialState(), { libraryActivePath: null });
     expect(html).toContain('Invented Stock');
     expect(html).not.toContain('Invented grain');
+  });
+});
+
+describe('the arrow keys, as in the list below', () => {
+  const GROUPED: Offer = {
+    ...OFFER,
+    looks: [
+      { id: 'look1', name: 'Invented Stock', group: 'Group B' },
+      { id: 'look2', name: 'Other Stock', group: 'Group A' },
+      { id: 'look3', name: 'Third Stock', group: 'Group B' },
+      { id: 'look4', name: 'Loose Stock', group: null },
+    ],
+  };
+  const fileOf = (look: string) => ({ camera: 'cam1', look, path: `D:/photos/open.${look}.cube` });
+  const withFiles = (offer: Offer, looks: string[]): Offer => ({
+    ...offer,
+    photo: { camera: 'cam1', files: looks.map(fileOf), previews: [], clearable: 0, ownWb: null },
+  });
+
+  type Node = ReactElement<{
+    className?: string;
+    tabIndex?: number;
+    children?: ReactNode;
+    onKeyDown?(e: unknown): void;
+  }>;
+
+  function found(node: ReactNode, is: (el: Node) => boolean): Node | undefined {
+    if (Array.isArray(node)) return node.map((child) => found(child, is)).find(Boolean);
+    if (typeof node !== 'object' || node === null || !('type' in node)) return undefined;
+    const element = node as Node;
+    return is(element) ? element : found(element.props.children, is);
+  }
+
+  /** The list of looks, with hooks running as they do in a render. */
+  function theList() {
+    let tree: ReactNode;
+    const Probe = () => {
+      tree = ProviderLooks({ photo: OPEN, ready: true, onTakeOff: () => {} });
+      return <>{tree}</>;
+    };
+    renderToStaticMarkup(<Probe />);
+    return found(tree, (el) => !!el.props.className?.includes('agm-provider-list'));
+  }
+
+  /** A key on the list itself, once the hover delay has passed. */
+  async function press(key: string) {
+    const target = { querySelectorAll: () => [] };
+    const event = { key, target, currentTarget: target, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    theList()?.props.onKeyDown?.(event);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return event;
+  }
+
+  const shown = () => {
+    const override = useEditorStore.getState().previewOverride as { agProviderLook?: { look: string } } | null;
+    return override ? (override.agProviderLook?.look ?? 'the photo') : null;
+  };
+
+  function foldGroup(name: string) {
+    useUIStore.setState((s) => ({
+      collapsibleSectionsState: { ...s.collapsibleSectionsState, [`providerGroupFolded:${name}`]: true },
+    }));
+    syncFold();
+  }
+
+  beforeEach(() => {
+    // The hover delay's timer; no DOM here.
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+    useEditorStore.setState({ previewOverride: null });
+    vi.mocked(invoke).mockClear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('can take focus with the switch on, and not with it off', () => {
+    offered({ offer: OFFER });
+    expect(theList()?.props.tabIndex).toBe(0);
+    offered({ offer: { ...OFFER, on: false } });
+    expect(theList()?.props.tabIndex).toBe(-1);
+  });
+
+  it('Down shows the first look on the photo, and the key stops at the list', async () => {
+    offered({ offer: withFiles(OFFER, ['look1', 'look2']) });
+    const event = await press('ArrowDown');
+    expect(shown()).toBe('look1');
+    expect(event.stopPropagation).toHaveBeenCalled();
+    expect(event.preventDefault).toHaveBeenCalled();
+  });
+
+  it('skips the looks of a folded group', async () => {
+    offered({ offer: withFiles(GROUPED, ['look2', 'look3']) });
+    foldGroup('Group A');
+    // On screen: Loose Stock, then Group B's two; Group A's Other Stock is folded away.
+    await press('ArrowUp');
+    expect(shown()).toBe('look3');
+  });
+
+  it('a look with no file shows nothing, and starts no job', async () => {
+    offered({ offer: withFiles(OFFER, ['look2']) });
+    await press('ArrowDown');
+    expect(shown()).toBeNull();
+    expect(vi.mocked(invoke).mock.calls.some(([, args]) => JSON.stringify(args ?? '').includes('make'))).toBe(false);
+  });
+
+  it('does nothing with the switch off', async () => {
+    offered({ offer: { ...withFiles(OFFER, ['look1']), on: false } });
+    const event = await press('ArrowDown');
+    expect(shown()).toBeNull();
+    expect(event.stopPropagation).not.toHaveBeenCalled();
+  });
+
+  it('Left and Right go on to change the photo', async () => {
+    offered({ offer: withFiles(OFFER, ['look1']) });
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      const event = await press(key);
+      expect(event.stopPropagation).not.toHaveBeenCalled();
+      expect(shown()).toBeNull();
+    }
   });
 });
