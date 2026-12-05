@@ -1,0 +1,5 @@
+- A preset, Paste Adjustments, Auto or Reset made just after a click joined that click's undo step, so one Undo took back both. Each is now its own step. Ported from RapidRAW `caeb9940` (`src/hooks/useEditorActions.ts`, `src/components/panel/right/ControlsPanel.tsx`).
+- Opening Crop for the first time on a photo with a saved crop, or after an undo or rotation outside Crop, refit the crop and could lose it (an off-centre crop became the full frame). Crop now opens on the crop as saved. Ported from RapidRAW `0641b671` (`src/components/panel/Editor.tsx`).
+- Show Original dropped guided perspective, so the frame jumped while the original showed. It now keeps it. Ported from RapidRAW `ad0b36370` (`src/hooks/useEditorActions.ts`).
+- With Clone, Heal, Liquify or Retouch active, Shift-drag drew the straighten line and Ctrl double-click reset the crop. Shift and Ctrl now stay with the stroke, as with the brush. Ported from RapidRAW `19427777f` (`src/components/panel/Editor.tsx`).
+- A preview finishing just after a photo loaded could leave AI patches and AI mask images out of later previews. Ported from RapidRAW `8e84c0aa3` (`src/utils/backendPayload.ts`).
