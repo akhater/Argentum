@@ -156,7 +156,8 @@ export function beforeRows(cameras, older, exceptions = EXCEPTIONS) {
   const now = tableRows(cameras, exceptions);
   const kept = new Set(now.map(id));
   for (const body of old.keys()) {
-    if (!kept.has(body)) throw new Error(`${body} is gone since ${EDITS_BEFORE.tag}: a "before" line cannot keep a whole row`);
+    if (!kept.has(body))
+      throw new Error(`${body} is gone since ${EDITS_BEFORE.tag}: a "before" line cannot keep a whole row`);
   }
   return now.flatMap((row) => {
     const [make, names, ev, lowestIso, levels] = fields(row);
@@ -164,7 +165,9 @@ export function beforeRows(cameras, older, exceptions = EXCEPTIONS) {
     const was = old.get(id(row));
     if (!was) return [['before', make, model, '-'].join('\t')];
     if (was[3] !== lowestIso || was[4] !== levels) {
-      throw new Error(`${make} ${model}: its lowest ISO or levels moved since ${EDITS_BEFORE.tag}, which a "before" line cannot keep`);
+      throw new Error(
+        `${make} ${model}: its lowest ISO or levels moved since ${EDITS_BEFORE.tag}, which a "before" line cannot keep`,
+      );
     }
     return was[2] === ev ? [] : [['before', make, model, was[2]].join('\t')];
   });

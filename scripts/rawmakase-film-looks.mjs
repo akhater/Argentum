@@ -450,12 +450,7 @@ async function main(ref) {
     tsv: readFileSync(path, 'utf8'),
     tables: existsSync(binary) ? readFileSync(binary) : Buffer.alloc(0),
   };
-  const after = regenerate(
-    before.tsv,
-    await fetchSource(source.sha),
-    source,
-    await fetchList(EDITS_BEFORE.sha),
-  );
+  const after = regenerate(before.tsv, await fetchSource(source.sha), source, await fetchList(EDITS_BEFORE.sha));
   checkRule(before, after, source.tag);
   writeFileSync(path, after.tsv);
   writeFileSync(binary, after.tables);
