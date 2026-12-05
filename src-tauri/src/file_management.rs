@@ -2367,15 +2367,17 @@ pub async fn reset_adjustments_for_paths(
     paths: Vec<String>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
+    // RapidRAW ad1dc9b9: src-tauri/src/library/sidecars.rs. Returns once every
+    // sidecar is reset, so a caller that reads one back sees the reset.
     tauri::async_runtime::spawn_blocking(move || {
         update_sidecars_and_thumbnails(paths, app_handle, |_, sidecar_path| {
             let mut metadata = crate::exif_processing::try_load_sidecar(sidecar_path)?;
             metadata.adjustments = default_adjustments();
             Ok(metadata)
         });
-    });
-
-    Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 // RapidRAW cabc73a4: src-tauri/src/file_management.rs. Each photo's thumbnail
@@ -3513,7 +3515,8 @@ pub fn create_virtual_copy(source_virtual_path: String) -> Result<String, String
         serde_json::to_string_pretty(&ImageMetadata::default()).map_err(|e| e.to_string())?;
 
     {
-        let _layout = crate::exif_processing::SIDECAR_LAYOUT_LOCK.lock().unwrap();
+        // RapidRAW ad1dc9b9: src-tauri/src/library/sidecars.rs (not poisoned by a panic)
+        let _layout = crate::mods::write_locks::lock_sidecar_layout();
 
         if source_sidecar_path.exists() {
             fs::copy(&source_sidecar_path, &new_sidecar_path)
@@ -3752,7 +3755,8 @@ pub fn sync_metadata_to_xmp(
 </x:xmpmeta>"#,
             crate::mods::app_stamp::xmpmeta_open()
         );
-        if let Err(e) = fs::write(&xmp_path, skeleton) {
+        // RapidRAW ad1dc9b9: src-tauri/src/metadata/xmp.rs (whole or not at all)
+        if let Err(e) = crate::mods::atomic_write::write_atomic(&xmp_path, skeleton) {
             log::error!("Failed to create skeleton XMP: {}", e);
             return;
         }
