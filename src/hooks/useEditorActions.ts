@@ -22,7 +22,7 @@ import {
 import { calculateAutoCropForRotation, calculateCenteredCrop } from '../utils/cropUtils';
 import { Invokes, SelectedImage } from '../components/ui/AppProperties';
 import { globalImageCache } from '../utils/ImageLRUCache';
-import { debouncedSetHistory } from '../argentum/historyOnRelease';
+import { asOwnStep, debouncedSetHistory } from '../argentum/historyOnRelease';
 import { EDIT_SAVE_AFTER_MS } from '../argentum/editTimings';
 import { trackSave } from '../argentum/savesInFlight';
 import { builtinKeys } from '../argentum/lensBuiltin';
@@ -118,17 +118,21 @@ export function useEditorActions() {
   const setEditor = useEditorStore((s) => s.setEditor);
 
   const setAdjustments = useCallback(
-    (value: Partial<Adjustments> | ((prev: Adjustments) => Adjustments)) => {
-      setEditor((state) => {
-        const prev = state.adjustments;
-        const newAdjustments = typeof value === 'function' ? value(prev) : { ...prev, ...value };
-        if (newAdjustments === prev) return state;
-        debouncedSetHistory(newAdjustments);
-        return {
-          adjustments: newAdjustments,
-          ...(state.showOriginal ? { showOriginal: false, previewOverride: null } : {}),
-        };
-      });
+    (value: Partial<Adjustments> | ((prev: Adjustments) => Adjustments), ownStep = false) => {
+      const change = () =>
+        setEditor((state) => {
+          const prev = state.adjustments;
+          const newAdjustments = typeof value === 'function' ? value(prev) : { ...prev, ...value };
+          if (newAdjustments === prev) return state;
+          debouncedSetHistory(newAdjustments);
+          return {
+            adjustments: newAdjustments,
+            ...(state.showOriginal ? { showOriginal: false, previewOverride: null } : {}),
+          };
+        });
+      // RapidRAW caeb9940: src/hooks/useEditorActions.ts - a preset, paste, Auto or Reset is its own step.
+      if (ownStep) asOwnStep(change);
+      else change();
     },
     [setEditor],
   );
@@ -161,11 +165,14 @@ export function useEditorActions() {
     try {
       const autoAdjustments: Adjustments = await invoke(Invokes.CalculateAutoAdjustments);
       if (!stillOpen(selectedImage.path)) return;
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        ...autoAdjustments,
-        activeTools: mergeActiveTools(prev, autoAdjustments),
-      }));
+      setAdjustments(
+        (prev: Adjustments) => ({
+          ...prev,
+          ...autoAdjustments,
+          activeTools: mergeActiveTools(prev, autoAdjustments),
+        }),
+        true,
+      );
     } catch (err) {
       toast.error(`Failed to apply auto adjustments: ${errorReason(err)}`);
     }
@@ -448,7 +455,7 @@ export function useEditorActions() {
       const pasted = withoutOutlines(takeFromPaste(pathsToUpdate, adjustmentsToApply), asks);
 
       if (selectedImage && pathsToUpdate.includes(selectedImage.path)) {
-        setAdjustments({ ...adjustments, ...lookOnto(adjustments, pasted) });
+        setAdjustments({ ...adjustments, ...lookOnto(adjustments, pasted) }, true);
       }
 
       invoke(Invokes.ApplyAdjustmentsToPaths, { paths: pathsToUpdate, adjustments: pasted })

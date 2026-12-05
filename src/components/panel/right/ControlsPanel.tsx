@@ -131,12 +131,16 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
 
   // Argentum: every section as the panel arranges them, Profile included (argentum/editSections.ts).
   const handleResetAdjustments = () => {
-    setAdjustments((prev: Adjustments) => ({
-      ...prev,
-      ...initialValues([...Object.values(EDIT_SECTION_KEYS).flat(), ...PROFILE_KEYS]),
-      // The Edit panel's eyes; the Crop tab's Lens Correction eye stays as it is.
-      sectionVisibility: { ...prev.sectionVisibility, ...SECTION_EYES_OPEN },
-    }));
+    // RapidRAW caeb9940: src/components/panel/right/ControlsPanel.tsx - Reset is a step of its own.
+    setAdjustments(
+      (prev: Adjustments) => ({
+        ...prev,
+        ...initialValues([...Object.values(EDIT_SECTION_KEYS).flat(), ...PROFILE_KEYS]),
+        // The Edit panel's eyes; the Crop tab's Lens Correction eye stays as it is.
+        sectionVisibility: { ...prev.sectionVisibility, ...SECTION_EYES_OPEN },
+      }),
+      true,
+    );
   };
 
   const handleToggleSection = (section: string) => {

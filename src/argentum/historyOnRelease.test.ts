@@ -4,7 +4,7 @@ import { HISTORY_STEP_AFTER_MS } from './editTimings';
 import { debouncedSetHistory } from '../hooks/useEditorActions';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
 import type { SelectedImage } from '../components/ui/AppProperties';
-import { canUndo } from './historyOnRelease';
+import { asOwnStep, canUndo } from './historyOnRelease';
 
 const photo = (path: string) => ({ path }) as SelectedImage;
 const withExposure = (exposure: number): Adjustments => ({ ...INITIAL_ADJUSTMENTS, exposure });
@@ -120,5 +120,35 @@ describe('undo after a change that is not a step yet', () => {
     change(0.3);
     debouncedSetHistory.cancel();
     expect(canUndo(useEditorStore.getState())).toBe(false);
+  });
+});
+
+describe('a whole action as its own step', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useEditorStore.setState({ selectedImage: photo('a.raf'), isSliderDragging: false });
+    useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS);
+  });
+  afterEach(() => {
+    debouncedSetHistory.cancel();
+    vi.useRealTimers();
+  });
+
+  it('keeps a click and a preset right after it as two steps', () => {
+    change(0.3);
+    vi.advanceTimersByTime(100);
+    asOwnStep(() => change(0.9));
+    expect(steps()).toBe(2);
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().adjustments.exposure).toBe(0.3);
+  });
+
+  it('records the action at once, and a click right after it is a step of its own', () => {
+    asOwnStep(() => change(0.9));
+    expect(steps()).toBe(1);
+    change(0.4);
+    vi.advanceTimersByTime(HISTORY_STEP_AFTER_MS);
+    expect(steps()).toBe(2);
+    expect(useEditorStore.getState().history[1].exposure).toBe(0.9);
   });
 });
