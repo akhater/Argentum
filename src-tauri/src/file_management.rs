@@ -2819,13 +2819,18 @@ pub fn set_flag_for_paths(
     Ok(())
 }
 
+// RapidRAW 707a78d67: src-tauri/src/file_management.rs `load_metadata` (async: a
+// drive that stopped answering no longer freezes the window)
 #[tauri::command]
-pub fn load_metadata(path: String, app_handle: AppHandle) -> Result<ImageMetadata, String> {
-    let settings = load_settings(app_handle).unwrap_or_default();
-    let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
+pub async fn load_metadata(path: String, app_handle: AppHandle) -> Result<ImageMetadata, String> {
+    crate::mods::worker_thread::on_worker_thread(move || {
+        let settings = load_settings(app_handle).unwrap_or_default();
+        let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
 
-    let (source_path, sidecar_path) = parse_virtual_path(&path);
-    read_edit(&source_path, &sidecar_path, enable_xmp_sync)
+        let (source_path, sidecar_path) = parse_virtual_path(&path);
+        read_edit(&source_path, &sidecar_path, enable_xmp_sync)
+    })
+    .await
 }
 
 /// A photo's edit for the editor. A sidecar that is there but cannot be read is
