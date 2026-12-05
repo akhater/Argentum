@@ -2168,13 +2168,22 @@ fn run_app() {
                 .expect("Main window config not found")
                 .clone();
 
-            let mut window_builder =
-                tauri::WebviewWindowBuilder::from_config(app.handle(), &main_window_cfg)
-                    .unwrap();
-
-            window_builder = window_builder.decorations(decorations).visible(false);
-
-            let window = window_builder.build().expect("Failed to build window");
+            // Argentum: a run that died can still hold the WebView2 profile (mods/window_build.rs).
+            let webview_profile = mods::window_build::profile_dir(
+                &app.path().app_local_data_dir().unwrap_or_default(),
+            );
+            let window = mods::window_build::build_with_recovery(
+                &webview_profile,
+                || {
+                    tauri::WebviewWindowBuilder::from_config(app.handle(), &main_window_cfg)?
+                        .decorations(decorations)
+                        .visible(false)
+                        .build()
+                },
+                mods::window_build::close_leftovers,
+                mods::window_build::WAIT,
+            )
+            .expect("Failed to build window");
             mods::startup_marks::mark("window built");
 
             {

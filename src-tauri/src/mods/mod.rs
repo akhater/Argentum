@@ -205,6 +205,7 @@ mod ui_thread;
 pub mod viewer_surface;
 pub mod warped_photo;
 pub mod wb_legacy;
+pub mod window_build;
 pub mod worker_thread;
 pub mod write_locks;
 pub mod xmp_packet;
