@@ -47,7 +47,7 @@ A release is a merge commit on `main`, published in this order.
       version in `Cargo.toml` lacks a folder, snapshot or processing-settings
       file.
 
-   Creating the release (step 5) starts a check, `node scripts/check-compat-corpus.mjs
+   The release workflow (step 5) runs a check, `node scripts/check-compat-corpus.mjs
    <tag>`, ahead of every build: a release whose folder or snapshot is missing
    builds no installer.
 3. **Notes.** First `node scripts/changelog.mjs` folds the entries waiting in
@@ -111,16 +111,27 @@ A release is a merge commit on `main`, published in this order.
    `drafts.local/look/LEDGER.tsv`. If they do not, it blocks the release like a
    speed breach. The first run has no references: bless every case with
    `AG_LOOK_CASES="*"`.
-5. **Publish.** `gh release create <version> --target <merge sha> --title
-   "Argentum <version> — <summary>" --notes-file <notes>`, with no `v` in the
-   tag. Creating the release starts `.github/workflows/release.yml`, which builds
-   the installers and attaches them. Its last job then opens the notes with a
+5. **Publish.** Create the release as a draft, then start the release workflow
+   with its tag, with no `v` in either:
+
+   ```bash
+   gh release create <version> --draft --target <merge sha> --title "Argentum <version> — <summary>" --notes-file <notes>
+   gh workflow run release.yml -f tag=<version>
+   ```
+
+   GitHub starts no workflow when a draft is created, hence the second command.
+   `.github/workflows/release.yml` finds the draft (`scripts/release-draft.mjs`;
+   it refuses a release that is already published), builds the installers at
+   the draft's commit and attaches them to the draft, and launches the Windows
+   build (`scripts/launch-check.mjs`). Then it opens the notes with a
    **Download** table (Windows, Windows on ARM, Mac with Apple Silicon, Mac with
    Intel: a direct link to each file; Linux: which file to pick) and two
    lines: the Windows SmartScreen step and the macOS one-time steps
-   (`scripts/release-downloads.mjs`). If a build failed, that job does not run;
-   once the files are attached, run `node scripts/release-downloads.mjs
-   <version>` by hand.
+   (`scripts/release-downloads.mjs`), and only then publishes the release, which
+   creates the tag. **If a build or the launch check fails, the release stays a
+   draft** that no one can see or download: fix the cause (a new release commit
+   and draft if the code was wrong), or re-run the failed jobs for a flaky
+   runner. Never publish a draft by hand around a failed check.
    Then the `issues` job closes every issue labelled `fixed: next release` whose
    fix the release contains, with a link to it (`scripts/release-issues.mjs`).
    Merging a PR that says "Fixes #N" reopens #N with that label

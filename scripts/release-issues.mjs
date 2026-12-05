@@ -6,7 +6,7 @@
 //   merged <pr>     (.github/workflows/issues.yml, when a PR merges into main)
 //                   Every issue the PR closes ("Fixes #N") is reopened, labelled LABEL, and told
 //                   the fix is merged and the issue closes with the release that has it.
-//   released <tag>  (.github/workflows/release.yml, once every installer is attached; by hand
+//   released <tag>  (.github/workflows/release.yml, once the release is published; by hand
 //                   from issues.yml's Run workflow for a release that missed it)
 //                   Every open issue labelled LABEL whose fix the tag contains is closed with a
 //                   link to the release, and loses the label. A pre-release closes nothing.

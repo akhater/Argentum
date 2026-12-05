@@ -176,8 +176,8 @@ jobs:
           done
 
       # The launch check (scripts/launch-check.mjs) on the build just made: 26.48.1 crashed at
-      # every start. A failure here fails the release's build, so release.yml's Download table
-      # never goes into the notes. Windows only for now; the runner's profile is new.
+      # every start. A failure here fails the release's build, so release.yml never publishes the
+      # draft the installers went into. Windows only for now; the runner's profile is new.
       - name: Launch check (Windows)
         if: runner.os == 'Windows'
         shell: bash
