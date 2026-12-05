@@ -70,6 +70,12 @@ pub fn on_raw_decoded_watched(
     rule: super::highlight_rule::Rule,
     watch: &mut dyn FnMut(Watch, &RawImage),
 ) -> Report {
+    // RapidRAW 3bb441705: src-tauri/src/decode/raw_processing.rs (`is_floating_point`)
+    // A float RAW (an HDR or panorama merge saved as a float DNG) was never
+    // clipped by a sensor: its values above white are light, not a ceiling.
+    // Read before anything below can turn integers into floats.
+    let is_floating_point = matches!(raw.data, rawler::rawimage::RawImageData::Float(_));
+
     // Canon sRAW / mRAW: black already subtracted, white level in the file.
     // Must be first — it decides what every pixel value means.
     super::sraw_levels::fix(raw, file_bytes);
@@ -95,7 +101,11 @@ pub fn on_raw_decoded_watched(
     // Where each colour stopped being data. Judged once, on the photosites as
     // decoded, before recovery rewrites the ones it is judged on, so recovery
     // and the step after it agree on what is clipped.
-    let ceilings = super::highlights::ceilings(raw);
+    let ceilings = if is_floating_point {
+        None
+    } else {
+        super::highlights::ceilings(raw)
+    };
     watch(Watch::Judged, raw);
 
     // An edit made since the pull leaves the clipped photosites as they are:
@@ -239,6 +249,130 @@ pub fn daylight_matrix(profile: &super::dcp::Profile) -> Option<Matrices> {
 mod tests {
     use super::*;
     use crate::mods::dcp::Profile;
+
+    /// A three-colour float mosaic, as an HDR or panorama merge saved as a
+    /// float DNG holds it: values well above its white level are light the
+    /// merge recorded, not a sensor that clipped.
+    fn float_merge() -> RawImage {
+        use rawler::rawimage::{
+            BlackLevel, RawImageData, RawPhotometricInterpretation, WhiteLevel,
+        };
+        let (w, h) = (4usize, 2usize);
+        let pixel = [3.0f32, 1.5, 2.25];
+        let mut raw = RawImage::new(
+            rawler::decoders::Camera::new(),
+            rawler::pixarray::PixU16::new_with(vec![0u16; w * h * 3], w * 3, h),
+            3,
+            [2.0, 1.0, 1.5, f32::NAN],
+            RawPhotometricInterpretation::LinearRaw,
+            Some(BlackLevel::new(&[0u32], 1, 1, 1)),
+            Some(WhiteLevel::new(vec![1])),
+            false,
+        );
+        raw.width = w;
+        raw.height = h;
+        raw.data = RawImageData::Float(pixel.repeat(w * h));
+        raw
+    }
+
+    /// The develop of each RAW in AG_RAWS (';'-separated), checked against a
+    /// run before a decode change: AG_OUT gets each develop's digest and a
+    /// quarter-size copy; with AG_BEFORE (an earlier AG_OUT) it prints whether
+    /// the digests match and the ΔE2000 between the quarter-size copies.
+    #[test]
+    #[ignore = "reads local RAWs; run by hand around a decode change"]
+    fn sheet_raws_develop_as_before() {
+        use std::hash::{Hash, Hasher};
+        let (Ok(raws), Ok(out)) = (std::env::var("AG_RAWS"), std::env::var("AG_OUT")) else {
+            eprintln!("set AG_RAWS and AG_OUT");
+            return;
+        };
+        let out = std::path::PathBuf::from(out);
+        std::fs::create_dir_all(&out).unwrap();
+        let before = std::env::var("AG_BEFORE")
+            .ok()
+            .map(std::path::PathBuf::from);
+        for (n, path) in raws.split(';').filter(|p| !p.trim().is_empty()).enumerate() {
+            let bytes = std::fs::read(path).expect("read raw");
+            let developed = crate::raw_processing::develop_raw_image(
+                &bytes,
+                false,
+                2.5,
+                "default".to_string(),
+                None,
+                Some(path),
+            )
+            .expect("develops")
+            .to_rgb32f();
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            for v in developed.as_raw() {
+                v.to_bits().hash(&mut hasher);
+            }
+            let digest = format!("{:016x}", hasher.finish());
+            let (w, h) = (developed.width() / 4, developed.height() / 4);
+            let small =
+                image::imageops::resize(&developed, w, h, image::imageops::FilterType::Triangle);
+            let small_bytes: Vec<u8> = small
+                .as_raw()
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect();
+            std::fs::write(out.join(format!("{n}.digest")), &digest).unwrap();
+            std::fs::write(out.join(format!("{n}.f32")), &small_bytes).unwrap();
+            let Some(before) = &before else {
+                println!("{n}: {path}: {digest}");
+                continue;
+            };
+            let old_digest = std::fs::read_to_string(before.join(format!("{n}.digest"))).unwrap();
+            let old_bytes = std::fs::read(before.join(format!("{n}.f32"))).unwrap();
+            let old: Vec<f32> = old_bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect();
+            assert_eq!(old.len(), small.as_raw().len(), "{path}: size changed");
+            let mut de: Vec<f64> = (old.as_chunks::<3>().0.iter())
+                .zip(small.as_raw().as_chunks::<3>().0)
+                .map(|(a, b)| {
+                    let c = |p: &[f32; 3]| p.map(|v| v.clamp(0., 1.));
+                    argentum_engine::colour::delta_e2000(
+                        argentum_engine::colour::lab(c(a)),
+                        argentum_engine::colour::lab(c(b)),
+                    )
+                })
+                .collect();
+            de.sort_by(f64::total_cmp);
+            println!(
+                "{n}: {path}: digest {} ; ΔE2000 mean {:.4}, p99 {:.4}, max {:.4}",
+                if old_digest == digest {
+                    "identical"
+                } else {
+                    "differs"
+                },
+                de.iter().sum::<f64>() / de.len() as f64,
+                de[de.len() * 99 / 100],
+                de[de.len() - 1],
+            );
+        }
+    }
+
+    // RapidRAW 3bb441705: src-tauri/src/decode/raw_processing.rs (`is_floating_point`)
+    /// Float data is not sensor-clipped: nothing is judged clipped, rebuilt or
+    /// settled, whichever rule the edit renders by.
+    #[test]
+    fn a_float_raw_keeps_its_highlights_as_merged() {
+        for rule in [
+            crate::mods::highlight_rule::Rule::Rebuild,
+            crate::mods::highlight_rule::Rule::LATEST,
+        ] {
+            let mut raw = float_merge();
+            let before = raw.data.as_f32().into_owned();
+            let report = on_raw_decoded(&mut raw, &[], None, rule);
+            assert_eq!(report.ceilings, None, "{rule:?}");
+            assert_eq!(raw.data.as_f32().into_owned(), before, "{rule:?}");
+        }
+    }
 
     fn profile(i1: u16, m1: f32, i2: Option<u16>, m2: Option<f32>) -> Profile {
         Profile {
