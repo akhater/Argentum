@@ -280,8 +280,41 @@ pub fn load_sidecar(sidecar_path: &Path) -> ImageMetadata {
 /// when it is there, an error when it is there but cannot be read, so a pass
 /// that writes it back writes nothing.
 pub fn try_load_sidecar(sidecar_path: &Path) -> std::io::Result<ImageMetadata> {
+    let (meta, healed) = read_sidecar(sidecar_path)?;
+    if healed {
+        heal_sidecar(sidecar_path);
+    }
+    Ok(meta)
+}
+
+/// Writes a sidecar's over-long EXIF values back shortened, only when no pass
+/// holds the sidecar: a write here would undo that pass's change, and a pass
+/// that saves writes them shortened anyway.
+// RapidRAW 922fb901: src-tauri/src/exif_processing.rs (load_sidecar)
+fn heal_sidecar(sidecar_path: &Path) {
+    let Some(_sidecar) = crate::mods::write_locks::try_lock_sidecar(sidecar_path) else {
+        return;
+    };
+    let Ok((current, true)) = read_sidecar(sidecar_path) else {
+        return;
+    };
+    let written = serde_json::to_string_pretty(&current)
+        .map_err(std::io::Error::other)
+        .and_then(|json| crate::mods::atomic_write::write_atomic(sidecar_path, json));
+    match written {
+        Ok(()) => log::info!(
+            "Auto-healed bloated sidecar for: {}",
+            sidecar_path.display()
+        ),
+        Err(e) => log::warn!("Could not rewrite {}: {}", sidecar_path.display(), e),
+    }
+}
+
+/// `try_load_sidecar` without the heal's write: the sidecar, and whether an
+/// over-long EXIF value was shortened in it.
+fn read_sidecar(sidecar_path: &Path) -> std::io::Result<(ImageMetadata, bool)> {
     let Some(content) = crate::mods::sidecar_read::read_text(sidecar_path)? else {
-        return Ok(ImageMetadata::default());
+        return Ok((ImageMetadata::default(), false));
     };
 
     // A sidecar that does not read is kept aside and read key by key, so a
@@ -301,20 +334,11 @@ pub fn try_load_sidecar(sidecar_path: &Path) -> std::io::Result<ImageMetadata> {
         }
     }
 
-    if healed && let Ok(json) = serde_json::to_string_pretty(&meta) {
-        if let Err(e) = crate::mods::atomic_write::write_atomic(sidecar_path, json) {
-            log::warn!("Could not rewrite {}: {}", sidecar_path.display(), e);
-        }
-        log::info!(
-            "Auto-healed bloated sidecar for: {}",
-            sidecar_path.display()
-        );
-    }
-
-    Ok(meta)
+    Ok((meta, healed))
 }
 
-/// `try_load_sidecar`, with the photo's EXIF when the sidecar has none.
+/// `try_load_sidecar`, with the photo's EXIF when the sidecar has none. Runs
+/// under the sidecar's lock, so it only reads the EXIF: the caller writes it.
 pub fn try_load_sidecar_with_exif(
     sidecar_path: &Path,
     source_path: &Path,
@@ -325,12 +349,13 @@ pub fn try_load_sidecar_with_exif(
         if let Some(cached_exif) = read_rrexif_sidecar(source_path) {
             meta.exif = Some(cached_exif);
         } else {
+            // RapidRAW 922fb901: src-tauri/src/exif_processing.rs (fill_missing_exif)
             let source_path_str = source_path.to_string_lossy();
             let extracted_exif =
                 if let Ok(mmap) = crate::file_management::read_file_mapped(source_path) {
-                    read_exif_data(&source_path_str, &mmap)
+                    extract_exif(&source_path_str, &mmap)
                 } else if let Ok(bytes) = std::fs::read(source_path) {
-                    read_exif_data(&source_path_str, &bytes)
+                    extract_exif(&source_path_str, &bytes)
                 } else {
                     std::collections::HashMap::new()
                 };
@@ -2075,7 +2100,12 @@ fn load_primary_metadata(image_path: &Path) -> std::io::Result<ImageMetadata> {
     try_load_sidecar(&primary)
 }
 
-fn save_primary_metadata(image_path: &Path, metadata: &ImageMetadata) -> std::io::Result<()> {
+/// Writes `metadata` as the photo's own sidecar. The caller holds the
+/// sidecar's lock (`write_locks::update_own_sidecar`).
+pub(crate) fn save_primary_metadata(
+    image_path: &Path,
+    metadata: &ImageMetadata,
+) -> std::io::Result<()> {
     let primary = crate::file_management::sidecar_for(image_path, None);
     // Argentum: stamped as `write_sidecar` stamps: a sidecar this makes for a
     // new file (a denoised DNG, a panorama) marks it new (mods/highlight_rule.rs).
@@ -2144,13 +2174,9 @@ pub fn read_exif_data_from_bytes(path: &str, file_bytes: &[u8]) -> HashMap<Strin
     exif_data
 }
 
-pub fn read_exif_data(path: &str, file_bytes: &[u8]) -> HashMap<String, String> {
-    let source_path = Path::new(path);
-
-    if let Some(cached_exif) = read_rrexif_sidecar(source_path) {
-        return cached_exif;
-    }
-
+/// The photo's EXIF as its file holds it, with what only its maker note or
+/// raw frame records. Reads only: `read_exif_data` also keeps it.
+pub fn extract_exif(path: &str, file_bytes: &[u8]) -> HashMap<String, String> {
     let mut exif_map = crate::mods::lens_name::with_lens(read_exif_data_from_bytes(path, file_bytes), file_bytes);
     // Argentum: a Canon crop mode, which only the maker note records (mods/canon_crop_mode.rs).
     crate::mods::canon_crop_mode::fill(&mut exif_map, file_bytes);
@@ -2158,17 +2184,27 @@ pub fn read_exif_data(path: &str, file_bytes: &[u8]) -> HashMap<String, String> 
     if is_raw_file(path) {
         crate::mods::photo_frame::fill(&mut exif_map, file_bytes);
     }
-    if !exif_map.is_empty() {
-        let primary = crate::file_management::sidecar_for(source_path, None);
-        if primary.exists() {
-            // A sidecar that does not read is left as it is.
-            if let Ok(mut metadata) = load_primary_metadata(source_path) {
-                metadata.exif = Some(exif_map.clone());
-                let _ = save_primary_metadata(source_path, &metadata);
-            }
-        } else {
-            save_exif_to_rrcache(source_path, exif_map.clone());
-        }
+    exif_map
+}
+
+/// The photo's EXIF, kept in its sidecar when it has one (a sidecar that does
+/// not read is left as it is), else in the folder's EXIF cache.
+pub fn read_exif_data(path: &str, file_bytes: &[u8]) -> HashMap<String, String> {
+    let source_path = Path::new(path);
+
+    if let Some(cached_exif) = read_rrexif_sidecar(source_path) {
+        return cached_exif;
+    }
+
+    let exif_map = extract_exif(path, file_bytes);
+    // RapidRAW 922fb901 + ad1dc9b9: src-tauri/src/metadata/sidecar.rs (read_exif_data):
+    // under the sidecar's lock, so a save made at the same moment is kept.
+    if !exif_map.is_empty()
+        && let Ok(false) = crate::mods::write_locks::update_own_sidecar(source_path, false, |metadata| {
+            metadata.exif = Some(exif_map.clone());
+        })
+    {
+        save_exif_to_rrcache(source_path, exif_map.clone());
     }
 
     exif_map
@@ -2184,17 +2220,10 @@ pub fn persist_exif_if_missing(source_path: &Path, source_path_str: &str, file_b
         return;
     }
 
-    let primary = crate::file_management::sidecar_for(source_path, None);
-
-    if primary.exists() {
-        // A sidecar that does not read is left as it is.
-        if let Ok(mut metadata) = load_primary_metadata(source_path)
-            && metadata.exif.is_none()
-        {
-            metadata.exif = Some(exif_map);
-            let _ = save_primary_metadata(source_path, &metadata);
-        }
-    } else {
+    // RapidRAW 922fb901 + ad1dc9b9: src-tauri/src/metadata/sidecar.rs (persist_exif_if_missing)
+    if let Ok(false) = crate::mods::write_locks::update_own_sidecar(source_path, false, |metadata| {
+        metadata.exif.get_or_insert_with(|| exif_map.clone());
+    }) {
         save_exif_to_rrcache(source_path, exif_map);
     }
 }
@@ -2214,11 +2243,12 @@ pub fn write_rrexif_sidecar(source_path_str: &str, target_image_path: &Path) -> 
         return Ok(());
     }
 
-    let mut metadata = load_primary_metadata(target_image_path)
-        .map_err(|e| format!("Failed to read sidecar: {}", e))?;
-    metadata.exif = Some(exif_data);
-    save_primary_metadata(target_image_path, &metadata)
-        .map_err(|e| format!("Failed to write sidecar: {}", e))
+    // RapidRAW 922fb901: src-tauri/src/exif_processing.rs (write_rrexif_sidecar)
+    crate::mods::write_locks::update_own_sidecar(target_image_path, true, |metadata| {
+        metadata.exif = Some(exif_data);
+    })
+    .map(|_| ())
+    .map_err(|e| format!("Failed to save the EXIF into the sidecar: {}", e))
 }
 
 #[cfg(test)]
