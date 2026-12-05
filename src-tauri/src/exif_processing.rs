@@ -1233,6 +1233,15 @@ fn copy_full_exif_from_source(
             continue;
         }
         for tag in ifd.get_tags() {
+            // RapidRAW 7d29a368: src-tauri/src/exif_processing.rs
+            // `copy_full_exif_from_source`: a source's own pixel layout (a TIFF
+            // carries all of it) would be wrong in the exported file, so it is
+            // skipped here instead of skipping TIFF sources whole.
+            if !tag.is_writable()
+                || crate::mods::export_metadata::is_structural_tag(tag.as_u16())
+            {
+                continue;
+            }
             metadata.set_tag(tag.clone());
             copied_any = true;
         }
@@ -1495,16 +1504,6 @@ fn write_exif_metadata(
 ) -> Result<(), String> {
     let original_path = Path::new(original_path_str);
     if !original_path.exists() {
-        return Ok(());
-    }
-
-    // Skip TIFF sources to avoid potential tag corruption issues
-    let original_ext = original_path
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_lowercase();
-    if original_ext == "tiff" || original_ext == "tif" {
         return Ok(());
     }
 
