@@ -22,10 +22,14 @@
 //! then draws nothing: the photo would come out black, not as an error. So
 //! the image is decoded when it is made, and drawn small onto black and onto
 //! white first: an image drawn shows the same on both, one not drawn shows
-//! the background, and is an error.
+//! the background, and is an error. An image with alpha (shown composited
+//! over black) is drawn when it isn't the background everywhere, or,
+//! transparent everywhere, when its decoded pixels are there to read
+//! (RAWmakase `c084fa2a`).
 //!
 //! Adapted from RAWmakase v0.4.12 (`704ab207`),
-//! `crates/rawmakase-decode/src/raster/heic/imageio.rs`, without alpha; its
+//! `crates/rawmakase-decode/src/raster/heic/imageio.rs`, alpha composited over
+//! black (its check of a drawn image with alpha from `c084fa2a`); its
 //! HDR drawing from v0.10.0 (`88a86a50`).
 use super::{Header, HeicError, Pixels};
 use moxcms::{ColorProfile, DataColorSpace};
@@ -34,8 +38,8 @@ use objc2_core_foundation::{
     CFBoolean, CFData, CFDictionary, CFRetained, CFString, CGPoint, CGRect, CGSize, kCFBooleanTrue,
 };
 use objc2_core_graphics::{
-    CGBitmapContextCreate, CGColorSpace, CGColorSpaceModel, CGContext, CGImage, CGImageAlphaInfo,
-    CGImageByteOrderInfo, CGInterpolationQuality, kCGColorSpaceSRGB,
+    CGBitmapContextCreate, CGColorSpace, CGColorSpaceModel, CGContext, CGDataProvider, CGImage,
+    CGImageAlphaInfo, CGImageByteOrderInfo, CGInterpolationQuality, kCGColorSpaceSRGB,
 };
 use objc2_image_io::{CGImageSource, CGImageSourceStatus, kCGImageSourceShouldCacheImmediately};
 
@@ -67,9 +71,12 @@ fn space(header: &Header) -> Option<CFRetained<CGColorSpace>> {
         .or(srgb)
 }
 
-/// Whether `image` draws: drawn 16 × 16 onto black and onto white, an image
-/// comes out the same on both. The edge pixels, which smoothing may blend
-/// with the background, are not compared.
+/// Whether `image` draws: drawn 16 × 16 onto black and onto white, an opaque
+/// image comes out the same on both, and one with alpha isn't the background
+/// everywhere, or, transparent, has its decoded pixels. The edge pixels,
+/// which smoothing may blend with the background, are not compared.
+// RAWmakase c084fa2a: crates/rawmakase-decode/src/raster/heic/imageio.rs (`drawn`, with
+// 704ab207's alpha clause)
 fn drawn(image: &CGImage) -> Result<bool, HeicError> {
     const SIDE: usize = 16;
     // SAFETY: a constant CoreGraphics defines.
@@ -112,7 +119,31 @@ fn drawn(image: &CGImage) -> Result<bool, HeicError> {
             .map(|(_, p)| [p[0], p[1], p[2]])
             .collect()
     };
-    Ok(inner(&black) == inner(&white))
+    let (black, white) = (inner(&black), inner(&white));
+    let alpha = CGImage::alpha_info(Some(image));
+    let opaque = matches!(
+        alpha,
+        CGImageAlphaInfo::None | CGImageAlphaInfo::NoneSkipLast | CGImageAlphaInfo::NoneSkipFirst
+    );
+    Ok(if opaque {
+        black == white
+    } else {
+        black
+            .iter()
+            .zip(&white)
+            .any(|(b, w)| *b != [0; 3] || *w != [255; 3])
+            || decoded(image)
+    })
+}
+
+// RAWmakase c084fa2a: crates/rawmakase-decode/src/raster/heic/imageio.rs (`decoded`)
+/// Whether `image`'s decoded pixels are there to read: all its rows, from its
+/// data provider.
+fn decoded(image: &CGImage) -> bool {
+    let size = CGImage::bytes_per_row(Some(image)).checked_mul(CGImage::height(Some(image)));
+    CGImage::data_provider(Some(image))
+        .and_then(|provider| CGDataProvider::data(Some(&provider)))
+        .is_some_and(|data| size.is_some_and(|size| size > 0 && data.length() as usize >= size))
 }
 
 fn decode(header: &Header, bytes: &[u8]) -> Result<Pixels, HeicError> {

@@ -17,3 +17,5 @@ corners: red top left, green top right, blue bottom left, white bottom right.
 | `grid.heic` | 120 x 100 in a 2 x 2 grid of 64 x 64 tiles, as an iPhone writes one: the ICC profile on the grid, the `nclx` on the tiles |
 | `ten-bit.heic` | 10 bits per sample |
 | `pq.heic` | HDR (PQ transfer, BT.2020 primaries), made SDR on opening |
+| `transparent.heic` | RGBA, transparent everywhere (alpha as an auxiliary image); from RAWmakase `c084fa2a` |
+| `half-alpha.heic` | RGBA, red at half opacity everywhere; from RAWmakase `c084fa2a` |

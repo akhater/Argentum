@@ -102,7 +102,7 @@ objc2-foundation = { version = "0.3.2", features = [
     "NSArray",
 ] }
 objc2-core-foundation = { version = "0.3.2", features = ["CFCGTypes", "CFData", "CFDictionary", "CFNumber"] }
-objc2-core-graphics = { version = "0.3.2", features = ["CGColorSpace", "CGBitmapContext", "CGContext", "CGImage"] }
+objc2-core-graphics = { version = "0.3.2", features = ["CGColorSpace", "CGBitmapContext", "CGContext", "CGDataProvider", "CGImage"] }
 # Argentum: HEIC photos decoded by ImageIO (mods/heic/imageio.rs). Already in the tree.
 objc2-image-io = { version = "0.3.2", features = ["CGImageSource", "objc2-core-graphics"] }
 # Argentum: the preview's Metal layer tagged sRGB (mods/preview_surface.rs). Already in the tree, through wgpu.

@@ -1,0 +1,49 @@
+name: HEIC on macOS
+
+# The HEIC tests (src-tauri/src/mods/heic.rs) on a Mac, where macOS's ImageIO
+# decodes the photos (src-tauri/src/mods/heic/imageio.rs). That module is
+# compiled only on macOS, so app.yml, which runs every unit test on Ubuntu
+# with libheif, never builds it: without this job a change to it would ship
+# uncompiled. AG_REQUIRE_HEIC makes the tests fail, rather than pass quietly,
+# when the runner cannot decode HEIC.
+#
+# It runs only when the HEIC code, its fixtures or this file change, or by
+# hand from the Actions tab, and it is NOT a required check: a macOS runner is
+# slow and costly to build the app crate on, and making it required would
+# block every pull request that never touches HEIC. A pull request that does
+# touch it waits for this job to pass before it merges.
+on:
+  pull_request:
+    paths:
+      - 'src-tauri/src/mods/heic*'
+      - 'src-tauri/src/mods/heic/**'
+      - 'src-tauri/fixtures/heic/**'
+      - '.github/workflows/heic-macos.yml'
+  workflow_dispatch:
+
+# A new push to a pull request cancels the run it replaces.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Read-only: this workflow only checks out and reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  heic:
+    name: HEIC on macOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          rustflags: ''
+          rust-src-dir: src-tauri
+
+      - name: HEIC tests
+        working-directory: src-tauri
+        env:
+          AG_REQUIRE_HEIC: '1'
+        run: cargo test --lib mods::heic
