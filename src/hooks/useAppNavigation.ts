@@ -19,6 +19,7 @@ import { flushPendingSave } from '../argentum/pendingSave';
 import { clearLibrarySelection } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
 import { errorReason } from '../utils/errors';
+import { forgetSentPatches, resettingSentPatches } from '../argentum/sentPatches';
 
 export interface AppNavigationProps {
   clearThumbnailQueue: () => void;
@@ -180,7 +181,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (selectedImage?.path === path) return;
 
-      useEditorStore.getState().patchesSentToBackend.clear();
+      forgetSentPatches(); // RapidRAW 8e84c0aa3: src/utils/backendPayload.ts
       flushPendingSave(prevAdjustmentsRef);
       debouncedSetHistory.cancel();
 
@@ -256,7 +257,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         isBackendReadyRef.current = false;
         currentResRef.current = Infinity;
 
-        invoke(Invokes.LoadImage, { path })
+        // RapidRAW 8e84c0aa3: src/utils/backendPayload.ts - the load empties the backend's patches.
+        resettingSentPatches<{ width: number; height: number }>(Invokes.LoadImage, { path })
           .then((_result: any) => {
             if (selectedImagePathRef.current !== path) return;
             isBackendReadyRef.current = true;
@@ -412,7 +414,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           setEditor({ selectedImage: null, finalPreviewUrl: null, uncroppedAdjustedPreviewUrl: null, histogram: null });
           setEditor({ adjustments: INITIAL_ADJUSTMENTS });
           resetHistory(INITIAL_ADJUSTMENTS);
-          useEditorStore.getState().patchesSentToBackend.clear();
+          forgetSentPatches();
         }
 
         const command =

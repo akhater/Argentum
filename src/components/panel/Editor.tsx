@@ -30,6 +30,7 @@ import { useAiMasking } from '../../hooks/useAiMasking';
 import { isObjectSelection } from '../../argentum/selection/selection';
 import { useEditorActions } from '../../hooks/useEditorActions';
 import { screenDpr, shownImageSize, viewScaleLimits } from '../../argentum/zoomScale';
+import { paintsStrokes } from '../../argentum/brushTools';
 
 const parseRgb = (rgbStr: string): [number, number, number, number] => {
   const match = rgbStr.match(/[\d.]+/g);
@@ -639,9 +640,11 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
     return null;
   }, [adjustments.masks, adjustments.aiPatches, activeMaskId, activeAiSubMaskId, isMasking, isAiEditing]);
 
-  const isBrushActive = useMemo(() => {
-    return (isMasking || isAiEditing) && (activeSubMask?.type === Mask.Brush || activeSubMask?.type === Mask.Flow);
-  }, [isMasking, isAiEditing, activeSubMask?.type]);
+  // RapidRAW 19427777f: src/components/panel/Editor.tsx - Clone, Heal, Liquify and Retouch keep Shift and Ctrl.
+  const isBrushActive = useMemo(
+    () => paintsStrokes(isMasking || isAiEditing, activeSubMask?.type),
+    [isMasking, isAiEditing, activeSubMask?.type],
+  );
 
   const isPanningDisabled =
     isMaskHovered ||
@@ -1662,11 +1665,19 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
   }, [showSpinner]);
 
   useEffect(() => {
-    if (!isCropping || !selectedImage?.width || !selectedImage?.height) {
+    const { aspectRatio, orientationSteps = 0, crop: currentAdjCrop, rotation = 0 } = adjustments;
+
+    // RapidRAW 0641b671: src/components/panel/Editor.tsx - the baseline follows the photo while Crop
+    // is closed, so opening Crop after a load, undo or rotation elsewhere keeps the crop as saved.
+    if (!isCropping) {
+      prevCropParams.current = { rotation, aspectRatio, orientationSteps };
       return;
     }
 
-    const { aspectRatio, orientationSteps = 0, crop: currentAdjCrop, rotation = 0 } = adjustments;
+    if (!selectedImage?.width || !selectedImage?.height) {
+      return;
+    }
+
     const effectiveRotation = liveRotation !== null && liveRotation !== undefined ? liveRotation : rotation;
 
     const geometryChanged =
@@ -2196,7 +2207,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
   const isMaxZoom = transformState.scale >= maxScaleRef.current - 0.5;
 
   let cursorStyle = 'default';
-  if ((isShiftPressed && !isCropping) || straightenDragLine) {
+  if ((isShiftPressed && !isBrushActive && !isCropping) || straightenDragLine) {
     cursorStyle = 'crosshair';
   } else if (isCtrlPressed && !isBrushActive && !isCropping) {
     cursorStyle = isCropPanningRef.current ? 'grabbing' : 'move';

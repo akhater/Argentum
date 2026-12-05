@@ -220,9 +220,9 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
   const { setAdjustments: setPhotoAdjustments } = useEditorActions();
   const overCommunity = useCommunityOverPhoto();
   /** Every change to the photo; over Community presets it goes back to the photo first, so the change shows. */
-  const setAdjustments: typeof setPhotoAdjustments = (change) => {
+  const setAdjustments: typeof setPhotoAdjustments = (change, ownStep) => {
     if (overCommunity) leaveCommunity();
-    setPhotoAdjustments(change);
+    setPhotoAdjustments(change, ownStep);
   };
   const adjustments = useEditorStore((s) => s.adjustments);
   const photo = useEditorStore((s) => (editing || overCommunity ? s.selectedImage : null));
@@ -617,7 +617,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     const before = onPhoto ? { ...now, ...presetAt(onPhoto.before, onPhoto.adjustments, 0) } : now;
     const asks = asksOf(look.preset.masks);
     const preset = lookOnto(before, withoutOutlines(look.preset, asks));
-    setAdjustments(() => ({ ...before, ...presetAt(before, preset, 100) }));
+    setAdjustments(() => ({ ...before, ...presetAt(before, preset, 100) }), true);
     setApplied({ photo: photo.path, id: look.id, name: look.name, adjustments: preset, before, amount: 100 });
     restoreLook(photo.path, preset);
     // Its AI masks find this photo's own; the Amount then mixes towards those.

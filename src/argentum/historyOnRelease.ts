@@ -53,6 +53,18 @@ export const debouncedSetHistory = Object.assign(
   },
 );
 
+/**
+ * A whole action (a preset, a paste, Auto, Reset) as a History step of its own: a click still
+ * waiting in the delay is recorded first, and the action is recorded at once, so neither joins
+ * the other's step.
+ */
+// RapidRAW caeb9940: src/hooks/useEditorActions.ts (a labelled action flushes before and after)
+export function asOwnStep(change: () => void): void {
+  debouncedSetHistory.flush();
+  change();
+  debouncedSetHistory.flush();
+}
+
 /** Whether Undo has something to undo: a step behind, or a change not yet a step. */
 // RapidRAW 5720d633: src/hooks/useKeyboardShortcuts.ts, useAppContextMenus.ts (undo enabled for a pending edit)
 export const canUndo = (state: { historyIndex: number }): boolean => state.historyIndex > 0 || pending;

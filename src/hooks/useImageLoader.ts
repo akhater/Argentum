@@ -7,6 +7,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { Invokes } from '../components/ui/AppProperties';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments } from '../utils/adjustments';
 import { errorReason } from '../utils/errors';
+import { resettingSentPatches } from '../argentum/sentPatches';
 
 /**
  * The photo's saved edit into the editor as it opens. False when it could not be read: the photo
@@ -16,8 +17,8 @@ import { errorReason } from '../utils/errors';
 export async function loadEditOnOpen(path: string, isActive: () => boolean): Promise<boolean> {
   const { setEditor, resetHistory } = useEditorStore.getState();
   try {
-    useEditorStore.getState().patchesSentToBackend.clear();
-    await invoke('clear_session_caches').catch((e) => console.warn('Cache clear failed:', e));
+    // RapidRAW 8e84c0aa3: src/utils/backendPayload.ts - no render under way marks its patches as held.
+    await resettingSentPatches<void>('clear_session_caches').catch((e) => console.warn('Cache clear failed:', e));
 
     const metadata: any = await invoke(Invokes.LoadMetadata, { path });
     if (!isActive()) return false;
@@ -65,7 +66,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<any>) {
 
       const loadFullImageData = async () => {
         try {
-          const loadImageResult: any = await invoke(Invokes.LoadImage, { path: selectedImage.path });
+          const loadImageResult: any = await resettingSentPatches(Invokes.LoadImage, { path: selectedImage.path });
           if (!isEffectActive) return;
 
           const { width, height } = loadImageResult;
