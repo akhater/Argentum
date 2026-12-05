@@ -247,6 +247,7 @@ impl Header {
         if !matches!(kind, b"hvc1" | b"grid") {
             return Err(HeicError::Unsupported("non-HEVC"));
         }
+        refuse_unread(&heif, heif.primary)?;
         let props = heif.properties(heif.primary);
         let (width, height) = props
             .iter()
@@ -262,10 +263,28 @@ impl Header {
         // A grid's tiles carry the HEVC configuration, and an iPhone's carry
         // the `nclx` too.
         let tile = match kind {
-            b"grid" => *heif
-                .referenced(*b"dimg", heif.primary)
-                .first()
-                .ok_or(HeicError::Corrupt("its grid has no tiles"))?,
+            b"grid" => {
+                let tiles = heif.referenced(*b"dimg", heif.primary);
+                // RAWmakase 704ab207: raster/heic.rs (`picture`): a tile that
+                // needs what is not read, or is cropped or turned itself.
+                for tile in &tiles {
+                    refuse_unread(&heif, *tile)?;
+                    let transformed = heif.properties(*tile).iter().any(|p| {
+                        matches!(
+                            p,
+                            Property::CleanAperture(_)
+                                | Property::Rotation(_)
+                                | Property::Mirror(_)
+                        )
+                    });
+                    if transformed {
+                        return Err(HeicError::Unsupported("these tiled"));
+                    }
+                }
+                *tiles
+                    .first()
+                    .ok_or(HeicError::Corrupt("its grid has no tiles"))?
+            }
             _ => heif.primary,
         };
         let tile_props = heif.properties(tile);
@@ -405,6 +424,20 @@ fn cropped(header: &Header, decoded: Pixels) -> Result<Vec<f32>, HeicError> {
 
 /// The bit depth of luma an `hvcC` record codes (ISO/IEC 14496-15 8.3.3.1:
 /// `bitDepthLumaMinus8` in the low 3 bits of its 18th byte).
+/// An error for item `id` when it needs a property not read here.
+fn refuse_unread(heif: &Heif, id: u32) -> Result<(), HeicError> {
+    match heif.unread_essential(id) {
+        Some(kind) => {
+            log::warn!(
+                "HEIF image needs `{}`, which is not read",
+                String::from_utf8_lossy(&kind)
+            );
+            Err(HeicError::Unsupported("these"))
+        }
+        None => Ok(()),
+    }
+}
+
 fn hevc_depth(hvcc: &[u8]) -> Option<u8> {
     Some((hvcc.get(17)? & 7) + 8)
 }
@@ -601,7 +634,8 @@ enum Property {
     Mirror(u8),
     /// `clap`: a crop.
     CleanAperture(CleanAperture),
-    Other,
+    /// Any other box, by its kind.
+    Other([u8; 4]),
 }
 
 /// A `clap` box: the size of the image kept, and how far its centre is from
@@ -626,7 +660,7 @@ struct Heif {
     items: Vec<(u32, [u8; 4])>,
     properties: Vec<Property>,
     /// Each item's properties, as 1-based indexes into `properties`.
-    associations: Vec<(u32, Vec<u16>)>,
+    associations: Vec<Association>,
     /// (kind, from, to).
     references: Vec<([u8; 4], u32, u32)>,
 }
@@ -676,8 +710,25 @@ impl Heif {
             .iter()
             .filter(|(item, _)| *item == id)
             .flat_map(|(_, indexes)| indexes.iter())
-            .filter_map(|i| self.properties.get((*i as usize).checked_sub(1)?))
+            .filter_map(|(i, _)| self.properties.get((*i as usize).checked_sub(1)?))
             .collect()
+    }
+
+    // RAWmakase 4cb05966: crates/rawmakase-interop/src/isobmff.rs (`unread_essential`)
+    /// An essential property of item `id` that is not read here, e.g. `lsel`
+    /// (a layer selection): a reader must understand it to show the image.
+    /// `pixi` and `auxC` count as read, as RAWmakase reads them.
+    fn unread_essential(&self, id: u32) -> Option<[u8; 4]> {
+        self.associations
+            .iter()
+            .filter(|(item, _)| *item == id)
+            .flat_map(|(_, indexes)| indexes.iter())
+            .filter(|(_, essential)| *essential)
+            .filter_map(|(i, _)| self.properties.get((*i as usize).checked_sub(1)?))
+            .find_map(|p| match p {
+                Property::Other(kind) if !matches!(kind, b"pixi" | b"auxC") => Some(*kind),
+                _ => None,
+            })
     }
 
     /// The items item `from` has a `kind` reference to, in the order it lists
@@ -710,7 +761,7 @@ impl Heif {
                     self.properties = Bytes(body)
                         .children()
                         .into_iter()
-                        .map(|(kind, body)| property(kind, body).unwrap_or(Property::Other))
+                        .map(|(kind, body)| property(kind, body).unwrap_or(Property::Other(kind)))
                         .collect()
                 }
                 // One per version and flags, so there may be several.
@@ -724,6 +775,11 @@ impl Heif {
         Some(())
     }
 }
+
+// RAWmakase 704ab207: crates/rawmakase-interop/src/isobmff.rs (`Association`)
+/// An item's properties, as 1-based indexes into `ipco`, and whether each is
+/// essential.
+type Association = (u32, Vec<(u16, bool)>);
 
 /// A box: its kind and its body.
 type Boxed<'a> = ([u8; 4], &'a [u8]);
@@ -844,7 +900,7 @@ fn items(mut b: Bytes) -> Option<Vec<(u32, [u8; 4])>> {
 }
 
 /// `ipma`: each item's properties, as 1-based indexes into `ipco`.
-fn associations(mut b: Bytes) -> Option<Vec<(u32, Vec<u16>)>> {
+fn associations(mut b: Bytes) -> Option<Vec<Association>> {
     let version = b.u8()?;
     let flags = b.take(3)?[2];
     let count = b.u32()?;
@@ -860,9 +916,11 @@ fn associations(mut b: Bytes) -> Option<Vec<(u32, Vec<u16>)>> {
         for _ in 0..n {
             // The top bit says whether the property is essential.
             indexes.push(if flags & 1 == 1 {
-                b.u16()? & 0x7fff
+                let i = b.u16()?;
+                (i & 0x7fff, i & 0x8000 != 0)
             } else {
-                (b.u8()? & 0x7f).into()
+                let i = b.u8()?;
+                ((i & 0x7f).into(), i & 0x80 != 0)
             });
         }
         out.push((id, indexes));
@@ -908,7 +966,7 @@ fn property(kind: [u8; 4], body: &[u8]) -> Option<Property> {
                 transfer: b.u16()?,
             }),
             b"prof" | b"rICC" => Property::Icc(b.0.to_vec()),
-            _ => Property::Other,
+            _ => Property::Other(kind),
         },
         b"clli" => Property::ContentLight(b.u16()?),
         b"ispe" => {
@@ -928,13 +986,76 @@ fn property(kind: [u8; 4], body: &[u8]) -> Option<Property> {
                 vertical_offset: (vertical.0 as i32, vertical.1),
             })
         }
-        _ => Property::Other,
+        _ => Property::Other(kind),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A box of `kind` holding `body`.
+    fn bx(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        [&(8 + body.len() as u32).to_be_bytes()[..], kind, body].concat()
+    }
+
+    /// A one-item HEIC, 64 x 48, whose image has an `lsel` (a layer
+    /// selection, not read here), marked essential or not.
+    fn with_lsel(essential: bool) -> Vec<u8> {
+        let infe = bx(b"infe", &[&[2, 0, 0, 0, 0, 1, 0, 0][..], b"hvc1"].concat());
+        let iinf = bx(b"iinf", &[&[0, 0, 0, 0, 0, 1][..], &infe].concat());
+        let ispe = bx(
+            b"ispe",
+            &[&[0u8; 4][..], &64u32.to_be_bytes(), &48u32.to_be_bytes()].concat(),
+        );
+        let ipco = bx(
+            b"ipco",
+            &[bx(b"hvcC", &[0; 23]), ispe, bx(b"lsel", &[0, 0])].concat(),
+        );
+        let lsel = if essential { 0x83 } else { 0x03 };
+        let ipma = bx(
+            b"ipma",
+            &[0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 3, 0x81, 0x02, lsel],
+        );
+        let meta = [
+            &[0u8; 4][..],
+            &bx(b"pitm", &[0, 0, 0, 0, 0, 1]),
+            &iinf,
+            &bx(b"iprp", &[ipco, ipma].concat()),
+        ]
+        .concat();
+        [bx(b"ftyp", b"heic\0\0\0\0mif1heic"), bx(b"meta", &meta)].concat()
+    }
+
+    // RAWmakase 4cb05966: crates/rawmakase-interop/src/isobmff.rs (`unread_essential`),
+    // as RAWmakase's HEIC reader refuses it (704ab207: raster/heic.rs)
+    /// An image that needs a property this reader does not read is refused,
+    /// not shown wrongly; the same property, not essential, is ignored.
+    #[test]
+    fn an_essential_property_it_does_not_read_is_refused() {
+        assert!(Header::read(&with_lsel(false)).is_ok());
+        assert!(matches!(
+            Header::read(&with_lsel(true)),
+            Err(HeicError::Unsupported(_))
+        ));
+    }
+
+    /// Every sample HEIC, iPhone grids included, still opens: what they mark
+    /// essential (hvcC, irot, imir, clap) is read.
+    #[test]
+    fn the_sample_heics_need_nothing_unread() {
+        for name in [
+            "grid.heic",
+            "metadata.heic",
+            "p3.heic",
+            "pq.heic",
+            "rotated-mirrored.heic",
+            "rotated.heic",
+            "ten-bit.heic",
+        ] {
+            assert!(Header::read(&fixture(name)).is_ok(), "{name}");
+        }
+    }
 
     fn fixture(name: &str) -> Vec<u8> {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
