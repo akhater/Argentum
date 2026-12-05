@@ -12,10 +12,16 @@
 // folder is `changelog.d/`, a fragment holds its bullet(s) as they will read
 // in CHANGELOG.md, and the sections are CHANGELOG.md's own.
 //
-//   node scripts/changelog.mjs           fold changelog.d/ into the top
-//                                        version of CHANGELOG.md, delete the
-//                                        fragments (a release step)
+//   node scripts/changelog.mjs           fold changelog.d/ into the version
+//                                        src-tauri/Cargo.toml names, delete
+//                                        the fragments (a release step)
 //   node scripts/changelog.mjs --check   fail on a fragment with no known section
+//
+// The version comes from src-tauri/Cargo.toml, not from CHANGELOG.md's top
+// heading: right after a release the top heading is the release that
+// shipped, and folding into it filed new entries under a shipped version.
+// When the top heading is not Cargo.toml's version, `## <version> — <today>`
+// is added above it first.
 
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,6 +34,41 @@ export const FOLDER = 'changelog.d';
 export function sectionOf(name) {
   const match = /^[^.]+\.([a-z]+)\.md$/.exec(name);
   return SECTIONS.find((s) => s.toLowerCase() === match?.[1]) ?? null;
+}
+
+/** The version in a Cargo.toml's `[package]` table. */
+export function cargoVersion(toml) {
+  const pkg = /^\[package\]\s*$([\s\S]*?)(?=^\[|$(?![\s\S]))/m.exec(toml)?.[1] ?? '';
+  const version = /^version\s*=\s*"([^"]+)"/m.exec(pkg)?.[1];
+  if (!version) throw new Error('src-tauri/Cargo.toml has no [package] version');
+  return version;
+}
+
+/** A `## ` heading's version: `## 26.49.3 — 2026-12-05` -> `26.49.3`. */
+function headingVersion(line) {
+  return line.slice(3).trim().split(/\s/)[0];
+}
+
+/**
+ * `changelog` whose top `## ` version is `version`: unchanged when it already
+ * is, else with `## <version> — <date>` added above the current top version
+ * (or at the end when there is none). Throws when `version` is a lower
+ * heading, below a newer one. `date` is `YYYY-MM-DD`.
+ */
+export function withVersion(changelog, version, date) {
+  const lines = changelog.split('\n');
+  const top = lines.findIndex((l) => l.startsWith('## '));
+  if (top >= 0 && headingVersion(lines[top]) === version) return changelog;
+  if (top >= 0 && lines.some((l, i) => i > top && l.startsWith('## ') && headingVersion(l) === version)) {
+    throw new Error(`CHANGELOG.md: ${version} (src-tauri/Cargo.toml) is below ${headingVersion(lines[top])}`);
+  }
+  const heading = `## ${version} — ${date}`;
+  if (top < 0) {
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    return [...lines, '', heading, ''].join('\n');
+  }
+  lines.splice(top, 0, heading, '');
+  return lines.join('\n');
 }
 
 /**
@@ -82,6 +123,12 @@ export function readFragments(root) {
     .map((name) => ({ name, text: readFileSync(join(root, FOLDER, name), 'utf8') }));
 }
 
+/** `date` as YYYY-MM-DD in local time. */
+export function localDate(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 function main() {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const fragments = readFragments(root);
@@ -95,10 +142,14 @@ function main() {
     console.log(`${FOLDER}: ${fragments.length} fragment(s), all named right`);
     return;
   }
+  const version = cargoVersion(readFileSync(join(root, 'src-tauri', 'Cargo.toml'), 'utf8'));
   const path = join(root, 'CHANGELOG.md');
-  writeFileSync(path, fold(readFileSync(path, 'utf8'), fragments));
+  const before = readFileSync(path, 'utf8');
+  const changelog = withVersion(before, version, localDate(new Date()));
+  if (changelog !== before) console.log(`CHANGELOG.md: added the ${version} heading`);
+  writeFileSync(path, fold(changelog, fragments));
   for (const { name } of fragments) rmSync(join(root, FOLDER, name));
-  console.log(`CHANGELOG.md: folded ${fragments.length} fragment(s)`);
+  console.log(`CHANGELOG.md: folded ${fragments.length} fragment(s) into ${version}`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

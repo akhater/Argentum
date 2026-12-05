@@ -1,8 +1,9 @@
 // Tests for scripts/changelog.mjs: run with `node scripts/test-changelog.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { fold, readFragments, sectionOf } from './changelog.mjs';
+import { cargoVersion, fold, localDate, readFragments, sectionOf, withVersion } from './changelog.mjs';
 
 const CHANGELOG = `# Changelog
 
@@ -90,4 +91,72 @@ test("every fragment in this tree's changelog.d is named right", () => {
   for (const { name } of readFragments(root)) {
     assert.ok(sectionOf(name), `changelog.d/${name}: name it <topic>.<section>.md`);
   }
+});
+
+test("the version is Cargo.toml's [package] version, not a dependency's", () => {
+  const toml =
+    '[package]\r\nname = "argentum"\r\nversion = "26.49.4"\r\n\r\n[dependencies]\r\nserde = { version = "1.0" }\r\n';
+  assert.equal(cargoVersion(toml), '26.49.4');
+  assert.equal(cargoVersion('[workspace]\nversion = "1"\n\n[package]\nname = "a"\nversion = "2.0.0"\n'), '2.0.0');
+  assert.throws(() => cargoVersion('[dependencies]\nversion = "1"\n'), /no \[package\] version/);
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  assert.match(cargoVersion(readFileSync(`${root}src-tauri/Cargo.toml`, 'utf8')), /^\d+\.\d+\.\d+$/);
+});
+
+test('a top version that is already the one being cut is left as it is', () => {
+  assert.equal(withVersion(CHANGELOG, '26.44.2', '2026-10-28'), CHANGELOG);
+});
+
+test('right after a release, entries go under a new heading, not the shipped version', () => {
+  const folded = fold(withVersion(CHANGELOG, '26.44.3', '2026-10-28'), [
+    { name: 'later.fixed.md', text: '- **A later fix.**\n' },
+  ]);
+  assert.equal(
+    folded,
+    `# Changelog
+
+Newest first.
+
+## 26.44.3 — 2026-10-28
+
+### Fixed
+
+- **A later fix.**
+
+## 26.44.2 — 2026-10-27
+
+### Changed
+
+- **One change.** Already here.
+
+### Fixed
+
+- **One fix.** Already here.
+  Second line of it.
+
+## 26.44.1 — 2026-10-27
+
+### Fixed
+
+- **An old fix.**
+`,
+  );
+});
+
+test('a changelog with no version yet gets the heading at its end', () => {
+  assert.equal(
+    withVersion('# Changelog\n\nNewest first.\n', '1.0.0', '2026-01-02'),
+    '# Changelog\n\nNewest first.\n\n## 1.0.0 — 2026-01-02\n',
+  );
+});
+
+test('a version below a newer heading is refused, not added twice', () => {
+  assert.throws(
+    () => withVersion(CHANGELOG, '26.44.1', '2026-10-28'),
+    /26\.44\.1 \(src-tauri\/Cargo\.toml\) is below 26\.44\.2/,
+  );
+});
+
+test('the heading date is the local calendar date', () => {
+  assert.equal(localDate(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
 });
