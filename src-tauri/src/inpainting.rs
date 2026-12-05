@@ -11,8 +11,18 @@ use crate::app_state::AppState;
 use crate::image_loader::composite_patches_on_image;
 use crate::image_processing::apply_linear_to_srgb;
 use crate::mask_generation::{AiPatchDefinition, MaskDefinition, generate_mask_bitmap};
+use crate::mods::highlight_rule::{Rule, rule_for};
 use crate::mods::{clone_source, touch_up};
 use crate::resolve_warped_image_for_masks;
+
+/// Argentum: the rule of the open photo's edit (mods/highlight_rule.rs).
+fn open_photo_rule(state: &tauri::State<'_, AppState>) -> Rule {
+    let path = (state.original_image.lock())
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|image| image.path.clone());
+    rule_for(path.as_deref())
+}
 
 fn prepare_source_image(
     patch_id: &str,
@@ -33,7 +43,7 @@ fn prepare_source_image(
     };
 
     let (base_image, _) = crate::get_original_image(state)?;
-    let composited = composite_patches_on_image(&base_image, &source_image_adjustments)
+    let composited = composite_patches_on_image(&base_image, &source_image_adjustments, open_photo_rule(state))
         .map_err(|e| format!("Failed to prepare source image: {}", e))?;
 
     let source_image = if is_raw {
@@ -95,6 +105,7 @@ fn raw_patch_mask(
     Ok(crate::image_processing::inverse_transform_mask(
         mask_bitmap,
         current_adjustments,
+        open_photo_rule(state),
     ))
 }
 
@@ -236,6 +247,7 @@ pub async fn generate_manual_cleanup_patch(
         source_point,
         (trans_w as f64, trans_h as f64),
         &current_adjustments,
+        open_photo_rule(&state),
     );
 
     let min_x_u32 = min_x as u32;
@@ -366,7 +378,7 @@ pub async fn invoke_generative_replace_with_mask_def(
     .ok_or("Failed to generate mask bitmap for AI replace")?;
 
     let mask_bitmap =
-        crate::image_processing::inverse_transform_mask(mask_bitmap, &current_adjustments);
+        crate::image_processing::inverse_transform_mask(mask_bitmap, &current_adjustments, rule_for(Some(&path)));
 
     let (min_x, max_x, min_y, max_y) = calculate_mask_bounds(&mask_bitmap)?;
 
@@ -503,6 +515,7 @@ pub async fn generate_liquify_patch(
     let (img_w, img_h) = source_dynamic.dimensions();
     let source_image = source_dynamic.to_rgb8();
     let (trans_w, trans_h) = transformed_dimensions(img_w, img_h, &current_adjustments);
+    let rule = open_photo_rule(&state);
 
     // RapidRAW f3c68838: src-tauri/src/inpainting.rs (`generate_liquify_patch`)
     let strokes = touch_up::liquify_strokes(&patch_definition.sub_masks, |x, y| {
@@ -512,6 +525,7 @@ pub async fn generate_liquify_patch(
             trans_w as f64,
             trans_h as f64,
             &current_adjustments,
+            rule,
         )
     });
     let (color_image, mask_image, (offset_x, offset_y)) =

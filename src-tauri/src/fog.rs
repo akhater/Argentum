@@ -76,6 +76,7 @@ fn fog_blur(planes: &mut [Vec<f32>; 3], w: usize, h: usize, radius: usize) {
 pub fn apply_fog<'a>(
     image: Cow<'a, DynamicImage>,
     adjustments: &serde_json::Value,
+    rule: crate::mods::highlight_rule::Rule,
 ) -> Cow<'a, DynamicImage> {
     if !crate::image_processing::is_effect_enabled(adjustments, "fog", "fogEnabled") {
         return image;
@@ -110,7 +111,7 @@ pub fn apply_fog<'a>(
     let flip_horizontal = adjustments["flipHorizontal"].as_bool().unwrap_or(false);
     let flip_vertical = adjustments["flipVertical"].as_bool().unwrap_or(false);
 
-    let depth_map = match crate::effect_maps::resolve_luma_map(depth_b64, adjustments) {
+    let depth_map = match crate::effect_maps::resolve_luma_map(depth_b64, adjustments, rule) {
         Some(map) => map,
         None => return image,
     };

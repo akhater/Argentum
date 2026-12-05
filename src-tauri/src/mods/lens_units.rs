@@ -461,7 +461,10 @@ pub(crate) mod tests {
                     "lensCorrectionMode": "auto",
                     "lensDistortionParams": params,
                 });
-                let geometry = crate::image_processing::get_geometry_params_from_json(&edit);
+                let geometry = crate::image_processing::get_geometry_params_from_json(
+                    &edit,
+                    crate::mods::highlight_rule::Rule::LATEST,
+                );
                 crate::image_processing::warp_image_geometry(&image, geometry).to_rgb32f()
             };
             let raw = lens
@@ -648,7 +651,10 @@ pub(crate) mod tests {
                     "lensCorrectionMode": "auto",
                     "lensDistortionParams": params,
                 });
-                let geometry = crate::image_processing::get_geometry_params_from_json(&edit);
+                let geometry = crate::image_processing::get_geometry_params_from_json(
+                    &edit,
+                    crate::mods::highlight_rule::Rule::LATEST,
+                );
                 crate::image_processing::warp_image_geometry(&image, geometry).to_rgb32f()
             };
             let (a, b) = (warp(&was), warp(&now));
@@ -953,7 +959,10 @@ pub(crate) mod tests {
                     "vig_k1": -0.5, "vig_k2": 0.0, "vig_k3": 0.0,
                 },
             });
-            let geometry = crate::image_processing::get_geometry_params_from_json(&edit);
+            let geometry = crate::image_processing::get_geometry_params_from_json(
+                &edit,
+                crate::mods::highlight_rule::Rule::LATEST,
+            );
             let out = crate::image_processing::warp_image_geometry(&image, geometry).to_rgb32f();
             let (w, h) = (out.width(), out.height());
             // The renderer places a pixel at its top-left coordinate: (0, 0) is the

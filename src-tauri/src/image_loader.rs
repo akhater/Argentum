@@ -75,7 +75,7 @@ pub fn load_and_composite(
     let use_fast_raw_dev = use_fast_raw_dev && adjustments["aiPatches"][0].is_null(); // Argentum
     let base_image =
         load_base_image_from_bytes(base_image, path, use_fast_raw_dev, settings, cancel_token)?;
-    composite_patches_on_image(&base_image, adjustments)
+    composite_patches_on_image(&base_image, adjustments, crate::mods::highlight_rule::rule_for(Some(path)))
 }
 
 pub fn load_base_image_from_bytes(
@@ -463,6 +463,7 @@ pub fn load_image_with_orientation(
 pub fn composite_patches_on_image(
     base_image: &DynamicImage,
     current_adjustments: &Value,
+    rule: crate::mods::highlight_rule::Rule,
 ) -> Result<DynamicImage> {
     let patches_val = match current_adjustments.get("aiPatches") {
         Some(val) => val,
@@ -566,7 +567,7 @@ pub fn composite_patches_on_image(
                         .context("Failed to generate mask from sub_masks for compositing")?;
 
                 gen_mask =
-                    crate::image_processing::inverse_transform_mask(gen_mask, current_adjustments);
+                    crate::image_processing::inverse_transform_mask(gen_mask, current_adjustments, rule);
 
                 if let (Some(ox), Some(oy)) = (offset_x, offset_y) {
                     let w = patch_data

@@ -597,17 +597,19 @@ fn load_source(path: &str, app_handle: &tauri::AppHandle) -> Result<(DynamicImag
     })?;
     let source_size = (image.width(), image.height());
     let adjustments = crate::exif_processing::load_sidecar(&sidecar_path).adjustments;
+    let rule = crate::mods::highlight_rule::rule_for(Some(path)); // Argentum: the rule of the photo's edit
     // Inpainting is part of the photo, not of its look, and its patches are
     // placed in source coordinates the enlargement no longer has. Composite
     // them first, onto the same decoded image the editor composites them onto.
-    let patched = crate::image_loader::composite_patches_on_image(&image, &adjustments)
+    let patched = crate::image_loader::composite_patches_on_image(&image, &adjustments, rule)
         .map_err(|error| anyhow!("Could not apply the inpainted areas: {error}"))?;
     // Enlarge the photo as it is framed, not the whole sensor: the crop, with
     // the straightening, rotation, flips, perspective and lens correction it is
     // measured in. Enlarging everything and cropping afterwards spends most of
     // the work on pixels that are thrown away. The export frames a photo with
     // the same call, so the result matches what an export would contain.
-    let (framed, _) = crate::adjustment_utils::apply_all_transformations(patched, &adjustments);
+    let (framed, _) =
+        crate::adjustment_utils::apply_all_transformations(patched, &adjustments, rule);
     let mut framed = framed.into_owned();
     if crate::formats::is_raw_file(&source_path) {
         encode_for_reopening(&mut framed);

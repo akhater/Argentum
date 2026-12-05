@@ -14,6 +14,7 @@ struct BokehTap {
 pub fn apply_lens_blur<'a>(
     image: Cow<'a, DynamicImage>,
     adjustments: &serde_json::Value,
+    rule: crate::mods::highlight_rule::Rule,
 ) -> Cow<'a, DynamicImage> {
     if !crate::image_processing::is_effect_enabled(adjustments, "lensBlur", "lensBlurEnabled") {
         return image;
@@ -29,7 +30,7 @@ pub fn apply_lens_blur<'a>(
         return image;
     }
 
-    let depth_map = match crate::effect_maps::resolve_luma_map(depth_b64, adjustments) {
+    let depth_map = match crate::effect_maps::resolve_luma_map(depth_b64, adjustments, rule) {
         Some(map) => map,
         None => return image,
     };
