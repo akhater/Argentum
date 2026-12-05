@@ -19,7 +19,7 @@
  * on the open photo (GrainRow.tsx).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import clsx from 'clsx';
@@ -31,7 +31,8 @@ import { ag } from '../ag';
 import type { OfferedLook } from '../ag.generated';
 import { useAgTranslation } from '../locales';
 import GrainRow from './GrainRow';
-import LookGroup, { groupsOf } from './LookGroup';
+import LookGroup, { groupFolded, groupsOf } from './LookGroup';
+import { onListKey } from './listKeys';
 import {
   grainOf,
   grainShown,
@@ -130,7 +131,10 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
   const folded = useUIStore(
     (s) => (s.collapsibleSectionsState as unknown as Record<string, boolean | undefined>)[FOLDED] === true,
   );
+  const sections = useUIStore((s) => s.collapsibleSectionsState as unknown as Record<string, boolean | undefined>);
   const hover = useRef<number | undefined>(undefined);
+  /** The look the arrows are on. */
+  const [cursor, setCursor] = useState<string | null>(null);
   const files = offer?.photo?.files ?? [];
 
   // In the grid there is no open edit: what shows is the hand choice alone.
@@ -221,6 +225,13 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
     else pick(photo, look, camera, options);
   };
 
+  const groups = groupsOf(offer.looks);
+  // What is on screen, in its order, for the arrows: none in a folded group.
+  const visible = groups.flatMap(({ name, looks }) => (name !== null && groupFolded(sections, name) ? [] : looks));
+  const listKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (on) onListKey(event, { looks: visible, cursor, setCursor, isOn, startPreview, stopPreview, choose });
+  };
+
   const previewCount =
     previewing &&
     t('looksProviderPreviewing')
@@ -238,8 +249,17 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
     return (
       <div key={look.id}>
         <div
-          className={clsx('agm-look', isOn(look) && 'agm-on', !on && 'agm-look-dim')}
-          onClick={() => choose(look)}
+          className={clsx(
+            'agm-look',
+            isOn(look) && 'agm-on',
+            cursor === look.id && 'agm-cursor',
+            !on && 'agm-look-dim',
+          )}
+          data-look={look.id}
+          onClick={() => {
+            setCursor(look.id);
+            choose(look);
+          }}
           onMouseEnter={() => startPreview(look)}
         >
           <span className="agm-swatch" style={swatch ? { backgroundImage: `url(${swatch})` } : undefined} />
@@ -329,8 +349,14 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
               </button>
             </div>
           )}
-          <div className={clsx(!on && 'agm-looks-off')}>
-            {groupsOf(offer.looks).map(({ name, looks }) =>
+          <div
+            aria-label={t('looksProvider')}
+            className={clsx('agm-provider-list', !on && 'agm-looks-off')}
+            onBlur={stopPreview}
+            onKeyDown={listKeys}
+            tabIndex={on ? 0 : -1}
+          >
+            {groups.map(({ name, looks }) =>
               name === null ? (
                 looks.map(lookRow)
               ) : (

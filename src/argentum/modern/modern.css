@@ -1389,12 +1389,14 @@ html[data-ag-look='modern'] .agm-left .lucide-star {
   padding: 2px 0 12px;
 }
 
-/* The list takes the arrows (LooksPanel.tsx): the look they are on is outlined while it has focus. */
-.agm-looks-list:focus {
+/* The lists take the arrows (listKeys.ts): the look they are on is outlined while it has focus. */
+.agm-looks-list:focus,
+.agm-provider-list:focus {
   outline: none;
 }
 
-.agm-looks-list:focus .agm-look.agm-cursor {
+.agm-looks-list:focus .agm-look.agm-cursor,
+.agm-provider-list:focus .agm-look.agm-cursor {
   outline: 1px solid var(--agm-accent);
   outline-offset: -1px;
 }

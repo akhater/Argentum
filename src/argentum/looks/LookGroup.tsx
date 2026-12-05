@@ -17,6 +17,10 @@ import EditMark from './EditMark';
 /** With a group's name, its key beside the Edit panel's sections, as the list's own fold is. */
 const FOLDED = 'providerGroupFolded:';
 
+/** Whether the group `name` is folded, in the UI store's sections. */
+export const groupFolded = (sections: Readonly<Record<string, boolean | undefined>>, name: string): boolean =>
+  sections[`${FOLDED}${name}`] === true;
+
 interface Group {
   /** None for the looks with no group. */
   name: string | null;
@@ -47,8 +51,8 @@ interface Props {
 export default function LookGroup({ children, count, hasOnPhoto, name, onMouseEnter }: Props) {
   const t = useAgTranslation();
   const key = `${FOLDED}${name}`;
-  const folded = useUIStore(
-    (s) => (s.collapsibleSectionsState as unknown as Record<string, boolean | undefined>)[key] === true,
+  const folded = useUIStore((s) =>
+    groupFolded(s.collapsibleSectionsState as unknown as Record<string, boolean | undefined>, name),
   );
 
   const toggle = () =>
