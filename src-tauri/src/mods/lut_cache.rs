@@ -32,6 +32,13 @@ impl LutCache {
         }
         self.items.push((path, lut));
     }
+
+    // RapidRAW 34781a58b: src-tauri/src/adjustments/lut_processing.rs `LutCache::remove`
+    /// Forgets `path`: a LUT removed from the library, so one imported later
+    /// under the same name is read from its file, not served as the old one.
+    pub fn remove(&mut self, path: &str) {
+        self.items.retain(|(p, _)| p != path);
+    }
 }
 
 #[cfg(test)]
@@ -47,6 +54,16 @@ mod tests {
 
     fn name(n: usize) -> String {
         format!("{n}.cube")
+    }
+
+    #[test]
+    fn a_removed_lut_is_read_again_not_served_from_memory() {
+        let mut cache = LutCache::default();
+        cache.insert(name(1), lut());
+        cache.insert(name(2), lut());
+        cache.remove(&name(1));
+        assert!(cache.get(&name(1)).is_none());
+        assert!(cache.get(&name(2)).is_some());
     }
 
     fn full() -> LutCache {
