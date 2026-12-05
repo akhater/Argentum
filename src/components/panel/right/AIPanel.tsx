@@ -69,6 +69,7 @@ import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { useEditorActions } from '../../../hooks/useEditorActions';
 import { useAiMasking } from '../../../hooks/useAiMasking';
+import { aiPanelEscapeStep } from '../../../argentum/aiPanelEscape';
 
 export const STANDALONE_MASK_TYPES: Mask[] = [Mask.Clone, Mask.Heal, Mask.Liquify, Mask.Retouch];
 
@@ -371,6 +372,7 @@ export default function AIPanel() {
 
   const activeContainer = (adjustments.aiPatches || []).find((p) => p.id === activePatchContainerId);
   const activeSubMaskData = activeContainer?.subMasks.find((sm) => sm.id === activeSubMaskId);
+  const isActiveContainerStandalone = isStandaloneContainer(activeContainer);
 
   useEffect(() => {
     if (activePatchContainerId) {
@@ -409,15 +411,24 @@ export default function AIPanel() {
 
   useEffect(() => {
     const handler = () => {
-      if (renamingId) {
+      const step = aiPanelEscapeStep({
+        renaming: !!renamingId,
+        containerTaskRunning: !!(activePatchContainerId && activeAiTasks[activePatchContainerId]),
+        activeContainerId: activePatchContainerId ?? null,
+        activeSubMaskId: activeSubMaskId ?? null,
+        activeContainerIsStandalone: isActiveContainerStandalone,
+      });
+      if (step === 'stopRename') {
         setRenamingId(null);
         setTempName('');
-      } else if (activePatchContainerId && activeAiTasks[activePatchContainerId]) {
+      } else if (step === 'cancelTask' && activePatchContainerId) {
         handleCancelAiTask(activePatchContainerId);
-      } else if (activeSubMaskId) {
+      } else if (step === 'deselectSubMask') {
         onSelectSubMask(null);
-      } else if (activePatchContainerId) {
+      } else if (step === 'deselectContainer') {
+        // RapidRAW 1a5326422: src/components/panel/right/AIPanel.tsx (a one-spot patch leaves with its spot)
         onSelectPatchContainer(null);
+        onSelectSubMask(null);
       }
     };
     if (activePatchContainerId || renamingId) setCustomEscapeHandler(handler);
@@ -426,6 +437,7 @@ export default function AIPanel() {
   }, [
     activePatchContainerId,
     activeSubMaskId,
+    isActiveContainerStandalone,
     renamingId,
     activeAiTasks,
     handleCancelAiTask,
