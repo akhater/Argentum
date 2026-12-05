@@ -77,4 +77,19 @@ mod tests {
             calculate_transform_hash(&p.clone())
         );
     }
+
+    // RapidRAW 346a49eab: the Crop view's base is kept per preview size.
+    #[test]
+    fn uncropped_base_differs_by_preview_size() {
+        use crate::cache_utils::{calculate_visual_hash, uncropped_base_key};
+        let visual = calculate_visual_hash("/photos/a.raf", &json!({ "exposure": 0.5 }));
+        assert_ne!(
+            uncropped_base_key(visual, 1920),
+            uncropped_base_key(visual, 3840)
+        );
+        assert_eq!(
+            uncropped_base_key(visual, 1920),
+            uncropped_base_key(visual, 1920)
+        );
+    }
 }

@@ -947,11 +947,17 @@ async fn generate_uncropped_preview(
         let state = app_handle.state::<AppState>();
         let path = loaded_image.path.clone();
         let is_raw = loaded_image.is_raw;
-        let visual_hash = calculate_visual_hash(&path, &adjustments_clone);
+        let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        let target_dim = (settings.editor_preview_resolution.unwrap_or(1920) as f32) as u32;
+        // RapidRAW 346a49eab: src-tauri/src/lib.rs (the preview size is part of the key)
+        let base_key = crate::cache_utils::uncropped_base_key(
+            calculate_visual_hash(&path, &adjustments_clone),
+            target_dim,
+        );
 
         let pre_geometry_base = {
             let mut cache = state.geometry_cache.lock().unwrap();
-            if let Some(cached) = cache.get(&visual_hash).cloned() {
+            if let Some(cached) = cache.get(&base_key).cloned() {
                 cached
             } else {
                 let has_patches = adjustments_clone
@@ -972,15 +978,12 @@ async fn generate_uncropped_preview(
                 let blurred_image =
                     crate::lens_blur::apply_lens_blur(fogged_image, &adjustments_clone);
 
-                let settings = load_settings(app_handle.clone()).unwrap_or_default();
-                let target_dim = (settings.editor_preview_resolution.unwrap_or(1920) as f32) as u32;
-
                 let downscaled = downscale_f32_image(&blurred_image, target_dim, target_dim);
 
                 if cache.len() > 5 {
                     cache.clear();
                 }
-                cache.insert(visual_hash, downscaled.clone());
+                cache.insert(base_key, downscaled.clone());
                 downscaled
             }
         };
