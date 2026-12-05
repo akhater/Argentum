@@ -52,14 +52,16 @@ export function releasedComment(tag, repo) {
 
 const gh = (args) => execFileSync('gh', args, { encoding: 'utf8' });
 const graphql = (query, fields) =>
-  JSON.parse(gh(['api', 'graphql', '-f', `query=${query}`, ...Object.entries(fields).flatMap(([k, v]) => ['-F', `${k}=${v}`])]))
-    .data.repository;
+  JSON.parse(
+    gh(['api', 'graphql', '-f', `query=${query}`, ...Object.entries(fields).flatMap(([k, v]) => ['-F', `${k}=${v}`])]),
+  ).data.repository;
 
 function ensureLabel(repo) {
   gh(['label', 'create', LABEL, '--repo', repo, '--color', LABEL_COLOR, '--description', LABEL_DESCRIPTION, '--force']);
 }
 
-const issueState = (repo, n) => gh(['issue', 'view', String(n), '--repo', repo, '--json', 'state', '-q', '.state']).trim();
+const issueState = (repo, n) =>
+  gh(['issue', 'view', String(n), '--repo', repo, '--json', 'state', '-q', '.state']).trim();
 
 async function merged(repo, prNumber) {
   const [owner, name] = repo.split('/');
@@ -100,7 +102,17 @@ function released(repo, tag) {
       console.log(`#${number}: fix ${fixes.join(', ') || '(none found)'} not in ${tag}, left open`);
       continue;
     }
-    gh(['issue', 'close', String(number), '--repo', repo, '--reason', 'completed', '--comment', releasedComment(tag, repo)]);
+    gh([
+      'issue',
+      'close',
+      String(number),
+      '--repo',
+      repo,
+      '--reason',
+      'completed',
+      '--comment',
+      releasedComment(tag, repo),
+    ]);
     gh(['issue', 'edit', String(number), '--repo', repo, '--remove-label', LABEL]);
     console.log(`#${number}: closed, released in ${tag}`);
   }
