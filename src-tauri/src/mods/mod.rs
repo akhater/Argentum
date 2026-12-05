@@ -151,6 +151,7 @@ pub mod presets_read;
 pub mod preview_encode;
 pub mod preview_jpeg;
 pub mod preview_surface;
+pub mod preview_worker;
 pub mod process_tree;
 pub mod profile_correction;
 pub mod profile_matrix;

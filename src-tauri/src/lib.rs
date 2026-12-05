@@ -860,11 +860,7 @@ fn start_preview_worker(app_handle: tauri::AppHandle) {
     *state.preview_worker_tx.lock().unwrap() = Some(tx);
 
     std::thread::spawn(move || {
-        while let Ok(mut job) = rx.recv() {
-            while let Ok(latest_job) = rx.try_recv() {
-                job = latest_job;
-            }
-
+        crate::mods::preview_worker::serve_latest(rx, |job: PreviewJob| {
             let state = app_handle.state::<AppState>();
             let responder = job.responder;
             match process_preview_job(
@@ -885,7 +881,7 @@ fn start_preview_worker(app_handle: tauri::AppHandle) {
                     log::error!("Preview worker error: {}", e);
                 }
             }
-        }
+        });
     });
 }
 
