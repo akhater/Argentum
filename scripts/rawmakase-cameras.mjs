@@ -8,7 +8,10 @@
 //   * the rows are generated, never edited by hand;
 //   * a value of ours that differs from RAWmakase's is one entry in EXCEPTIONS
 //     below, with the reason and what removes it;
-//   * check:sources warns when RAWmakase releases past the version named.
+//   * check:sources warns when RAWmakase releases past the version named;
+//   * edits saved before the baseline rule (mods/highlight_rule.rs) keep the
+//     offsets of EDITS_BEFORE: a "before" line for each body whose offset has
+//     moved since, so a saved edit never changes brightness with the table.
 //
 // The table's other comments are ours and kept as they are.
 //
@@ -39,6 +42,16 @@ const FIELDS = ['baseline_exposure', 'lowest_iso', 'levels'];
  * whose value RAWmakase now has too, stops the script: delete it.
  */
 export const EXCEPTIONS = [];
+
+/**
+ * The release whose offsets edits saved before the baseline rule keep
+ * (`Rule::takes_new_baselines`, mods/highlight_rule.rs), and the release that
+ * rule was made for. A later release that moves an offset again would move
+ * edits made since the rule, so the script stops (`checkRule`) until a new
+ * rule takes it and these two follow.
+ */
+export const EDITS_BEFORE = { tag: 'v0.7.2', sha: '76d1a58bf5b760c71103560747d02fb7ed03f25c' };
+export const RULE_RELEASE = 'v0.12.0';
 
 /**
  * The [[camera]] rows of data/cameras.toml: the fields this table takes, each
@@ -129,12 +142,64 @@ export function tableRows(cameras, exceptions = EXCEPTIONS) {
   );
 }
 
-/** The "# Source:" line: which RAWmakase commit, and its release. */
-export function sourceLine({ sha, tag }, rows, exceptions = EXCEPTIONS) {
+/**
+ * One "before" line for each body whose offset edits saved before the
+ * baseline rule take from `older` instead: make, model, offset (or "-" for a
+ * body that release did not list, which those edits take by its make's
+ * median). Only the offset can differ: a body gone since, or one whose levels
+ * or lowest ISO moved, stops here, as such a line could not keep it.
+ */
+export function beforeRows(cameras, older, exceptions = EXCEPTIONS) {
+  const fields = (row) => row.split('\t');
+  const id = (row) => `${fields(row)[0]} ${fields(row)[1].split('|')[0]}`;
+  const old = new Map(tableRows(older, []).map((row) => [id(row), fields(row)]));
+  const now = tableRows(cameras, exceptions);
+  const kept = new Set(now.map(id));
+  for (const body of old.keys()) {
+    if (!kept.has(body)) throw new Error(`${body} is gone since ${EDITS_BEFORE.tag}: a "before" line cannot keep a whole row`);
+  }
+  return now.flatMap((row) => {
+    const [make, names, ev, lowestIso, levels] = fields(row);
+    const model = names.split('|')[0];
+    const was = old.get(id(row));
+    if (!was) return [['before', make, model, '-'].join('\t')];
+    if (was[3] !== lowestIso || was[4] !== levels) {
+      throw new Error(`${make} ${model}: its lowest ISO or levels moved since ${EDITS_BEFORE.tag}, which a "before" line cannot keep`);
+    }
+    return was[2] === ev ? [] : [['before', make, model, was[2]].join('\t')];
+  });
+}
+
+/**
+ * Stops a release that moves an offset the committed table holds, unless it
+ * is the release the baseline rule was made for: edits made since the rule
+ * render with the committed table, and would move.
+ */
+export function checkRule(committed, made, tag) {
+  if (tag === RULE_RELEASE) return;
+  const offsets = (tsv) =>
+    tsv
+      .split('\n')
+      .filter((l) => l !== '' && !l.startsWith('#') && !l.startsWith('before\t'))
+      .map((l) => l.split('\t').slice(0, 3).join('\t'));
+  const now = new Set(offsets(made));
+  const moved = offsets(committed).filter((row) => !now.has(row));
+  if (moved.length > 0) {
+    throw new Error(
+      `${tag ?? 'this commit'} moves ${moved.length} offsets that edits made since the baseline rule render with ` +
+        `(first: ${moved[0].replaceAll('\t', ' ')}): add the next rule to mods/highlight_rule.rs first, ` +
+        'then move RULE_RELEASE and EDITS_BEFORE here',
+    );
+  }
+}
+
+/** The "# Source:" line: which RAWmakase commit, its release, and what older edits keep. */
+export function sourceLine({ sha, tag }, rows, exceptions = EXCEPTIONS, before = []) {
   const makes = new Set(rows.map((r) => r.split('\t')[0])).size;
   return (
     `# Source: RAWmakase data/cameras.toml @ ${sha}${tag ? ` (${tag})` : ''}, ` +
-    `${rows.length} bodies across ${makes} makes, ${exceptions.length} exceptions`
+    `${rows.length} bodies across ${makes} makes, ${exceptions.length} exceptions; ` +
+    `edits saved before the baseline rule keep ${before.length} offsets of ${EDITS_BEFORE.tag} @ ${EDITS_BEFORE.sha}`
   );
 }
 
@@ -144,8 +209,11 @@ export function recordedSource(tsv) {
   return m ? { sha: m[1], tag: m[2] ?? null } : null;
 }
 
-/** The table rewritten from cameras.toml: our comments kept, the Source line and rows replaced. */
-export function regenerate(tsv, toml, source, exceptions = EXCEPTIONS) {
+/**
+ * The table rewritten from cameras.toml: our comments kept, the Source line
+ * and rows replaced, and the "before" lines from `olderToml`, EDITS_BEFORE's.
+ */
+export function regenerate(tsv, toml, source, olderToml, exceptions = EXCEPTIONS) {
   const lines = tsv.split('\n');
   const header = lines.slice(
     0,
@@ -153,9 +221,11 @@ export function regenerate(tsv, toml, source, exceptions = EXCEPTIONS) {
   );
   const at = header.findIndex((l) => l.startsWith('# Source:'));
   if (at === -1) throw new Error(`${TABLE} has no "# Source:" line in its header`);
-  const rows = tableRows(parseCameras(toml), exceptions);
-  header[at] = sourceLine(source, rows, exceptions);
-  return `${[...header, ...rows].join('\n')}\n`;
+  const cameras = parseCameras(toml);
+  const rows = tableRows(cameras, exceptions);
+  const before = beforeRows(cameras, parseCameras(olderToml), exceptions);
+  header[at] = sourceLine(source, rows, exceptions, before);
+  return `${[...header, ...rows, ...before].join('\n')}\n`;
 }
 
 /** cameras.toml at one commit. */
@@ -210,7 +280,8 @@ async function main(ref) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const path = join(root, TABLE);
   const before = readFileSync(path, 'utf8');
-  const after = regenerate(before, await fetchCameras(source.sha), source);
+  const after = regenerate(before, await fetchCameras(source.sha), source, await fetchCameras(EDITS_BEFORE.sha));
+  checkRule(before, after, source.tag);
   writeFileSync(path, after);
   console.log(`  ${TABLE}: ${source.tag ?? 'commit'} ${source.sha.slice(0, 8)}`);
   console.log(

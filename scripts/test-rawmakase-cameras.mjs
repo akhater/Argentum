@@ -12,7 +12,18 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { TABLE, fetchCameras, parseCameras, recordedSource, regenerate, tableRows } from './rawmakase-cameras.mjs';
+import {
+  EDITS_BEFORE,
+  RULE_RELEASE,
+  TABLE,
+  beforeRows,
+  checkRule,
+  fetchCameras,
+  parseCameras,
+  recordedSource,
+  regenerate,
+  tableRows,
+} from './rawmakase-cameras.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const inCI = process.env.CI === 'true' || process.env.CI === '1';
@@ -82,19 +93,51 @@ await test('a change of format in cameras.toml stops the script', () => {
   assert.throws(() => tableRows(parseCameras('[[camera]]\nmake = "A"\nmodel = "B"\n'), []), /without/);
 });
 
-await test(`${TABLE} is what the script makes from the RAWmakase commit it names`, async () => {
+const OLDER = `
+[[camera]]
+make = "Canon"
+model = "EOS 100D"
+aliases = ["EOS Rebel SL1", "EOS Kiss X7"]
+baseline_exposure = -0.25
+levels = [2047, 12277, 16383]
+`;
+
+await test('a body whose offset moved keeps its older one on a "before" line; a new body is "-"', () => {
+  assert.deepEqual(beforeRows(parseCameras(TOML), parseCameras(OLDER), []), [
+    'before\tCanon\tEOS 100D\t-0.25',
+    'before\tSony\tILCE-7M3\t-',
+  ]);
+  assert.deepEqual(beforeRows(parseCameras(TOML), parseCameras(TOML), []), []);
+});
+
+await test('a "before" line cannot keep a body gone since, or moved levels', () => {
+  assert.throws(() => beforeRows(parseCameras(OLDER), parseCameras(TOML), []), /gone since/);
+  const levels = OLDER.replace('12277', '12000');
+  assert.throws(() => beforeRows(parseCameras(TOML), parseCameras(levels), []), /levels moved/);
+});
+
+await test('a later release that moves an offset stops the script', () => {
+  const table = (ev) => [`# Source: x`, `Sony\tILCE-7M3\t${ev}\t100\t`, 'before\tSony\tILCE-7M3\t0.1', ''].join('\n');
+  assert.doesNotThrow(() => checkRule(table('0'), table('0.2'), RULE_RELEASE));
+  assert.doesNotThrow(() => checkRule(table('0'), table('0'), 'v99.0.0'));
+  assert.throws(() => checkRule(table('0'), table('0.2'), 'v99.0.0'), /add the next rule/);
+});
+
+await test(`${TABLE} is what the script makes from the RAWmakase commits it names`, async () => {
   const tsv = readFileSync(join(root, TABLE), 'utf8');
   const source = recordedSource(tsv);
   assert.ok(source, 'the table has no "# Source:" line');
   let toml;
+  let older;
   try {
     toml = await fetchCameras(source.sha);
+    older = await fetchCameras(EDITS_BEFORE.sha);
   } catch (error) {
     if (inCI) throw error;
     return `could not fetch cameras.toml: ${error.cause?.code ?? error.message}`;
   }
   // assert.equal would print 270 lines; name the first that differs instead.
-  const made = regenerate(tsv, toml, source);
+  const made = regenerate(tsv, toml, source, older);
   if (made !== tsv) {
     const [a, b] = [tsv.split('\n'), made.split('\n')];
     let i = 0;

@@ -35,8 +35,12 @@
 //! climb.
 //!
 //! The curve carries the exposure offset too, so a photo's whole default look
-//! travels in its edit, and a later change to the table cannot move an edit
-//! someone has already made.
+//! travels in its edit. An edit that holds no curve (a photo that opens in
+//! DNG Standard, or Camera Look or a Fuji-ish look over it) takes it from the
+//! table at every render; so that a later change to the table cannot move an
+//! edit someone has already made, an edit saved before the baseline rule
+//! (`highlight_rule::Rule::takes_new_baselines`) takes the offsets the table's
+//! `before` lines keep.
 //!
 //! WHAT IT IS NOT
 //!
@@ -63,29 +67,56 @@ pub const LINEAR_MODE: &str = "linear";
 
 /// The photo's curve: its exposure offset and Adobe's default tone curve, as
 /// the 16 points the shader takes.
-pub fn curve(bytes: &[u8]) -> Result<Vec<ToneCurvePoint>, String> {
-    offset(bytes).map(curve_points)
+pub fn curve(bytes: &[u8], photo: &str) -> Result<Vec<ToneCurvePoint>, String> {
+    offset(bytes, photo).map(curve_points)
 }
 
 /// Linear's curve: the photo's exposure offset alone.
-pub fn linear_curve(bytes: &[u8]) -> Result<Vec<ToneCurvePoint>, String> {
-    offset(bytes).map(linear_points)
+pub fn linear_curve(bytes: &[u8], photo: &str) -> Result<Vec<ToneCurvePoint>, String> {
+    offset(bytes, photo).map(linear_points)
 }
 
-/// The photo's exposure offset, in EV.
-fn offset(bytes: &[u8]) -> Result<f32, String> {
+/// The exposure offset of the photo `bytes` holds, for the edit of `photo`.
+fn offset(bytes: &[u8], photo: &str) -> Result<f32, String> {
+    offsets(bytes).map(|offsets| offsets.for_photo(Some(photo)))
+}
+
+/// A photo's exposure offset in EV, as the table's rows give it (`new`) and
+/// as an edit saved before the baseline rule keeps it (`before`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Offsets {
+    new: f32,
+    before: f32,
+}
+
+impl Offsets {
+    /// The one the edit of `photo` takes, by its rule; a render with no
+    /// photo is a new edit.
+    fn for_photo(self, photo: Option<&str>) -> f32 {
+        let new = photo.is_none_or(|photo| {
+            crate::mods::highlight_rule::rule_for(Some(photo)).takes_new_baselines()
+        });
+        if new { self.new } else { self.before }
+    }
+}
+
+fn offsets(bytes: &[u8]) -> Result<Offsets, String> {
     let facts = facts(bytes)?;
-    let baseline = baseline(&facts);
+    let (new, before) = (baseline(&facts), baseline_before(&facts));
     log::info!(
-        "DNG Standard: {} {} at ISO {:?}, exposure offset {:+.2} EV ({:?}), held back {:?}",
+        "DNG Standard: {} {} at ISO {:?}, exposure offset {:+.2} EV ({:?}; {:+.2} EV in edits saved before the baseline rule), held back {:?}",
         facts.make,
         facts.model,
         facts.iso,
-        baseline.ev,
-        baseline.origin,
+        new.ev,
+        new.origin,
+        before.ev,
         facts.held_back
     );
-    Ok(baseline.ev)
+    Ok(Offsets {
+        new: new.ev,
+        before: before.ev,
+    })
 }
 
 /// The curve for a photo the renderer is handed without one: a photo nobody has
@@ -104,25 +135,42 @@ pub fn linear_curve_for_photo(photo: Option<&str>) -> Vec<ToneCurvePoint> {
 /// and kept, since every render of the photo asks again (`stamped_cache`: a
 /// file replaced at the same path is read again; the last
 /// `PHOTO_FACTS_KEPT` files kept).
-/// Without a readable photo, the table's median.
+/// Without a readable photo, the table's median. The edit's rule says which
+/// of the photo's offsets (`Offsets::for_photo`).
 pub(crate) fn offset_for_photo(photo: Option<&str>) -> f32 {
+    offsets_for_photo(photo).for_photo(photo)
+}
+
+/// Whether the photo's edit takes an exposure offset other than the one an
+/// edit saved before the baseline rule would: what was worked out from its
+/// offset before that rule, such as a Camera Look fit, is out of date.
+pub(crate) fn offset_moved_for_photo(photo: &str) -> bool {
+    let offsets = offsets_for_photo(Some(photo));
+    offsets.new != offsets.before && offsets.for_photo(Some(photo)) == offsets.new
+}
+
+fn offsets_for_photo(photo: Option<&str>) -> Offsets {
     use crate::mods::stamped_cache::{PHOTO_FACTS_KEPT, StampedCache};
-    static KEPT: StampedCache<f32> = StampedCache::new(PHOTO_FACTS_KEPT);
+    static KEPT: StampedCache<Offsets> = StampedCache::new(PHOTO_FACTS_KEPT);
+    let median = || Offsets {
+        new: baseline(&Facts::default()).ev,
+        before: baseline_before(&Facts::default()).ev,
+    };
     let Some(photo) = photo else {
-        return baseline(&Facts::default()).ev;
+        return median();
     };
     let (source, _) = crate::file_management::parse_virtual_path(photo);
     let read = KEPT.get_or_read(&source, || {
         crate::file_management::read_file_mapped(&source)
             .map_err(|e| e.to_string())
-            .and_then(|bytes| offset(&bytes))
+            .and_then(|bytes| offsets(&bytes))
     });
     match read {
-        Ok(ev) => ev,
+        Ok(offsets) => offsets,
         // Not kept: a file that is busy now is read again on the next render.
         Err(e) => {
             log::warn!("DNG Standard: {e}; using the median exposure offset for now");
-            baseline(&Facts::default()).ev
+            median()
         }
     }
 }
@@ -498,13 +546,23 @@ fn dng_baseline_exposure(bytes: &[u8]) -> Option<f32> {
 
 /// The photo's offset: a DNG's own, else the table's.
 pub fn baseline(facts: &Facts) -> Baseline {
+    baseline_from(rows(), facts)
+}
+
+/// The photo's offset in an edit saved before the baseline rule: a DNG's own,
+/// else the table's with its `before` lines.
+pub fn baseline_before(facts: &Facts) -> Baseline {
+    baseline_from(rows_before(), facts)
+}
+
+fn baseline_from(rows: &[Row], facts: &Facts) -> Baseline {
     if let Some(ev) = facts.dng_baseline {
         return Baseline {
             ev,
             origin: Origin::Dng,
         };
     }
-    let mut baseline = baseline_in(rows(), facts);
+    let mut baseline = baseline_in(rows, facts);
     if let Some(held_back) = facts.held_back {
         baseline.ev += held_back.ev;
     }
@@ -512,6 +570,7 @@ pub fn baseline(facts: &Facts) -> Baseline {
 }
 
 /// One body of the table.
+#[derive(Clone)]
 struct Row {
     make: String,
     /// The model and its other names.
@@ -527,6 +586,40 @@ struct Row {
 fn rows() -> &'static [Row] {
     static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
     ROWS.get_or_init(|| parse_rows(include_str!("dng_baseline.tsv")))
+}
+
+/// The table as an edit saved before the baseline rule reads it: each body
+/// its `before` line names takes the offset there, or is not listed ("-").
+fn rows_before() -> &'static [Row] {
+    static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
+    ROWS.get_or_init(|| with_before_lines(rows(), include_str!("dng_baseline.tsv")))
+}
+
+fn with_before_lines(rows: &[Row], text: &str) -> Vec<Row> {
+    let mut rows = rows.to_vec();
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let ["before", make, model, ev] = fields[..] else {
+            continue;
+        };
+        let Some(at) = rows
+            .iter()
+            .position(|row| row.make == make && row.names[0] == model)
+        else {
+            continue;
+        };
+        match ev {
+            "-" => {
+                rows.remove(at);
+            }
+            ev => {
+                if let Ok(ev) = ev.parse() {
+                    rows[at].ev = ev;
+                }
+            }
+        }
+    }
+    rows
 }
 
 fn parse_rows(text: &str) -> Vec<Row> {
@@ -878,6 +971,88 @@ mod tests {
                 origin: Origin::TableMedian
             }
         );
+    }
+
+    /// Edits saved before the baseline rule keep RAWmakase 0.7.2's offsets
+    /// where 0.12.0 moved them (0ac36b7d, d67b5602), and the make medians
+    /// those gave an unlisted body.
+    #[test]
+    fn edits_before_the_baseline_rule_keep_the_older_offsets() {
+        let both = |make: &str, model: &str| {
+            let facts = camera(make, model);
+            (baseline(&facts).ev, baseline_before(&facts).ev)
+        };
+        assert_eq!(both("Nikon", "D850"), (0.35, 0.2));
+        assert_eq!(both("NIKON CORPORATION", "NIKON Z 7"), (0.15, 0.25));
+        assert_eq!(both("FUJIFILM", "X-T30 II"), (-0.05, -0.2));
+        assert_eq!(both("Canon", "PowerShot G5 X Mark II"), (0.15, 0.05));
+        // An alias finds its body's line too.
+        assert_eq!(both("Sony", "A7 V"), (0.35, 0.5));
+        // A body that did not move, and a DNG's own offset, are the same.
+        assert_eq!(both("Canon", "EOS R6 Mark III"), (0.25, 0.25));
+        let dng = Facts {
+            dng_baseline: Some(-0.75),
+            ..camera("Nikon", "D850")
+        };
+        assert_eq!(baseline_before(&dng).ev, -0.75);
+        // Nikon's median moved with its rows; every other make's did not.
+        assert_eq!(both("Nikon", "D9999"), (0.25, 0.2));
+        assert_eq!(both("Sony", "ILCE-9999"), (0.35, 0.35));
+        assert_eq!(both("Nobody", "X1"), (0.15, 0.15));
+        assert_eq!(rows_before().len(), rows().len());
+        let moved: Vec<&str> = rows()
+            .iter()
+            .zip(rows_before())
+            .filter(|(new, old)| new.ev != old.ev)
+            .map(|(new, _)| new.names[0].as_str())
+            .collect();
+        assert_eq!(moved.len(), 12, "{moved:?}");
+    }
+
+    #[test]
+    fn a_before_line_moves_its_body_or_unlists_it() {
+        let rows = parse_rows("Nikon\tD1\t0.5\t\t\nNikon\tD2\t0.1\t\t\n");
+        let older = with_before_lines(
+            &rows,
+            "before\tNikon\tD1\t-\nbefore\tNikon\tD2\t0.3\nbefore\tNikon\tD3\t0.9\n",
+        );
+        assert_eq!(older.len(), 1);
+        assert_eq!((older[0].names[0].as_str(), older[0].ev), ("D2", 0.3));
+    }
+
+    /// The photo's mark says which offset its edit takes: a photo with no
+    /// sidecar, or one saved since the rule, the table's; one saved before,
+    /// the older; a virtual copy, its photo's.
+    #[test]
+    fn an_edit_takes_the_offset_its_rule_says() {
+        let dir = std::env::temp_dir().join("argentum-dng-baseline-rule");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("DSC_1.NEF");
+        let path = photo.to_string_lossy().to_string();
+        let copy = format!("{path}{}abc123", crate::file_management::VIRTUAL_COPY);
+        let offsets = Offsets {
+            new: 0.35,
+            before: 0.2,
+        };
+        assert_eq!(offsets.for_photo(Some(&path)), 0.35);
+        assert_eq!(offsets.for_photo(None), 0.35);
+        let sidecar = crate::file_management::sidecar_for(&photo, None);
+        let mark = |word: &str| {
+            std::fs::write(
+                &sidecar,
+                format!(r#"{{"version":1,"agHighlights":"{word}"}}"#),
+            )
+            .unwrap();
+        };
+        mark("pull-shadows-demosaic-profiles-linear-dark-green-tone-lens");
+        assert_eq!(offsets.for_photo(Some(&path)), 0.2);
+        assert_eq!(offsets.for_photo(Some(&copy)), 0.2);
+        mark("pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines");
+        assert_eq!(offsets.for_photo(Some(&path)), 0.35);
+        assert_eq!(offsets.for_photo(Some(&copy)), 0.35);
+        std::fs::write(&sidecar, r#"{"version":1,"rating":3}"#).unwrap();
+        assert_eq!(offsets.for_photo(Some(&path)), 0.2, "saved before any mark");
     }
 
     /// RAWmakase's own case: the EOS 1100D's offset is -0.5 at its ISO 160

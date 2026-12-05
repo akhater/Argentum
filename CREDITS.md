@@ -191,7 +191,7 @@ RAWmakase's Standard.
 Classic Chrome-ish, Pro Neg Hi-ish, Pro Neg Std-ish, Monochrome-ish and Acros-ish
 with their +Ye, +R and +G filters, Sepia-ish, and Classic Neg-ish, Eterna-ish,
 Eterna Bleach Bypass-ish, Nostalgic Neg-ish and Reala Ace-ish) are RAWmakase's,
-from v0.11.0 (`9f6a5033`, first shipped in `36e6e4ea`): twenty looks its
+from v0.12.0 (`0170c9c9`, first shipped in `36e6e4ea`): twenty looks its
 contributors measured from a Fujifilm X100F's and X100VI's own RAW conversion of
 35,937 flat patches in each film simulation and fitted as an HSV table and tone
 curves, with the exposure offsets of the Fujifilm bodies whose JPEGs sit above the

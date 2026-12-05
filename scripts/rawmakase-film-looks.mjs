@@ -12,7 +12,9 @@
 //
 //   * one source version at a time, named on the table's "# Source:" line;
 //   * the rows are generated, never edited by hand;
-//   * check:sources warns when RAWmakase releases past the version named.
+//   * check:sources warns when RAWmakase releases past the version named;
+//   * edits saved before the baseline rule (mods/highlight_rule.rs) keep the
+//     exposure offsets of EDITS_BEFORE, on "before" lines.
 //
 // Each look's curves' points are kept as written. Its HSV table (Adobe's base
 // 85 over zlib in the look file, `crs:Table_<id>`) is expanded here and kept
@@ -308,11 +310,58 @@ export function lookRow(look) {
   return ['look', look.name, look.camera, ...CURVES.map(points)].join('\t');
 }
 
-/** The "# Source:" line: which RAWmakase commit, its release, and what it holds. */
-export function sourceLine({ sha, tag }, looks, offsets, corrections) {
+/**
+ * The release whose exposure offsets edits saved before the baseline rule
+ * keep (`Rule::takes_new_baselines`, mods/highlight_rule.rs), as the camera
+ * table's do (scripts/rawmakase-cameras.mjs EDITS_BEFORE): a body's offset
+ * sits on top of its camera-table offset, and the two moved together. The
+ * script stops (`checkRule`) on a later release that moves anything, until a
+ * new rule takes it and these two follow.
+ */
+export const EDITS_BEFORE = { tag: 'v0.11.0', sha: '9f6a5033c43243359618738599ff4a6ef5417d2b' };
+export const RULE_RELEASE = 'v0.12.0';
+
+/**
+ * One "before" line for each body whose offset edits saved before the
+ * baseline rule take from `older` (EDITS_BEFORE's film_looks.rs) instead:
+ * the body and its offset then, 0 where it had none.
+ */
+export function beforeRows(exposure, older) {
+  const then = new Map(older.map(({ model, ev }) => [model, String(Number(ev))]));
+  const now = new Map(exposure.map(({ model, ev }) => [model, String(Number(ev))]));
+  const models = [...new Set([...now.keys(), ...then.keys()])];
+  return models
+    .filter((model) => (then.get(model) ?? '0') !== (now.get(model) ?? '0'))
+    .map((model) => ['before', model, then.get(model) ?? '0'].join('\t'));
+}
+
+/**
+ * Stops a release that changes any look, offset or correction the committed
+ * table holds, unless it is the release the baseline rule was made for: edits
+ * made since the rule render with the committed table, and would move.
+ */
+export function checkRule(committed, made, tag) {
+  if (tag === RULE_RELEASE) return;
+  const rows = ({ tsv, tables }) => [
+    ...tsv.split('\n').filter((l) => l !== '' && !l.startsWith('#') && !l.startsWith('before\t')),
+    Buffer.from(tables).toString('base64'),
+  ];
+  const now = new Set(rows(made));
+  const moved = rows(committed).filter((row) => !now.has(row));
+  if (moved.length > 0) {
+    throw new Error(
+      `${tag ?? 'this commit'} changes ${moved.length} rows or tables that edits made since the baseline rule render with: ` +
+        'add the next rule to mods/highlight_rule.rs first, then move RULE_RELEASE and EDITS_BEFORE here',
+    );
+  }
+}
+
+/** The "# Source:" line: which RAWmakase commit, its release, what it holds and what older edits keep. */
+export function sourceLine({ sha, tag }, looks, offsets, corrections, before = []) {
   return (
     `# Source: RAWmakase ${LOOKS_DIR} and ${LIST_PATH} @ ${sha}${tag ? ` (${tag})` : ''}, ` +
-    `${looks} looks, ${offsets} exposure offsets, ${corrections} colour corrections`
+    `${looks} looks, ${offsets} exposure offsets, ${corrections} colour corrections; ` +
+    `edits saved before the baseline rule keep ${before.length} offsets of ${EDITS_BEFORE.tag} @ ${EDITS_BEFORE.sha}`
   );
 }
 
@@ -325,15 +374,17 @@ export function recordedSource(tsv) {
 /**
  * The table rewritten from the source's files, our comments kept and the
  * Source line and rows replaced, and the tables' binary file (`TABLES`).
+ * `olderList` is EDITS_BEFORE's film_looks.rs, for the "before" lines.
  */
-export function regenerate(tsv, { list, looks }, source) {
+export function regenerate(tsv, { list, looks }, source, olderList) {
   const lines = tsv.split('\n');
   const end = lines.findIndex((l) => !l.startsWith('#'));
   const header = lines.slice(0, end === -1 ? lines.length : end);
   const at = header.findIndex((l) => l.startsWith('# Source:'));
   if (at === -1) throw new Error(`${TABLE} has no "# Source:" line in its header`);
   const { files, exposure, matrix } = parseList(list);
-  header[at] = sourceLine(source, files.length, exposure.length, matrix.length);
+  const before = beforeRows(exposure, parseList(olderList).exposure);
+  header[at] = sourceLine(source, files.length, exposure.length, matrix.length, before);
   const parsed = files.map(({ name, file }) => {
     if (!(file in looks)) throw new Error(`no ${file} was fetched`);
     return parseLook(looks[file], name);
@@ -343,6 +394,7 @@ export function regenerate(tsv, { list, looks }, source) {
     ...parsed.map(lookRow),
     ...exposure.map(({ model, ev }) => ['exposure', model, ev].join('\t')),
     ...matrix.map(({ make, model, values }) => ['matrix', make, model, values.join(' ')].join('\t')),
+    ...before,
   ];
   return { tsv: `${[...header, ...rows].join('\n')}\n`, tables };
 }
@@ -353,6 +405,9 @@ async function fetchText(sha, path) {
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   return response.text();
 }
+
+/** film_looks.rs alone, at one commit. */
+export const fetchList = (sha) => fetchText(sha, LIST_PATH);
 
 /** film_looks.rs and every look file it lists, at one commit. */
 export async function fetchSource(sha) {
@@ -395,7 +450,13 @@ async function main(ref) {
     tsv: readFileSync(path, 'utf8'),
     tables: existsSync(binary) ? readFileSync(binary) : Buffer.alloc(0),
   };
-  const after = regenerate(before.tsv, await fetchSource(source.sha), source);
+  const after = regenerate(
+    before.tsv,
+    await fetchSource(source.sha),
+    source,
+    await fetchList(EDITS_BEFORE.sha),
+  );
+  checkRule(before, after, source.tag);
   writeFileSync(path, after.tsv);
   writeFileSync(binary, after.tables);
   console.log(`  ${TABLE} and ${TABLES}: ${source.tag ?? 'commit'} ${source.sha.slice(0, 8)}`);

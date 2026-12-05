@@ -96,14 +96,23 @@ pub fn colour_correction(photo: Option<&str>) -> Option<[[f32; 3]; 3]> {
     body(photo).correction
 }
 
+/// The body's offset the edit of `photo` takes: one saved before the
+/// baseline rule keeps the older release's, as it keeps the camera table's
+/// (`dng_standard::offset_for_photo`), since one sits on the other.
 fn body_offset(photo: Option<&str>) -> f32 {
-    body(photo).ev
+    let body = body(photo);
+    let new = photo.is_none_or(|photo| {
+        crate::mods::highlight_rule::rule_for(Some(photo)).takes_new_baselines()
+    });
+    if new { body.ev } else { body.ev_before }
 }
 
 /// What the looks' base takes from a photo's body.
 #[derive(Clone, Copy, Default)]
 struct Body {
     ev: f32,
+    /// The offset an edit saved before the baseline rule takes.
+    ev_before: f32,
     correction: Option<[[f32; 3]; 3]>,
 }
 
@@ -122,6 +131,7 @@ fn body(photo: Option<&str>) -> Body {
         let facts = crate::mods::dng_standard::facts(&bytes)?;
         Ok(Body {
             ev: rm_film_looks::exposure_offset(&facts.make, &facts.model),
+            ev_before: rm_film_looks::exposure_offset_before(&facts.make, &facts.model),
             correction: rm_film_looks::colour_correction(&facts.make, &facts.model),
         })
     });

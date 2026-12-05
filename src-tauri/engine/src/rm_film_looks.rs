@@ -6,10 +6,13 @@
 //!
 //! FROM RAWMAKASE
 //!
-//! RAWmakase `v0.11.0` @ 9f6a5033 (MIT), first shipped in 36e6e4ea ("Build in
+//! RAWmakase `v0.12.0` @ 0170c9c9 (MIT), first shipped in 36e6e4ea ("Build in
 //! Fuji-ish film looks measured from an X100F", #1413, v0.10.0); the X100VI's
 //! five (Classic Neg-ish, Eterna-ish, Eterna Bleach Bypass-ish, Nostalgic
-//! Neg-ish, Reala Ace-ish) and the Nikon Z f's correction (d69b5110) in v0.11.0:
+//! Neg-ish, Reala Ace-ish) and the Nikon Z f's correction (d69b5110) in v0.11.0;
+//! the X-T30 II's and X100VI's offsets moved down by as much as their camera
+//! table rows rose (d67b5602) in v0.12.0, which edits the app saved before its
+//! baseline rule do not take (`exposure_offset_before`):
 //! - `assets/looks/fuji-ish/*.xmp`: each look's curves, kept in
 //!   `rm_film_looks.tsv` with the camera each was measured on, and its HSV
 //!   table, kept in `rm_film_looks.bin`; scripts/rawmakase-film-looks.mjs
@@ -83,6 +86,20 @@ pub fn exposure_offset(make: &str, model: &str) -> f32 {
         .map_or(0., |(_, ev)| *ev)
 }
 
+/// The EV an edit the app saved before its baseline rule takes for a body:
+/// the older release's (the table's `before` lines), which sat on that
+/// release's camera-table offset, or `exposure_offset` where it did not move.
+pub fn exposure_offset_before(make: &str, model: &str) -> f32 {
+    if !make.trim().eq_ignore_ascii_case("Fujifilm") {
+        return 0.;
+    }
+    data()
+        .before
+        .iter()
+        .find(|(body, _)| body.eq_ignore_ascii_case(model.trim()))
+        .map_or_else(|| exposure_offset(make, model), |(_, ev)| *ev)
+}
+
 /// The 3 x 3 on linear sRGB (D65) that brings a body's colours to where a
 /// Fujifilm's land before the looks: RAWmakase `film_looks::correction`,
 /// which is in XYZ D50, carried into linear sRGB through Bradford. Only the
@@ -104,6 +121,8 @@ pub fn colour_correction(make: &str, model: &str) -> Option<[[f32; 3]; 3]> {
 struct Data {
     looks: Vec<FilmLook>,
     exposure: Vec<(String, f32)>,
+    /// The offsets an edit saved before the app's baseline rule keeps.
+    before: Vec<(String, f32)>,
     /// Make, body and the correction in XYZ D50, row by row.
     matrix: Vec<(String, String, [[f32; 3]; 3])>,
 }
@@ -118,18 +137,20 @@ fn data() -> &'static Data {
         .unwrap_or(Data {
             looks: Vec::new(),
             exposure: Vec::new(),
+            before: Vec::new(),
             matrix: Vec::new(),
         })
     })
 }
 
 /// The table's rows: `look` rows as `FilmLook`s, each with the next of
-/// `tables`' HSV tables, `exposure` rows as offsets.
+/// `tables`' HSV tables, `exposure` and `before` rows as offsets.
 fn parse(text: &str, tables: &[u8]) -> Result<Data, String> {
     let mut tables = decode_tables(tables)?.into_iter();
     let mut data = Data {
         looks: Vec::new(),
         exposure: Vec::new(),
+        before: Vec::new(),
         matrix: Vec::new(),
     };
     for (i, line) in text.lines().enumerate() {
@@ -165,6 +186,10 @@ fn parse(text: &str, tables: &[u8]) -> Result<Data, String> {
             ["exposure", model, ev] => {
                 let ev = ev.parse::<f32>().map_err(|e| at(e.to_string()))?;
                 data.exposure.push(((*model).into(), ev));
+            }
+            ["before", model, ev] => {
+                let ev = ev.parse::<f32>().map_err(|e| at(e.to_string()))?;
+                data.before.push(((*model).into(), ev));
             }
             _ => return Err(at("not a row of this table".into())),
         }
@@ -458,9 +483,21 @@ mod tests {
     #[test]
     fn listed_fujifilm_bodies_take_their_offset_and_others_none() {
         assert_eq!(exposure_offset("FUJIFILM", "X-T5"), 0.25);
-        assert_eq!(exposure_offset("Fujifilm", " X-T30 II "), 0.4);
+        assert_eq!(exposure_offset("Fujifilm", " X-T30 II "), 0.25);
+        assert_eq!(exposure_offset("FUJIFILM", "X100VI"), 0.2);
         assert_eq!(exposure_offset("FUJIFILM", "X100F"), 0.);
         assert_eq!(exposure_offset("Canon", "X-T5"), 0.);
+    }
+
+    /// An edit saved before the app's baseline rule keeps v0.11.0's offsets
+    /// where v0.12.0 moved them, and takes the others as they are.
+    #[test]
+    fn edits_before_the_baseline_rule_keep_the_older_offsets() {
+        assert_eq!(exposure_offset_before("Fujifilm", " X-T30 II "), 0.4);
+        assert_eq!(exposure_offset_before("FUJIFILM", "X100VI"), 0.25);
+        assert_eq!(exposure_offset_before("FUJIFILM", "X-T5"), 0.25);
+        assert_eq!(exposure_offset_before("FUJIFILM", "X100F"), 0.);
+        assert_eq!(exposure_offset_before("Canon", "X100VI"), 0.);
     }
 
     /// The Nikon Z f's correction, carried into linear sRGB, keeps white and

@@ -16,6 +16,7 @@ import { deflateSync } from 'node:zlib';
 
 import {
   BASE,
+  EDITS_BEFORE,
   GROUP,
   HUE_STEPS,
   MAGIC,
@@ -24,9 +25,12 @@ import {
   TABLES,
   TABLE_DIMS,
   VERSION,
+  beforeRows,
+  checkRule,
   description,
   encodeTables,
   expand,
+  fetchList,
   fetchSource,
   lookRow,
   parseList,
@@ -220,7 +224,7 @@ await test('the Source line names the commit and release, and is read back', () 
 await test('regenerating keeps our comments and replaces the Source line and rows', () => {
   const sha = 'b'.repeat(40);
   const tsv = '# ours\n# Source: old\n# also ours\nlook\told\n';
-  const made = regenerate(tsv, { list: LIST, looks: { 'test-ish.xmp': lookFile() } }, { sha, tag: null });
+  const made = regenerate(tsv, { list: LIST, looks: { 'test-ish.xmp': lookFile() } }, { sha, tag: null }, LIST);
   const lines = made.tsv.split('\n');
   assert.equal(lines[0], '# ours');
   assert.equal(lines[1], sourceLine({ sha, tag: null }, 1, 1, 1));
@@ -232,20 +236,48 @@ await test('regenerating keeps our comments and replaces the Source line and row
   assert.deepEqual(made.tables, encodeTables([tablePlanes(parseLook(lookFile(), 'Test-ish'))]));
 });
 
-await test(`${TABLE} and ${TABLES} are what the script makes from the RAWmakase commit it names`, async () => {
+await test('a body whose offset moved keeps its older one on a "before" line, 0 for none', () => {
+  const now = [
+    { model: 'X-T5', ev: '0.25' },
+    { model: 'X100VI', ev: '0.2' },
+    { model: 'X-H2', ev: '0.1' },
+  ];
+  const then = [
+    { model: 'X-T5', ev: '0.25' },
+    { model: 'X100VI', ev: '0.25' },
+    { model: 'X-T1', ev: '0.15' },
+  ];
+  assert.deepEqual(beforeRows(now, then), ['before\tX100VI\t0.25', 'before\tX-H2\t0', 'before\tX-T1\t0.15']);
+  assert.deepEqual(beforeRows(now, now), []);
+});
+
+await test('a later release that changes a row or a table stops the script', () => {
+  const table = (ev, tables = [1, 2]) => ({
+    tsv: ['# Source: x', `exposure\tX-T5\t${ev}`, 'before\tX-T5\t0.1', ''].join('\n'),
+    tables: Buffer.from(tables),
+  });
+  assert.doesNotThrow(() => checkRule(table('0.25'), table('0.3'), 'v0.12.0'));
+  assert.doesNotThrow(() => checkRule(table('0.25'), table('0.25'), 'v99.0.0'));
+  assert.throws(() => checkRule(table('0.25'), table('0.3'), 'v99.0.0'), /add the next rule/);
+  assert.throws(() => checkRule(table('0.25'), table('0.25', [1, 3]), 'v99.0.0'), /add the next rule/);
+});
+
+await test(`${TABLE} and ${TABLES} are what the script makes from the RAWmakase commits it names`, async () => {
   const tsv = readFileSync(join(root, TABLE), 'utf8');
   assert.ok(existsSync(join(root, TABLES)), `${TABLES} is missing`);
   const tables = readFileSync(join(root, TABLES));
   const source = recordedSource(tsv);
   assert.ok(source, 'the table has no "# Source:" line');
   let fetched;
+  let older;
   try {
     fetched = await fetchSource(source.sha);
+    older = await fetchList(EDITS_BEFORE.sha);
   } catch (error) {
     if (inCI) throw error;
     return `could not fetch the looks: ${error.cause?.code ?? error.message}`;
   }
-  const made = regenerate(tsv, fetched, source);
+  const made = regenerate(tsv, fetched, source, older);
   assert.ok(made.tables.equals(tables), `${TABLES} differs - regenerate it, never edit it`);
   if (made.tsv !== tsv) {
     const [a, b] = [tsv.split('\n'), made.tsv.split('\n')];
