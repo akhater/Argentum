@@ -371,8 +371,7 @@ mod tests {
         crate::exif_processing::write_sidecar(&sidecar, &photo, &edited()).unwrap();
 
         // An edit put back to default removes the sidecar, under the layout lock.
-        crate::exif_processing::write_sidecar(&sidecar, &photo, &ImageMetadata::default())
-            .unwrap();
+        crate::exif_processing::write_sidecar(&sidecar, &photo, &ImageMetadata::default()).unwrap();
         assert!(!sidecar.exists());
     }
 
