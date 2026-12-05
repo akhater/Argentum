@@ -1,0 +1,49 @@
+name: Issues close at release
+
+# Issues close when a release has their fix, not when the fix merges (scripts/release-issues.mjs).
+# A PR merged into main reopens each issue it closed ("Fixes #N") and labels it
+# "fixed: next release"; release.yml closes them once a release's installers are attached.
+# Run it by hand with a tag to close the issues a release missed. Not a required check.
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag whose fixed issues to close (e.g. 26.49.3)'
+        required: true
+
+# No code from the pull request runs here: the checkout is main's, for the script only.
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  merged:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+      - name: Reopen and label the issues this PR fixed
+        run: node scripts/release-issues.mjs merged "$PR"
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  released:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Close the issues this release fixed
+        run: node scripts/release-issues.mjs released "$TAG"
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

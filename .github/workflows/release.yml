@@ -89,6 +89,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
+  # Once the installers are attached, each issue labelled "fixed: next release" whose fix this
+  # release contains is closed with a link to it (scripts/release-issues.mjs). A pre-release
+  # closes nothing; issues.yml's Run workflow closes the ones a release missed.
+  issues:
+    needs: downloads
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Close the issues this release fixed
+        run: node scripts/release-issues.mjs released "$TAG"
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
   # Each installer against the same file of the release before: one that grew by more than 3%
   # fails this job until the notes say why, in a line starting "Installer size:"; then re-run it
   # (scripts/installer-size.mjs). North star 7: installer size is the smoke alarm.

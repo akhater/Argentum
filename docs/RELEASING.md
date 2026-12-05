@@ -117,6 +117,12 @@ A release is a merge commit on `main`, published in this order.
    (`scripts/release-downloads.mjs`). If a build failed, that job does not run;
    once the files are attached, run `node scripts/release-downloads.mjs
    <version>` by hand.
+   Then the `issues` job closes every issue labelled `fixed: next release` whose
+   fix the release contains, with a link to it (`scripts/release-issues.mjs`).
+   Merging a PR that says "Fixes #N" reopens #N with that label
+   (`.github/workflows/issues.yml`), so an issue stays open until users can
+   get the fix. A pre-release closes nothing; for one that missed it, run
+   **Issues close at release** from the Actions tab with the tag.
    Another job compares each installer with the same file of the previous
    release (`scripts/installer-size.mjs`) and fails when one grew by more than
    3%: add a line starting `Installer size:` to the notes saying why, then re-run
