@@ -1,0 +1,7 @@
+- Typing a colour in the Collage background box painted the collage black until the colour was complete, and a save in that moment saved it black. The collage now keeps its last whole colour. Ported from RapidRAW `94cb4f5b6` (`src/components/modals/CollageModal.tsx`).
+- With file names shown Always, grid file names were white on a light strip, invisible on the Light theme. They now take the theme's text colour. Ported from RapidRAW `aba77a549` (`src/components/panel/library/LibraryItems.tsx`).
+- An expanded folder with no subfolders showed the open-folder icon. Ported from RapidRAW `b407d3482` (`src/components/panel/right/FolderTree.tsx`).
+- A folder still loading, or with no photos, said "No images found that match your filter". A loading folder now shows an empty grid and an empty folder says so. Ported from RapidRAW `8e84c0aa3` (`src/components/panel/MainLibrary.tsx`).
+- Shortcuts acted on the photos behind the HDR, Focus Stack and Configure Preset dialogs, for example rating them. Every dialog now holds the shortcuts while open. Ported from RapidRAW `8e84c0aa3` (`src/hooks/useKeyboardShortcuts.ts`).
+- Ctrl and "+" did not zoom in on US and German keyboard layouts, and zoomed out on Nordic ones. Ported from RapidRAW `8e84c0aa3` (`src/utils/keyboardUtils.ts`).
+- Switching away from the Export tab and back reset its settings to the last-used preset, losing changes not yet exported. Ported from RapidRAW `8e84c0aa3` (`src/hooks/useExportSettings.ts`).
