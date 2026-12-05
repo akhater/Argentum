@@ -30,6 +30,7 @@ pub fn is_profile_in_use(error_debug: &str) -> bool {
 
 /// True when a process named `name` with command line `cmdline` is WebView2 running on `profile`.
 /// Only a full path matches: a bare "EBWebView" (no data folder found) would match other apps.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub fn uses_profile(name: &str, cmdline: &str, profile: &Path) -> bool {
     if !profile.is_absolute() {
         return false;
@@ -121,6 +122,8 @@ mod tests {
         ));
     }
 
+    // Windows paths: only absolute, and only joined with ``, on Windows.
+    #[cfg(windows)]
     #[test]
     fn only_webview2_on_this_exact_profile_matches() {
         let profile = Path::new(PROFILE);
@@ -206,6 +209,7 @@ mod tests {
         assert_eq!(tries.get(), ATTEMPTS);
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_profile_is_ebwebview_under_the_local_data_folder() {
         assert_eq!(
