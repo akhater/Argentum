@@ -119,6 +119,34 @@ fn system_manages_colour(device: &[u16; 32]) -> bool {
     advanced_colour_flags(device).is_some_and(|flags| flags & ADVANCED_COLOR_ACTIVE != 0)
 }
 
+/// What `QueryDisplayConfig` answers when its buffers are too small: a screen
+/// was connected after `GetDisplayConfigBufferSizes` sized them.
+const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+
+/// How many times the sizes are asked for and the read tried.
+const READ_TRIES: usize = 3;
+
+/// What `read` reads into buffers of the sizes `sizes` gives, asked again
+/// from the sizes when the buffers turn out too small (a screen connected
+/// between the two calls), up to `READ_TRIES` times. Any other failure is
+/// final. Before, that one failure was too: the screen read as not managed by
+/// Windows until the next check a second later.
+// RAWmakase 4749c20b: src/platform/display.rs `active_paths`
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn read_sized<S, T>(
+    mut sizes: impl FnMut() -> Option<S>,
+    mut read: impl FnMut(S) -> Result<T, u32>,
+) -> Option<T> {
+    for _ in 0..READ_TRIES {
+        match read(sizes()?) {
+            Ok(value) => return Some(value),
+            Err(ERROR_INSUFFICIENT_BUFFER) => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
 /// The advanced-colour flags Windows keeps for the screen named `device`
 /// (`DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO`: supported, enabled, wide colour
 /// enforced, force-disabled, a bit each), or none when it knows no such
@@ -164,26 +192,31 @@ fn advanced_colour_flags(device: &[u16; 32]) -> Option<u32> {
     // SAFETY: every buffer is sized from the counts Windows gave and outlives
     // the calls that fill it; the packets match their kinds.
     unsafe {
-        let (mut paths_len, mut modes_len) = (0u32, 0u32);
-        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths_len, &mut modes_len)
-            != ERROR_SUCCESS
-        {
-            return None;
-        }
-        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); paths_len as usize];
-        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); modes_len as usize];
-        if QueryDisplayConfig(
-            QDC_ONLY_ACTIVE_PATHS,
-            &mut paths_len,
-            paths.as_mut_ptr(),
-            &mut modes_len,
-            modes.as_mut_ptr(),
-            None,
-        ) != ERROR_SUCCESS
-        {
-            return None;
-        }
-        paths.truncate(paths_len as usize);
+        let paths = read_sized(
+            || {
+                let (mut paths_len, mut modes_len) = (0u32, 0u32);
+                (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths_len, &mut modes_len)
+                    == ERROR_SUCCESS)
+                    .then_some((paths_len, modes_len))
+            },
+            |(mut paths_len, mut modes_len)| {
+                let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); paths_len as usize];
+                let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); modes_len as usize];
+                let status = QueryDisplayConfig(
+                    QDC_ONLY_ACTIVE_PATHS,
+                    &mut paths_len,
+                    paths.as_mut_ptr(),
+                    &mut modes_len,
+                    modes.as_mut_ptr(),
+                    None,
+                );
+                if status != ERROR_SUCCESS {
+                    return Err(status.0);
+                }
+                paths.truncate(paths_len as usize);
+                Ok(paths)
+            },
+        )?;
         let path = paths.iter().find(|path| {
             device_info::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(
                 DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
@@ -221,6 +254,54 @@ mod tests {
     #[test]
     fn a_nonsense_window_does_not_crash() {
         let _ = profile_for_window(0);
+    }
+
+    /// The two Windows calls, faked: each read is answered in turn, and the
+    /// sizes grow by one screen each time they are asked.
+    fn read_with(answers: &[Result<&'static str, u32>]) -> (Option<&'static str>, Vec<u32>) {
+        let mut screens = 1u32;
+        let mut asked = Vec::new();
+        let mut answers = answers.iter().copied();
+        let read = read_sized(
+            || {
+                let size = screens;
+                screens += 1;
+                Some(size)
+            },
+            |size| {
+                asked.push(size);
+                answers.next().expect("no more answers")
+            },
+        );
+        (read, asked)
+    }
+
+    #[test]
+    fn a_screen_connected_between_the_two_calls_is_read_again_with_new_sizes() {
+        let (read, asked) = read_with(&[Err(ERROR_INSUFFICIENT_BUFFER), Ok("two screens")]);
+        assert_eq!(read, Some("two screens"));
+        assert_eq!(asked, [1, 2]);
+    }
+
+    #[test]
+    fn screens_that_keep_changing_give_up_after_three_tries() {
+        let (read, asked) = read_with(&[Err(ERROR_INSUFFICIENT_BUFFER); 3]);
+        assert_eq!(read, None);
+        assert_eq!(asked, [1, 2, 3]);
+    }
+
+    #[test]
+    fn any_other_failure_is_not_tried_again() {
+        // ERROR_INVALID_PARAMETER
+        let (read, asked) = read_with(&[Err(87)]);
+        assert_eq!(read, None);
+        assert_eq!(asked, [1]);
+    }
+
+    #[test]
+    fn sizes_windows_cannot_give_end_the_read() {
+        let read: Option<()> = read_sized(|| None::<u32>, |_| unreachable!());
+        assert_eq!(read, None);
     }
 
     /// The fixed-size device name Windows gives a screen, like `\\.\DISPLAY1`.
