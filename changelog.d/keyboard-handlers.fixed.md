@@ -1,5 +1,0 @@
-- Back in the Library after editing a photo with a mask selected, Delete removed that mask instead of deleting the selected files. Delete now removes a mask only in the editor. Ported from RapidRAW `8e84c0aa3` (`src/hooks/useKeyboardShortcuts.ts`).
-- Enter or Escape in a slider's typed value, or in Crop's custom W/H boxes, also reached the app's shortcuts: Escape deselected the mask, left Crop or left the editor, and Enter applied the crop. Those keys now stay in the box. Ported from RapidRAW `442a9227` (`src/components/ui/Slider.tsx`, `src/components/panel/right/CropPanel.tsx`).
-- Escape in the Library switched the hidden right panel away from Crop instead of doing the Library's own Escape. Ported from RapidRAW `8e84c0aa3` (`src/hooks/useKeyboardShortcuts.ts`).
-- Escape during a thumbnail drag cancelled the drag and also left the folder or the editor. It now only cancels the drag. Ported from RapidRAW `8e84c0aa3` (`src/App.tsx`).
-- Escape closing a context menu also deselected the mask, left Crop or left the editor. It now only closes the menu. Ported from RapidRAW `8e84c0aa3` (`src/context/ContextMenuContext.tsx`).
