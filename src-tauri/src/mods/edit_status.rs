@@ -38,6 +38,20 @@ mod tests {
         json!({ "camera": "cam1", "look": "abc" })
     }
 
+    // RapidRAW ba6b18715: src-tauri/src/image_processing.rs `is_image_edited`
+    /// Lens Blur, Relight and Fog are drawn on the CPU, outside the values the
+    /// edited check compares: a photo with only one of them on is edited.
+    #[test]
+    fn a_photo_with_only_a_cpu_effect_on_is_edited() {
+        for key in ["lensBlurEnabled", "relightEnabled", "fogEnabled"] {
+            assert!(status(json!({ key: true })).is_edited, "{key}");
+            assert!(!status(json!({ key: false })).is_edited, "{key} off");
+            // Hidden with the Effects eye: not an edit that shows.
+            let hidden = json!({ key: true, "sectionVisibility": { "effects": false } });
+            assert!(!status(hidden).is_edited, "{key} hidden");
+        }
+    }
+
     #[test]
     fn a_photo_with_a_look_on_is_edited_and_says_so() {
         assert_eq!(

@@ -2165,6 +2165,18 @@ pub fn is_image_edited(
     {
         return true;
     }
+    // RapidRAW ba6b18715: src-tauri/src/image_processing.rs `is_image_edited` (CPU
+    // effects are not in the structs compared below)
+    if [
+        ("lensBlur", "lensBlurEnabled"),
+        ("relight", "relightEnabled"),
+        ("fog", "fogEnabled"),
+    ]
+    .iter()
+    .any(|(tool, enabled_key)| is_effect_enabled(adj, tool, enabled_key))
+    {
+        return true;
+    }
 
     if let Some(crop_val) = adj.get("crop")
         && !crop_val.is_null()

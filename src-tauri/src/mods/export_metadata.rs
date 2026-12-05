@@ -68,6 +68,12 @@ const STRUCTURAL: &[u16] = &[
     0x8825, // GPSInfo — likewise
 ];
 
+/// True for a tag that describes a file's own layout ([`STRUCTURAL`]): never
+/// copied from a source into an export.
+pub(crate) fn is_structural_tag(number: u16) -> bool {
+    STRUCTURAL.contains(&number)
+}
+
 /// Resolution, which is the photograph's and not the file's.
 ///
 /// These three are structural in the sense that `little_exif` will not write a
@@ -453,6 +459,77 @@ mod tests {
             field(&exif, exif::Tag::Make).as_deref(),
             Some("TestCam Industries")
         );
+    }
+
+    /// A TIFF on disk to export *from*: our own HDR, panorama or stack, or a
+    /// scan, carrying the camera's tags and its own (larger) dimensions.
+    fn source_tiff(name: &str) -> PathBuf {
+        let path = scratch(name);
+        let camera = source_jpeg(&format!("{name}.camera.jpg"), &[]);
+        let mut bytes = encode(&rgb8_image(40, 30));
+        write_export_metadata(
+            &mut bytes,
+            camera.to_str().unwrap(),
+            "tiff",
+            true,
+            false,
+            &no_xmp(),
+            None,
+        )
+        .unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        path
+    }
+
+    // RapidRAW 7d29a368: src-tauri/src/exif_processing.rs (TIFF sources)
+    /// Exporting from a TIFF used to write no EXIF at all, whatever the
+    /// export format. The camera's tags now come across; the TIFF's own
+    /// layout does not.
+    #[test]
+    fn a_tiff_source_gives_its_exif_to_every_export() {
+        let source = source_tiff("source-merge.tif");
+
+        let mut jpeg = Vec::new();
+        rgb8_image(16, 12)
+            .write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        write_export_metadata(
+            &mut jpeg,
+            source.to_str().unwrap(),
+            "jpg",
+            true,
+            false,
+            &no_xmp(),
+            None,
+        )
+        .unwrap();
+        let exif = read_back(&jpeg);
+        assert_eq!(
+            field(&exif, exif::Tag::Make).as_deref(),
+            Some("TestCam Industries")
+        );
+        assert!(
+            field(&exif, exif::Tag::StripOffsets).is_none(),
+            "the source TIFF's strips reached a JPEG"
+        );
+        image::load_from_memory(&jpeg).expect("the JPEG still decodes");
+
+        let original = rgb8_image(24, 18);
+        let mut tiff = encode(&original);
+        write_export_metadata(
+            &mut tiff,
+            source.to_str().unwrap(),
+            "tiff",
+            true,
+            false,
+            &no_xmp(),
+            None,
+        )
+        .unwrap();
+        assert_image_unchanged(&original, &tiff, "TIFF from a TIFF");
+        let exif = read_back(&tiff);
+        assert_eq!(field(&exif, exif::Tag::Model).as_deref(), Some("TC-1"));
+        assert_eq!(field(&exif, exif::Tag::ImageWidth).as_deref(), Some("24"));
     }
 
     /// Both spellings reach the encoder, so both must reach us.
