@@ -27,6 +27,7 @@
 use crate::app_settings::AppSettings;
 use crate::cache_utils::DecodeFingerprint;
 use crate::mods::raw_tone::ToneCurvePoint;
+use crate::mods::stamped_cache::file_stamp;
 use argentum_engine::rm_camera_look::{
     self as engine, FIT_VERSION, Kind, Look, Preview, Report, Stage, Tone, pairs, pairs::Space,
 };
@@ -277,21 +278,6 @@ fn kept_for_photo(photo: &str) -> Option<Arc<Outcome>> {
         .rev()
         .find(|k| k.stamp == stamp)
         .map(|k| k.outcome.clone())
-}
-
-/// A file's path, length and time: which photo, as it is now.
-fn file_stamp(source: &Path) -> Option<String> {
-    let meta = std::fs::metadata(source).ok()?;
-    let nanos = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_nanos());
-    Some(format!(
-        "{}\0{}\0{nanos}",
-        source.to_string_lossy(),
-        meta.len()
-    ))
 }
 
 /// The cache's name for a photo: its decode's fingerprint and the fit's version.

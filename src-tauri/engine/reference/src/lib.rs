@@ -55,6 +55,7 @@ pub mod mods {
     pub mod raw_tone;
     pub mod rt_profiles;
     pub mod salvage;
+    pub mod stamped_cache;
 
     /// `mods::atomic_write`: how the preferences file is saved, which the
     /// parity tests never do.

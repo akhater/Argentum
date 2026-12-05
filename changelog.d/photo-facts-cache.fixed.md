@@ -1,0 +1,1 @@
+- A photo replaced by another file at the same path (an overwritten RAW, a re-export under the same name) kept the first file's DNG Standard exposure offset and, with a Fuji-ish look, its body's offset and colour correction, until the app restarted. They are now read again whenever the file changes, and memory holds them for the last 256 photos only.

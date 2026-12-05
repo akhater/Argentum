@@ -100,31 +100,25 @@ pub fn linear_curve_for_photo(photo: Option<&str>) -> Vec<ToneCurvePoint> {
     linear_points(offset_for_photo(photo))
 }
 
-/// The photo's exposure offset, read from the file's metadata once per photo
-/// and kept, since every render of the photo asks again. Without a readable
-/// photo, the table's median.
+/// The photo's exposure offset, read from the file's metadata once per file
+/// and kept, since every render of the photo asks again (`stamped_cache`: a
+/// file replaced at the same path is read again; the last
+/// `PHOTO_FACTS_KEPT` files kept).
+/// Without a readable photo, the table's median.
 pub(crate) fn offset_for_photo(photo: Option<&str>) -> f32 {
-    use std::collections::HashMap;
-    use std::sync::Mutex;
-    static KEPT: OnceLock<Mutex<HashMap<String, f32>>> = OnceLock::new();
+    use crate::mods::stamped_cache::{PHOTO_FACTS_KEPT, StampedCache};
+    static KEPT: StampedCache<f32> = StampedCache::new(PHOTO_FACTS_KEPT);
     let Some(photo) = photo else {
         return baseline(&Facts::default()).ev;
     };
-    let kept = KEPT.get_or_init(Default::default);
-    if let Some(&ev) = kept.lock().unwrap_or_else(|e| e.into_inner()).get(photo) {
-        return ev;
-    }
     let (source, _) = crate::file_management::parse_virtual_path(photo);
-    let read = crate::file_management::read_file_mapped(&source)
-        .map_err(|e| e.to_string())
-        .and_then(|bytes| offset(&bytes));
+    let read = KEPT.get_or_read(&source, || {
+        crate::file_management::read_file_mapped(&source)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| offset(&bytes))
+    });
     match read {
-        Ok(ev) => {
-            kept.lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert(photo.to_string(), ev);
-            ev
-        }
+        Ok(ev) => ev,
         // Not kept: a file that is busy now is read again on the next render.
         Err(e) => {
             log::warn!("DNG Standard: {e}; using the median exposure offset for now");
