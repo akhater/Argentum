@@ -4,10 +4,11 @@ name: Issues close at release
 # A PR merged into main reopens each issue it closed ("Fixes #N") and labels it
 # "fixed: next release"; release.yml closes them once a release's installers are attached.
 # Run it by hand with a tag to close the issues a release missed. Not a required check.
+# It runs on the push a merge makes, not on pull_request_target: GitHub blocks that event
+# on public repositories by default, and the run then fails before any job starts.
 
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -15,7 +16,6 @@ on:
         description: 'Release tag whose fixed issues to close (e.g. 26.49.3)'
         required: true
 
-# No code from the pull request runs here: the checkout is main's, for the script only.
 permissions:
   contents: read
   issues: write
@@ -23,16 +23,18 @@ permissions:
 
 jobs:
   merged:
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: main
-      - name: Reopen and label the issues this PR fixed
-        run: node scripts/release-issues.mjs merged "$PR"
+      # The merged PR is the one GitHub links to the pushed commit; a direct push has none.
+      - name: Reopen and label the issues the merged PR fixed
+        run: |
+          prs=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[] | select(.merged_at != null) | .number')
+          if [ -z "$prs" ]; then echo "$SHA is not a merged PR: nothing to do"; exit 0; fi
+          for pr in $prs; do node scripts/release-issues.mjs merged "$pr"; done
         env:
-          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
