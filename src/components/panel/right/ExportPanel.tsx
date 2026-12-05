@@ -418,6 +418,7 @@ export default function ExportPanel({
     setDestinationType,
     subfolder,
     setSubfolder,
+    restored,
   } = useExportSettings();
 
   // Argentum: Looks > Save > As LUT file opens this tab set to CUBE.
@@ -434,13 +435,14 @@ export default function ExportPanel({
   const initDone = useRef(false);
 
   useEffect(() => {
-    if (initDone.current || appSettings === null || !isVisible) return;
+    // RapidRAW 8e84c0aa3: src/components/panel/right/ExportPanel.tsx. Not over settings kept from before.
+    if (initDone.current || restored || appSettings === null || !isVisible) return;
     initDone.current = true;
     const lastUsed = appSettings.exportPresets?.find((p) => p.id === '__last_used__');
     if (lastUsed) {
       handleApplyPreset(lastUsed);
     }
-  }, [appSettings, handleApplyPreset, isVisible]);
+  }, [appSettings, handleApplyPreset, isVisible, restored]);
 
   const saveLastUsedPreset = useCallback(
     (exportPath: string) => {
