@@ -74,7 +74,8 @@ fn load_hdr_frame(path: &str, settings: &AppSettings) -> Result<HdrFrame, String
     };
     let exposure = match read_exposure_time_secs(path, &file_bytes) {
         None => return Err(format!("Image {} is missing ExposureTime data", path)),
-        Some(exp) => Duration::from_secs_f32(exp),
+        Some(exp) => crate::mods::apex_exposure::exposure_duration(exp)
+            .ok_or_else(|| format!("Image {} has an unreadable ExposureTime ({exp})", path))?,
     };
     Ok((path.to_string(), dynamic_image, exposure, gains))
 }

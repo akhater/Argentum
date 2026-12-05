@@ -1417,6 +1417,7 @@ async fn merge_hdr(
     }
 
     let hdr_result_handle = state.hdr_result.clone();
+    let started = crate::mods::merge_results::generation();
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
     let mut frames = load_hdr_frames(&paths, &app_handle, &settings)?;
@@ -1448,7 +1449,10 @@ async fn merge_hdr(
 
     let _ = app_handle.emit("hdr-progress", "Creating preview...");
 
-    *hdr_result_handle.lock().unwrap() = Some(hdr_merged);
+    // Closed without saving meanwhile: nothing to keep or show.
+    if !crate::mods::merge_results::store_if_current(&hdr_result_handle, started, hdr_merged) {
+        return Ok(());
+    }
 
     let _ = app_handle.emit(
         "hdr-complete",
@@ -1472,10 +1476,8 @@ async fn save_hdr(
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("hdr");
+    // RapidRAW 5e7882fe7: src-tauri/src/merge/mod.rs (a name that is not valid Unicode)
+    let stem = crate::mods::merge_results::output_stem(&first_path, "hdr");
 
     let (extension, format, image_to_save) = if hdr_image.color().has_alpha() {
         (
@@ -1527,10 +1529,8 @@ async fn save_collage(base64_data: String, first_path_str: String) -> Result<Str
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("collage");
+    // RapidRAW 5e7882fe7: src-tauri/src/merge/mod.rs (a name that is not valid Unicode)
+    let stem = crate::mods::merge_results::output_stem(&first_path, "collage");
 
     // RapidRAW ea319a90: src-tauri/src/lib.rs (save_collage through write_unique_output)
     let output_path = crate::mods::file_ops::write_unique_output(
@@ -2105,6 +2105,10 @@ fn run_app() {
                 );
             }
 
+            // RapidRAW d01150362: src-tauri/src/lib.rs (before the headless branch, so a
+            // command-line export can read a .jxl)
+            jxl_oxide::integration::register_image_decoding_hook();
+
             match launch_req {
                 LaunchRequest::HeadlessExport(session) => {
                     let app_handle_clone = app_handle.clone();
@@ -2132,7 +2136,6 @@ fn run_app() {
             start_analytics_worker(app_handle.clone());
             file_management::start_thumbnail_workers(app_handle.clone());
             file_management::start_metadata_workers(app_handle.clone());
-            jxl_oxide::integration::register_image_decoding_hook();
             mods::startup_marks::mark("workers");
 
             let window_cfg = app.config().app.windows.first().unwrap().clone();
@@ -2385,6 +2388,7 @@ fn run_app() {
             save_collage,
             merge_hdr,
             save_hdr,
+            mods::merge_results::discard_merge_results,
             lut_processing::load_and_parse_lut,
             lut_processing::list_luts,
             lut_processing::list_lut_libraries,

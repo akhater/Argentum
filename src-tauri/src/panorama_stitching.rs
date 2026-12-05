@@ -68,6 +68,7 @@ pub async fn stitch_panorama(
         .collect();
 
     let panorama_result_handle = state.panorama_result.clone();
+    let started = crate::mods::merge_results::generation();
 
     let task = tokio::task::spawn_blocking(move || {
         let panorama_result = stitch_images(source_paths, app_handle.clone());
@@ -97,7 +98,14 @@ pub async fn stitch_panorama(
                 let base64_str = general_purpose::STANDARD.encode(buf.get_ref());
                 let final_base64 = format!("data:image/png;base64,{}", base64_str);
 
-                *panorama_result_handle.lock().unwrap() = Some(panorama_image);
+                // Closed without saving meanwhile: nothing to keep or show.
+                if !crate::mods::merge_results::store_if_current(
+                    &panorama_result_handle,
+                    started,
+                    panorama_image,
+                ) {
+                    return Ok(());
+                }
 
                 let _ = app_handle.emit(
                     "panorama-complete",
@@ -140,10 +148,8 @@ pub async fn save_panorama(
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("panorama");
+    // RapidRAW 5e7882fe7: src-tauri/src/merge/mod.rs (a name that is not valid Unicode)
+    let stem = crate::mods::merge_results::output_stem(&first_path, "panorama");
 
     let (extension, format, image_to_save) = if panorama_image.color().has_alpha() {
         (

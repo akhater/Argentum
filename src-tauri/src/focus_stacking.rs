@@ -1972,6 +1972,7 @@ pub async fn stitch_focus_stack(
         .collect();
 
     let focus_result_handle = state.focus_stack_result.clone();
+    let started = crate::mods::merge_results::generation();
 
     let task = tokio::task::spawn_blocking(move || -> Result<(), String> {
         let progress = {
@@ -2016,7 +2017,14 @@ pub async fn stitch_focus_stack(
             serde_json::json!({ "frames": report }),
         );
 
-        *focus_result_handle.lock().unwrap() = Some(DynamicImage::ImageRgb32F(final_image));
+        // Closed without saving meanwhile: nothing to keep or show.
+        if !crate::mods::merge_results::store_if_current(
+            &focus_result_handle,
+            started,
+            DynamicImage::ImageRgb32F(final_image),
+        ) {
+            return Ok(());
+        }
 
         let _ = app_handle.emit(
             "focus-stack-complete",

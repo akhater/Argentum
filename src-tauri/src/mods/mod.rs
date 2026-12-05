@@ -14,6 +14,7 @@ pub mod ag_settings;
 pub mod ai_provider;
 pub mod ai_session;
 pub mod apex_aperture;
+pub mod apex_exposure;
 pub mod app_stamp;
 pub mod atomic_write;
 pub mod auto_wb;
@@ -139,6 +140,7 @@ pub mod mask_feather;
 #[cfg(test)]
 pub mod mem_probe;
 pub mod memory;
+pub mod merge_results;
 pub mod mirror;
 pub mod model_catalog;
 pub mod model_download;
