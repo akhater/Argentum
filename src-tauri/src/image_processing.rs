@@ -798,6 +798,7 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
     let hd = half_diagonal;
     // Argentum: the profile's distortion and the Distortion slider (mods/lens_radial.rs).
     let radial = Radial::new(&params, hd, 1.0 / ((cx * cx + cy * cy) as f64));
+    let distortion_first = radial.geometry.distortion_first();
     let auto_crop_scale = lens_auto_crop::scale(&params, width as f32, height as f32) as f32;
 
     let vr = if (params.tca_vr - 1.0).abs() > 1e-5 {
@@ -876,6 +877,21 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
                         src_y = cy + (src_y - cy) / auto_crop_scale;
                     }
 
+                    // Argentum: the Distortion slider, before the profile in
+                    // new edits and after it in edits saved before (mods/lens_radial.rs).
+                    let distort = |src_x: &mut f32, src_y: &mut f32| {
+                        if radial.has_user() {
+                            let dx = (*src_x - cx) as f64;
+                            let dy = (*src_y - cy) as f64;
+                            let f = radial.user_scale(dx, dy);
+                            *src_x = cx + (dx * f) as f32;
+                            *src_y = cy + (dy * f) as f32;
+                        }
+                    };
+                    if distortion_first {
+                        distort(&mut src_x, &mut src_y);
+                    }
+
                     let dx = (src_x - cx) as f64;
                     let dy = (src_y - cy) as f64;
                     if let Some(scale) = radial.lens_scale(dx, dy) {
@@ -892,12 +908,8 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
                         builtin_vr_vb = (s[0] / s[1], s[2] / s[1]);
                     }
 
-                    if radial.has_user() {
-                        let dx = (src_x - cx) as f64;
-                        let dy = (src_y - cy) as f64;
-                        let f = radial.user_scale(dx, dy);
-                        src_x = cx + (dx * f) as f32;
-                        src_y = cy + (dy * f) as f32;
+                    if !distortion_first {
+                        distort(&mut src_x, &mut src_y);
                     }
 
                     if builtin_ca {
@@ -973,6 +985,7 @@ pub fn unwarp_image_geometry(warped_image: &DynamicImage, params: GeometryParams
         build_transform_matrices(&params, width as f32, height as f32);
     // Argentum: the profile's distortion and the Distortion slider (mods/lens_radial.rs).
     let radial = Radial::new(&params, half_diagonal, 1.0 / ((cx * cx + cy * cy) as f64));
+    let distortion_first = radial.geometry.distortion_first();
     let auto_crop_scale = lens_auto_crop::scale(&params, width as f32, height as f32) as f32;
 
     // Argentum: the camera's built-in correction, undone (mods/lens_builtin.rs).
@@ -996,11 +1009,19 @@ pub fn unwarp_image_geometry(warped_image: &DynamicImage, params: GeometryParams
                 let mut current_x = x_f;
                 let mut current_y = y_f;
 
-                let dx = (current_x - cx) as f64;
-                let dy = (current_y - cy) as f64;
-                if let Some(scale) = radial.user_unscale(dx, dy) {
-                    current_x = cx + (dx * scale) as f32;
-                    current_y = cy + (dy * scale) as f32;
+                // Argentum: the Distortion slider undone, last in new edits and
+                // first in edits saved before, the forward warp's order turned
+                // round (mods/lens_radial.rs).
+                let undistort = |current_x: &mut f32, current_y: &mut f32| {
+                    let dx = (*current_x - cx) as f64;
+                    let dy = (*current_y - cy) as f64;
+                    if let Some(scale) = radial.user_unscale(dx, dy) {
+                        *current_x = cx + (dx * scale) as f32;
+                        *current_y = cy + (dy * scale) as f32;
+                    }
+                };
+                if !distortion_first {
+                    undistort(&mut current_x, &mut current_y);
                 }
 
                 // Argentum: the camera's correction is undone before lensfun's,
@@ -1016,6 +1037,10 @@ pub fn unwarp_image_geometry(warped_image: &DynamicImage, params: GeometryParams
                 if let Some(scale) = radial.lens_unscale(dx, dy) {
                     current_x = cx + (dx * scale) as f32;
                     current_y = cy + (dy * scale) as f32;
+                }
+
+                if distortion_first {
+                    undistort(&mut current_x, &mut current_y);
                 }
 
                 if auto_crop_scale > 1.0 {
@@ -1158,6 +1183,22 @@ pub fn inverse_transform_point(
             src_y = cy + (src_y - cy) / auto_crop_scale;
         }
 
+        // Argentum: the Distortion slider, before the profile in new edits
+        // and after it in edits saved before (mods/lens_radial.rs).
+        let distort = |src_x: &mut f64, src_y: &mut f64| {
+            if radial.has_user() {
+                let dx = *src_x - cx;
+                let dy = *src_y - cy;
+                let f = radial.user_scale(dx, dy);
+                *src_x = cx + (dx * f);
+                *src_y = cy + (dy * f);
+            }
+        };
+        let distortion_first = radial.geometry.distortion_first();
+        if distortion_first {
+            distort(&mut src_x, &mut src_y);
+        }
+
         if let Some(scale) = radial.lens_scale(src_x - cx, src_y - cy) {
             src_x = cx + ((src_x - cx) * scale);
             src_y = cy + ((src_y - cy) * scale);
@@ -1172,12 +1213,8 @@ pub fn inverse_transform_point(
             src_y = cy + dy as f64;
         }
 
-        if radial.has_user() {
-            let dx = src_x - cx;
-            let dy = src_y - cy;
-            let f = radial.user_scale(dx, dy);
-            src_x = cx + (dx * f);
-            src_y = cy + (dy * f);
+        if !distortion_first {
+            distort(&mut src_x, &mut src_y);
         }
 
         return (src_x, src_y);

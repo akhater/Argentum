@@ -1,9 +1,18 @@
 //! The radial part of the geometry warp: a lens profile's distortion
-//! correction and the Distortion slider.
+//! correction and the Distortion slider, and the order they are composed in.
+//!
+//! The warp is a backward map: for each output pixel it finds the point of the
+//! photo to sample. RapidRAW 1.6.6 took the lens profile first and the
+//! Distortion slider second, so the slider bent the uncorrected photo and the
+//! profile was read at a radius the slider had not moved. RapidRAW f9d95eaa7
+//! (`src-tauri/src/image_processing.rs`, `WarpModel::radial_factor`) takes the
+//! slider first and reads the profile at the radius the slider moved the
+//! point to: the slider bends the corrected picture. The camera's built-in
+//! correction (`lens_builtin.rs`) stands where the profile would.
 //!
 //! Edits made since the lens rule (`highlight_rule::Rule::
-//! exact_lens_geometry`) take the exact crop (`lens_auto_crop.rs`); edits
-//! saved before keep the crop they were made with.
+//! exact_lens_geometry`) take that order and the exact crop
+//! (`lens_auto_crop.rs`); edits saved before keep both as they were.
 
 use crate::image_processing::GeometryParams;
 use crate::mods::highlight_rule::Rule;
@@ -11,11 +20,21 @@ use crate::mods::highlight_rule::Rule;
 /// Which lens geometry an edit renders with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LensGeometry {
-    /// RapidRAW 1.6.6's: the crop read from eight points.
+    /// RapidRAW 1.6.6's: the profile before the Distortion slider, and the
+    /// crop read from eight points.
     #[default]
     Legacy,
-    /// RapidRAW f9d95eaa7's: the exact crop.
+    /// RapidRAW f9d95eaa7's: the Distortion slider before the profile, and
+    /// the exact crop.
     Exact,
+}
+
+impl LensGeometry {
+    /// The Distortion slider's term comes before the profile's in the
+    /// backward map.
+    pub fn distortion_first(self) -> bool {
+        self == Self::Exact
+    }
 }
 
 impl LensGeometry {
@@ -190,11 +209,18 @@ impl Radial {
         Some(r_straight / r_distorted)
     }
 
-    /// The whole warp's source radius over the output radius at `radius`.
-    /// Upstream's `radial_factor`.
+    /// The whole warp's source radius over the output radius at `radius`, the
+    /// two parts composed in this edit's order. Upstream's `radial_factor`.
     pub fn factor(&self, radius: f64) -> f64 {
-        let lens = self.lens_scale_at(radius).unwrap_or(1.0);
-        lens * self.user_scale(radius * lens, 0.0)
+        let lens_at = |r: f64| self.lens_scale_at(r).unwrap_or(1.0);
+        if self.geometry.distortion_first() {
+            // RapidRAW f9d95eaa7: src-tauri/src/image_processing.rs
+            let user = self.user_scale(radius, 0.0);
+            user * lens_at(radius * user)
+        } else {
+            let lens = lens_at(radius);
+            lens * self.user_scale(radius * lens, 0.0)
+        }
     }
 }
 
@@ -220,4 +246,83 @@ fn solve_generic_distortion_inv(r_target: f64, k_scaled: f64) -> f64 {
         }
     }
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::image_processing::{
+        get_geometry_params_from_json, inverse_transform_point, unwarp_image_geometry,
+        warp_image_geometry,
+    };
+    use serde_json::json;
+
+    const BEFORE: Rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone;
+
+    fn edit() -> serde_json::Value {
+        json!({
+            "lensDistortionParams": { "k1": -0.03, "k2": 0.004, "k3": 0.0, "model": 0 },
+            "transformDistortion": 30,
+        })
+    }
+
+    /// A new edit reads the profile at the radius the slider moved the point
+    /// to (RapidRAW f9d95eaa7); one saved before reads it first.
+    #[test]
+    fn a_new_edit_takes_the_slider_before_the_profile() {
+        let (cx, cy) = (60.0, 40.0);
+        let radial = |rule| {
+            let params = get_geometry_params_from_json(&edit(), rule);
+            Radial::new(&params, f64::hypot(cx, cy), 1.0 / (cx * cx + cy * cy))
+        };
+        let (new, old) = (radial(Rule::LATEST), radial(BEFORE));
+        for r in [10.0, 40.0, 72.0] {
+            let user = new.user_scale(r, 0.0);
+            let lens = |r: f64| new.lens_scale_at(r).unwrap();
+            assert!((new.factor(r) - user * lens(r * user)).abs() < 1e-12);
+            assert!((old.factor(r) - lens(r) * new.user_scale(r * lens(r), 0.0)).abs() < 1e-12);
+        }
+        assert!((new.factor(72.0) - old.factor(72.0)).abs() > 1e-3);
+    }
+
+    /// In a new edit the warp, its inverse and the point map compose the two
+    /// in the same order: an image of its own coordinates warps to the points
+    /// the point map gives, and comes back where it was.
+    #[test]
+    fn the_warp_its_inverse_and_the_point_map_agree_in_a_new_edit() {
+        let (w, h) = (120u32, 80u32);
+        let coords = image::DynamicImage::ImageRgb32F(image::Rgb32FImage::from_fn(w, h, |x, y| {
+            image::Rgb([x as f32, y as f32, 0.0])
+        }));
+        let params = get_geometry_params_from_json(&edit(), Rule::LATEST);
+        let warped = warp_image_geometry(&coords, params.clone()).into_rgb32f();
+        let mut moved = 0.0f64;
+        for (x, y) in [(10, 10), (60, 40), (100, 20), (110, 70), (30, 60)] {
+            let [sx, sy, _] = warped.get_pixel(x, y).0;
+            let (px, py) = inverse_transform_point(
+                x as f64,
+                y as f64,
+                w as f64,
+                h as f64,
+                &edit(),
+                Rule::LATEST,
+            );
+            assert!(
+                (sx as f64 - px).abs() < 0.02 && (sy as f64 - py).abs() < 0.02,
+                "({x}, {y}): warp ({sx}, {sy}), point map ({px}, {py})"
+            );
+            let (ox, oy) =
+                inverse_transform_point(x as f64, y as f64, w as f64, h as f64, &edit(), BEFORE);
+            moved = moved.max((px - ox).hypot(py - oy));
+        }
+        assert!(moved > 0.3, "the order moves the picture: {moved}");
+        let back = unwarp_image_geometry(&warped.into(), params).into_rgb32f();
+        for (x, y) in [(30, 30), (60, 40), (90, 50)] {
+            let [bx, by, _] = back.get_pixel(x, y).0;
+            assert!(
+                (bx - x as f32).abs() < 0.3 && (by - y as f32).abs() < 0.3,
+                "({x}, {y}): back at ({bx}, {by})"
+            );
+        }
+    }
 }
