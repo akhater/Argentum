@@ -5,3 +5,4 @@ date	pr	cases	reason
 2026-11-21	#384	4132/defaults,4132/exposure-2,4132/highlights-whites,4132/portra-400,6936/exposure-2	Highlight Recovery in new edits pulls clipped channels towards the others (RAWmakase 8665ebda)
 2026-11-22	#406	5961/*,6936/*	RapidRAW 1.7.0 demosaic (RCD + RI/MLRI, Markesteijn) in new edits; frame dE mean 0.16-0.21, p99 0.61-0.88, no cell over 1.0, decode unchanged
 2026-12-03	#519	*/highlights-whites	New edits take Shadows and Highlights by RAWmakase's rule (local_tone.rs); highlights-whites sets Highlights
+2026-12-05	#560	*/highlights-whites	New edits read Shadows and Highlights with RAWmakase v0.12.0's refit (01ba9a5d); highlights-whites sets Highlights -100; frame dE mean 0.10-0.38, p99 0.29-1.00
