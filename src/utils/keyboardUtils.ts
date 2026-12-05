@@ -433,6 +433,21 @@ export function normalizeCombo(event: KeyboardEvent, osPlatform?: string): strin
   return parts;
 }
 
+// RapidRAW 8e84c0aa3: src/utils/keyboardUtils.ts `plusCombo`, `comboCandidates`.
+// "+" sits on a different key per layout: Shift+= on US, its own key (BracketRight) on German, the
+// Minus key on Nordic layouts, so its combo alone missed Ctrl+"+" (and on Nordic read it as Ctrl+-).
+// A press that types "+" is also tried as the "=" key without Shift, which is how the zoom-in
+// shortcut is stored, before the combo of the key itself.
+const plusCombo = (combo: string[]) => [...combo.slice(0, -1).filter((part) => part !== 'shift'), 'Equal'];
+
+/** The combos a key press may mean, the most likely first. */
+export function comboCandidates(event: KeyboardEvent, osPlatform?: string): string[][] {
+  const combo = normalizeCombo(event, osPlatform);
+  if (event.key !== '+' || combo.length === 0) return combo.length ? [combo] : [];
+  const plus = plusCombo(combo);
+  return plus.join('+') === combo.join('+') ? [combo] : [plus, combo];
+}
+
 function codeToDisplayLabel(code: string): string | null {
   if (/^Key[A-Z]$/.test(code) || /^Digit[0-9]$/.test(code)) {
     return code[code.length - 1].toUpperCase();

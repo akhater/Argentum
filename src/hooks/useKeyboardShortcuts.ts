@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 import { ImageFile, ImageFlag, Panel, ExifOverlay } from '../components/ui/AppProperties';
-import { KEYBIND_DEFINITIONS, getDefaultCombo, normalizeCombo } from '../utils/keyboardUtils';
+import { KEYBIND_DEFINITIONS, comboCandidates, getDefaultCombo } from '../utils/keyboardUtils';
 import { cancelCanvasTool, useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -663,8 +663,10 @@ export const useKeyboardShortcuts = ({
         }
       }
 
-      const normalized = normalizeCombo(event, state.settings.osPlatform);
-      const action = comboMap.get(normalized.join('+'));
+      // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts. "+" is tried on every layout's own key.
+      const action = comboCandidates(event, state.settings.osPlatform)
+        .map((combo) => comboMap.get(combo.join('+')))
+        .find((found) => found !== undefined);
 
       if (action) {
         if (ignoreKeyRepeat(event, action)) return;
