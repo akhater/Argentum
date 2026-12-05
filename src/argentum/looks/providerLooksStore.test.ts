@@ -90,6 +90,7 @@ const progress = (
   ownWb: null,
   outcome,
   preview: false,
+  file: null,
 });
 
 /** Lets the promises in flight settle. */
@@ -652,7 +653,10 @@ describe('Preview all', () => {
     ...progress(path, outcome, look),
     jobId: PREVIEW_JOB,
     preview: true,
+    file: outcome === 'done' ? previewFile(look) : null,
   });
+  const previewFile = (look: string) => `C:/cache/previews/open.${look}.png`;
+  const previews = () => state().offer?.photo?.previews ?? [];
   const starts = () => calls.filter((c) => c.name === 'provider_look_preview');
   const cancels = () => calls.filter((c) => c.name === 'provider_look_cancel');
   const loads = () => calls.filter((c) => c.name === 'provider_looks');
@@ -695,11 +699,58 @@ describe('Preview all', () => {
     expect(state().note).toBeNull();
   });
 
-  it('reads the files again as each arrives', async () => {
+  it('shows each preview as it arrives, without reading the files again', async () => {
     await state().previewAll(OPEN, 'cam1', {});
     const before = loads().length;
     await hearAll(previewed('done'));
+    expect(previews()).toEqual([{ camera: 'cam1', look: 'look1', path: previewFile('look1') }]);
+    expect(state().offer?.photo?.clearable).toBe(1);
+    expect(loads().length).toBe(before);
+  });
+
+  it('reads the files once, when the last look has answered', async () => {
+    await state().previewAll(OPEN, 'cam1', {});
+    const before = loads().length;
+    await hearAll(previewed('done'), previewed('failed', 'look2'));
     expect(loads().length).toBe(before + 1);
+  });
+
+  it('a reading already on its way keeps a preview made meanwhile', async () => {
+    await state().previewAll(OPEN, 'cam1', {});
+    const reading = state().load(OPEN);
+    await hearAll(previewed('done'));
+    await reading;
+    expect(previews().map((f) => f.path)).toEqual([previewFile('look1')]);
+  });
+
+  it('a reading started after it has it once, and the next one has the say', async () => {
+    await state().previewAll(OPEN, 'cam1', {});
+    await hearAll(previewed('done'));
+    const file = { camera: 'cam1', look: 'look1', path: previewFile('look1') };
+    await offered({ ...OFFER, photo: { ...OFFER.photo!, previews: [file], clearable: 1 } });
+    expect(previews()).toEqual([file]);
+    expect(state().offer?.photo?.clearable).toBe(1);
+    // Deleted since: the files have the say.
+    await offered();
+    expect(previews()).toEqual([]);
+  });
+
+  it('adds nothing for a list of another photo or other options', async () => {
+    await state().previewAll(OPEN, 'cam1', {});
+    await state().load(OTHER);
+    await hearAll(previewed('done'));
+    expect(previews()).toEqual([]);
+    await state().load(OPEN, { optionA: true });
+    expect(previews()).toEqual([]);
+  });
+
+  it('adds nothing for a look that answered from its file beside the photo', async () => {
+    const beside = { camera: 'cam1', look: 'look1', path: 'D:/photos/open.cam1.look1.lut.png' };
+    await offered({ ...OFFER, photo: { ...OFFER.photo!, files: [beside] } });
+    await state().previewAll(OPEN, 'cam1', {});
+    await hearAll({ ...previewed('done'), file: beside.path });
+    expect(previews()).toEqual([]);
+    expect(state().offer?.photo?.files).toEqual([beside]);
   });
 
   it('leaves the photo as it is', async () => {
