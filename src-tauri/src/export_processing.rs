@@ -1592,6 +1592,15 @@ pub(crate) async fn export_images_impl(
                     &adjustments_mode,
                     sidecar.adjustments,
                 );
+                // RapidRAW d01150362: src-tauri/src/export_processing.rs
+                if matches!(adjustments_mode, ExportAdjustmentsMode::GlobalOverride(_)) {
+                    crate::mods::override_ai::make_in_app(
+                        &app_handle_clone,
+                        &image_path_str,
+                        &settings,
+                        &mut js_adjustments,
+                    )?;
+                }
 
                 hydrate_adjustments(&state, &mut js_adjustments);
                 if !crate::mods::lut_provider::look_file_ready(
