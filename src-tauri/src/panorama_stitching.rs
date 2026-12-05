@@ -148,10 +148,8 @@ pub async fn save_panorama(
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("panorama");
+    // RapidRAW 5e7882fe7: src-tauri/src/merge/mod.rs (a name that is not valid Unicode)
+    let stem = crate::mods::merge_results::output_stem(&first_path, "panorama");
 
     let (extension, format, image_to_save) = if panorama_image.color().has_alpha() {
         (

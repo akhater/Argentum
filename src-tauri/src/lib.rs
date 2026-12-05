@@ -1476,10 +1476,8 @@ async fn save_hdr(
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("hdr");
+    // RapidRAW 5e7882fe7: src-tauri/src/merge/mod.rs (a name that is not valid Unicode)
+    let stem = crate::mods::merge_results::output_stem(&first_path, "hdr");
 
     let (extension, format, image_to_save) = if hdr_image.color().has_alpha() {
         (
@@ -1531,10 +1529,8 @@ async fn save_collage(base64_data: String, first_path_str: String) -> Result<Str
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("collage");
+    // RapidRAW 5e7882fe7: src-tauri/src/merge/mod.rs (a name that is not valid Unicode)
+    let stem = crate::mods::merge_results::output_stem(&first_path, "collage");
 
     // RapidRAW ea319a90: src-tauri/src/lib.rs (save_collage through write_unique_output)
     let output_path = crate::mods::file_ops::write_unique_output(

@@ -56,9 +56,46 @@ pub fn discard_merge_results(state: tauri::State<'_, AppState>) {
     ]);
 }
 
+// RapidRAW 5e7882fe7: src-tauri/src/merge/mod.rs `write_merged_output`
+/// The first photo's name, to name a merge after it: a name that is not valid
+/// Unicode keeps its readable part instead of becoming `fallback`.
+pub fn output_stem(first_photo: &std::path::Path, fallback: &str) -> String {
+    first_photo.file_stem().map_or_else(
+        || fallback.to_string(),
+        |s| s.to_string_lossy().into_owned(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_merge_is_named_after_its_first_photo() {
+        let first = std::path::Path::new("/photos/IMG_0001.CR3");
+        assert_eq!(output_stem(first, "hdr"), "IMG_0001");
+        assert_eq!(output_stem(std::path::Path::new("/"), "hdr"), "hdr");
+    }
+
+    /// A name that is not valid Unicode keeps its readable part.
+    #[test]
+    fn a_name_that_is_not_unicode_still_names_the_merge() {
+        #[cfg(unix)]
+        let name: std::ffi::OsString = {
+            use std::os::unix::ffi::OsStringExt;
+            std::ffi::OsString::from_vec(b"IMG_\xff1.CR3".to_vec())
+        };
+        #[cfg(windows)]
+        let name: std::ffi::OsString = {
+            use std::os::windows::ffi::OsStringExt;
+            let mut wide: Vec<u16> = "IMG_".encode_utf16().collect();
+            wide.push(0xD800); // a lone surrogate
+            wide.extend("1.CR3".encode_utf16());
+            std::ffi::OsString::from_wide(&wide)
+        };
+        let first = std::path::Path::new("photos").join(name);
+        assert_eq!(output_stem(&first, "hdr"), "IMG_\u{FFFD}1");
+    }
 
     // The generation is shared by every test in this process, so each test
     // works on its own slots and only asserts on them.
