@@ -19,10 +19,13 @@
 //! Shadows and Highlights by RAWmakase's rule (`local_tone.rs`), where those
 //! before take RapidRAW's. Edits made since the lens rule take RapidRAW
 //! f9d95eaa7's lens geometry (`lens_radial.rs`, `lens_auto_crop.rs`), where
-//! those before keep 1.6.6's crop. Edits made since the skies rule read
-//! Shadows and Highlights with RAWmakase v0.12.0's refit (01ba9a5d), where
-//! those before keep v0.11.0's weights (`rm_local_tone::Fit`). An edit keeps
-//! the look it was made with.
+//! those before keep 1.6.6's crop. Edits made since the baseline rule take
+//! RAWmakase 0.12.0's camera exposure offsets and Fuji-ish offsets
+//! (`dng_baseline.tsv`, `rm_film_looks.tsv`), where those before keep the
+//! offsets of the releases before (the tables' `before` lines). Edits made
+//! since the skies rule read Shadows and Highlights with RAWmakase v0.12.0's
+//! refit (01ba9a5d), where those before keep v0.11.0's weights
+//! (`rm_local_tone::Fit`). An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
@@ -85,17 +88,23 @@ pub enum Rule {
     /// warp, not in the decode.
     #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens")]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLens,
+    /// All of the above, and the camera table's exposure offsets of RAWmakase
+    /// 0.12.0 with its Fuji-ish offsets (RAWmakase 0ac36b7d, d67b5602), where
+    /// those before keep 0.7.2's and 0.11.0's. It renders in the tone curve,
+    /// not in the decode.
+    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines")]
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines,
     /// All of the above, and Shadows and Highlights read with RAWmakase
     /// v0.12.0's refit (01ba9a5d), which no longer darkens bright and clipped
     /// skies at Highlights −100 more than Camera Raw. It renders in the
     /// shader, not in the decode.
-    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-skies")]
-    PullShadowsDemosaicProfilesLinearDarkGreenToneLensSkies,
+    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies")]
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
 }
 
 impl Rule {
     /// The rule of a photo with no edit yet.
-    pub const LATEST: Rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensSkies;
+    pub const LATEST: Rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -138,9 +147,15 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens
     }
 
+    /// The exposure offsets are RAWmakase 0.12.0's: the tables' rows, not
+    /// their `before` lines (`dng_standard`, `fuji_ish`).
+    pub fn takes_new_baselines(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines
+    }
+
     /// Shadows and Highlights read RAWmakase v0.12.0's refit (01ba9a5d).
     pub fn refits_skies(self) -> bool {
-        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensSkies
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
     }
 
     /// The part of the rule the decode reads: the tone rule renders in the
@@ -169,8 +184,11 @@ impl Rule {
             "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens" => {
                 Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens)
             }
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-skies" => {
-                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensSkies)
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines" => {
+                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines)
+            }
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies" => {
+                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies)
             }
             _ => None,
         }
@@ -254,11 +272,11 @@ mod tests {
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensSkies
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
         );
         assert_eq!(
             rule_for(None),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensSkies
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
         );
         assert!(
             Rule::LATEST.pulls()
@@ -269,11 +287,17 @@ mod tests {
                 && Rule::LATEST.fixes_dark_green()
                 && Rule::LATEST.tones_by_rule()
                 && Rule::LATEST.exact_lens_geometry()
+                && Rule::LATEST.takes_new_baselines()
                 && Rule::LATEST.refits_skies()
         );
         assert!(
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens.tones_by_rule()
-                && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens.refits_skies()
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines.tones_by_rule()
+                && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines
+                    .refits_skies()
+        );
+        assert!(
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens.exact_lens_geometry()
+                && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens.takes_new_baselines()
         );
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreen.fixes_dark_green()
@@ -391,20 +415,6 @@ mod tests {
             stamped(&sidecar),
             Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
         );
-        // And one made since the lens rule keeps v0.11.0's Shadows and Highlights.
-        std::fs::write(
-            &sidecar,
-            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone-lens"}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            rule_for(Some(&path)),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens
-        );
-        assert_eq!(
-            stamped(&sidecar),
-            Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens)
-        );
         // And one made since the tone rule keeps that.
         std::fs::write(
             &sidecar,
@@ -418,6 +428,34 @@ mod tests {
         assert_eq!(
             stamped(&sidecar),
             Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone)
+        );
+        // And one made since the lens rule keeps that.
+        std::fs::write(
+            &sidecar,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone-lens"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            rule_for(Some(&path)),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens
+        );
+        assert_eq!(
+            stamped(&sidecar),
+            Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens)
+        );
+        // And one made since the baseline rule keeps v0.11.0's Shadows and Highlights.
+        std::fs::write(
+            &sidecar,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            rule_for(Some(&path)),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines
+        );
+        assert_eq!(
+            stamped(&sidecar),
+            Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines)
         );
         // A value this version does not know keeps today's.
         std::fs::write(&sidecar, r#"{"version":1,"agHighlights":"later"}"#).unwrap();
@@ -446,14 +484,26 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-skies",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-skies",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies",
             "and it stays"
+        );
+
+        std::fs::write(
+            &own,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines"}"#,
+        )
+        .unwrap();
+        crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+        assert_eq!(
+            mark(&own),
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines",
+            "an edit made before the skies rule keeps v0.11.0's Shadows and Highlights"
         );
 
         std::fs::write(
@@ -465,7 +515,7 @@ mod tests {
         assert_eq!(
             mark(&own),
             "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens",
-            "an edit made before the skies rule keeps v0.11.0's Shadows and Highlights"
+            "an edit made before the baseline rule keeps its exposure offsets"
         );
 
         std::fs::write(
@@ -565,7 +615,8 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreen,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens,
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensSkies,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
         ] {
             let word = serde_json::to_value(rule).unwrap();
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));

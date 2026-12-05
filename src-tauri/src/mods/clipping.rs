@@ -9,7 +9,8 @@
 //! and blue on their own.
 //!
 //! Three more modes are not on that cycle because they are *held*, not chosen:
-//! Ctrl while dragging Whites or Blacks empties the picture to black or white
+//! Ctrl (Cmd on macOS) while dragging Exposure, Highlights, Shadows, Whites
+//! or Blacks (src/argentum/thresholdSliders.ts) empties the picture to black or white
 //! and shows only what is being blown or crushed, which is how a white point
 //! and a black point are actually set. Lightroom does this with Alt; Alt and
 //! Shift on a slider here already mean fine adjustment, so it is Ctrl. With a

@@ -8,10 +8,17 @@
 # lowest_iso and levels of every row. Names are LibRaw's, matched to rawler's in
 # letters and digits only.
 #
+# After the bodies, one line for each body whose offset an edit saved before the
+# baseline rule (mods/highlight_rule.rs) keeps from an older release, named on
+# the Source line, so a saved edit does not change brightness with the table:
+#
+#   before <TAB> make <TAB> model <TAB> its offset then in EV (or - for a body
+#     that release did not list: its make's median then)
+#
 # Generated - never edit the rows by hand. scripts/rawmakase-cameras.mjs writes
 # them from one RAWmakase release, named on the next line, and holds the list of
 # any values of ours that differ from it, each with its reason.
-# Source: RAWmakase data/cameras.toml @ 76d1a58bf5b760c71103560747d02fb7ed03f25c (v0.7.2), 280 bodies across 10 makes, 0 exceptions
+# Source: RAWmakase data/cameras.toml @ 0170c9c99395265da27c0d0ca5f93db7d367b9aa (v0.12.0), 280 bodies across 10 makes, 0 exceptions; edits saved before the baseline rule keep 12 offsets of v0.7.2 @ 76d1a58bf5b760c71103560747d02fb7ed03f25c
 #
 # Each value is the BaselineExposure Camera Raw gives an unedited photo with
 # Adobe Standard. The first version of this table carried RAWmakase's adjustment
@@ -95,7 +102,7 @@ Canon	EOS-1D Mark II N	0.25		128,3711,4095
 Canon	EOS-1D X Mark II	0.4		2048,14888,16383
 Canon	EOS-1D X Mark III	0.4		512,16050,16383
 Canon	PowerShot G1 X Mark III	0.25		512,16000,16383
-Canon	PowerShot G5 X Mark II	0.05		2048,14335,16383
+Canon	PowerShot G5 X Mark II	0.15		2048,14335,16383
 Canon	PowerShot G7 X Mark II	0.35		2048,16000,16383
 Canon	PowerShot G7 X Mark III	0.15		2048,14335,16383
 Canon	PowerShot G9 X Mark II	0.25		2048,16000,16383
@@ -116,7 +123,7 @@ Fujifilm	X-E3	0.15
 Fujifilm	X-E4	0.05		
 Fujifilm	X-E5	0		
 Fujifilm	X-H1	0.2		
-Fujifilm	X-H2	-0.35		
+Fujifilm	X-H2	-0.15		
 Fujifilm	X-H2S	-0.05		
 Fujifilm	X-M5	0.05		
 Fujifilm	X-Pro2	0.15		
@@ -129,14 +136,14 @@ Fujifilm	X-T20	0.15
 Fujifilm	X-T200	-0.15		
 Fujifilm	X-T3	0.05		
 Fujifilm	X-T30	0.1		
-Fujifilm	X-T30 II	-0.2		
+Fujifilm	X-T30 II	-0.05		
 Fujifilm	X-T30 III	0.05		
 Fujifilm	X-T4	0.05		
 Fujifilm	X-T5	-0.1		
 Fujifilm	X-T50	0		
 Fujifilm	X100F	0.15		
 Fujifilm	X100V	0.05		
-Fujifilm	X100VI	-0.15		
+Fujifilm	X100VI	-0.1		
 Fujifilm	X70	-0.05		
 Fujifilm	XF10	-0.25		
 Hasselblad	CFV-100c|CFV 100C	-0.25		
@@ -158,12 +165,12 @@ Nikon	D3400	0.35
 Nikon	D3500	0.2		
 Nikon	D4	0.25		
 Nikon	D5	0.35		
-Nikon	D500	0.2		
+Nikon	D500	0.35		
 Nikon	D5100	0		
 Nikon	D5200	0.35		
 Nikon	D5300	0.35		
 Nikon	D5500	0.2		
-Nikon	D5600	0.1		
+Nikon	D5600	0.2		
 Nikon	D6	0.25		
 Nikon	D60	-0.5		
 Nikon	D600	0.35		
@@ -178,7 +185,7 @@ Nikon	D780	0.2
 Nikon	D80	-0.5		
 Nikon	D800	0.35		
 Nikon	D810	0.35		
-Nikon	D850	0.2		
+Nikon	D850	0.35		
 Nikon	D90	0.25		
 Nikon	Df	0.25		
 Nikon	Z 30	0.3		
@@ -186,7 +193,7 @@ Nikon	Z 5	0.2
 Nikon	Z 50	0.35		
 Nikon	Z 6	0.2		
 Nikon	Z 6_2	0.2		
-Nikon	Z 7	0.25		
+Nikon	Z 7	0.15		
 Nikon	Z 7_2	0.15		
 Nikon	Z 8	0.2		
 Nikon	Z 9	0.2		
@@ -206,7 +213,7 @@ Olympus	E-P7	0.3
 Olympus	E-PL10	0.5		
 Olympus	E-PL8	0.5		
 Olympus	E-PL9	0.5		
-Olympus	PEN-F	0.55		
+Olympus	PEN-F	0.65		
 Olympus	TG-5	0.1		
 Olympus	TG-6	-0.2		
 OM Digital	OM-1	0.35		
@@ -256,7 +263,7 @@ Pentax	645Z	-0.5
 Pentax	K-1	-0.5		
 Pentax	K-1 Mark II	0.5		
 Pentax	K-3 Mark III	0.7		
-Pentax	K-70	0.35		
+Pentax	K-70	0.5		
 Pentax	KF	0.5		
 Pentax	KP	0.5		
 Sony	DSC-HX95	-0.4		
@@ -268,7 +275,7 @@ Sony	DSC-RX100M2	-0.25
 Sony	DSC-RX100M5	-0.25		
 Sony	DSC-RX100M5A	-0.25		
 Sony	DSC-RX100M6	-0.25		
-Sony	DSC-RX100M7	-0.4		
+Sony	DSC-RX100M7	-0.25		
 Sony	DSC-RX100M7A	-0.25		
 Sony	DSC-RX10M3	-0.15		
 Sony	DSC-RX10M4	-0.25		
@@ -294,7 +301,7 @@ Sony	ILCE-7CR|A7CR	0.3
 Sony	ILCE-7M2|A7 II	0.35		
 Sony	ILCE-7M3|A7 III	0.35	100	
 Sony	ILCE-7M4|A7 IV	0.35	100	
-Sony	ILCE-7M5|A7 V	0.5		
+Sony	ILCE-7M5|A7 V	0.35		
 Sony	ILCE-7R	0.35	100	
 Sony	ILCE-7RM2|A7R II	0.35	100	
 Sony	ILCE-7RM3|A7R III|ILCE-7RM3A	0.15	100	
@@ -318,3 +325,15 @@ Sony	ZV-1M2	-0.2
 Sony	ZV-E1	0.15		
 Sony	ZV-E10	0.35		
 Sony	ZV-E10M2	0.1		
+before	Canon	PowerShot G5 X Mark II	0.05
+before	Fujifilm	X-H2	-0.35
+before	Fujifilm	X-T30 II	-0.2
+before	Fujifilm	X100VI	-0.15
+before	Nikon	D500	0.2
+before	Nikon	D5600	0.1
+before	Nikon	D850	0.2
+before	Nikon	Z 7	0.25
+before	Olympus	PEN-F	0.55
+before	Pentax	K-70	0.35
+before	Sony	DSC-RX100M7	-0.4
+before	Sony	ILCE-7M5	0.5

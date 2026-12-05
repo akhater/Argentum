@@ -965,7 +965,7 @@ fn ag_clipping_view(color: vec3<f32>, mode: u32) -> vec3<f32> {
 }
 
 /// Setting a white point (mode 5) or a black point (mode 6), held with Ctrl
-/// while dragging Whites or Blacks (useThresholdPreview.ts). Everything that
+/// while dragging a tone slider (thresholdSliders.ts). Everything that
 /// is not at the limit goes away, so the only thing on screen is what you are
 /// about to lose — which is the whole reason to look.
 ///

@@ -92,6 +92,11 @@ pub mod mods {
             pub fn fixes_dark_green(self) -> bool {
                 false
             }
+
+            /// The table's rows, as the engine's `ag_dng_standard` reads them.
+            pub fn takes_new_baselines(self) -> bool {
+                true
+            }
         }
 
         pub fn rule_for(_photo: Option<&str>) -> Rule {

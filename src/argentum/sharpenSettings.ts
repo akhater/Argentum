@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
 import { isReadByRenderer, rawToneRenderingOf } from './editSections';
+import { holdsViewKey } from './heldViewKey';
 
 export interface AgSharpen {
   /** The card's own switch: everything on or off. */
@@ -129,7 +130,7 @@ export function readSharpen(adjustments: any, isRaw = false): AgSharpen {
 
 /**
  * The mask views: one per group, pinned on with that group's eye, or held
- * while Ctrl is down during a drag of one of that group's sliders, as
+ * while Ctrl (Cmd on macOS, heldViewKey.ts) is down during a drag of one of that group's sliders, as
  * Lightroom holds it on Alt.
  *
  * Shown through `previewOverride`, which is exactly a render
@@ -189,7 +190,7 @@ export function useSharpenMask() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      ctrl.current = e.ctrlKey || e.metaKey;
+      ctrl.current = holdsViewKey(e);
       sync();
     };
     const onBlur = () => {
