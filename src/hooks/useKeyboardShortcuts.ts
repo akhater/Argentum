@@ -17,7 +17,7 @@ import { selectInGrid } from '../argentum/photoStep';
 import { useFocusPoints } from '../argentum/focusSwitch';
 import { ignoreKeyRepeat } from '../argentum/keyRepeat';
 import { typingInto } from '../argentum/typingInto';
-import { deleteRemovesMask } from '../argentum/keyOwner';
+import { deleteRemovesMask, escapeLeavesCrop } from '../argentum/keyOwner';
 import { useMaskOverlay } from '../argentum/maskOverlay';
 import {
   fitZoomPercent,
@@ -593,7 +593,9 @@ export const useKeyboardShortcuts = ({
           else if (s.editor.activeAiPatchContainerId) s.editor.setEditor({ activeAiPatchContainerId: null });
           else if (s.editor.activeMaskId) s.editor.setEditor({ activeMaskId: null });
           else if (s.editor.activeMaskContainerId) s.editor.setEditor({ activeMaskContainerId: null });
-          else if (s.ui.activePanel === Panel.Crop) s.ui.setPanel(Panel.Adjustments);
+          // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts. Crop stays the right panel in the Library;
+          // Escape there is the Library's, not a panel switch.
+          else if (escapeLeavesCrop(s.ui.activeView, s.ui.activePanel)) s.ui.setPanel(Panel.Adjustments);
           else if (s.ui.isFullScreen) s.ui.toggleFullScreen();
           else if (s.ui.activeView === 'editor') handleBackToLibrary();
           else if (s.ui.activeView === 'library' && s.library.rootPaths?.length > 0) handleGoHome();

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TYPED_VALUE_KEYS, claimKey, deleteRemovesMask } from './keyOwner';
+import { Panel } from '../components/ui/AppProperties';
+import { TYPED_VALUE_KEYS, claimKey, deleteRemovesMask, escapeLeavesCrop } from './keyOwner';
 
 const press = (key: string) => ({ key, stopPropagation: vi.fn() });
 
@@ -40,5 +41,20 @@ describe('deleteRemovesMask', () => {
 
   it('has nothing to remove when no mask or patch is selected', () => {
     expect(deleteRemovesMask('editor', { activeMaskContainerId: null, activeAiPatchContainerId: null })).toBe(false);
+  });
+});
+
+describe('escapeLeavesCrop', () => {
+  it('leaves Crop in the editor', () => {
+    expect(escapeLeavesCrop('editor', Panel.Crop)).toBe(true);
+  });
+
+  it('leaves Escape to the Library while Crop is still the right panel', () => {
+    expect(escapeLeavesCrop('library', Panel.Crop)).toBe(false);
+  });
+
+  it('has no Crop to leave on another panel', () => {
+    expect(escapeLeavesCrop('editor', Panel.Adjustments)).toBe(false);
+    expect(escapeLeavesCrop('editor', null)).toBe(false);
   });
 });

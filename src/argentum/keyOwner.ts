@@ -8,6 +8,8 @@
  * Ported from RapidRAW 442a9227 and 8e84c0aa3; each use names its source.
  */
 
+import { Panel } from '../components/ui/AppProperties';
+
 /** Enter confirms and Escape reverts a typed value: both are the text box's, never a shortcut. */
 export const TYPED_VALUE_KEYS: readonly string[] = ['Enter', 'Escape'];
 
@@ -23,6 +25,12 @@ export function claimKey(e: ClaimableKey, keys: readonly string[], owns = true):
   if (!owns || !keys.includes(e.key)) return false;
   e.stopPropagation();
   return true;
+}
+
+/** Escape leaves Crop only in the editor; in the Library it goes on to the Library's own Escape. */
+// RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts (Escape's Crop branch gated on the editor)
+export function escapeLeavesCrop(activeView: string, activePanel: Panel | null): boolean {
+  return activeView === 'editor' && activePanel === Panel.Crop;
 }
 
 /** The editor state the Delete shortcuts read. */
