@@ -1,12 +1,13 @@
-//! Builds the main window, recovering when a run that died still holds the WebView2 profile.
+//! Builds the main window, recovering when its webview profile is held at start.
 //! Ours: neither RapidRAW nor RAWmakase handles this.
 //!
-//! When Argentum is killed or crashes, its `msedgewebview2.exe` processes can live on and keep
-//! the profile folder (`<app local data>\EBWebView`) locked. The next start then failed to build
-//! its window with HRESULT 0x800700AA, "The requested resource is in use", and showed the crash
-//! box. By the time the window is built, the single-instance plugin has already handed a second
-//! start to a live Argentum, so a WebView2 process on our own profile here belongs to a run that
-//! is gone: it is closed, and the window is built again.
+//! When Argentum is killed or crashes, the webview's helper processes can live on and keep its
+//! profile folder locked; a brand-new profile can also be held for a moment. The next start then
+//! failed to build its window ("The requested resource is in use", HRESULT 0x800700AA, seen with
+//! WebView2) and showed the crash box. Now, on every platform, an error that says the profile is
+//! busy is retried; before each retry, any leftover process started on Argentum's own profile
+//! folder is closed. By the time the window is built, the single-instance plugin has already
+//! handed a second start to a live Argentum, so such a process belongs to a run that is gone.
 
 use std::fmt::Debug;
 use std::path::{Path, PathBuf};
@@ -14,41 +15,50 @@ use std::time::Duration;
 
 /// Tries at building the window before the error is final.
 pub const ATTEMPTS: u32 = 5;
-/// Pause after closing leftovers, so Windows releases the folder.
+/// Pause after closing leftovers, so the system releases the folder.
 pub const WAIT: Duration = Duration::from_millis(500);
 
-/// The WebView2 profile folder of the app whose local data folder is `app_local_data`.
+/// The webview profile folder of the app whose local data folder is `app_local_data`
+/// (Tauri's default; on systems whose webview keeps no folder there, nothing ever names it).
 pub fn profile_dir(app_local_data: &Path) -> PathBuf {
     app_local_data.join("EBWebView")
 }
 
-/// True when a window-build error is WebView2's profile being held by another process.
+/// True when a window-build error says the webview profile is held by another process.
 pub fn is_profile_in_use(error_debug: &str) -> bool {
     let error = error_debug.to_ascii_lowercase();
-    error.contains("0x800700aa") || error.contains("requested resource is in use")
+    [
+        "0x800700aa",
+        "requested resource is in use",
+        "being used by another process",
+        "resource busy",
+    ]
+    .iter()
+    .any(|sign| error.contains(sign))
 }
 
-/// True when a process named `name` with command line `cmdline` is WebView2 running on `profile`.
-/// Only a full path matches: a bare "EBWebView" (no data folder found) would match other apps.
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
-pub fn uses_profile(name: &str, cmdline: &str, profile: &Path) -> bool {
+/// True when the command line `cmdline` starts a process on the profile folder `profile`
+/// (`--user-data-dir=<profile>`, quoted or not). Only a full path matches: a bare folder
+/// name (no data folder found) could otherwise match another app's processes.
+pub fn uses_profile(cmdline: &str, profile: &Path) -> bool {
     if !profile.is_absolute() {
         return false;
     }
-    let profile = profile.to_string_lossy().to_ascii_lowercase();
-    name.eq_ignore_ascii_case("msedgewebview2.exe")
-        && cmdline
-            .to_ascii_lowercase()
-            .match_indices(&profile)
-            // The folder itself, not a longer one that starts with it.
-            .any(|(at, _)| {
-                !cmdline[at + profile.len()..]
-                    .starts_with(|c: char| c.is_alphanumeric() || c == '.')
+    let profile = profile.to_string_lossy().to_lowercase();
+    let cmdline = cmdline.to_lowercase();
+    ["--user-data-dir=", "--user-data-dir=\""]
+        .iter()
+        .any(|flag| {
+            let wanted = format!("{flag}{profile}");
+            cmdline.match_indices(&wanted).any(|(at, _)| {
+                // The folder itself, not a longer one that starts with it.
+                !cmdline[at + wanted.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '.')
             })
+        })
 }
 
-/// Builds with `build`; while it fails because the profile is in use, closes the leftover
-/// WebView2 processes on `profile` with `close_leftovers` and tries again, up to [`ATTEMPTS`].
+/// Builds with `build`; while it fails because the profile is busy, closes the leftover
+/// processes on `profile` with `close_leftovers` and tries again, up to [`ATTEMPTS`].
 pub fn build_with_recovery<T, E: Debug>(
     profile: &Path,
     mut build: impl FnMut() -> Result<T, E>,
@@ -61,7 +71,7 @@ pub fn build_with_recovery<T, E: Debug>(
             Err(error) if attempt < ATTEMPTS && is_profile_in_use(&format!("{error:?}")) => {
                 let closed = close_leftovers(profile);
                 log::warn!(
-                    "WebView2 profile {} is in use (attempt {attempt}): closed {closed} leftover WebView2 process(es), building the window again",
+                    "Webview profile {} is in use (attempt {attempt}): closed {closed} leftover process(es), building the window again",
                     profile.display()
                 );
                 std::thread::sleep(wait);
@@ -72,10 +82,10 @@ pub fn build_with_recovery<T, E: Debug>(
     }
 }
 
-/// Closes every WebView2 process running on `profile`; returns how many were closed.
-#[cfg(windows)]
+/// Closes every other process started on `profile`; returns how many were closed.
 pub fn close_leftovers(profile: &Path) -> usize {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let me = sysinfo::Pid::from_u32(std::process::id());
     let mut system = System::new();
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
@@ -85,6 +95,7 @@ pub fn close_leftovers(profile: &Path) -> usize {
     system
         .processes()
         .values()
+        .filter(|process| process.pid() != me)
         .filter(|process| {
             let cmdline = process
                 .cmd()
@@ -92,16 +103,10 @@ pub fn close_leftovers(profile: &Path) -> usize {
                 .map(|part| part.to_string_lossy())
                 .collect::<Vec<_>>()
                 .join(" ");
-            uses_profile(&process.name().to_string_lossy(), &cmdline, profile)
+            uses_profile(&cmdline, profile)
         })
         .filter(|process| process.kill())
         .count()
-}
-
-/// Only WebView2 on Windows locks its profile this way.
-#[cfg(not(windows))]
-pub fn close_leftovers(_profile: &Path) -> usize {
-    0
 }
 
 #[cfg(test)]
@@ -111,54 +116,53 @@ mod tests {
 
     /// The error 26.49.2 showed, as `expect` printed it.
     const IN_USE: &str = r#"Runtime(CreateWebview(WebView2Error(WindowsError(Error { code: HRESULT(0x800700AA), message: "The requested resource is in use." }))))"#;
-    const PROFILE: &str = r"C:\Users\someone\AppData\Local\co.argentum.editor\EBWebView";
+
+    /// An absolute profile folder on whatever system runs the test.
+    fn profile_of(app: &str) -> PathBuf {
+        profile_dir(&std::env::temp_dir().join(app))
+    }
 
     #[test]
-    fn the_in_use_error_is_recognised_and_others_are_not() {
+    fn a_busy_profile_is_recognised_and_other_errors_are_not() {
         assert!(is_profile_in_use(IN_USE));
         assert!(is_profile_in_use("hresult(0x800700aa)"));
+        assert!(is_profile_in_use(
+            "Os { code: 16, kind: ResourceBusy, message: \"Device or resource busy\" }"
+        ));
         assert!(!is_profile_in_use(
             r#"Runtime(CreateWebview(WebView2Error(WindowsError(Error { code: HRESULT(0x80070005), message: "Access is denied." }))))"#
         ));
     }
 
-    // Windows paths: only absolute, and only joined with ``, on Windows.
-    #[cfg(windows)]
     #[test]
-    fn only_webview2_on_this_exact_profile_matches() {
-        let profile = Path::new(PROFILE);
-        let ours = format!(
-            r#""msedgewebview2.exe" --embedded-browser-webview=1 --user-data-dir="{PROFILE}" --type=renderer"#
+    fn only_a_process_on_this_exact_profile_matches() {
+        let profile = profile_of("co.argentum.editor");
+        let path = profile.display();
+        let quoted = format!(
+            r#""msedgewebview2.exe" --embedded-browser-webview=1 --user-data-dir="{path}" --type=renderer"#
         );
-        assert!(uses_profile("msedgewebview2.exe", &ours, profile));
-        assert!(uses_profile(
-            "MSEDGEWEBVIEW2.EXE",
-            &ours.to_uppercase(),
-            profile
-        ));
-        // Another app, or a test profile whose name starts with ours.
-        let other =
-            r#"--user-data-dir="C:\Users\someone\AppData\Local\co.argentum.editor.test\EBWebView""#;
-        assert!(!uses_profile("msedgewebview2.exe", other, profile));
-        let longer = format!(r#"--user-data-dir="{PROFILE}2""#);
-        assert!(!uses_profile("msedgewebview2.exe", &longer, profile));
-        // Not WebView2, even with the path on its command line.
-        assert!(!uses_profile("Argentum.exe", &ours, profile));
-        assert!(!uses_profile("msedgewebview2.exe", &ours, Path::new("")));
-        // No data folder: the bare folder name must never match another app's WebView2.
-        assert!(!uses_profile(
-            "msedgewebview2.exe",
-            &ours,
-            &profile_dir(Path::new(""))
-        ));
+        let bare = format!("msedgewebview2.exe --user-data-dir={path} --type=gpu-process");
+        assert!(uses_profile(&quoted, &profile));
+        assert!(uses_profile(&bare, &profile));
+        assert!(uses_profile(&quoted.to_uppercase(), &profile));
+        // Another app, a profile whose name starts with ours, or the path not as the profile.
+        let test_profile = format!(
+            "--user-data-dir={}",
+            profile_of("co.argentum.editor.test").display()
+        );
+        assert!(!uses_profile(&test_profile, &profile));
+        assert!(!uses_profile(&format!("--user-data-dir={path}2"), &profile));
+        assert!(!uses_profile(&format!("notepad {path}"), &profile));
+        // No data folder: a bare folder name never matches.
+        assert!(!uses_profile(&quoted, &profile_dir(Path::new(""))));
     }
 
     #[test]
-    fn an_in_use_profile_is_cleared_and_the_window_built() {
+    fn a_busy_profile_is_cleared_and_the_window_built() {
         let tries = Cell::new(0);
         let closes = Cell::new(0);
         let result: Result<&str, String> = build_with_recovery(
-            Path::new(PROFILE),
+            &profile_of("co.argentum.editor"),
             || {
                 tries.set(tries.get() + 1);
                 if tries.get() < 3 {
@@ -181,7 +185,7 @@ mod tests {
     fn any_other_error_is_returned_at_once() {
         let closes = Cell::new(0);
         let result: Result<(), String> = build_with_recovery(
-            Path::new(PROFILE),
+            &profile_of("co.argentum.editor"),
             || Err("Access is denied.".to_string()),
             |_| {
                 closes.set(closes.get() + 1);
@@ -194,10 +198,10 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_that_stays_in_use_gives_up_after_the_last_attempt() {
+    fn a_profile_that_stays_busy_gives_up_after_the_last_attempt() {
         let tries = Cell::new(0);
         let result: Result<(), String> = build_with_recovery(
-            Path::new(PROFILE),
+            &profile_of("co.argentum.editor"),
             || {
                 tries.set(tries.get() + 1);
                 Err(IN_USE.to_string())
@@ -209,14 +213,12 @@ mod tests {
         assert_eq!(tries.get(), ATTEMPTS);
     }
 
-    #[cfg(windows)]
     #[test]
-    fn the_profile_is_ebwebview_under_the_local_data_folder() {
+    fn nothing_is_closed_when_no_process_uses_the_profile() {
+        // Nothing runs on a profile no process was started on: nothing is closed.
         assert_eq!(
-            profile_dir(Path::new(
-                r"C:\Users\someone\AppData\Local\co.argentum.editor"
-            )),
-            Path::new(PROFILE)
+            close_leftovers(&profile_of("co.argentum.editor.no-such-test-app")),
+            0
         );
     }
 }
