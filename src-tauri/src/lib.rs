@@ -995,11 +995,13 @@ async fn generate_uncropped_preview(
             1.0
         };
 
+        // The base is the linear image, as in the edit render, so lens vignetting is
+        // corrected at its full amount here too. The old 0.4 / 0.8 damping was for a
+        // gamma-baked base this preview no longer uses (issue #529).
+        // RapidRAW f9d95eaa7: src-tauri/src/lib.rs (same removal upstream).
         let params = crate::image_processing::get_geometry_params_from_json(&adjustments_clone);
-        let mut adjusted_params = params;
-        adjusted_params.lens_vignette_amount *= if is_raw { 0.4 } else { 0.8 };
 
-        let warped_image = warp_image_geometry(&pre_geometry_base, adjusted_params);
+        let warped_image = warp_image_geometry(&pre_geometry_base, params);
         let orientation_steps = adjustments_clone["orientationSteps"].as_u64().unwrap_or(0) as u8;
         let flipped_image = apply_flip(
             apply_coarse_rotation(Cow::Owned(warped_image), orientation_steps),
