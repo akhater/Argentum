@@ -1,0 +1,5 @@
+- A Crop view preview still rendering when the next photo opened could show under the new photo's crop frame. It is now shown only for the photo still open. Ported from RapidRAW `346a49eab` (`src/hooks/useImageProcessing.ts`).
+- A photo opened from the edit cache whose full image then failed to load marked the editor ready even when another photo had been opened since, and a cancelled load left the photo never ready. Ported from RapidRAW `8e84c0aa3` (`src/hooks/useAppNavigation.ts`).
+- Changing folder kept the medium-size thumbnails of every folder visited before. Ported from RapidRAW `346a49eab` (`src/hooks/useAppNavigation.ts`).
+- The Crop view kept showing a preview made at the old size after the editor preview resolution changed. Ported from RapidRAW `346a49eab` (`src-tauri/src/lib.rs`).
+- Changing the tone-mapper override or "always decode RAW thumbnails" kept showing thumbnails made with the old setting. Thumbnails made with both settings at their defaults stay cached. Ported from RapidRAW `49beb4314` (`src-tauri/src/file_management.rs`).

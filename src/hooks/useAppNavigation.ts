@@ -20,6 +20,7 @@ import { clearLibrarySelection } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
 import { errorReason } from '../utils/errors';
 import { forgetSentPatches, resettingSentPatches } from '../argentum/sentPatches';
+import { cachedOpenFailure } from '../argentum/cachedOpenFailure';
 
 export interface AppNavigationProps {
   clearThumbnailQueue: () => void;
@@ -266,8 +267,10 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
             setEditor({ originalSize: { width: _result.width, height: _result.height } });
           })
           .catch((err: any) => {
-            if (String(err).includes('cancelled')) return;
-            console.error('Background load_image failed on cache hit:', err);
+            // RapidRAW 8e84c0aa3: src/hooks/useAppNavigation.ts
+            const { markReady, report } = cachedOpenFailure(err, path, selectedImagePathRef.current);
+            if (report) console.error('Background load_image failed on cache hit:', err);
+            if (!markReady) return;
             isBackendReadyRef.current = true;
             currentResRef.current = 0;
           });
@@ -364,7 +367,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         if (!isLatest()) return;
         clearThumbnailQueue();
         setLibrary({ isViewLoading: true, libraryScrollTop: 0 });
-        setProcess({ thumbnails: {} });
+        // RapidRAW 346a49eab: src/hooks/useAppNavigation.ts (the medium ones went with the folder too)
+        setProcess({ thumbnails: {}, mediumThumbnails: {} });
         globalImageCache.clear();
         setUI({ activeView: 'library' });
       } else {

@@ -14,6 +14,7 @@ import { debouncedSave } from './useEditorActions';
 import { EDIT_QUEUE_AFTER_MS } from '../argentum/editTimings';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { markSentLater } from '../argentum/sentPatches';
+import { showUncroppedPreview } from '../argentum/uncroppedPreview';
 
 export function useImageProcessing(
   transformWrapperRef: any,
@@ -306,11 +307,22 @@ export function useImageProcessing(
     () =>
       throttle(
         (adj: Adjustments) => {
-          if (!useEditorStore.getState().selectedImage?.isReady) return;
+          const requestedImage = useEditorStore.getState().selectedImage;
+          if (!requestedImage?.isReady) return;
           const jobId = ++uncroppedJobIdRef.current;
           invoke<string>(Invokes.GenerateUncroppedPreview, { jsAdjustments: adj })
             .then((dataUrl) => {
-              if (jobId >= latestUncroppedJobIdRef.current) {
+              // RapidRAW 346a49eab: src/hooks/useImageProcessing.ts
+              // The photo may have changed while this preview was rendering.
+              if (
+                showUncroppedPreview({
+                  jobId,
+                  latestShownJobId: latestUncroppedJobIdRef.current,
+                  preview: dataUrl,
+                  requestedPath: requestedImage.path,
+                  openPath: useEditorStore.getState().selectedImage?.path,
+                })
+              ) {
                 latestUncroppedJobIdRef.current = jobId;
                 useEditorStore.getState().setEditor({ uncroppedAdjustedPreviewUrl: dataUrl });
               }
