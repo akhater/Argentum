@@ -234,8 +234,8 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
     }));
 
   const lookRow = (look: OfferedLook) => {
-    const file = fileOf(look) ?? previewOf(look);
-    const swatch = file && swatches[file.path];
+    // A look just made shows its preview's swatch until its file's comes.
+    const swatch = [fileOf(look), previewOf(look)].map((f) => f && swatches[f.path]).find(Boolean);
     return (
       <div key={look.id}>
         <div
