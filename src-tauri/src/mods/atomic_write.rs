@@ -80,7 +80,7 @@ fn write_through(
 // RapidRAW 526d0f38: src-tauri/src/file_management.rs
 /// `file` flushed to the disk, or as far as the disk allows: a flush it
 /// refuses as unsupported is skipped, not an error.
-fn flush(
+pub(crate) fn flush(
     file: &File,
     full_flush: impl FnOnce(&File) -> std::io::Result<()>,
 ) -> std::io::Result<()> {

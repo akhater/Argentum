@@ -149,17 +149,21 @@ fn no_command_on_the_ui_thread_touches_a_render() {
     assert!(caught.is_empty(), "{caught:#?}");
 }
 
-/// The commands that list a folder's photos. A folder on a drive that stopped
-/// answering keeps them waiting, so they wait off the UI thread
+/// The commands that read a drive: a folder's photos, a photo's edit. A drive
+/// that stopped answering keeps them waiting, so they wait off the UI thread
 /// (`worker_thread.rs`).
-const LIST_A_FOLDER: [&str; 2] = ["list_images_in_dir", "list_images_recursive"];
+const READ_A_DRIVE: [&str; 3] = [
+    "list_images_in_dir",
+    "list_images_recursive",
+    "load_metadata",
+];
 
 #[test]
-fn no_folder_is_listed_on_the_ui_thread() {
+fn no_drive_is_read_on_the_ui_thread() {
     let mut caught = Vec::new();
     for (path, source) in sources() {
         for (name, _) in synchronous_commands(&source) {
-            if LIST_A_FOLDER.contains(&name) {
+            if READ_A_DRIVE.contains(&name) {
                 caught.push(format!("{} in {}", name, path.display()));
             }
         }
