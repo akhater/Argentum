@@ -315,15 +315,14 @@ pub fn try_load_sidecar_with_exif(
     Ok(meta)
 }
 
-pub static SIDECAR_LAYOUT_LOCK: Mutex<()> = Mutex::new(());
-
 pub fn write_sidecar(
     sidecar_path: &Path,
     source_path: &Path,
     metadata: &ImageMetadata,
 ) -> std::io::Result<()> {
     if is_default_sidecar(sidecar_path, source_path, metadata) {
-        let _layout = SIDECAR_LAYOUT_LOCK.lock().unwrap();
+        // RapidRAW ad1dc9b9: src-tauri/src/metadata/sidecar.rs (not poisoned by a panic)
+        let _layout = crate::mods::write_locks::lock_sidecar_layout();
         if !has_virtual_copy_sidecars(source_path) {
             return match fs::remove_file(sidecar_path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),

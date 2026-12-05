@@ -3513,7 +3513,8 @@ pub fn create_virtual_copy(source_virtual_path: String) -> Result<String, String
         serde_json::to_string_pretty(&ImageMetadata::default()).map_err(|e| e.to_string())?;
 
     {
-        let _layout = crate::exif_processing::SIDECAR_LAYOUT_LOCK.lock().unwrap();
+        // RapidRAW ad1dc9b9: src-tauri/src/library/sidecars.rs (not poisoned by a panic)
+        let _layout = crate::mods::write_locks::lock_sidecar_layout();
 
         if source_sidecar_path.exists() {
             fs::copy(&source_sidecar_path, &new_sidecar_path)

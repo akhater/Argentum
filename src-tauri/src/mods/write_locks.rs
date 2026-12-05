@@ -10,11 +10,14 @@
 //!   (a rating, a tag, the editor's save and its History all write the same
 //!   file). Striped: 64 locks shared by path hash, so the lock table stays
 //!   bounded however many photos a library has.
+//! - [`lock_sidecar_layout`]: one pass at a time changes which of a photo's
+//!   sidecars exist (an emptied edit removed, a virtual copy made).
 //! - [`lock_xmp`]: one XMP write at a time. A RAW and its JPEG share
 //!   `IMG.xmp`, and a paste writes them from parallel threads.
 //! - [`apply_changes`]: long work runs outside a lock, on a snapshot.
 //!
-//! Lock order, where two are held: sidecar, then XMP.
+//! Lock order, where two are held: sidecar, then layout or XMP. None of them
+//! stays poisoned: a panic under one does not stop every later save.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -111,6 +114,18 @@ pub fn apply_changes(
     }
 }
 
+// RapidRAW ad1dc9b9: src-tauri/src/metadata/sidecar.rs (SIDECAR_LAYOUT_LOCK)
+static SIDECAR_LAYOUT_LOCK: Mutex<()> = Mutex::new(());
+
+/// Held while a pass changes which of a photo's sidecars exist: an edit put
+/// back to default removed, a virtual copy made. A panic under it does not
+/// make every later save panic.
+pub fn lock_sidecar_layout() -> MutexGuard<'static, ()> {
+    SIDECAR_LAYOUT_LOCK
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
 // RapidRAW ad1dc9b9: src-tauri/src/metadata/xmp.rs (XMP_LOCK)
 static XMP_LOCK: Mutex<()> = Mutex::new(());
 
@@ -163,6 +178,26 @@ mod tests {
         assert_eq!(crate::exif_processing::load_sidecar(&sidecar).rating, 3);
         sync_metadata_to_xmp(&photo, &sidecar, &metadata, true);
         assert!(dir.path().join("IMG.xmp").exists());
+    }
+
+    #[test]
+    fn a_panic_under_the_layout_lock_does_not_stop_later_saves() {
+        let _ = std::thread::spawn(|| {
+            let _layout = lock_sidecar_layout();
+            panic!("a pass fails under the layout lock");
+        })
+        .join();
+
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("IMG.CR2");
+        std::fs::write(&photo, "raw").unwrap();
+        let sidecar = sidecar_for(&photo, None);
+        crate::exif_processing::write_sidecar(&sidecar, &photo, &edited()).unwrap();
+
+        // An edit put back to default removes the sidecar, under the layout lock.
+        crate::exif_processing::write_sidecar(&sidecar, &photo, &ImageMetadata::default())
+            .unwrap();
+        assert!(!sidecar.exists());
     }
 
     #[test]
