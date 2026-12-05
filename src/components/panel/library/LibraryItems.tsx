@@ -403,12 +403,12 @@ const ThumbnailComponent = ({
         )}
       >
         <div className="flex items-end justify-between shrink-0">
+          {/* RapidRAW aba77a549: src/components/panel/library/LibraryItems.tsx. On the surface-coloured
+              strip the name takes the theme's text colour; white was invisible on light themes. */}
           <Text
             variant={TextVariants.small}
-            className={clsx(
-              'truncate pr-2 transition-colors duration-300',
-              isAlways ? 'text-white' : isHover ? 'text-white group-hover:text-white' : 'text-white',
-            )}
+            color={isAlways ? TextColors.primary : TextColors.white}
+            className={clsx('truncate pr-2 transition-colors duration-300', isHover && 'group-hover:text-text-primary')}
           >
             {baseName}
           </Text>
