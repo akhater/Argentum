@@ -3753,7 +3753,8 @@ pub fn sync_metadata_to_xmp(
 </x:xmpmeta>"#,
             crate::mods::app_stamp::xmpmeta_open()
         );
-        if let Err(e) = fs::write(&xmp_path, skeleton) {
+        // RapidRAW ad1dc9b9: src-tauri/src/metadata/xmp.rs (whole or not at all)
+        if let Err(e) = crate::mods::atomic_write::write_atomic(&xmp_path, skeleton) {
             log::error!("Failed to create skeleton XMP: {}", e);
             return;
         }
