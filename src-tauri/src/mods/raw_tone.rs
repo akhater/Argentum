@@ -182,8 +182,10 @@ pub fn curve_for(
     match mode {
         "baseCurve" => Ok(base_curve()),
         "autoMatched" => auto_matched_curve(bytes, path, settings),
-        crate::mods::dng_standard::MODE => crate::mods::dng_standard::curve(bytes),
-        crate::mods::dng_standard::LINEAR_MODE => crate::mods::dng_standard::linear_curve(bytes),
+        crate::mods::dng_standard::MODE => crate::mods::dng_standard::curve(bytes, path),
+        crate::mods::dng_standard::LINEAR_MODE => {
+            crate::mods::dng_standard::linear_curve(bytes, path)
+        }
         _ => Err(format!("unknown RAW tone rendering mode: {mode}")),
     }
 }

@@ -48,7 +48,7 @@ fn each_bodys_offset_is_the_apps() {
     ];
     for line in table
         .lines()
-        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#') && !l.starts_with("before\t"))
     {
         let fields: Vec<&str> = line.split('\t').collect();
         for name in fields[1].split('|') {

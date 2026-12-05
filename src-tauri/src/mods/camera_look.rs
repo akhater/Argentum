@@ -280,14 +280,22 @@ fn kept_for_photo(photo: &str) -> Option<Arc<Outcome>> {
         .map(|k| k.outcome.clone())
 }
 
-/// The cache's name for a photo: its decode's fingerprint and the fit's version.
+/// The cache's name for a photo: its decode's fingerprint and the fit's
+/// version, and the base's exposure offset where the baseline rule moved it
+/// (`dng_standard::offset_moved_for_photo`): a fit made before was made over
+/// the older one. Every other photo keeps the name it had.
 fn key_of(source: &Path, settings: &AppSettings) -> Option<String> {
     let fingerprint = DecodeFingerprint::for_file(source, settings)?;
-    let text = format!(
+    let mut text = format!(
         "v{FIT_VERSION}\0{}\0{}",
         source.to_string_lossy(),
         fingerprint.key_text()
     );
+    let photo = source.to_string_lossy();
+    if crate::mods::dng_standard::offset_moved_for_photo(&photo) {
+        let ev = crate::mods::dng_standard::offset_for_photo(Some(&photo));
+        text.push_str(&format!("\0base {ev}"));
+    }
     Some(blake3::hash(text.as_bytes()).to_hex().to_string())
 }
 

@@ -347,6 +347,9 @@ struct Row {
 
 /// The app's table, read once: one definition for both. Its fourth column,
 /// the lowest native ISO, is for the ISO rule the engine cannot apply yet.
+/// Its `before` lines are the offsets the app's edits saved before its
+/// baseline rule keep; an engine edit keeps its own offset as a setting, so
+/// a new one takes the rows.
 fn rows() -> &'static [Row] {
     static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
     ROWS.get_or_init(|| parse_rows(include_str!("../../../src/mods/dng_baseline.tsv")))

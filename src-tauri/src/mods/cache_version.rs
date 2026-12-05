@@ -93,7 +93,11 @@ use std::path::{Path, PathBuf};
 /// 20. Photos with no edit yet take Shadows and Highlights by RAWmakase's rule
 ///     (`mods/local_tone.rs`); edits saved before keep RapidRAW's
 ///     (`mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 21;
+/// 22. Photos with no edit yet take RAWmakase 0.12.0's exposure offsets for
+///     twelve bodies and the Fuji-ish offsets that sit on them
+///     (`mods/dng_baseline.tsv`, `engine/src/rm_film_looks.tsv`); edits saved
+///     before keep the older ones (`mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 22;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";
