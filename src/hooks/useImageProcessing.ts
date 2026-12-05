@@ -13,6 +13,7 @@ import { Invokes, Panel } from '../components/ui/AppProperties';
 import { debouncedSave } from './useEditorActions';
 import { EDIT_QUEUE_AFTER_MS } from '../argentum/editTimings';
 import { globalImageCache } from '../utils/ImageLRUCache';
+import { markSentLater } from '../argentum/sentPatches';
 
 export function useImageProcessing(
   transformWrapperRef: any,
@@ -163,6 +164,8 @@ export function useImageProcessing(
         });
       }
 
+      // RapidRAW 8e84c0aa3: src/utils/backendPayload.ts - a load or cache clear meanwhile cancels the mark.
+      const markSent = markSentLater(newlySentPatches);
       const jobId = ++previewJobIdRef.current;
       const roi = calculateROI();
 
@@ -177,9 +180,7 @@ export function useImageProcessing(
           activeWaveformChannel: activeWaveformChannelRef.current || null,
         });
 
-        if (newlySentPatches.size > 0) {
-          newlySentPatches.forEach((id) => patchesSentToBackend.add(id));
-        }
+        markSent();
 
         if (currentPath !== selectedImagePathRef.current) return;
 
