@@ -164,7 +164,12 @@ fn apply_watermark(
     base_image: &mut DynamicImage,
     watermark_settings: &WatermarkSettings,
 ) -> Result<(), String> {
-    let watermark_img = image::open(&watermark_settings.path)
+    // RapidRAW 8e84c0aa3: src-tauri/src/export/watermark.rs (read by content, not
+    // by extension)
+    let watermark_img = image::ImageReader::open(&watermark_settings.path)
+        .and_then(|reader| reader.with_guessed_format())
+        .map_err(|e| e.to_string())
+        .and_then(|reader| reader.decode().map_err(|e| e.to_string()))
         .map_err(|e| format!("Failed to open watermark image: {}", e))?;
 
     let (base_w, base_h) = base_image.dimensions();
@@ -2559,6 +2564,26 @@ mod headless_tests {
 #[cfg(test)]
 mod export_write_tests {
     use super::*;
+
+    /// A watermark saved as a PNG but named .jpg (a common rename) failed the
+    /// export: it was opened by its extension.
+    #[test]
+    fn a_watermark_is_read_by_its_content_not_its_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("logo.jpg");
+        DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(8, 4, image::Rgba([255, 0, 0, 128])))
+            .save_with_format(&path, image::ImageFormat::Png)
+            .unwrap();
+        let mut base = DynamicImage::ImageRgb8(image::RgbImage::new(64, 64));
+        let settings = WatermarkSettings {
+            path: path.to_string_lossy().into_owned(),
+            anchor: WatermarkAnchor::Center,
+            scale: 25.0,
+            spacing: 0.0,
+            opacity: 100.0,
+        };
+        apply_watermark(&mut base, &settings).expect("the watermark applies");
+    }
 
     fn settings() -> ExportSettings {
         serde_json::from_value(serde_json::json!({
