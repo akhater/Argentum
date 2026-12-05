@@ -74,6 +74,7 @@ import {
   Adjustments,
   INITIAL_MASK_ADJUSTMENTS,
   INITIAL_MASK_CONTAINER,
+  MaskAdjustments,
   MaskContainer,
   getVisibleAdjustmentSections,
 } from '../../../utils/adjustments';
@@ -93,6 +94,7 @@ import {
 } from '../../../argentum/selection/selection';
 import { agText } from '../../../argentum/locales';
 import { useMaskOverlay } from '../../../argentum/maskOverlay';
+import { withMaskAdjustments, type MaskAdjustmentsUpdate } from '../../../argentum/maskAdjustments';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR } from '../../ui/AppProperties';
 import { createSubMask } from '../../../utils/maskUtils';
@@ -1151,6 +1153,7 @@ export default function MasksPanel() {
                       setBrushSettings={setBrushSettings}
                       updateContainer={updateContainer}
                       updateSubMask={updateSubMask}
+                      setAdjustments={setAdjustments}
                       histogram={histogram}
                       appSettings={appSettings}
                       setIsMaskControlHovered={setIsMaskControlHovered}
@@ -1857,6 +1860,7 @@ function SettingsPanel({
   setBrushSettings,
   updateContainer,
   updateSubMask,
+  setAdjustments,
   histogram,
   appSettings,
   setIsMaskControlHovered,
@@ -1959,11 +1963,17 @@ function SettingsPanel({
     activeSubMask && [Mask.AiSubject, Mask.AiForeground, Mask.AiSky, Mask.AiDepth].includes(activeSubMask.type);
   const isComponentMode = !!activeSubMask;
 
+  // RapidRAW f3e9fe4f1: src/components/panel/right/MasksPanel.tsx
+  // From the latest mask, not the one this render saw: two changes before a re-render both stay.
+  const updateMaskAdjustments = (updater: MaskAdjustmentsUpdate) => {
+    if (!isActive) return;
+    const containerId = container.id;
+    setAdjustments((prev: Adjustments) => withMaskAdjustments(prev, containerId, updater));
+  };
+
   const setMaskContainerAdjustments = (updater: any) => {
     if (!isActive) return;
-    const currentAdjustments = container.adjustments;
-    const newAdjustments = typeof updater === 'function' ? updater(currentAdjustments) : updater;
-    updateContainer(container.id, { adjustments: newAdjustments });
+    updateMaskAdjustments(updater);
     // Argentum: as in Lightroom, adjusting a mask hides its red overlay (argentum/maskOverlay.ts).
     useMaskOverlay.getState().adjusted();
   };
@@ -1985,11 +1995,9 @@ function SettingsPanel({
   };
 
   const handleToggleVisibility = (sectionName: string) => {
-    if (!isActive) return;
-    const cur = container.adjustments;
-    const vis = cur.sectionVisibility || SECTION_EYES_OPEN;
-    updateContainer(container.id, {
-      adjustments: { ...cur, sectionVisibility: { ...vis, [sectionName]: !vis[sectionName] } },
+    updateMaskAdjustments((cur: MaskAdjustments) => {
+      const vis = cur.sectionVisibility || SECTION_EYES_OPEN;
+      return { ...cur, sectionVisibility: { ...vis, [sectionName]: !vis[sectionName] } };
     });
   };
 
