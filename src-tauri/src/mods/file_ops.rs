@@ -607,6 +607,18 @@ pub fn write_unique_output(
     extension: &str,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<PathBuf> {
+    write_unique_output_with(dir, stem, extension, write, fs::File::sync_all)
+}
+
+/// [`write_unique_output`] with the full flush passed in, so a test can make
+/// the disk refuse it.
+fn write_unique_output_with(
+    dir: &Path,
+    stem: &str,
+    extension: &str,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+    full_flush: impl FnOnce(&fs::File) -> io::Result<()>,
+) -> io::Result<PathBuf> {
     let mut builder = tempfile::Builder::new();
     builder.prefix(".ag-output-").suffix(".tmp");
     #[cfg(unix)]
@@ -616,7 +628,9 @@ pub fn write_unique_output(
     }
     let mut temporary = builder.tempfile_in(dir)?;
     write(temporary.as_file_mut())?;
-    temporary.as_file().sync_all()?;
+    // RapidRAW 9be11cd8c: src-tauri/src/file_management.rs `write_unique_output`
+    // (a disk that refuses the full flush still gets the file)
+    super::atomic_write::flush(temporary.as_file(), full_flush)?;
 
     let mut edited_names = HashSet::new();
     for entry in fs::read_dir(dir)? {
@@ -2211,6 +2225,43 @@ mod unique_output_tests {
             Err(io::Error::other("encoder failed"))
         });
         assert!(failed_write.is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    /// macOS SMB and NFS shares and some exFAT drives refuse the full flush as
+    /// unsupported: an HDR, panorama or stack is saved there anyway.
+    #[cfg(unix)]
+    #[test]
+    fn a_disk_that_refuses_the_flush_still_gets_the_generated_file() {
+        for code in [libc::ENOTSUP, libc::EOPNOTSUPP] {
+            let dir = tempfile::tempdir().unwrap();
+            let output = write_unique_output_with(
+                dir.path(),
+                "IMG_Hdr",
+                "tiff",
+                |file| file.write_all(b"image"),
+                |_| Err(io::Error::from_raw_os_error(code)),
+            )
+            .unwrap();
+            assert_eq!(output, dir.path().join("IMG_Hdr.tiff"));
+            assert_eq!(fs::read(&output).unwrap(), b"image");
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+    }
+
+    /// Only "not supported" is let through: any other flush error fails the
+    /// save and leaves nothing behind.
+    #[test]
+    fn another_flush_error_still_fails_the_generated_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let failed = write_unique_output_with(
+            dir.path(),
+            "IMG_Hdr",
+            "tiff",
+            |file| file.write_all(b"image"),
+            |_| Err(io::Error::other("the disk failed")),
+        );
+        assert!(failed.is_err());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
