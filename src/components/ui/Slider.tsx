@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next';
 import { GLOBAL_KEYS } from './AppProperties';
 import { TYPED_VALUE_KEYS, claimKey } from '../../argentum/keyOwner';
+import { watchTruncation } from '../../argentum/truncatedLabel';
 
 export type SliderChangeEvent =
   | React.ChangeEvent<HTMLInputElement>
@@ -80,6 +81,13 @@ const Slider = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rangeInputRef = useRef<HTMLInputElement | null>(null);
   const [isLabelHovered, setIsLabelHovered] = useState(false);
+  // RapidRAW 8e84c0aa3: src/components/ui/Slider.tsx. A label cut by its ellipsis shows in full as a tooltip.
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const labelText = typeof label === 'string' ? label : null;
+  useEffect(() => {
+    const element = labelRef.current;
+    return element ? watchTruncation(element) : undefined;
+  }, [labelText]);
   const containerRef = useRef<HTMLDivElement>(null);
   const lastUpTime = useRef(0);
   const lastPointerXRef = useRef<number>(0);
@@ -142,6 +150,17 @@ const Slider = ({
   useEffect(() => {
     onDragStateChangeRef.current(isDragging);
   }, [isDragging]);
+
+  // RapidRAW 346a49eab: src/components/ui/Slider.tsx. A slider removed mid-drag (its panel closed,
+  // the photo changed) still reports the drag ended, or the editor stays in its dragging state.
+  const isDraggingRef = useRef(false);
+  isDraggingRef.current = isDragging;
+  useEffect(
+    () => () => {
+      if (isDraggingRef.current) onDragStateChangeRef.current(false);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!disabled) return;
@@ -560,17 +579,18 @@ const Slider = ({
 
   return (
     <div className={`mb-2 group ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`} ref={containerRef}>
-      <div className="flex justify-between items-center mb-1">
+      <div className="flex justify-between items-center gap-2 mb-1">
         <div
-          className={`grid ${typeof label === 'string' && !disabled ? 'cursor-pointer' : ''}`}
+          className={`grid min-w-0 ${typeof label === 'string' && !disabled ? 'cursor-pointer' : ''}`}
           onClick={typeof label === 'string' && !disabled ? handleReset : undefined}
           onDoubleClick={typeof label === 'string' && !disabled ? handleReset : undefined}
           onMouseEnter={typeof label === 'string' && !disabled ? () => setIsLabelHovered(true) : undefined}
           onMouseLeave={typeof label === 'string' && !disabled ? () => setIsLabelHovered(false) : undefined}
         >
           <span
+            ref={labelRef}
             aria-hidden={isLabelHovered && typeof label === 'string'}
-            className={`col-start-1 row-start-1 text-sm font-medium text-text-secondary select-none transition-opacity duration-200 ease-in-out ${
+            className={`col-start-1 row-start-1 truncate text-sm font-medium text-text-secondary select-none transition-opacity duration-200 ease-in-out ${
               isLabelHovered && typeof label === 'string' ? 'opacity-0' : 'opacity-100'
             }`}
           >
@@ -579,7 +599,7 @@ const Slider = ({
           {typeof label === 'string' && (
             <span
               aria-hidden={!isLabelHovered}
-              className={`col-start-1 row-start-1 text-sm font-medium text-text-primary select-none transition-opacity duration-200 ease-in-out pointer-events-none ${
+              className={`col-start-1 row-start-1 truncate text-sm font-medium text-text-primary select-none transition-opacity duration-200 ease-in-out pointer-events-none ${
                 isLabelHovered ? 'opacity-100' : 'opacity-0'
               }`}
             >

@@ -295,7 +295,10 @@ mod tests {
             "tca_vr": 1.0004, "tca_vb": 0.9997, "vig_k1": -0.3, "vig_k2": 0.05, "vig_k3": 0.0,
         });
         let pinned = |edit: serde_json::Value| {
-            let params = get_geometry_params_from_json(&edit);
+            let params = get_geometry_params_from_json(
+                &edit,
+                crate::mods::highlight_rule::Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
+            );
             let warped = warp_image_geometry(&image, params.clone());
             [
                 digest(&warped),
@@ -382,7 +385,10 @@ mod tests {
             ..Default::default()
         };
         let edit = json!({ "lensBuiltin": true, "lensBuiltinParams": lens });
-        let params = get_geometry_params_from_json(&edit);
+        let params = get_geometry_params_from_json(
+            &edit,
+            crate::mods::highlight_rule::Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
+        );
         let warped = warp_image_geometry(&coords, params.clone()).into_rgb32f();
         let at = |img: &image::Rgb32FImage, x: u32, y: u32| img.get_pixel(x, y).0;
         let [x, y, s] = at(&warped, 48, 44);

@@ -14,6 +14,7 @@ import { LazyDialog } from './LazyDialog';
 import { AppSettings, ImageFlag } from '../ui/AppProperties';
 import { CopyPasteSettings } from '../../utils/adjustments';
 import { fileNameOf } from '../../argentum/paths';
+import { closeFocusStackModal, closeHdrModal, closePanoramaModal } from '../../argentum/mergeModals';
 
 // Big, rarely opened dialogs: their code loads on first open (see LazyDialog).
 const PanoramaModal = lazy(() => import('./PanoramaModal'));
@@ -104,40 +105,6 @@ export default function AppModals(props: AppModalsProps) {
     setUI((state) => ({ confirmModalState: { ...state.confirmModalState, isOpen: false } }));
   };
 
-  const closePanorama = () =>
-    setUI({
-      panoramaModalState: {
-        isOpen: false,
-        isProcessing: false,
-        progressMessage: '',
-        finalImageBase64: null,
-        error: null,
-        stitchingSourcePaths: [],
-      },
-    });
-  const closeHdr = () =>
-    setUI({
-      hdrModalState: {
-        isOpen: false,
-        isProcessing: false,
-        progressMessage: '',
-        finalImageBase64: null,
-        error: null,
-        stitchingSourcePaths: [],
-      },
-    });
-  const closeFocusStack = () =>
-    setUI({
-      focusStackModalState: {
-        isOpen: false,
-        isProcessing: false,
-        progressMessage: '',
-        finalImageBase64: null,
-        depthMapBase64: null,
-        error: null,
-        sourcePaths: [],
-      },
-    });
   const closeNegative = () =>
     setUI((state) => ({ negativeModalState: { ...state.negativeModalState, isOpen: false } }));
   const closeDenoise = () => setUI((state) => ({ denoiseModalState: { ...state.denoiseModalState, isOpen: false } }));
@@ -153,7 +120,7 @@ export default function AppModals(props: AppModalsProps) {
           handleSettingsChange({ ...appSettings, copyPasteSettings: newSettings } as AppSettings)
         }
       />
-      <LazyDialog isOpen={panoramaModalState.isOpen} onClose={closePanorama}>
+      <LazyDialog isOpen={panoramaModalState.isOpen} onClose={closePanoramaModal}>
         <PanoramaModal
           error={panoramaModalState.error}
           finalImageBase64={panoramaModalState.finalImageBase64}
@@ -169,14 +136,14 @@ export default function AppModals(props: AppModalsProps) {
                 ] || null
               : null
           }
-          onClose={closePanorama}
+          onClose={closePanoramaModal}
           onOpenFile={(path: string) => props.handleImageSelect(path)}
           onSave={props.handleSavePanorama}
           onStitch={() => props.handleStartPanorama(panoramaModalState.stitchingSourcePaths)}
           progressMessage={panoramaModalState.progressMessage}
         />
       </LazyDialog>
-      <LazyDialog isOpen={hdrModalState.isOpen} onClose={closeHdr}>
+      <LazyDialog isOpen={hdrModalState.isOpen} onClose={closeHdrModal}>
         <HdrModal
           error={hdrModalState.error}
           finalImageBase64={hdrModalState.finalImageBase64}
@@ -190,14 +157,14 @@ export default function AppModals(props: AppModalsProps) {
                 ] || null
               : null
           }
-          onClose={closeHdr}
+          onClose={closeHdrModal}
           onOpenFile={(path: string) => props.handleImageSelect(path)}
           onSave={props.handleSaveHdr}
           onMerge={() => props.handleStartHdr(hdrModalState.stitchingSourcePaths)}
           progressMessage={hdrModalState.progressMessage}
         />
       </LazyDialog>
-      <LazyDialog isOpen={focusStackModalState.isOpen} onClose={closeFocusStack}>
+      <LazyDialog isOpen={focusStackModalState.isOpen} onClose={closeFocusStackModal}>
         <FocusStackModal
           error={focusStackModalState.error}
           finalImageBase64={focusStackModalState.finalImageBase64}
@@ -211,7 +178,7 @@ export default function AppModals(props: AppModalsProps) {
               : null
           }
           depthMapBase64={focusStackModalState.depthMapBase64}
-          onClose={closeFocusStack}
+          onClose={closeFocusStackModal}
           onOpenFile={(path: string) => props.handleImageSelect(path)}
           onSave={props.handleSaveFocusStack}
           onMerge={() => props.handleStartFocusStack(focusStackModalState.sourcePaths)}

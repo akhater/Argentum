@@ -116,11 +116,12 @@ const Dropdown = <T extends React.Key>({
         onClick={() => setIsOpen(!isOpen)}
         type="button"
       >
-        <Text as="span" variant={TextVariants.label} color={TextColors.primary}>
+        {/* RapidRAW 8e84c0aa3: src/components/ui/Dropdown.tsx. A long choice ends in an ellipsis. */}
+        <Text as="span" variant={TextVariants.label} color={TextColors.primary} className="truncate">
           {selectedOption ? selectedOption.label : placeholder}
         </Text>
         <ChevronDown
-          className={`${TEXT_COLOR_KEYS[TextColors.secondary]} transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+          className={`shrink-0 ${TEXT_COLOR_KEYS[TextColors.secondary]} transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
           size={20}
         />
       </button>

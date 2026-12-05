@@ -680,22 +680,15 @@ fn insert_missing_lens_fields(map: &mut HashMap<String, String>, lens: &LensDesc
     }
 }
 
+// RapidRAW 8e84c0aa3: src-tauri/src/metadata/exif_processing.rs (ShutterSpeedValue is
+// APEX, not seconds: mods/apex_exposure.rs)
 pub fn read_exposure_time_secs(path: &str, file_bytes: &[u8]) -> Option<f32> {
+    use crate::mods::apex_exposure::{apex_seconds, exposure_time_in};
+
     if let Some(map) = read_rrexif_sidecar(Path::new(path))
-        && let Some(val_str) = map.get("ExposureTime").or(map.get("ShutterSpeedValue"))
+        && let Some(seconds) = exposure_time_in(&map)
     {
-        let cleaned = val_str.replace(" s", "");
-        if cleaned.contains('/') {
-            let parts: Vec<&str> = cleaned.split('/').collect();
-            if parts.len() == 2
-                && let (Ok(num), Ok(den)) = (parts[0].parse::<f32>(), parts[1].parse::<f32>())
-                && den != 0.0
-            {
-                return Some(num / den);
-            }
-        } else if let Ok(val) = cleaned.parse::<f32>() {
-            return Some(val);
-        }
+        return Some(seconds);
     }
 
     if is_raw_file(path)
@@ -711,7 +704,7 @@ pub fn read_exposure_time_secs(path: &str, file_bytes: &[u8]) -> Option<f32> {
             return if r.d == 0 {
                 None
             } else {
-                Some(r.n as f32 / r.d as f32)
+                Some(apex_seconds(r.n as f32 / r.d as f32))
             };
         }
     }
@@ -719,10 +712,6 @@ pub fn read_exposure_time_secs(path: &str, file_bytes: &[u8]) -> Option<f32> {
     if let Some(exif) = read_exif(file_bytes) {
         if let Some(exposure) = exif.get_field(exif::Tag::ExposureTime, In::PRIMARY) {
             if let Value::Rational(ref r) = exposure.value {
-                if r.is_empty() {
-                    return None;
-                }
-
                 let val = r.first()?;
 
                 return if val.denom == 0 {
@@ -733,18 +722,14 @@ pub fn read_exposure_time_secs(path: &str, file_bytes: &[u8]) -> Option<f32> {
             }
         } else if let Some(shutter_speed) =
             exif.get_field(exif::Tag::ShutterSpeedValue, In::PRIMARY)
-            && let Value::Rational(ref r) = shutter_speed.value
+            && let Value::SRational(ref r) = shutter_speed.value
         {
-            if r.is_empty() {
-                return None;
-            }
-
             let val = r.first()?;
 
             return if val.denom == 0 {
                 None
             } else {
-                Some(val.num as f32 / val.denom as f32)
+                Some(apex_seconds(val.num as f32 / val.denom as f32))
             };
         }
     }
@@ -1248,6 +1233,15 @@ fn copy_full_exif_from_source(
             continue;
         }
         for tag in ifd.get_tags() {
+            // RapidRAW 7d29a368: src-tauri/src/exif_processing.rs
+            // `copy_full_exif_from_source`: a source's own pixel layout (a TIFF
+            // carries all of it) would be wrong in the exported file, so it is
+            // skipped here instead of skipping TIFF sources whole.
+            if !tag.is_writable()
+                || crate::mods::export_metadata::is_structural_tag(tag.as_u16())
+            {
+                continue;
+            }
             metadata.set_tag(tag.clone());
             copied_any = true;
         }
@@ -1510,16 +1504,6 @@ fn write_exif_metadata(
 ) -> Result<(), String> {
     let original_path = Path::new(original_path_str);
     if !original_path.exists() {
-        return Ok(());
-    }
-
-    // Skip TIFF sources to avoid potential tag corruption issues
-    let original_ext = original_path
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_lowercase();
-    if original_ext == "tiff" || original_ext == "tif" {
         return Ok(());
     }
 

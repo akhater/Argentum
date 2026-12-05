@@ -85,6 +85,8 @@ export default function GlobalTooltip() {
     };
 
     const handleMouseOver = (e: MouseEvent) => {
+      // RapidRAW 8e84c0aa3: src/components/ui/GlobalTooltip.tsx. Not while a button is held (a drag, a slider).
+      if (e.buttons !== 0) return;
       const el = (e.target as HTMLElement).closest?.('[data-tooltip]');
       if (!el || !(el instanceof HTMLElement)) return;
       if (el === targetRef.current) return;
@@ -137,14 +139,16 @@ export default function GlobalTooltip() {
 
     document.addEventListener('mouseover', handleMouseOver);
     document.addEventListener('mouseout', handleMouseOut);
-    document.addEventListener('mousedown', dismiss);
+    // RapidRAW 8e84c0aa3: src/components/ui/GlobalTooltip.tsx. Captured, so a control that stops its
+    // mousedown still closes its tooltip.
+    document.addEventListener('pointerdown', dismiss, true);
     document.addEventListener('scroll', dismiss, true);
     document.addEventListener('keydown', onKey);
 
     return () => {
       document.removeEventListener('mouseover', handleMouseOver);
       document.removeEventListener('mouseout', handleMouseOut);
-      document.removeEventListener('mousedown', dismiss);
+      document.removeEventListener('pointerdown', dismiss, true);
       document.removeEventListener('scroll', dismiss, true);
       document.removeEventListener('keydown', onKey);
       clearTimer();
@@ -191,11 +195,17 @@ export default function GlobalTooltip() {
             'fixed z-10000 pointer-events-none',
             'bg-surface/80 backdrop-blur-xs',
             'border border-text-secondary/10 shadow-xl rounded-md',
-            'px-2.5 py-1.5 whitespace-nowrap',
+            // RapidRAW 8e84c0aa3: src/components/ui/GlobalTooltip.tsx. A long tooltip wraps instead of leaving the window.
+            'px-2.5 py-1.5 w-max max-w-md',
             tooltip.isAbove && '-translate-y-full',
           )}
         >
-          <Text variant={TextVariants.small} color={TextColors.primary} weight={TextWeights.medium}>
+          <Text
+            variant={TextVariants.small}
+            color={TextColors.primary}
+            weight={TextWeights.medium}
+            className="min-w-0 wrap-break-word"
+          >
             {tooltip.content}
           </Text>
         </motion.div>

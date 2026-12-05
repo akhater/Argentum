@@ -1222,6 +1222,7 @@ pub fn generate_thumbnail_data(
     let (source_path, sidecar_path) = parse_virtual_path(path_str);
     let source_path_str = source_path.to_string_lossy().to_string();
     let is_raw = is_raw_file(&source_path_str);
+    let rule = crate::mods::highlight_rule::rule_for(Some(path_str)); // Argentum: the rule of the photo's edit
 
     let metadata: Option<ImageMetadata> = if is_cloud_placeholder(&sidecar_path) {
         enqueue_metadata(
@@ -1290,7 +1291,7 @@ pub fn generate_thumbnail_data(
             let mut raw_scale_factor = 1.0f32;
 
             let composite_image = if let Some(img) = preloaded_image {
-                image_loader::composite_patches_on_image(img, &adjustments)?
+                image_loader::composite_patches_on_image(img, &adjustments, rule)?
             } else {
                 let mmap_guard;
                 let vec_guard;
@@ -1336,11 +1337,11 @@ pub fn generate_thumbnail_data(
             };
 
             let warped_image =
-                apply_geometry_warp(Cow::Borrowed(&composite_image), &meta.adjustments);
+                apply_geometry_warp(Cow::Borrowed(&composite_image), &meta.adjustments, rule);
 
-            let relit_image = crate::relight::apply_relight(warped_image, &meta.adjustments);
-            let fogged_image = crate::fog::apply_fog(relit_image, &meta.adjustments);
-            let blurred_image = crate::lens_blur::apply_lens_blur(fogged_image, &meta.adjustments);
+            let relit_image = crate::relight::apply_relight(warped_image, &meta.adjustments, rule);
+            let fogged_image = crate::fog::apply_fog(relit_image, &meta.adjustments, rule);
+            let blurred_image = crate::lens_blur::apply_lens_blur(fogged_image, &meta.adjustments, rule);
 
             let orientation_steps =
                 meta.adjustments["orientationSteps"].as_u64().unwrap_or(0) as u8;
@@ -1478,7 +1479,7 @@ pub fn generate_thumbnail_data(
     }
 
     let mut final_image = if let Some(img) = preloaded_image {
-        image_loader::composite_patches_on_image(img, &adjustments)?
+        image_loader::composite_patches_on_image(img, &adjustments, rule)?
     } else {
         match read_file_mapped(&source_path) {
             Ok(mmap) => image_loader::load_and_composite(

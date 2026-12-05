@@ -56,17 +56,19 @@ export const useProcessStore = create<ProcessState>((set, get) => ({
   activeAiTasks: {},
 
   setProcess: (updater) => {
+    // RapidRAW 7d6dd5c03: src/store/useProcessStore.ts. The badge timer is armed by the update that
+    // sets the flag, not by every update while it shows (thumbnails stream in many), or it never ends.
+    let nextState: Partial<ProcessState> = {};
     set((prev) => {
-      const nextState = typeof updater === 'function' ? updater(prev) : updater;
+      nextState = typeof updater === 'function' ? updater(prev) : updater;
       return { ...prev, ...nextState };
     });
 
-    const state = get();
-    if (state.isCopied) {
+    if (nextState.isCopied) {
       clearTimeout(copyTimeout);
       copyTimeout = setTimeout(() => set({ isCopied: false }), 1000);
     }
-    if (state.isPasted) {
+    if (nextState.isPasted) {
       clearTimeout(pasteTimeout);
       pasteTimeout = setTimeout(() => set({ isPasted: false }), 1000);
     }

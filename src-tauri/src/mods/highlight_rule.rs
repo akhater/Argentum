@@ -17,7 +17,9 @@
 //! RapidRAW 1.7.2's fix to the demosaic's green near black (ffaa8793),
 //! where those before keep 1.7.0's. Edits made since the tone rule take
 //! Shadows and Highlights by RAWmakase's rule (`local_tone.rs`), where those
-//! before take RapidRAW's. An edit keeps the look it was made with.
+//! before take RapidRAW's. Edits made since the lens rule take RapidRAW
+//! f9d95eaa7's lens geometry (`lens_radial.rs`, `lens_auto_crop.rs`), where
+//! those before keep 1.6.6's crop. An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
@@ -75,11 +77,16 @@ pub enum Rule {
     /// the shader, not in the decode.
     #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone")]
     PullShadowsDemosaicProfilesLinearDarkGreenTone,
+    /// All of the above, and the lens geometry of RapidRAW f9d95eaa7
+    /// (`lens_radial.rs`, `lens_auto_crop.rs`). It renders in the geometry
+    /// warp, not in the decode.
+    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens")]
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLens,
 }
 
 impl Rule {
     /// The rule of a photo with no edit yet.
-    pub const LATEST: Rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone;
+    pub const LATEST: Rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -117,6 +124,11 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone
     }
 
+    /// The lens geometry is RapidRAW f9d95eaa7's (`lens_radial.rs`).
+    pub fn exact_lens_geometry(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens
+    }
+
     /// The part of the rule the decode reads: the tone rule renders in the
     /// shader, so a photo decodes as it did before it, and its decode keeps
     /// the same cache key (`cache_utils::DecodeFingerprint`).
@@ -139,6 +151,9 @@ impl Rule {
             }
             "pull-shadows-demosaic-profiles-linear-dark-green-tone" => {
                 Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone)
+            }
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens" => {
+                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens)
             }
             _ => None,
         }
@@ -222,11 +237,11 @@ mod tests {
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens
         );
         assert_eq!(
             rule_for(None),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens
         );
         assert!(
             Rule::LATEST.pulls()
@@ -236,6 +251,7 @@ mod tests {
                 && Rule::LATEST.reads_linear_floats()
                 && Rule::LATEST.fixes_dark_green()
                 && Rule::LATEST.tones_by_rule()
+                && Rule::LATEST.exact_lens_geometry()
         );
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreen.fixes_dark_green()
@@ -394,14 +410,26 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens",
             "and it stays"
+        );
+
+        std::fs::write(
+            &own,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone"}"#,
+        )
+        .unwrap();
+        crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+        assert_eq!(
+            mark(&own),
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone",
+            "an edit made before the lens rule keeps its crop"
         );
 
         std::fs::write(

@@ -62,10 +62,11 @@ pub fn source_offset_px(
     source: (f64, f64),
     displayed_size: (f64, f64),
     adjustments: &Value,
+    rule: crate::mods::highlight_rule::Rule,
 ) -> (i32, i32) {
     let (w, h) = displayed_size;
-    let raw_anchor = inverse_transform_point(anchor.0, anchor.1, w, h, adjustments);
-    let raw_source = inverse_transform_point(source.0, source.1, w, h, adjustments);
+    let raw_anchor = inverse_transform_point(anchor.0, anchor.1, w, h, adjustments, rule);
+    let raw_source = inverse_transform_point(source.0, source.1, w, h, adjustments, rule);
     (
         (raw_source.0 - raw_anchor.0).round() as i32,
         (raw_source.1 - raw_anchor.1).round() as i32,
@@ -75,6 +76,7 @@ pub fn source_offset_px(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mods::highlight_rule::Rule;
     use serde_json::json;
 
     fn brush(lines: Value) -> SubMask {
@@ -102,7 +104,13 @@ mod tests {
 
     #[test]
     fn unrotated_offset_is_the_displayed_one() {
-        let offset = source_offset_px((100.0, 80.0), (160.0, 50.0), (400.0, 300.0), &json!({}));
+        let offset = source_offset_px(
+            (100.0, 80.0),
+            (160.0, 50.0),
+            (400.0, 300.0),
+            &json!({}),
+            Rule::LATEST,
+        );
         assert_eq!(offset, (60, -30));
     }
 
@@ -111,9 +119,23 @@ mod tests {
         let adjustments = json!({ "rotation": 12.0 });
         let size = (4000.0, 3000.0);
         let (anchor, source) = ((900.0, 2100.0), (1500.0, 1700.0));
-        let (dx, dy) = source_offset_px(anchor, source, size, &adjustments);
-        let raw_anchor = inverse_transform_point(anchor.0, anchor.1, size.0, size.1, &adjustments);
-        let raw_source = inverse_transform_point(source.0, source.1, size.0, size.1, &adjustments);
+        let (dx, dy) = source_offset_px(anchor, source, size, &adjustments, Rule::LATEST);
+        let raw_anchor = inverse_transform_point(
+            anchor.0,
+            anchor.1,
+            size.0,
+            size.1,
+            &adjustments,
+            Rule::LATEST,
+        );
+        let raw_source = inverse_transform_point(
+            source.0,
+            source.1,
+            size.0,
+            size.1,
+            &adjustments,
+            Rule::LATEST,
+        );
         assert!((raw_anchor.0 + dx as f64 - raw_source.0).abs() <= 0.5);
         assert!((raw_anchor.1 + dy as f64 - raw_source.1).abs() <= 0.5);
         // The displayed offset is not the photo's one once the photo is rotated.

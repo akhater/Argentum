@@ -895,6 +895,13 @@ pub fn remove_lut(app_handle: AppHandle, path: String) -> Result<Vec<LutEntry>, 
     }
 
     drop(manifest_guard);
+    // RapidRAW 34781a58b: src-tauri/src/adjustments/lut_processing.rs `remove_lut`
+    app_handle
+        .state::<AppState>()
+        .lut_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&path);
     list_luts(app_handle)
 }
 

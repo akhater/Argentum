@@ -164,7 +164,12 @@ fn apply_watermark(
     base_image: &mut DynamicImage,
     watermark_settings: &WatermarkSettings,
 ) -> Result<(), String> {
-    let watermark_img = image::open(&watermark_settings.path)
+    // RapidRAW 8e84c0aa3: src-tauri/src/export/watermark.rs (read by content, not
+    // by extension)
+    let watermark_img = image::ImageReader::open(&watermark_settings.path)
+        .and_then(|reader| reader.with_guessed_format())
+        .map_err(|e| e.to_string())
+        .and_then(|reader| reader.decode().map_err(|e| e.to_string()))
         .map_err(|e| format!("Failed to open watermark image: {}", e))?;
 
     let (base_w, base_h) = base_image.dimensions();
@@ -952,8 +957,9 @@ fn process_image_for_export_pipeline(
     precision: Precision,
     export_settings: &ExportSettings,
 ) -> Result<DynamicImage, String> {
+    let rule = crate::mods::highlight_rule::rule_for(Some(path)); // Argentum: the rule of the photo's edit
     let (transformed_image, unscaled_crop_offset) =
-        apply_all_transformations(Cow::Borrowed(base_image), js_adjustments);
+        apply_all_transformations(Cow::Borrowed(base_image), js_adjustments, rule);
     // The size the photo is written at, as the full-size export's resize makes it.
     let (full_w, full_h) = transformed_image.dimensions();
     check_export_size(full_w, full_h, export_settings)?;
@@ -985,7 +991,7 @@ fn process_image_for_export_pipeline(
         .unwrap_or_default();
 
     let warped_image =
-        build_warped_image_for_masks(base_image, is_raw, js_adjustments, &mask_definitions);
+        build_warped_image_for_masks(base_image, is_raw, js_adjustments, &mask_definitions, rule);
     let mask_bitmaps: Vec<Arc<ImageBuffer<Luma<u8>, Vec<u8>>>> = mask_definitions
         .iter()
         .filter_map(|def| {
@@ -1274,8 +1280,9 @@ fn export_masks_for_image(
     cancellation_token: &AtomicBool,
 ) -> Result<(), String> {
     ensure_export_not_cancelled(cancellation_token)?;
+    let rule = crate::mods::highlight_rule::rule_for(Some(source_path_str)); // Argentum
     let (transformed_image, unscaled_crop_offset) =
-        apply_all_transformations(Cow::Borrowed(base_image), js_adjustments);
+        apply_all_transformations(Cow::Borrowed(base_image), js_adjustments, rule);
     ensure_export_not_cancelled(cancellation_token)?;
     let (img_w, img_h) = transformed_image.dimensions();
     let mask_definitions: Vec<MaskDefinition> = js_adjustments
@@ -1284,7 +1291,7 @@ fn export_masks_for_image(
         .unwrap_or_default();
 
     let warped_image =
-        build_warped_image_for_masks(base_image, is_raw, js_adjustments, &mask_definitions);
+        build_warped_image_for_masks(base_image, is_raw, js_adjustments, &mask_definitions, rule);
     let mut mask_bitmaps = Vec::with_capacity(mask_definitions.len());
     for definition in &mask_definitions {
         ensure_export_not_cancelled(cancellation_token)?;
@@ -1709,7 +1716,7 @@ pub(crate) async fn export_images_impl(
                     };
 
                     let base_image = if let Some(loaded_image) = loaded_image {
-                        composite_patches_on_image(&loaded_image.image, &js_adjustments)
+                        composite_patches_on_image(&loaded_image.image, &js_adjustments, crate::mods::highlight_rule::rule_for(Some(&source_path_str)))
                             .map_err(|e| format!("Failed to composite AI patches: {}", e))?
                     } else {
                         match read_file_mapped(Path::new(&source_path_str)) {
@@ -2187,6 +2194,7 @@ pub async fn estimate_export_sizes(
 
     let first_path = &paths[0];
     let (source_path, sidecar_path) = parse_virtual_path(first_path);
+    let rule = crate::mods::highlight_rule::rule_for(Some(first_path)); // Argentum: the rule of the photo's edit
     let source_path_str = source_path.to_string_lossy().to_string();
 
     // RapidRAW f01c328c: src-tauri/src/export_processing.rs
@@ -2300,7 +2308,7 @@ pub async fn estimate_export_sizes(
         let preview_byte_size = preview_bytes.len();
 
         let (transformed_full_res, _) =
-            apply_all_transformations(&loaded_image.image, &adjustments_clone);
+            apply_all_transformations(&loaded_image.image, &adjustments_clone, rule);
         let (full_w, full_h) = transformed_full_res.dimensions();
 
         let (final_full_w, final_full_h) =
@@ -2361,7 +2369,7 @@ pub async fn estimate_export_sizes(
         }
 
         let (transformed_shrunk_res, unscaled_crop_offset) =
-            apply_all_transformations(Cow::Borrowed(&original_image), &js_adjustments);
+            apply_all_transformations(Cow::Borrowed(&original_image), &js_adjustments, rule);
         let (shrunk_w, shrunk_h) = transformed_shrunk_res.dimensions();
 
         let preview_base = if shrunk_w > ESTIMATE_DIM || shrunk_h > ESTIMATE_DIM {
@@ -2559,6 +2567,26 @@ mod headless_tests {
 #[cfg(test)]
 mod export_write_tests {
     use super::*;
+
+    /// A watermark saved as a PNG but named .jpg (a common rename) failed the
+    /// export: it was opened by its extension.
+    #[test]
+    fn a_watermark_is_read_by_its_content_not_its_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("logo.jpg");
+        DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(8, 4, image::Rgba([255, 0, 0, 128])))
+            .save_with_format(&path, image::ImageFormat::Png)
+            .unwrap();
+        let mut base = DynamicImage::ImageRgb8(image::RgbImage::new(64, 64));
+        let settings = WatermarkSettings {
+            path: path.to_string_lossy().into_owned(),
+            anchor: WatermarkAnchor::Center,
+            scale: 25.0,
+            spacing: 0.0,
+            opacity: 100.0,
+        };
+        apply_watermark(&mut base, &settings).expect("the watermark applies");
+    }
 
     fn settings() -> ExportSettings {
         serde_json::from_value(serde_json::json!({
