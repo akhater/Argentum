@@ -136,7 +136,12 @@ pub fn sections_for(label: &str, edit: &Value) -> Vec<Section> {
         (height as f32 * MASK_SCALE).round() as u32,
     );
     let offset = (crop_offset.0 * MASK_SCALE, crop_offset.1 * MASK_SCALE);
-    let warped = build_full_warped_image(&photo, false, edit);
+    let warped = build_full_warped_image(
+        &photo,
+        false,
+        edit,
+        crate::mods::highlight_rule::Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
+    );
     for (index, definition) in definitions.iter().enumerate() {
         let Some(bitmap) = generate_mask_bitmap(
             definition,
@@ -214,7 +219,10 @@ fn gpu_words(all: &AllAdjustments) -> Vec<(String, Leaf)> {
 
 fn geometry(label: &str, edit: &Value) -> Section {
     let mut section = Section::new(format!("{label} / geometry"));
-    let params = get_geometry_params_from_json(edit);
+    let params = get_geometry_params_from_json(
+        edit,
+        crate::mods::highlight_rule::Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
+    );
     section.push("identity", is_geometry_identity(&params).to_string());
     for (name, leaf) in leaves_of("", &params) {
         section.push(name, leaf.to_string());

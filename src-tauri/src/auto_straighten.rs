@@ -228,9 +228,14 @@ fn detect_rotation(gray: &GrayImage) -> Option<f64> {
     (rotation.abs() <= MAX_ROTATION_DEGREES).then_some(rotation)
 }
 
-fn rotation_for_image(image: &DynamicImage, is_raw: bool, adjustments: &Value) -> Option<f64> {
+fn rotation_for_image(
+    image: &DynamicImage,
+    is_raw: bool,
+    adjustments: &Value,
+    rule: crate::mods::highlight_rule::Rule,
+) -> Option<f64> {
     let proxy = downscale_f32_image(image, ANALYSIS_MAX_DIM, ANALYSIS_MAX_DIM);
-    let warped = build_full_warped_image(&proxy, is_raw, adjustments);
+    let warped = build_full_warped_image(&proxy, is_raw, adjustments, rule);
     let oriented = apply_orientation_and_flip(warped, adjustments);
     detect_rotation(&oriented.to_luma8()).map(|rotation| (rotation * 10.0).round() / 10.0)
 }
@@ -327,7 +332,12 @@ fn crop_for_rotation(
 }
 
 pub fn straighten_adjustments(image: &DynamicImage, source_path: &str, adjustments: &mut Value) {
-    let Some(rotation) = rotation_for_image(image, is_raw_file(source_path), adjustments) else {
+    let Some(rotation) = rotation_for_image(
+        image,
+        is_raw_file(source_path),
+        adjustments,
+        crate::mods::highlight_rule::rule_for(Some(source_path)),
+    ) else {
         return;
     };
 
@@ -362,12 +372,13 @@ pub fn calculate_auto_straighten(
     js_adjustments: Value,
     state: tauri::State<AppState>,
 ) -> Result<Option<f64>, String> {
-    let (image, is_raw) = {
+    let (image, is_raw, path) = {
         let guard = state.original_image.lock().unwrap();
         let loaded = guard
             .as_ref()
             .ok_or("No image loaded for auto straighten")?;
-        (loaded.image.clone(), loaded.is_raw)
+        (loaded.image.clone(), loaded.is_raw, loaded.path.clone())
     };
-    Ok(rotation_for_image(&image, is_raw, &js_adjustments))
+    let rule = crate::mods::highlight_rule::rule_for(Some(&path)); // Argentum: the rule of the photo's edit
+    Ok(rotation_for_image(&image, is_raw, &js_adjustments, rule))
 }

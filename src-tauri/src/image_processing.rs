@@ -22,6 +22,9 @@ pub use crate::gpu_processing::{
     process_and_get_dynamic_image_with_analytics,
 };
 use crate::{AppState, mask_generation::MaskDefinition};
+use crate::mods::highlight_rule::Rule;
+use crate::mods::lens_auto_crop;
+use crate::mods::lens_radial::Radial;
 use crate::mods::{raw_tone, sharpen};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 
@@ -275,6 +278,10 @@ pub struct GeometryParams {
     /// numbers while it is on. See mods/lens_builtin.rs.
     #[serde(skip)]
     pub lens_builtin: Option<crate::mods::lens_builtin::Builtin>,
+    /// Argentum: the lens geometry the photo's edit renders with
+    /// (mods/lens_radial.rs).
+    #[serde(skip)]
+    pub lens_geometry: crate::mods::lens_radial::LensGeometry,
 }
 
 impl Default for GeometryParams {
@@ -310,6 +317,7 @@ impl Default for GeometryParams {
             guided_lines: Vec::new(),
             guided_perspective_enabled: false,
             lens_builtin: None,
+            lens_geometry: Default::default(),
         }
     }
 }
@@ -321,7 +329,11 @@ fn lens_term(lens_params: Option<&serde_json::Map<String, serde_json::Value>>, k
         .unwrap_or(0.0) as f32
 }
 
-pub fn get_geometry_params_from_json(adjustments: &serde_json::Value) -> GeometryParams {
+/// The geometry of `adjustments`, an edit under `rule` (the photo's, mods/highlight_rule.rs).
+pub fn get_geometry_params_from_json(
+    adjustments: &serde_json::Value,
+    rule: crate::mods::highlight_rule::Rule,
+) -> GeometryParams {
     // Argentum: the camera's own correction and lensfun's profile, one per
     // part, so nothing is corrected twice (mods/lens_builtin.rs).
     let (lens_builtin, lens_params) = crate::mods::lens_builtin::with_lensfun(adjustments);
@@ -397,6 +409,7 @@ pub fn get_geometry_params_from_json(adjustments: &serde_json::Value) -> Geometr
         guided_lines,
         guided_perspective_enabled,
         lens_builtin,
+        lens_geometry: crate::mods::lens_radial::LensGeometry::of(rule),
     }
 }
 
@@ -758,117 +771,6 @@ fn interpolate_pixel_with_tca(
     pixel_out[2] = sample_channel(bx, by, 2);
 }
 
-fn solve_generic_distortion_inv(r_target: f64, k_scaled: f64) -> f64 {
-    if k_scaled.abs() < 1e-9 {
-        return r_target;
-    }
-
-    let mut r = r_target;
-    for _ in 0..10 {
-        let r2 = r * r;
-        let val = k_scaled * r2 * r + r - r_target;
-        let slope = 3.0 * k_scaled * r2 + 1.0;
-
-        if slope.abs() < 1e-9 {
-            break;
-        }
-        let delta = val / slope;
-        r -= delta;
-        if delta.abs() < 1e-6 {
-            break;
-        }
-    }
-    r
-}
-
-fn compute_lens_auto_crop_scale(params: &GeometryParams, width: f32, height: f32) -> f64 {
-    let cx = (width / 2.0) as f64;
-    let cy = (height / 2.0) as f64;
-    let half_diagonal = (cx * cx + cy * cy).sqrt();
-    let max_radius_sq_inv = 1.0 / (cx * cx + cy * cy);
-
-    let lk1 = params.lens_dist_k1 as f64;
-    let lk2 = params.lens_dist_k2 as f64;
-    let lk3 = params.lens_dist_k3 as f64;
-    let lens_dist_amt = (params.lens_distortion_amount as f64) * crate::mods::lens_units::GAIN;
-
-    let k_distortion = (params.distortion as f64 / 100.0) * 2.5;
-
-    let has_lens_correction = params.lens_distortion_enabled
-        && (lk1.abs() > 1e-6 || lk2.abs() > 1e-6 || lk3.abs() > 1e-6);
-    let is_ptlens = params.lens_model == 1;
-
-    let sample_points: [(f64, f64); 8] = [
-        (cx, 0.0),
-        (cx, height as f64),
-        (0.0, cy),
-        (width as f64, cy),
-        (0.0, 0.0),
-        (width as f64, 0.0),
-        (0.0, height as f64),
-        (width as f64, height as f64),
-    ];
-
-    let mut max_scale: f64 = 1.0;
-
-    for &(px, py) in &sample_points {
-        let dx = px - cx;
-        let dy = py - cy;
-        let ru = (dx * dx + dy * dy).sqrt();
-        if ru < 1e-6 {
-            continue;
-        }
-
-        let mut mapped_dx = dx;
-        let mut mapped_dy = dy;
-
-        if has_lens_correction {
-            let ru_norm = ru / half_diagonal;
-            let ru_norm2 = ru_norm * ru_norm;
-
-            let rd_norm = if is_ptlens {
-                let a = lk1;
-                let b = lk2;
-                let c = lk3;
-                let d = 1.0 - a - b - c;
-                ru_norm * (a * ru_norm2 * ru_norm + b * ru_norm2 + c * ru_norm + d)
-            } else {
-                ru_norm
-                    * (1.0
-                        + lk1 * ru_norm2
-                        + lk2 * (ru_norm2 * ru_norm2)
-                        + lk3 * (ru_norm2 * ru_norm2 * ru_norm2))
-            };
-
-            let effective_r_norm = ru_norm + (rd_norm - ru_norm) * lens_dist_amt;
-            let scale = effective_r_norm / ru_norm;
-
-            mapped_dx *= scale;
-            mapped_dy *= scale;
-        }
-
-        if k_distortion.abs() > 1e-5 {
-            let r2_norm = (mapped_dx * mapped_dx + mapped_dy * mapped_dy) * max_radius_sq_inv;
-            let f = 1.0 + k_distortion * r2_norm;
-            mapped_dx *= f;
-            mapped_dy *= f;
-        }
-
-        let mapped_ru = (mapped_dx * mapped_dx + mapped_dy * mapped_dy).sqrt();
-        let scale = mapped_ru / ru;
-
-        if scale > max_scale {
-            max_scale = scale;
-        }
-    }
-
-    if max_scale > 1.0 {
-        max_scale * 1.002
-    } else {
-        max_scale
-    }
-}
-
 pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> DynamicImage {
     // RapidRAW 346a49ea: src-tauri/src/image_processing.rs. An RGB image is
     // read in place, not copied.
@@ -893,24 +795,10 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
     let step_vec_y = NaVector3::new(inv[(0, 1)], inv[(1, 1)], inv[(2, 1)]);
     let origin_vec = NaVector3::new(inv[(0, 2)], inv[(1, 2)], inv[(2, 2)]);
 
-    let max_radius_sq_inv = 1.0 / ((cx * cx + cy * cy) as f64);
     let hd = half_diagonal;
-
-    let k_distortion = (params.distortion as f64 / 100.0) * 2.5;
-    let lk1 = params.lens_dist_k1 as f64;
-    let lk2 = params.lens_dist_k2 as f64;
-    let lk3 = params.lens_dist_k3 as f64;
-    let lens_dist_amt = (params.lens_distortion_amount as f64) * crate::mods::lens_units::GAIN;
-
-    let has_lens_correction = params.lens_distortion_enabled
-        && (lk1.abs() > 1e-6 || lk2.abs() > 1e-6 || lk3.abs() > 1e-6);
-    let is_ptlens = params.lens_model == 1;
-
-    let auto_crop_scale = if has_lens_correction || k_distortion.abs() > 1e-5 {
-        compute_lens_auto_crop_scale(&params, width as f32, height as f32) as f32
-    } else {
-        1.0
-    };
+    // Argentum: the profile's distortion and the Distortion slider (mods/lens_radial.rs).
+    let radial = Radial::new(&params, hd, 1.0 / ((cx * cx + cy * cy) as f64));
+    let auto_crop_scale = lens_auto_crop::scale(&params, width as f32, height as f32) as f32;
 
     let vr = if (params.tca_vr - 1.0).abs() > 1e-5 {
         params.tca_vr + (1.0 - params.tca_vr) * (1.0 - params.lens_tca_amount)
@@ -988,35 +876,11 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
                         src_y = cy + (src_y - cy) / auto_crop_scale;
                     }
 
-                    if has_lens_correction {
-                        let dx = (src_x - cx) as f64;
-                        let dy = (src_y - cy) as f64;
-                        let ru = (dx * dx + dy * dy).sqrt();
-
-                        if ru > 1e-6 {
-                            let ru_norm = ru / hd;
-                            let ru_norm2 = ru_norm * ru_norm;
-
-                            let rd_norm = if is_ptlens {
-                                let a = lk1;
-                                let b = lk2;
-                                let c = lk3;
-                                let d = 1.0 - a - b - c;
-                                ru_norm * (a * ru_norm2 * ru_norm + b * ru_norm2 + c * ru_norm + d)
-                            } else {
-                                ru_norm
-                                    * (1.0
-                                        + lk1 * ru_norm2
-                                        + lk2 * (ru_norm2 * ru_norm2)
-                                        + lk3 * (ru_norm2 * ru_norm2 * ru_norm2))
-                            };
-
-                            let effective_r_norm = ru_norm + (rd_norm - ru_norm) * lens_dist_amt;
-                            let scale = effective_r_norm / ru_norm;
-
-                            src_x = cx + (dx * scale) as f32;
-                            src_y = cy + (dy * scale) as f32;
-                        }
+                    let dx = (src_x - cx) as f64;
+                    let dy = (src_y - cy) as f64;
+                    if let Some(scale) = radial.lens_scale(dx, dy) {
+                        src_x = cx + (dx * scale) as f32;
+                        src_y = cy + (dy * scale) as f32;
                     }
 
                     // Argentum: built-in distortion, and red and blue's scale against green.
@@ -1028,12 +892,10 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
                         builtin_vr_vb = (s[0] / s[1], s[2] / s[1]);
                     }
 
-                    if k_distortion.abs() > 1e-5 {
+                    if radial.has_user() {
                         let dx = (src_x - cx) as f64;
                         let dy = (src_y - cy) as f64;
-                        let r2_norm = (dx * dx + dy * dy) * max_radius_sq_inv;
-                        let f = 1.0 + k_distortion * r2_norm;
-
+                        let f = radial.user_scale(dx, dy);
                         src_x = cx + (dx * f) as f32;
                         src_y = cy + (dy * f) as f32;
                     }
@@ -1109,24 +971,9 @@ pub fn unwarp_image_geometry(warped_image: &DynamicImage, params: GeometryParams
 
     let (forward_transform, cx, cy, half_diagonal) =
         build_transform_matrices(&params, width as f32, height as f32);
-    let max_radius_sq_inv = 1.0 / ((cx * cx + cy * cy) as f64);
-    let hd = half_diagonal;
-
-    let k_distortion = (params.distortion as f64 / 100.0) * 2.5;
-    let lk1 = params.lens_dist_k1 as f64;
-    let lk2 = params.lens_dist_k2 as f64;
-    let lk3 = params.lens_dist_k3 as f64;
-    let lens_dist_amt = (params.lens_distortion_amount as f64) * crate::mods::lens_units::GAIN;
-
-    let has_lens_correction = params.lens_distortion_enabled
-        && (lk1.abs() > 1e-6 || lk2.abs() > 1e-6 || lk3.abs() > 1e-6);
-    let is_ptlens = params.lens_model == 1;
-
-    let auto_crop_scale = if has_lens_correction || k_distortion.abs() > 1e-5 {
-        compute_lens_auto_crop_scale(&params, width as f32, height as f32) as f32
-    } else {
-        1.0
-    };
+    // Argentum: the profile's distortion and the Distortion slider (mods/lens_radial.rs).
+    let radial = Radial::new(&params, half_diagonal, 1.0 / ((cx * cx + cy * cy) as f64));
+    let auto_crop_scale = lens_auto_crop::scale(&params, width as f32, height as f32) as f32;
 
     // Argentum: the camera's built-in correction, undone (mods/lens_builtin.rs).
     let builtin = params
@@ -1149,19 +996,11 @@ pub fn unwarp_image_geometry(warped_image: &DynamicImage, params: GeometryParams
                 let mut current_x = x_f;
                 let mut current_y = y_f;
 
-                if k_distortion.abs() > 1e-5 {
-                    let dx = (current_x - cx) as f64;
-                    let dy = (current_y - cy) as f64;
-                    let r_distorted = (dx * dx + dy * dy).sqrt();
-
-                    if r_distorted > 1e-6 {
-                        let k_effective = k_distortion * max_radius_sq_inv;
-                        let r_straight = solve_generic_distortion_inv(r_distorted, k_effective);
-
-                        let scale = r_straight / r_distorted;
-                        current_x = cx + (dx * scale) as f32;
-                        current_y = cy + (dy * scale) as f32;
-                    }
+                let dx = (current_x - cx) as f64;
+                let dy = (current_y - cy) as f64;
+                if let Some(scale) = radial.user_unscale(dx, dy) {
+                    current_x = cx + (dx * scale) as f32;
+                    current_y = cy + (dy * scale) as f32;
                 }
 
                 // Argentum: the camera's correction is undone before lensfun's,
@@ -1172,61 +1011,11 @@ pub fn unwarp_image_geometry(warped_image: &DynamicImage, params: GeometryParams
                     current_y = cy + dy;
                 }
 
-                if has_lens_correction {
-                    let dx = (current_x - cx) as f64;
-                    let dy = (current_y - cy) as f64;
-                    let rd = (dx * dx + dy * dy).sqrt();
-
-                    if rd > 1e-6 {
-                        let mut ru = rd;
-
-                        for _ in 0..8 {
-                            let ru_norm = ru / hd;
-                            let ru_norm2 = ru_norm * ru_norm;
-
-                            let (f_val, f_prime) = if is_ptlens {
-                                let a = lk1;
-                                let b = lk2;
-                                let c = lk3;
-                                let d = 1.0 - a - b - c;
-                                let poly = a * ru_norm2 * ru_norm + b * ru_norm2 + c * ru_norm + d;
-
-                                let val = ru * poly;
-                                let prime = 4.0 * a * ru_norm2 * ru_norm
-                                    + 3.0 * b * ru_norm2
-                                    + 2.0 * c * ru_norm
-                                    + d;
-                                (val, prime)
-                            } else {
-                                let poly = 1.0
-                                    + lk1 * ru_norm2
-                                    + lk2 * (ru_norm2 * ru_norm2)
-                                    + lk3 * (ru_norm2 * ru_norm2 * ru_norm2);
-                                let val = ru * poly;
-                                let poly_prime = 2.0 * lk1 * ru_norm
-                                    + 4.0 * lk2 * ru_norm2 * ru_norm
-                                    + 6.0 * lk3 * (ru_norm2 * ru_norm2) * ru_norm;
-                                let prime = poly + ru_norm * poly_prime;
-                                (val, prime)
-                            };
-
-                            let g_val = ru + (f_val - ru) * lens_dist_amt - rd;
-                            let g_prime = 1.0 + (f_prime - 1.0) * lens_dist_amt;
-
-                            if g_prime.abs() < 1e-7 {
-                                break;
-                            }
-                            let delta = g_val / g_prime;
-                            ru -= delta;
-                            if delta.abs() < 1e-4 {
-                                break;
-                            }
-                        }
-
-                        let scale = ru / rd;
-                        current_x = cx + (dx * scale) as f32;
-                        current_y = cy + (dy * scale) as f32;
-                    }
+                let dx = (current_x - cx) as f64;
+                let dy = (current_y - cy) as f64;
+                if let Some(scale) = radial.lens_unscale(dx, dy) {
+                    current_x = cx + (dx * scale) as f32;
+                    current_y = cy + (dy * scale) as f32;
                 }
 
                 if auto_crop_scale > 1.0 {
@@ -1254,6 +1043,7 @@ pub fn unwarp_image_geometry(warped_image: &DynamicImage, params: GeometryParams
 pub fn inverse_transform_mask(
     mask: image::GrayImage,
     adjustments: &serde_json::Value,
+    rule: Rule,
 ) -> image::GrayImage {
     let rotation_degrees = adjustments
         .get("rotation")
@@ -1284,7 +1074,7 @@ pub fn inverse_transform_mask(
     let inverse_steps = (4 - (steps % 4)) % 4;
     let unrotated_coarse = apply_coarse_rotation(flipped, inverse_steps).into_owned();
 
-    let unwarped = apply_unwarp_geometry(unrotated_coarse, adjustments).into_owned();
+    let unwarped = apply_unwarp_geometry(unrotated_coarse, adjustments, rule).into_owned();
 
     unwarped.into_luma8()
 }
@@ -1295,6 +1085,7 @@ pub fn inverse_transform_point(
     mut curr_w: f64,
     mut curr_h: f64,
     adjustments: &serde_json::Value,
+    rule: Rule,
 ) -> (f64, f64) {
     let rotation_degrees = adjustments
         .get("rotation")
@@ -1341,7 +1132,7 @@ pub fn inverse_transform_point(
         std::mem::swap(&mut curr_w, &mut curr_h);
     }
 
-    let params = get_geometry_params_from_json(adjustments);
+    let params = get_geometry_params_from_json(adjustments, rule);
     let width = curr_w as f32;
     let height = curr_h as f32;
 
@@ -1358,56 +1149,18 @@ pub fn inverse_transform_point(
         let mut src_x = (vec.x as f64) * inv_z;
         let mut src_y = (vec.y as f64) * inv_z;
 
-        let k_distortion = (params.distortion as f64 / 100.0) * 2.5;
-        let lk1 = params.lens_dist_k1 as f64;
-        let lk2 = params.lens_dist_k2 as f64;
-        let lk3 = params.lens_dist_k3 as f64;
-        let lens_dist_amt = (params.lens_distortion_amount as f64) * crate::mods::lens_units::GAIN;
-
-        let has_lens_correction = params.lens_distortion_enabled
-            && (lk1.abs() > 1e-6 || lk2.abs() > 1e-6 || lk3.abs() > 1e-6);
-        let is_ptlens = params.lens_model == 1;
-
-        let auto_crop_scale = if has_lens_correction || k_distortion.abs() > 1e-5 {
-            compute_lens_auto_crop_scale(&params, width, height)
-        } else {
-            1.0
-        };
+        // Argentum: the profile's distortion and the Distortion slider (mods/lens_radial.rs).
+        let radial = Radial::new(&params, hd, 1.0 / (cx * cx + cy * cy));
+        let auto_crop_scale = lens_auto_crop::scale(&params, width, height);
 
         if auto_crop_scale > 1.0 {
             src_x = cx + (src_x - cx) / auto_crop_scale;
             src_y = cy + (src_y - cy) / auto_crop_scale;
         }
 
-        if has_lens_correction {
-            let dx = src_x - cx;
-            let dy = src_y - cy;
-            let ru = (dx * dx + dy * dy).sqrt();
-
-            if ru > 1e-6 {
-                let ru_norm = ru / hd;
-                let ru_norm2 = ru_norm * ru_norm;
-
-                let rd_norm = if is_ptlens {
-                    let a = lk1;
-                    let b = lk2;
-                    let c = lk3;
-                    let d = 1.0 - a - b - c;
-                    ru_norm * (a * ru_norm2 * ru_norm + b * ru_norm2 + c * ru_norm + d)
-                } else {
-                    ru_norm
-                        * (1.0
-                            + lk1 * ru_norm2
-                            + lk2 * (ru_norm2 * ru_norm2)
-                            + lk3 * (ru_norm2 * ru_norm2 * ru_norm2))
-                };
-
-                let effective_r_norm = ru_norm + (rd_norm - ru_norm) * lens_dist_amt;
-                let scale = effective_r_norm / ru_norm;
-
-                src_x = cx + (dx * scale);
-                src_y = cy + (dy * scale);
-            }
+        if let Some(scale) = radial.lens_scale(src_x - cx, src_y - cy) {
+            src_x = cx + ((src_x - cx) * scale);
+            src_y = cy + ((src_y - cy) * scale);
         }
 
         // Argentum: the camera's built-in correction (mods/lens_builtin.rs).
@@ -1419,13 +1172,10 @@ pub fn inverse_transform_point(
             src_y = cy + dy as f64;
         }
 
-        if k_distortion.abs() > 1e-5 {
-            let max_radius_sq_inv = 1.0 / (cx * cx + cy * cy);
+        if radial.has_user() {
             let dx = src_x - cx;
             let dy = src_y - cy;
-            let r2_norm = (dx * dx + dy * dy) * max_radius_sq_inv;
-            let f = 1.0 + k_distortion * r2_norm;
-
+            let f = radial.user_scale(dx, dy);
             src_x = cx + (dx * f);
             src_y = cy + (dy * f);
         }
@@ -1496,9 +1246,10 @@ pub fn apply_orientation(image: DynamicImage, orientation: Orientation) -> Dynam
 pub fn apply_geometry_warp<'a>(
     image: impl IntoCowImage<'a>,
     adjustments: &serde_json::Value,
+    rule: Rule,
 ) -> Cow<'a, DynamicImage> {
     let image = image.into_cow();
-    let params = get_geometry_params_from_json(adjustments);
+    let params = get_geometry_params_from_json(adjustments, rule);
     if !is_geometry_identity(&params) {
         Cow::Owned(warp_image_geometry(image.as_ref(), params))
     } else {
@@ -1509,9 +1260,10 @@ pub fn apply_geometry_warp<'a>(
 pub fn apply_unwarp_geometry<'a>(
     image: impl IntoCowImage<'a>,
     adjustments: &serde_json::Value,
+    rule: Rule,
 ) -> Cow<'a, DynamicImage> {
     let image = image.into_cow();
-    let params = get_geometry_params_from_json(adjustments);
+    let params = get_geometry_params_from_json(adjustments, rule);
     if !is_geometry_identity(&params) {
         Cow::Owned(unwarp_image_geometry(image.as_ref(), params))
     } else {
@@ -2417,7 +2169,8 @@ pub fn is_image_edited(
         return true;
     }
 
-    let geo = get_geometry_params_from_json(adj);
+    // Whether the geometry moves anything does not depend on the rule.
+    let geo = get_geometry_params_from_json(adj, Rule::LATEST);
     if !is_geometry_identity(&geo) {
         return true;
     }
@@ -4126,12 +3879,13 @@ mod tests {
     /// keeps the panel's own switches as they are, for when it opens again.
     #[test]
     fn the_lens_correction_eye_closed_switches_every_part_off() {
-        let open = get_geometry_params_from_json(&serde_json::json!({}));
+        let open = get_geometry_params_from_json(&serde_json::json!({}), Rule::LATEST);
         assert!(
             open.lens_distortion_enabled && open.lens_tca_enabled && open.lens_vignette_enabled
         );
         let closed = get_geometry_params_from_json(
             &serde_json::json!({ "sectionVisibility": { "lens": false } }),
+            Rule::LATEST,
         );
         assert!(!closed.lens_distortion_enabled);
         assert!(!closed.lens_tca_enabled);

@@ -633,7 +633,14 @@ mod tests {
         let adjustments = json!({ "rotation": 10.0 });
         let (w, h) = (6000.0, 4000.0);
         let to_raw = |x: f64, y: f64| {
-            crate::image_processing::inverse_transform_point(x, y, w, h, &adjustments)
+            crate::image_processing::inverse_transform_point(
+                x,
+                y,
+                w,
+                h,
+                &adjustments,
+                crate::mods::highlight_rule::Rule::LATEST,
+            )
         };
         let brushed = (1000.0, 800.0);
         let target = to_raw(brushed.0, brushed.1);
@@ -657,7 +664,14 @@ mod tests {
     fn a_mirrored_photo_twirls_the_way_it_is_brushed() {
         let adjustments = json!({ "flipHorizontal": true });
         let to_raw = |x: f64, y: f64| {
-            crate::image_processing::inverse_transform_point(x, y, 400.0, 300.0, &adjustments)
+            crate::image_processing::inverse_transform_point(
+                x,
+                y,
+                400.0,
+                300.0,
+                &adjustments,
+                crate::mods::highlight_rule::Rule::LATEST,
+            )
         };
         let layer = liquify_layer("twirl", json!([line(&[(100.0, 100.0)], 40.0)]));
         let strokes = liquify_strokes(std::slice::from_ref(&layer), to_raw);

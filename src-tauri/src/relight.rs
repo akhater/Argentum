@@ -285,6 +285,7 @@ fn build_shadow_map(
 pub fn apply_relight<'a>(
     image: Cow<'a, DynamicImage>,
     adjustments: &serde_json::Value,
+    rule: crate::mods::highlight_rule::Rule,
 ) -> Cow<'a, DynamicImage> {
     if !crate::image_processing::is_effect_enabled(adjustments, "relight", "relightEnabled") {
         return image;
@@ -389,7 +390,7 @@ pub fn apply_relight<'a>(
 
     let cache_key = {
         let mut hasher = DefaultHasher::new();
-        crate::effect_maps::effect_map_key(normal_b64, adjustments).hash(&mut hasher);
+        crate::effect_maps::effect_map_key(normal_b64, adjustments, rule).hash(&mut hasher);
         (w, h).hash(&mut hasher);
         let raw = out.as_raw();
         for value in raw.iter().step_by((raw.len() / 4096).max(1)) {
@@ -408,7 +409,7 @@ pub fn apply_relight<'a>(
     let mut cache = match cached {
         Some(cache) => cache,
         None => {
-            let normal_map = match crate::effect_maps::resolve_rgba_map(normal_b64, adjustments) {
+            let normal_map = match crate::effect_maps::resolve_rgba_map(normal_b64, adjustments, rule) {
                 Some(map) => map,
                 None => return Cow::Owned(DynamicImage::ImageRgb32F(out)),
             };

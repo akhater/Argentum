@@ -1472,8 +1472,9 @@ pub fn build_full_warped_image<'a>(
     base_image: &'a DynamicImage,
     is_raw: bool,
     adjustments: &serde_json::Value,
+    rule: crate::mods::highlight_rule::Rule,
 ) -> Cow<'a, DynamicImage> {
-    apply_geometry_warp(build_full_source_image(base_image, is_raw), adjustments)
+    apply_geometry_warp(build_full_source_image(base_image, is_raw), adjustments, rule)
 }
 
 pub fn build_warped_image_for_masks<'a>(
@@ -1481,9 +1482,10 @@ pub fn build_warped_image_for_masks<'a>(
     is_raw: bool,
     adjustments: &serde_json::Value,
     masks: &[MaskDefinition],
+    rule: crate::mods::highlight_rule::Rule,
 ) -> Option<Cow<'a, DynamicImage>> {
     if masks.iter().any(|m| m.requires_warped_image()) {
-        Some(build_full_warped_image(base_image, is_raw, adjustments))
+        Some(build_full_warped_image(base_image, is_raw, adjustments, rule))
     } else {
         None
     }

@@ -110,6 +110,9 @@ mod icc_input_measure;
 pub mod input_stage;
 pub mod jpeg_exif_fit;
 pub mod jxl_export;
+pub mod lens_auto_crop;
+#[cfg(test)]
+mod lens_auto_crop_measure;
 pub mod lens_builtin;
 pub mod lens_crop;
 pub mod lens_db;
@@ -120,6 +123,7 @@ pub mod lens_interp;
 pub mod lens_match;
 pub mod lens_name;
 pub mod lens_names;
+pub mod lens_radial;
 mod lens_reference;
 pub mod lens_shot;
 pub mod lens_units;
