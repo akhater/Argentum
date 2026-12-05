@@ -97,12 +97,41 @@ pub fn flush_all_dirty_caches() {
     drop(state);
 
     for (path, map) in to_write {
-        if let Ok(json) = serde_json::to_string(&map) {
-            let tmp_path = path.with_extension("tmp");
-            if std::fs::write(&tmp_path, json).is_ok() {
-                let _ = std::fs::rename(tmp_path, path);
-            }
-        }
+        write_cache_file(&path, &map);
+    }
+}
+
+/// A folder's EXIF cache, whole or not at all. Only a cache (rebuilt from the
+/// photos), so a failure is logged and the flush goes on.
+// RapidRAW 922fb901: src-tauri/src/exif_processing.rs (flush_all_dirty_caches)
+fn write_cache_file(path: &Path, map: &HashMap<String, CachedExifEntry>) {
+    let written = serde_json::to_string(map)
+        .map_err(std::io::Error::other)
+        .and_then(|json| crate::mods::atomic_write::write_atomic(path, json));
+    if let Err(e) = written {
+        log::warn!("Could not write the EXIF cache {}: {}", path.display(), e);
+    }
+}
+
+#[cfg(test)]
+mod cache_file_tests {
+    /// A folder's EXIF cache that cannot be replaced is left as it was, with
+    /// no temporary file beside it.
+    #[test]
+    fn a_cache_file_that_cannot_be_replaced_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder where the cache file goes: it can never be replaced.
+        let cache = dir.path().join("folder.json");
+        std::fs::create_dir(&cache).unwrap();
+        std::fs::write(cache.join("inside"), "x").unwrap();
+
+        super::write_cache_file(&cache, &std::collections::HashMap::new());
+
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, vec![std::ffi::OsString::from("folder.json")]);
     }
 }
 
