@@ -17,6 +17,7 @@ import { selectInGrid } from '../argentum/photoStep';
 import { useFocusPoints } from '../argentum/focusSwitch';
 import { ignoreKeyRepeat } from '../argentum/keyRepeat';
 import { typingInto } from '../argentum/typingInto';
+import { deleteRemovesMask } from '../argentum/keyOwner';
 import { useMaskOverlay } from '../argentum/maskOverlay';
 import {
   fitZoomPercent,
@@ -186,7 +187,9 @@ export const useKeyboardShortcuts = ({
         },
       },
       delete_selected: {
-        shouldFire: (s: any) => !s.editor.activeMaskContainerId && !s.editor.activeAiPatchContainerId,
+        // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts. In the Library, Delete is the selected files',
+        // even when the last photo opened still has a mask selected.
+        shouldFire: (s: any) => !deleteRemovesMask(s.ui.activeView, s.editor),
         execute: (e: any) => {
           e.preventDefault();
           handleDeleteSelected();
@@ -600,7 +603,8 @@ export const useKeyboardShortcuts = ({
         id: 'delete_mask',
         match: (e: KeyboardEvent, s: any) => {
           const isDeleteKey = s.settings.osPlatform === 'macos' ? e.code === 'Backspace' : e.code === 'Delete';
-          return isDeleteKey && (!!s.editor.activeMaskContainerId || !!s.editor.activeAiPatchContainerId);
+          // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts (the mask Delete is the editor's only)
+          return isDeleteKey && deleteRemovesMask(s.ui.activeView, s.editor);
         },
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
