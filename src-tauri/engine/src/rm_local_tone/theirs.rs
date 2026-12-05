@@ -1,6 +1,7 @@
 //! RAWmakase's own tests of Shadows and Highlights, run on this copy.
 //!
-//! RAWmakase v0.11.0 (9f6a5033, MIT): the Shadows and Highlights tests of
+//! RAWmakase v0.12.0 (0170c9c9, MIT; the same as at v0.11.0, 9f6a5033): the Shadows
+//! and Highlights tests of
 //! `crates/rawmakase-engine/src/develop/local_tone.rs` (on `LocalToneMap`) and of
 //! `tests/color/scene_probes.rs` (on their whole scene tone stage), with their scenes,
 //! thresholds and Camera Raw 18.7 references as written there. The references of
@@ -23,7 +24,7 @@ use super::*;
 
 /// A map of the photo at its own size: rendered false, no Exposure.
 fn tone(lum: &[f32], w: usize, h: usize) -> LocalTone {
-    LocalTone::new(lum, w, h, false, 0.)
+    LocalTone::new(lum, w, h, false, 0., Fit::LATEST)
 }
 
 /// Their box reduction of a full-resolution scene onto a `mw` × `mh` map, `scale`

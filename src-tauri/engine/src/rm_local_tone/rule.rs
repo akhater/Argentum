@@ -3,20 +3,22 @@
 //! how textured the photo is there, read by small networks fitted to Camera Raw 18.7
 //! (RAWmakase's measurements on flat-patch mosaics and linear-profile photos).
 //!
-//! RAWmakase v0.11.0 (9f6a5033), `crates/rawmakase-engine/src/develop/local_tone_rule.rs`
+//! RAWmakase v0.12.0 (0170c9c9; the same as at v0.11.0, 9f6a5033),
+//! `crates/rawmakase-engine/src/develop/local_tone_rule.rs`
 //! as written there (global rule a18f09cd and its refits through f317e3ba; `G_pix(l)`
 //! and the local Laplacian base c57b4d1f; Pair interaction 79738a3f), with `Curve`
 //! and `Curve::eval` from `local_tone.rs`. Left out: the developer's rule dump.
 //!
 //! Positive Shadows and negative Highlights are the mean of four networks
-//! (`data_first.rs`); negative Shadows and positive Highlights of a second four
+//! (`data_first.rs`, or v0.11.0's `data_first_v0_11.rs` for the edits that keep it:
+//! [`Fit`]); negative Shadows and positive Highlights of a second four
 //! (`data_ext.rs`), which also read the level and the photo's top, median and mean.
 //! Each is evaluated once per photo at [`LEVELS`] base levels, which gives a [`Curve`]
 //! the per-pixel code and the GPU read alike. With both sliders set, each curve is
 //! blended toward a uniform gain at its extreme ([`Pair`], `data_pair.rs`).
 
 use super::data_ext as ext;
-use super::data_first::{B1, B2, B3, FEATURES, MU, PB1, PB2, PB3, PW1, PW2, PW3, SD, W1, W2, W3};
+use super::data_first::{FEATURES, HIDDEN, MEMBERS};
 use super::data_pair as pair;
 use super::map::blur;
 
@@ -37,6 +39,87 @@ impl Curve {
         let f = ((base - self.lo) / (self.hi - self.lo) * 48. - 0.5).clamp(0., 47.);
         let i = (f as usize).min(46);
         self.table[i] + (self.table[i + 1] - self.table[i]) * (f - i as f32)
+    }
+}
+
+/// Which fit of the first ensemble (positive Shadows, negative Highlights) a photo
+/// reads. RAWmakase refits it on new measurements; an edit keeps the fit it was made
+/// with, so it looks the same after the refit as before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Fit {
+    /// RAWmakase v0.11.0's (`data_first_v0_11.rs`): Shadows and Highlights as first
+    /// ported.
+    V0_11,
+    /// RAWmakase v0.12.0's (`data_first.rs`, 01ba9a5d): refitted on synthetic scenes
+    /// without a flat clipped maximum and with a camera's white balance, which ends
+    /// Highlights −100 darkening bright and clipped skies 0.2–0.7 EV more than
+    /// Camera Raw.
+    Skies,
+}
+
+impl Fit {
+    /// The fit of a new edit.
+    pub const LATEST: Fit = Fit::Skies;
+
+    fn first(self) -> &'static First {
+        /// One data file's first ensemble. Both files have the shapes of
+        /// `data_first.rs`: a different shape does not compile.
+        macro_rules! first {
+            ($m:ident) => {
+                First {
+                    mu: &super::$m::MU,
+                    sd: &super::$m::SD,
+                    base: Networks {
+                        w1: &super::$m::W1,
+                        b1: &super::$m::B1,
+                        w2: &super::$m::W2,
+                        b2: &super::$m::B2,
+                        w3: &super::$m::W3,
+                        b3: &super::$m::B3,
+                    },
+                    pix: Networks {
+                        w1: &super::$m::PW1,
+                        b1: &super::$m::PB1,
+                        w2: &super::$m::PW2,
+                        b2: &super::$m::PB2,
+                        w3: &super::$m::PW3,
+                        b3: &super::$m::PB3,
+                    },
+                }
+            };
+        }
+        static V0_11: First = first!(data_first_v0_11);
+        static SKIES: First = first!(data_first);
+        match self {
+            Fit::V0_11 => &V0_11,
+            Fit::Skies => &SKIES,
+        }
+    }
+}
+
+/// The first ensemble of one fit: its inputs' means and deviations, and the networks
+/// of the base level (`G_base`) and of the pixel's own level (`G_pix`).
+struct First {
+    mu: &'static [f32; FEATURES],
+    sd: &'static [f32; FEATURES],
+    base: Networks,
+    pix: Networks,
+}
+
+/// Four networks of two hidden layers: their weights and biases, layer by layer.
+struct Networks {
+    w1: &'static [[[f32; FEATURES]; HIDDEN]; MEMBERS],
+    b1: &'static [[f32; HIDDEN]; MEMBERS],
+    w2: &'static [[[f32; HIDDEN]; HIDDEN]; MEMBERS],
+    b2: &'static [[f32; HIDDEN]; MEMBERS],
+    w3: &'static [[[f32; HIDDEN]; 2]; MEMBERS],
+    b3: &'static [[f32; 2]; MEMBERS],
+}
+
+impl Networks {
+    /// The mean of their two outputs for the standardised inputs `z`.
+    fn mean(&self, z: &[f32; FEATURES]) -> [f32; 2] {
+        ensemble(z, self.w1, self.b1, self.w2, self.b2, self.w3, self.b3)
     }
 }
 
@@ -137,6 +220,8 @@ pub(crate) struct RuleStats {
     rendered: bool,
     /// Exposure (EV) already in the levels, to anchor those trims to the file's levels.
     exposure: f32,
+    /// The first ensemble's fit.
+    first: &'static First,
 }
 
 impl RuleStats {
@@ -148,6 +233,7 @@ impl RuleStats {
         h: usize,
         rendered: bool,
         exposure: f32,
+        fit: Fit,
     ) -> Self {
         let mut order: Vec<u32> = (0..base.len() as u32).collect();
         // Rayon's sorts: the same order as theirs (a stable sort, and equal levels are
@@ -228,6 +314,7 @@ impl RuleStats {
             pix_gains: [[0.; 4]; LEVELS],
             rendered,
             exposure,
+            first: fit.first(),
         };
         // The curves span the base levels too: a small region's level lies outside the
         // blurred histogram's ends, and the rule was fitted at such levels as they are.
@@ -324,7 +411,8 @@ impl RuleStats {
     /// Standardised exposure-invariant inputs of the first ensemble.
     fn features_first_z(&self, x: f32) -> [f32; FEATURES] {
         let f = self.features(x, self.bot);
-        std::array::from_fn(|i| (f[i] - MU[i]) / SD[i])
+        let first = self.first;
+        std::array::from_fn(|i| (f[i] - first.mu[i]) / first.sd[i])
     }
 
     /// Standardised inputs of the second ensemble (`[28 hist, top, q50, mean, x]`),
@@ -351,7 +439,7 @@ impl RuleStats {
     /// Log2 gain at base level `x`, in [`RuleCurve::ALL`]'s order (each ensemble's mean).
     fn gain(&self, x: f32) -> [f32; 4] {
         let z = self.features_first_z(x);
-        let [up, down] = ensemble(&z, &W1, &B1, &W2, &B2, &W3, &B3);
+        let [up, down] = self.first.base.mean(&z);
         let z_ext = self.features_ext_z(x);
         let [shadows_down, highlights_up] = ensemble(
             &z_ext,
@@ -368,7 +456,7 @@ impl RuleStats {
     /// Pixel-level contrast gain `G_pix(l)` at log2 luminance `x`, in [`RuleCurve::ALL`]'s order.
     fn gain_pix(&self, x: f32) -> [f32; 4] {
         let z = self.features_first_z(x);
-        let [up, down] = ensemble(&z, &PW1, &PB1, &PW2, &PB2, &PW3, &PB3);
+        let [up, down] = self.first.pix.mean(&z);
         let z_ext = self.features_ext_z(x);
         let [shadows_down, highlights_up] = ensemble(
             &z_ext,

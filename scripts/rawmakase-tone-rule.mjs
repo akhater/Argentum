@@ -19,6 +19,10 @@
 // a different fit. Their Camera Raw 18.7 fixture for Highlights' clipped spots
 // comes along, for their test of it (rm_local_tone/theirs.rs).
 //
+// A pinned file stays at the release it names, whatever release the others are
+// copied from: an older fit that edits made with it keep (rm_local_tone::Fit).
+// It is still generated and tested like the others.
+//
 // Run:  node scripts/rawmakase-tone-rule.mjs <release tag, or full commit>
 //       e.g. node scripts/rawmakase-tone-rule.mjs v0.11.0
 // Test: node scripts/test-rawmakase-tone-rule.mjs
@@ -38,6 +42,8 @@ export const FILES = [
   { source: `${THEIRS}/local_tone_rule_ext_data.rs`, table: `${OURS}/data_ext.rs` },
   { source: `${THEIRS}/local_tone_rule_pair_data.rs`, table: `${OURS}/data_pair.rs` },
   { source: 'tests/corpus/camera-raw/highlight-spots.json', table: `${OURS}/highlight_spots.json`, bare: true },
+  // The first ensemble as edits made before v0.12.0's Highlights −100 refit (01ba9a5d) keep it.
+  { source: `${THEIRS}/local_tone_rule_data.rs`, table: `${OURS}/data_first_v0_11.rs`, pinned: 'v0.11.0' },
 ];
 
 /** The "// Source:" line: which RAWmakase file, commit and release. */
@@ -96,10 +102,12 @@ async function main(ref) {
   for (const file of FILES) {
     const path = join(root, file.table);
     const before = existsSync(path) ? readFileSync(path, 'utf8') : '';
-    const after = regenerate(file, await fetchSource(file, source.sha), source);
+    const at = file.pinned ? { sha: tags.get(file.pinned), tag: file.pinned } : source;
+    if (!at.sha) throw new Error(`${file.table} is pinned to ${file.pinned}, which RAWmakase has not released`);
+    const after = regenerate(file, await fetchSource(file, at.sha), at);
     writeFileSync(path, after);
     console.log(
-      `  ${file.table}: ${source.tag ?? 'commit'} ${source.sha.slice(0, 8)}${before === after ? ', unchanged' : ', changed'}`,
+      `  ${file.table}: ${at.tag ?? 'commit'} ${at.sha.slice(0, 8)}${before === after ? ', unchanged' : ', changed'}`,
     );
   }
 }

@@ -97,7 +97,10 @@ use std::path::{Path, PathBuf};
 ///     twelve bodies and the Fuji-ish offsets that sit on them
 ///     (`mods/dng_baseline.tsv`, `engine/src/rm_film_looks.tsv`); edits saved
 ///     before keep the older ones (`mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 22;
+/// 23. Photos with no edit yet read Shadows and Highlights with RAWmakase
+///     v0.12.0's refit (`engine/src/rm_local_tone/data_first.rs`, 01ba9a5d);
+///     edits saved before keep v0.11.0's weights (`mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 23;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";

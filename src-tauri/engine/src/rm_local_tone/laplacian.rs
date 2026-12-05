@@ -1,6 +1,7 @@
 //! One channel of a Laplacian pyramid: the 5-tap binomial reduce and expand.
 //!
-//! RAWmakase v0.11.0 (9f6a5033), `crates/rawmakase-engine/src/develop/laplacian.rs`:
+//! RAWmakase v0.12.0 (0170c9c9; the same as at v0.11.0, 9f6a5033),
+//! `crates/rawmakase-engine/src/develop/laplacian.rs`:
 //! `Plane`, `TAPS`, `EVEN`, `ODD`, `mirror`, `Plane::down` and `Plane::up` as
 //! written there (c57b4d1f), less the cancellation their renders check: the base
 //! map is built once per photo and setting, off the slider tick.

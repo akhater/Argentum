@@ -131,6 +131,8 @@ pub mod lens_units;
 pub mod library_path;
 pub mod local_tone;
 #[cfg(test)]
+mod local_tone_refit_measure;
+#[cfg(test)]
 mod look_check;
 pub mod look_grain;
 pub mod look_picks;
