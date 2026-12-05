@@ -2105,6 +2105,10 @@ fn run_app() {
                 );
             }
 
+            // RapidRAW d01150362: src-tauri/src/lib.rs (before the headless branch, so a
+            // command-line export can read a .jxl)
+            jxl_oxide::integration::register_image_decoding_hook();
+
             match launch_req {
                 LaunchRequest::HeadlessExport(session) => {
                     let app_handle_clone = app_handle.clone();
@@ -2132,7 +2136,6 @@ fn run_app() {
             start_analytics_worker(app_handle.clone());
             file_management::start_thumbnail_workers(app_handle.clone());
             file_management::start_metadata_workers(app_handle.clone());
-            jxl_oxide::integration::register_image_decoding_hook();
             mods::startup_marks::mark("workers");
 
             let window_cfg = app.config().app.windows.first().unwrap().clone();

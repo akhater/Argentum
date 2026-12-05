@@ -93,6 +93,21 @@ mod tests {
     use super::*;
     use jxl_encoder::PixelLayout;
 
+    /// A command-line export returns from the app's setup before the editor's
+    /// workers start, so the JPEG XL decoder must be registered before that
+    /// branch, or exporting a .jxl from the command line cannot read it.
+    #[test]
+    fn the_jpeg_xl_decoder_is_registered_before_a_headless_export_starts() {
+        let lib = include_str!("../lib.rs");
+        let registered = lib
+            .find("jxl_oxide::integration::register_image_decoding_hook();")
+            .expect("the hook is registered in run()");
+        let headless = lib
+            .find("LaunchRequest::HeadlessExport(session) =>")
+            .expect("the headless export branch");
+        assert!(registered < headless);
+    }
+
     fn encoded() -> Vec<u8> {
         let rgb: Vec<u8> = (0..16 * 16 * 3).map(|i| (i * 7 % 256) as u8).collect();
         lossless()
