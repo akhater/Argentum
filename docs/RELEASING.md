@@ -51,7 +51,11 @@ A release is a merge commit on `main`, published in this order.
    <tag>`, ahead of every build: a release whose folder or snapshot is missing
    builds no installer.
 3. **Notes.** First `node scripts/changelog.mjs` folds the entries waiting in
-   `changelog.d/` into the version's section of `CHANGELOG.md`. That section, its plain-language line in
+   `changelog.d/` into the section of `CHANGELOG.md` for the version in
+   `src-tauri/Cargo.toml` (set by step 1). When that section does not exist yet,
+   which is the case after every release, it adds `## <version> — <today>` above
+   the previous release first; it refuses to fold when that version is an older
+   heading below a newer one. That section, its plain-language line in
    `src/argentum/releases.ts`, and its rows in `docs/ROADMAP.md` and
    `src/argentum/roadmap.ts` say what actually shipped. Whatever a later PR made
    stale is fixed in a "Release <version>" PR.
