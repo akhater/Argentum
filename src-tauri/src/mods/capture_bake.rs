@@ -51,6 +51,7 @@ pub fn capture(
     // Not a RAW to the engine: the pixels are sRGB-encoded, and is_raw false
     // is what makes the shader and the threshold linearise them first.
     let thresholds = sharpen::thresholds(&params, &dynamic, 0, false);
+    let _gl_turn = crate::mods::gl_turn::take(&context.device);
     // RapidRAW 83c62cb7: in strips (`gpu_upload`), not a whole half-float copy.
     let input = super::gpu_upload::upload(
         &context.device,

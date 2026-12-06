@@ -64,6 +64,11 @@ pub fn apply_window_resize(window: &tauri::Window, size: PhysicalSize<u32>) {
     let state = window.state::<AppState>();
     let busy = || fit_once_free(window.app_handle(), restored);
     let Some((ctx, presented)) = fit_now(&state.gpu_context, display_of, busy, |ctx, display| {
+        // Never waited for here either (mods/gl_turn.rs): busy, it is fitted off this thread.
+        let Some(_gl_turn) = super::gl_turn::try_take(&ctx.device) else {
+            busy();
+            return None;
+        };
         display.as_mut().map(|d| fit_and_render(d, ctx, size))
     }) else {
         return;
@@ -136,6 +141,13 @@ fn fit_once_free(app: &tauri::AppHandle, restored: bool) {
     let app = app.clone();
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
+        // The GPU turn before the display lock `run` waits for (mods/gl_turn.rs).
+        let context = state
+            .gpu_context
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let _gl_turn = context.map(|c| super::gl_turn::take(&c.device));
         WAITING.run(
             &state.gpu_context,
             display_of,
@@ -209,6 +221,7 @@ fn redraw_after_restore(ctx: GpuContext) {
             if is_minimised() {
                 return;
             }
+            let _gl_turn = super::gl_turn::take(&ctx.device); // before the display
             let mut guard = ctx.display.lock().unwrap_or_else(|e| e.into_inner());
             let Some(display) = guard.as_mut() else {
                 return;

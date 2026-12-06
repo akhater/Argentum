@@ -491,6 +491,7 @@ async fn update_wgpu_transform(
     tokio::task::spawn_blocking(move || {
         // Argentum: asked before the lock, as it waits for the UI thread - see mods/ui_thread.rs
         let display_rows = crate::mods::display_monitor::shader_rows_for_main_window();
+        let _gl_turn = crate::mods::gl_turn::take(&context.device); // before the display (mods/gl_turn.rs)
         let mut display_lock = context.display.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(display) = display_lock.as_mut() {
             display.latest_transform.rect = [payload.x, payload.y, payload.width, payload.height];
@@ -742,10 +743,12 @@ fn process_preview_job(
 
     if let Ok(final_processed_image) = final_processed_image_result {
         if use_wgpu_renderer {
+            let gl_turn = crate::mods::gl_turn::take(&context.device);
             let _ = context.device.poll(wgpu::PollType::Wait {
                 submission_index: None,
                 timeout: Some(std::time::Duration::from_millis(500)),
             });
+            drop(gl_turn);
             let _ = app_handle.emit(
                 "wgpu-frame-ready",
                 serde_json::json!({ "path": loaded_image.path }),
@@ -1673,6 +1676,7 @@ async fn generate_preview_for_path(
 const LOG_FILE: &str = "app.log";
 /// A headless export's: it may run beside the open app, and must not empty its log.
 const HEADLESS_LOG_FILE: &str = "headless-export.log";
+const PREVIOUS_LOG_FILE: &str = "app.previous.log";
 
 fn setup_logging(app_handle: &tauri::AppHandle, headless: bool) {
     let log_dir = match app_handle.path().app_log_dir() {
@@ -1693,6 +1697,10 @@ fn setup_logging(app_handle: &tauri::AppHandle, headless: bool) {
         LOG_FILE
     });
 
+    if !headless {
+        // Argentum: the last session's log, kept for when it ended without a word (mods/exit_trace.rs).
+        let _ = fs::rename(&log_file_path, log_dir.join(PREVIOUS_LOG_FILE));
+    }
     let log_file = fs::OpenOptions::new()
         .write(true)
         .create(true)
@@ -2098,6 +2106,9 @@ fn run_app() {
             }
 
             setup_logging(&app_handle, is_headless);
+            if !is_headless && let Ok(log_dir) = app_handle.path().app_log_dir() {
+                mods::exit_trace::begin(&log_dir, &format!("backend {gpu_backend}"));
+            }
             mods::startup_marks::mark("settings and logging");
 
             if let Some(note) = last_gpu_run.note {
@@ -2352,8 +2363,10 @@ fn run_app() {
                         *pending_state_for_handler.lock().unwrap() = Some(state);
                     }
                     tauri::WindowEvent::CloseRequested { .. } => {
+                        mods::exit_trace::note("close requested");
                         mods::close_failsafe::arm(&window_for_handler); // Argentum: the page may not answer
                     }
+                    tauri::WindowEvent::Destroyed => mods::exit_trace::note("window destroyed"),
                     _ => {}
                 });
             }
@@ -2569,6 +2582,8 @@ fn run_app() {
                 tauri::RunEvent::ExitRequested { api, code, .. } => {
                     api.prevent_exit();
                     let code = resolve_exit_code(code, process_exit_code());
+                    mods::exit_trace::note("exit requested");
+                    mods::exit_trace::exited(code);
                     mods::lut_provider::stop_all();
 
                     #[cfg(target_os = "macos")]
@@ -2579,6 +2594,7 @@ fn run_app() {
                 }
                 tauri::RunEvent::Exit => {
                     let code = process_exit_code();
+                    mods::exit_trace::exited(code);
                     mods::lut_provider::stop_all();
 
                     #[cfg(target_os = "macos")]

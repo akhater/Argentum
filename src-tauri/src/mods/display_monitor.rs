@@ -588,6 +588,7 @@ pub fn refresh_after_window_change() {
             None => return,
         };
 
+        let _gl_turn = crate::mods::gl_turn::take(&context.device); // before the display (mods/gl_turn.rs)
         let mut display_lock = context.display.lock().unwrap_or_else(|e| e.into_inner());
         let Some(display) = display_lock.as_mut() else {
             return;

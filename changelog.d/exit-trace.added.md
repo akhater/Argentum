@@ -1,0 +1,1 @@
+- `sessions.log`, beside `app.log`, records when the editor starts and each step on the way out: close requested, window destroyed, exit requested, exited. When the window disappears without a word, the next launch says in `app.log` that the last session never exited, and the previous session's log is kept as `app.previous.log` instead of being emptied.

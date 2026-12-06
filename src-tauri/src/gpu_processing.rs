@@ -831,6 +831,7 @@ fn recycle_readback_buffer(pool: &ReadbackPool, buffer: wgpu::Buffer) {
 
 /// A mapped readback buffer, unmapped and handed back to its pool when dropped.
 pub struct PooledReadback {
+    device: Arc<wgpu::Device>,
     view: Option<wgpu::BufferView>,
     buffer: wgpu::Buffer,
     pool: ReadbackPool,
@@ -846,6 +847,8 @@ impl std::ops::Deref for PooledReadback {
 
 impl Drop for PooledReadback {
     fn drop(&mut self) {
+        // Dropped on the analytics thread, outside any other GPU user (mods/gl_turn.rs).
+        let _gl_turn = crate::mods::gl_turn::take(&self.device);
         drop(self.view.take());
         self.buffer.unmap();
         recycle_readback_buffer(&self.pool, self.buffer.clone());
@@ -871,6 +874,8 @@ fn analytics_readback_sender() -> &'static std::sync::mpsc::Sender<AnalyticsRead
         std::thread::spawn(move || {
             while let Ok(mut readback) = rx.recv() {
                 while let Ok(newer) = rx.try_recv() {
+                    // A buffer the pool lets go is freed on the GL context.
+                    let _gl_turn = crate::mods::gl_turn::take(&readback.device);
                     recycle_readback_buffer(&readback.pool, readback.buffer);
                     readback = newer;
                 }
@@ -884,6 +889,14 @@ fn analytics_readback_sender() -> &'static std::sync::mpsc::Sender<AnalyticsRead
 }
 
 fn complete_analytics_readback(readback: AnalyticsReadback) {
+    // Its blocking poll holds the GL context until the render is done, and what it does not
+    // hand on is freed there too, before the turn ends (mods/gl_turn.rs). The channel it hands
+    // the frame to never blocks.
+    let _gl_turn = crate::mods::gl_turn::take(&readback.device);
+    map_and_send_analytics(readback);
+}
+
+fn map_and_send_analytics(readback: AnalyticsReadback) {
     let (tx, rx) = std::sync::mpsc::channel::<Result<(), wgpu::BufferAsyncError>>();
     readback
         .buffer
@@ -906,6 +919,7 @@ fn complete_analytics_readback(readback: AnalyticsReadback) {
             path: analytics.path,
             frame: AnalyticsFrame {
                 data: AnalyticsPixels::Mapped(PooledReadback {
+                    device: Arc::clone(&readback.device),
                     view: Some(readback.buffer.slice(..).get_mapped_range()),
                     buffer: readback.buffer,
                     pool: readback.pool,
@@ -2186,6 +2200,7 @@ pub fn reserve_processor(
     width: u32,
     height: u32,
 ) -> Result<(), String> {
+    let _gl_turn = crate::mods::gl_turn::take(&context.device);
     ensure_processor_fits(&mut lock_processor(state), context, width, height)
 }
 
@@ -2211,6 +2226,8 @@ fn process_and_get_dynamic_image_inner(
         context.limits.max_texture_dimension_2d,
     )?;
 
+    // Before the processor and display locks (mods/gl_turn.rs).
+    let _gl_turn = crate::mods::gl_turn::take(device);
     let mut processor_lock = lock_processor(state);
     ensure_processor_fits(&mut processor_lock, context, width, height)?;
 
