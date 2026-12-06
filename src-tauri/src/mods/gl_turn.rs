@@ -118,86 +118,93 @@ mod tests {
             .unwrap();
     }
 
-    /// How long wgpu lets a thread wait for the GL context (wgpu-hal 29 `gles`).
-    const WGPU_WAIT: Duration = if cfg!(windows) {
-        Duration::from_secs(1)
-    } else {
-        Duration::from_secs(6)
-    };
+    /// wgpu builds no OpenGL backend on Apple systems (wgpu-hal's `gles` cfg), so the tests that
+    /// lock its GL context are built everywhere else.
+    #[cfg(not(target_vendor = "apple"))]
+    mod on_opengl {
+        use super::*;
 
-    fn gl_device() -> Option<wgpu::Device> {
-        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
-        desc.backends = wgpu::Backends::GL;
-        let adapter =
-            pollster::block_on(wgpu::Instance::new(desc).request_adapter(&Default::default()))
-                .ok()?;
-        let (device, _queue) =
-            pollster::block_on(adapter.request_device(&Default::default())).ok()?;
-        assert_eq!(device.adapter_info().backend, wgpu::Backend::Gl);
-        Some(device)
-    }
+        /// How long wgpu lets a thread wait for the GL context (wgpu-hal 29 `gles`).
+        const WGPU_WAIT: Duration = if cfg!(windows) {
+            Duration::from_secs(1)
+        } else {
+            Duration::from_secs(6)
+        };
 
-    /// Holds wgpu's own GL context for longer than wgpu lets another thread wait: what a long
-    /// shader compile or a blocking poll does. With `with_turn` this thread holds the turn too,
-    /// as every GPU user in the app does.
-    fn hold_the_context(device: &wgpu::Device, with_turn: bool) -> mpsc::Receiver<()> {
-        let (started, wait_for_it) = mpsc::channel();
-        let device = device.clone();
-        thread::spawn(move || {
-            let _turn = with_turn.then(|| take(&device));
-            // SAFETY: the hal device is only borrowed to lock its context, which nothing else
-            // uses while this test holds it.
-            let hal = unsafe { device.as_hal::<wgpu::hal::api::Gles>() }.expect("a GL device");
-            let _context = hal.context().lock();
-            started.send(()).unwrap();
-            thread::sleep(WGPU_WAIT + Duration::from_millis(500));
-        });
-        wait_for_it.recv().unwrap();
-        wait_for_it
-    }
+        fn gl_device() -> Option<wgpu::Device> {
+            let mut desc = argentum_engine::gpu_instance::instance_descriptor();
+            desc.backends = wgpu::Backends::GL;
+            let adapter =
+                pollster::block_on(wgpu::Instance::new(desc).request_adapter(&Default::default()))
+                    .ok()?;
+            let (device, _queue) =
+                pollster::block_on(adapter.request_device(&Default::default())).ok()?;
+            assert_eq!(device.adapter_info().backend, wgpu::Backend::Gl);
+            Some(device)
+        }
 
-    fn make_a_buffer(device: &wgpu::Device) {
-        let _ = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("the other thread"),
-            size: 256,
-            usage: wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-    }
+        /// Holds wgpu's own GL context for longer than wgpu lets another thread wait: what a long
+        /// shader compile or a blocking poll does. With `with_turn` this thread holds the turn too,
+        /// as every GPU user in the app does.
+        fn hold_the_context(device: &wgpu::Device, with_turn: bool) -> mpsc::Receiver<()> {
+            let (started, wait_for_it) = mpsc::channel();
+            let device = device.clone();
+            thread::spawn(move || {
+                let _turn = with_turn.then(|| take(&device));
+                // SAFETY: the hal device is only borrowed to lock its context, which nothing else
+                // uses while this test holds it.
+                let hal = unsafe { device.as_hal::<wgpu::hal::api::Gles>() }.expect("a GL device");
+                let _context = hal.context().lock();
+                started.send(()).unwrap();
+                thread::sleep(WGPU_WAIT + Duration::from_millis(500));
+            });
+            wait_for_it.recv().unwrap();
+            wait_for_it
+        }
 
-    /// The panic in the 26.49.4 crash log, made on purpose: a thread that waits for the GL
-    /// context longer than wgpu allows panics.
-    #[test]
-    #[ignore = "needs a GPU with OpenGL; run with --ignored"]
-    fn opengl_panics_a_thread_kept_waiting_past_wgpus_limit() {
-        let _serial = serial();
-        let device = gl_device().expect("no OpenGL adapter");
-        let _held = hold_the_context(&device, false);
-        let waited = thread::spawn(move || make_a_buffer(&device)).join();
-        let panic = waited.expect_err("wgpu let the thread wait past its limit");
-        let message = panic
-            .downcast_ref::<&str>()
-            .map(|s| s.to_string())
-            .or_else(|| panic.downcast_ref::<String>().cloned())
-            .unwrap_or_default();
-        assert!(
-            message.contains("Could not lock adapter context"),
-            "{message}"
-        );
-    }
+        fn make_a_buffer(device: &wgpu::Device) {
+            let _ = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("the other thread"),
+                size: 256,
+                usage: wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+        }
 
-    /// The same, with both threads taking turns: the second waits here, not in wgpu.
-    #[test]
-    #[ignore = "needs a GPU with OpenGL; run with --ignored"]
-    fn opengl_with_turns_keeps_the_other_thread_alive() {
-        let _serial = serial();
-        let device = gl_device().expect("no OpenGL adapter");
-        let _held = hold_the_context(&device, true);
-        thread::spawn(move || {
-            let _turn = take(&device);
-            make_a_buffer(&device);
-        })
-        .join()
-        .expect("the other thread must not panic");
+        /// The panic in the 26.49.4 crash log, made on purpose: a thread that waits for the GL
+        /// context longer than wgpu allows panics.
+        #[test]
+        #[ignore = "needs a GPU with OpenGL; run with --ignored"]
+        fn opengl_panics_a_thread_kept_waiting_past_wgpus_limit() {
+            let _serial = serial();
+            let device = gl_device().expect("no OpenGL adapter");
+            let _held = hold_the_context(&device, false);
+            let waited = thread::spawn(move || make_a_buffer(&device)).join();
+            let panic = waited.expect_err("wgpu let the thread wait past its limit");
+            let message = panic
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| panic.downcast_ref::<String>().cloned())
+                .unwrap_or_default();
+            assert!(
+                message.contains("Could not lock adapter context"),
+                "{message}"
+            );
+        }
+
+        /// The same, with both threads taking turns: the second waits here, not in wgpu.
+        #[test]
+        #[ignore = "needs a GPU with OpenGL; run with --ignored"]
+        fn opengl_with_turns_keeps_the_other_thread_alive() {
+            let _serial = serial();
+            let device = gl_device().expect("no OpenGL adapter");
+            let _held = hold_the_context(&device, true);
+            thread::spawn(move || {
+                let _turn = take(&device);
+                make_a_buffer(&device);
+            })
+            .join()
+            .expect("the other thread must not panic");
+        }
     }
 }
