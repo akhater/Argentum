@@ -17,7 +17,8 @@ import { selectInGrid } from '../argentum/photoStep';
 import { useFocusPoints } from '../argentum/focusSwitch';
 import { ignoreKeyRepeat } from '../argentum/keyRepeat';
 import { typingInto } from '../argentum/typingInto';
-import { deleteRemovesMask, escapeLeavesCrop } from '../argentum/keyOwner';
+import { deleteRemovesMask, keyFinishesCrop } from '../argentum/keyOwner';
+import { applyCrop } from '../argentum/cropFinish';
 import { useMaskOverlay } from '../argentum/maskOverlay';
 import {
   fitZoomPercent,
@@ -596,10 +597,21 @@ export const useKeyboardShortcuts = ({
           else if (s.editor.activeMaskContainerId) s.editor.setEditor({ activeMaskContainerId: null });
           // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts. Crop stays the right panel in the Library;
           // Escape there is the Library's, not a panel switch.
-          else if (escapeLeavesCrop(s.ui.activeView, s.ui.activePanel)) s.ui.setPanel(Panel.Adjustments);
+          else if (keyFinishesCrop(s.ui.activeView, s.ui.activePanel)) applyCrop();
           else if (s.ui.isFullScreen) s.ui.toggleFullScreen();
           else if (s.ui.activeView === 'editor') handleBackToLibrary();
           else if (s.ui.activeView === 'library' && s.library.rootPaths?.length > 0) handleGoHome();
+        },
+      },
+      {
+        // As in Lightroom and RAWmakase, Enter applies the crop and leaves the tool. A text box keeps its
+        // Enter (typingInto below, claimKey in CropPanel); in the Library Enter opens the photo.
+        id: 'apply_crop',
+        match: (e: KeyboardEvent, s: ShortcutState) =>
+          e.key === 'Enter' && keyFinishesCrop(s.ui.activeView, s.ui.activePanel),
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          applyCrop();
         },
       },
       {

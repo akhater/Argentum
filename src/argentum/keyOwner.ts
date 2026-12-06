@@ -27,9 +27,12 @@ export function claimKey(e: ClaimableKey, keys: readonly string[], owns = true):
   return true;
 }
 
-/** Escape leaves Crop only in the editor; in the Library it goes on to the Library's own Escape. */
+/**
+ * Escape and Enter finish Crop only in the editor; in the Library Escape goes on to
+ * the Library's own Escape and Enter opens the photo.
+ */
 // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts (Escape's Crop branch gated on the editor)
-export function escapeLeavesCrop(activeView: string, activePanel: Panel | null): boolean {
+export function keyFinishesCrop(activeView: string, activePanel: Panel | null): boolean {
   return activeView === 'editor' && activePanel === Panel.Crop;
 }
 
