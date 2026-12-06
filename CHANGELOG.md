@@ -4,6 +4,24 @@ Newest first.
 
 **Forked from RapidRAW `1.6.6` @ `52138689`**; later releases are harvested by hand, read up to `v1.7.2`.
 
+## 26.49.4 — 2026-12-06
+
+### Added
+
+- **Double-click inside the crop, or press Enter, to apply it and leave the Crop tool**, as in Lightroom; Escape still does the same. A double-click on a handle or a side, after a drag, with Ctrl or another modifier, or while the Straighten ruler is drawing does nothing, and Enter in a text box of the Crop panel stays that box's. The double-click rule is RAWmakase's (v0.12.0, #1530, `7379a246`, `src/app/develop/tools/crop_drag.rs` `CropClicks`, MIT), in `src/argentum/cropFinish.ts`, which also holds the one action all three share.
+- Automatic lens correction knows nine more lenses and five more cameras, from Lensfun's lens database of 2026-12-03: the OM System M.Zuiko 40-150mm R, 75-300mm II and 14-42mm EZ, Nikkor Z 24mm f/1.8 S and Z 24-70mm f/2.8 S II, Nikon AF VR 80-400mm D (full frame), Tamron 70-300mm Di III RXD (Nikon Z and Sony E), Fujifilm GF63mm F2.8, the Super-Multi-Coated Takumar 28mm f/3.5, and the Fujifilm X-T6, Nikon Z70, Sigma FP2, Leica Q3 43 Monochrom and Sony HX200V. Lateral CA and vignetting are now corrected on the Canon EF 17-40mm f/4L and lateral CA on the smc Pentax-DA 21mm Limited; the Sigma 17-40mm F1.8 Art's vignetting is remeasured. From Lensfun `data/db` @ `0fff48cc` (was `43f9e001`), in `src-tauri/lensfun_db`, now written by `scripts/lensfun-db.mjs`.
+- **The held clipping view works on Exposure, Highlights and Shadows too**, not only Whites and Blacks: hold Ctrl (Cmd on macOS) while dragging Exposure or Highlights and the picture goes black with only the blown channels lit; while dragging Shadows it goes white with only the crushed channels taken out. Which slider shows which view is RAWmakase's mapping, as in Lightroom (v0.12.0, #1515, `3e92b2af`, `src/app/develop/clipping.rs` `threshold_side`, MIT), kept in one table, `src/argentum/thresholdSliders.ts`. The views still judge the picture on screen in sRGB, as the clipping button does; RAWmakase judges in Melissa RGB from a second render that ends in ProPhoto. The held key now has one definition, shared with the sharpening masks' (`src/argentum/heldViewKey.ts`), and a slider is now matched by its whole label, so a heading that only contains the word no longer counts.
+
+### Changed
+
+- Photos with no edit yet from twelve camera bodies open at Camera Raw's exposure, as RAWmakase 0.12.0 rechecked it: Sony A7 V, Nikon D500, D5600, D850 and Z 7, Olympus PEN-F, Pentax K-70, Sony RX100 VII, Canon PowerShot G5 X Mark II, and Fujifilm X-H2, X-T30 II and X100VI (between -0.15 and +0.2 EV). Nikon bodies missing from the camera table follow their make's median, +0.05 EV. The Fuji-ish looks keep their brightness on the X-T30 II and X100VI. Edits saved before keep their exposure. From RAWmakase `data/cameras.toml` and `crates/rawmakase-model/src/camera_profiles/film_looks.rs` @ `0170c9c9` (v0.12.0; `0ac36b7d`, `d67b5602`), in `src-tauri/src/mods/dng_baseline.tsv` and `src-tauri/engine/src/rm_film_looks.tsv`.
+- **Highlights −100 on bright and clipped skies** in new edits follows Camera Raw more closely: Shadows and Highlights now read RAWmakase v0.12.0's refit of its first ensemble (`crates/rawmakase-engine/src/develop/local_tone_rule_data.rs` @ `0170c9c9`, from `01ba9a5d`, MIT), which no longer darkens such skies 0.2–0.7 EV more than Camera Raw. The rule's code is unchanged. Edits saved before keep v0.11.0's weights and look exactly as they did. On five test RAWs, the new weights moved renders at Highlights −100 by a mean CIEDE2000 of 0.12–0.27 (p99 under 1), and at Shadows +100 by 0.13–0.36.
+
+### Fixed
+
+- A photo replaced by another file at the same path (an overwritten RAW, a re-export under the same name) kept the first file's DNG Standard exposure offset and, with a Fuji-ish look, its body's offset and colour correction, until the app restarted. They are now read again whenever the file changes, and memory holds them for the last 256 photos only.
+- A download that failed for any reason (a proxy's or antivirus' certificate, a timeout, a network that refuses HTTP/2) said "No internet connection." Only a network that cannot be reached says that now; any other failure says its cause, such as "invalid peer certificate" or "operation timed out". AI model downloads now report that cause too, and the Looks panel and the AI effects log the full error.
+
 ## 26.49.3 — 2026-12-05
 
 ### Fixed

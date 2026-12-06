@@ -32,6 +32,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.49.4',
+    date: '2026-12-06',
+    notes: [
+      'Double-click inside the crop, or press Enter, to apply it and close Crop.',
+      'Hold Ctrl (Cmd on Mac) while dragging Exposure, Highlights or Shadows to see what clips, as you already could on Whites and Blacks.',
+      'Automatic lens correction knows nine more lenses and five more cameras, and corrects the Canon EF 17-40mm f/4L and Pentax-DA 21mm Limited better.',
+      'New photos from twelve cameras, among them the Sony A7 V, Nikon D850 and Fujifilm X100VI, open at the same brightness as in Camera Raw.',
+      'Highlights at -100 no longer darkens bright skies too much in new edits. Existing edits keep their look.',
+      'Download errors now say what went wrong instead of always "No internet connection."',
+    ],
+  },
+  {
     version: '26.49.3',
     date: '2026-12-05',
     notes: [
