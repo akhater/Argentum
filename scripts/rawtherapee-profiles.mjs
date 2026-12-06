@@ -23,7 +23,8 @@ export const FOLDER = 'rtdata/dcpprofiles';
 export const ALIASES = 'camera_model_aliases.json';
 export const TABLE = 'src-tauri/src/mods/rt_profiles.tsv';
 
-const headers = () => ({
+/** Headers for GitHub's API: its token when there is one (CI), else 60 calls an hour per network. */
+export const githubHeaders = () => ({
   'User-Agent': 'Argentum',
   Accept: 'application/vnd.github+json',
   ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
@@ -79,7 +80,7 @@ export function regenerate(tsv, listing, aliases, sha) {
 /** The folder's listing and its aliases at one commit. */
 export async function fetchSource(sha) {
   const api = `https://api.github.com/repos/${REPO}/contents/${FOLDER}?ref=${sha}&per_page=1000`;
-  const listed = await fetch(api, { headers: headers(), signal: AbortSignal.timeout(20000) });
+  const listed = await fetch(api, { headers: githubHeaders(), signal: AbortSignal.timeout(20000) });
   if (!listed.ok) throw new Error(`${api}: HTTP ${listed.status}`);
   const raw = `https://raw.githubusercontent.com/${REPO}/${sha}/${FOLDER}/${ALIASES}`;
   const named = await fetch(raw, { signal: AbortSignal.timeout(20000) });
@@ -87,10 +88,10 @@ export async function fetchSource(sha) {
   return { listing: await listed.json(), aliases: await named.json() };
 }
 
-/** The newest RawTherapee commit that changed the folder, on its default branch. */
-export async function newestChange() {
-  const api = `https://api.github.com/repos/${REPO}/commits?path=${FOLDER}&per_page=1`;
-  const response = await fetch(api, { headers: headers(), signal: AbortSignal.timeout(15000) });
+/** The newest commit that changed a repository's folder, on its default branch; RawTherapee's profiles by default. */
+export async function newestChange(repo = REPO, folder = FOLDER) {
+  const api = `https://api.github.com/repos/${repo}/commits?path=${folder}&per_page=1`;
+  const response = await fetch(api, { headers: githubHeaders(), signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const [newest] = await response.json();
   return newest?.sha ?? null;

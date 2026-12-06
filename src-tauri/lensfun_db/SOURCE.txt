@@ -1,0 +1,3 @@
+# Lensfun's lens database: data/db of github.com/lensfun/lensfun, unchanged (CC BY-SA 3.0).
+# Written by scripts/lensfun-db.mjs - never edit a file in this folder by hand.
+# Source: Lensfun data/db @ 0fff48cc3845d178a0e03a294cfc638c834f5180 (2026-12-03), 59 files, 0 exceptions

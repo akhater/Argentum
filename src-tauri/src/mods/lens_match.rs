@@ -907,6 +907,42 @@ mod tests {
         )))
     }
 
+    /// An edit names its lens by the display name it had when saved. Lensfun
+    /// 0fff48cc gave four OM System lenses their English names and listed a
+    /// second Nikon AF 80-400mm D under the first one's: edits saved before
+    /// still find the lens they named.
+    #[test]
+    fn an_edit_finds_its_lens_after_lensfun_renames_it() {
+        let db = bundled();
+        for (maker, saved, entry) in [
+            ("OM System", "OM 12-100mm F4.0", "OM 12-100mm F4.0"),
+            ("OM System", "OM 17mm F1.8 II", "OM 17mm F1.8 II"),
+            (
+                "Nikon",
+                "Nikkor AF 80-400mm f/4.5-5.6D ED VR",
+                "Nikon AF Zoom-Nikkor 80-400mm f/4.5-5.6D ED VR 183",
+            ),
+        ] {
+            let lens = crate::lens_correction::lens_named(&db, maker, saved);
+            assert_eq!(lens.map(|l| untranslated(&l.model)), Some(entry), "{saved}");
+        }
+    }
+
+    /// The lens Lensfun lists under exactly the photo's name is the one, not a
+    /// lens added later under a longer name that ties with it on the fuzzy score.
+    #[test]
+    fn the_lens_named_exactly_wins_a_tie() {
+        let db = bundled();
+        let answer = answer(
+            &db,
+            "OM Digital Solutions",
+            "OM 40-150mm F4.0",
+            "OM-1",
+            Some(40.),
+        );
+        assert_eq!(named(&db, &answer), "OM 40-150mm F4.0");
+    }
+
     /// Every file of the bundled database still loads with its mounts read:
     /// the lens and camera counts are those the files hold.
     #[test]
