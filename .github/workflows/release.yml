@@ -33,6 +33,9 @@ jobs:
   # tag, the commit this run started on and no release.
   draft:
     runs-on: ubuntu-latest
+    # GitHub lists draft releases only to a token that can write contents.
+    permissions:
+      contents: write
     outputs:
       id: ${{ steps.find.outputs.id }}
       sha: ${{ steps.find.outputs.sha || github.sha }}
