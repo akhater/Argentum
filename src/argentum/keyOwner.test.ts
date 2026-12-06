@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Panel } from '../components/ui/AppProperties';
-import { TYPED_VALUE_KEYS, claimKey, deleteRemovesMask, escapeLeavesCrop } from './keyOwner';
+import { TYPED_VALUE_KEYS, claimKey, deleteRemovesMask, keyFinishesCrop } from './keyOwner';
 
 const press = (key: string) => ({ key, stopPropagation: vi.fn() });
 
@@ -55,17 +55,17 @@ describe('deleteRemovesMask', () => {
   });
 });
 
-describe('escapeLeavesCrop', () => {
-  it('leaves Crop in the editor', () => {
-    expect(escapeLeavesCrop('editor', Panel.Crop)).toBe(true);
+describe('keyFinishesCrop', () => {
+  it('finishes Crop in the editor', () => {
+    expect(keyFinishesCrop('editor', Panel.Crop)).toBe(true);
   });
 
-  it('leaves Escape to the Library while Crop is still the right panel', () => {
-    expect(escapeLeavesCrop('library', Panel.Crop)).toBe(false);
+  it('leaves Escape and Enter to the Library while Crop is still the right panel', () => {
+    expect(keyFinishesCrop('library', Panel.Crop)).toBe(false);
   });
 
-  it('has no Crop to leave on another panel', () => {
-    expect(escapeLeavesCrop('editor', Panel.Adjustments)).toBe(false);
-    expect(escapeLeavesCrop('editor', null)).toBe(false);
+  it('has no Crop to finish on another panel', () => {
+    expect(keyFinishesCrop('editor', Panel.Adjustments)).toBe(false);
+    expect(keyFinishesCrop('editor', null)).toBe(false);
   });
 });

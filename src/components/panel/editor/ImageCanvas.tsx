@@ -28,6 +28,14 @@ import { screenToImagePx, screenToStagePx } from '../../../argentum/canvasThresh
 import { type RelightBasis } from './overlays/RelightLightShape';
 import { CENTER_MARKERS } from './overlays/CenterMarkerShape';
 import { calculateStraightenAngle, resolveAspectRatio } from '../../../utils/cropUtils';
+import {
+  type CropClick,
+  type CropPress,
+  applyCrop,
+  followCropClick,
+  insideCrop,
+  markCropDrag,
+} from '../../../argentum/cropFinish';
 import { CentrePin, RelightHandles, useOnPhotoHandles } from '../../../argentum/effects/onPhoto'; // Argentum: Relight lights, centre pins
 import { showLight, useLightMenu } from '../../../argentum/effects/lights';
 import { useMaskOverlay } from '../../../argentum/maskOverlay'; // Argentum: O, and hidden after adjusting
@@ -1524,6 +1532,43 @@ const ImageCanvas = memo(
 
     const [isCropViewVisible, setIsCropViewVisible] = useState(false);
     const cropImageRef = useRef<HTMLImageElement>(null);
+    // Argentum: a double-click inside the crop applies it and leaves Crop, as Enter does (argentum/cropFinish.ts).
+    // Not on a handle or a side, not after a drag, not while the Straighten ruler or guided lines take the photo.
+    const cropPressRef = useRef<CropPress | null>(null);
+    const cropClickRef = useRef<CropClick | null>(null);
+    const handleCropPointerDown = useCallback(
+      (e: React.PointerEvent<HTMLDivElement>) => {
+        const rulerReady = isStraightenActive || isGuidedPerspectiveActive;
+        // A press let go outside the crop never reached the release below: it parts two clicks.
+        if (cropPressRef.current) cropClickRef.current = null;
+        cropPressRef.current = {
+          x: e.clientX,
+          y: e.clientY,
+          inside: !rulerReady && insideCrop(e.target),
+          plain: e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey,
+          dragged: false,
+        };
+      },
+      [isStraightenActive, isGuidedPerspectiveActive],
+    );
+    const handleCropPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+      const { last, applies } = followCropClick(cropClickRef.current, cropPressRef.current, {
+        x: e.clientX,
+        y: e.clientY,
+        atMs: e.timeStamp,
+        inside: insideCrop(e.target),
+      });
+      cropPressRef.current = null;
+      cropClickRef.current = last;
+      if (applies) applyCrop();
+    }, []);
+    const handleCropPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+      markCropDrag(cropPressRef.current, e.clientX, e.clientY);
+    }, []);
+    const handleCropPointerCancel = useCallback(() => {
+      cropPressRef.current = null;
+      cropClickRef.current = null;
+    }, []);
     const [displayedMaskUrl, setDisplayedMaskUrl] = useState<string | null>(null);
     const [localInitialDrawParams, setLocalInitialDrawParams] = useState<any>(null);
     const [isMaskInteractionActive, setIsMaskInteractionActive] = useState(false);
@@ -3849,10 +3894,14 @@ const ImageCanvas = memo(
                 width: uncroppedImageRenderSize.width,
               }}
               onPointerDownCapture={(e) => {
+                handleCropPointerDown(e);
                 if (e.button !== 0) {
                   e.stopPropagation();
                 }
               }}
+              onPointerMoveCapture={handleCropPointerMove}
+              onPointerUpCapture={handleCropPointerUp}
+              onPointerCancelCapture={handleCropPointerCancel}
               onMouseDownCapture={(e) => {
                 if (e.button !== 0) {
                   e.stopPropagation();
