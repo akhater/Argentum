@@ -511,6 +511,8 @@ pub fn render_high_precision(
     let _serialised = ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // Held until the renderer is dropped too: freeing it uses the GL context (mods/gl_turn.rs).
+    let _gl_turn = crate::mods::gl_turn::take(&context.device);
     let (width, height) = base_image.dimensions();
     HighPrecisionRenderer::new(context, width, height)?.render(base_image, request)
 }
@@ -539,6 +541,8 @@ impl HighPrecisionRenderer {
             max_height,
             context.limits.max_texture_dimension_2d,
         )?;
+        // Building it compiles every pipeline (mods/gl_turn.rs).
+        let _gl_turn = crate::mods::gl_turn::take(&context.device);
         let processor = GpuProcessor::new_with_precision(
             context.clone(),
             (max_width + 255) & !255,
@@ -577,6 +581,7 @@ fn render_on(
     request: RenderRequest,
 ) -> Result<DynamicImage, String> {
     let (width, height) = base_image.dimensions();
+    let _gl_turn = crate::mods::gl_turn::take(&context.device);
 
     // f16 on the way in, as upstream uploads it. See the note at the top of this
     // file: the flare pass samples this texture through a filtering sampler, and

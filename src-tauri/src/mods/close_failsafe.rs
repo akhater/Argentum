@@ -34,6 +34,7 @@ pub fn arm(window: &WebviewWindow) {
             && let Some(window) = still_open
         {
             log::warn!("The page did not close the window in time; destroying it.");
+            super::exit_trace::note("the page did not close the window in time; destroyed");
             let _ = window.destroy();
         }
     });

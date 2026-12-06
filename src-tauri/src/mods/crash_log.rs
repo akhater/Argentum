@@ -37,8 +37,7 @@ use std::{
 };
 
 const FILE: &str = "crash.log";
-const OLD_FILE: &str = "crash.old.log";
-/// Past this size the log moves to [`OLD_FILE`].
+/// Past this size a log moves to [`old_path`].
 const LIMIT_BYTES: u64 = 1 << 20;
 
 /// The crash log the message names; set only for the app with a window.
@@ -100,9 +99,15 @@ fn record(time: &str, thread: &str, message: &str, location: &str, backtrace: &s
     )
 }
 
+/// Where a full log at `path` moves: `crash.log` to `crash.old.log`.
+fn old_path(path: &Path) -> PathBuf {
+    path.with_extension("old.log")
+}
+
 /// Appends `text`, first moving a full log aside. Threads panicking at once
-/// take turns, so none checks the size of a log another is moving aside.
-fn append(path: &Path, text: &str) -> std::io::Result<()> {
+/// take turns, so none checks the size of a log another is moving aside. Also
+/// what `exit_trace` keeps its lines with.
+pub(crate) fn append(path: &Path, text: &str) -> std::io::Result<()> {
     static WRITING: Mutex<()> = Mutex::new(());
     // A poisoned lock still serializes; panicking here would abort.
     let _turn = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -110,7 +115,7 @@ fn append(path: &Path, text: &str) -> std::io::Result<()> {
         fs::create_dir_all(dir)?;
     }
     if fs::metadata(path).is_ok_and(|m| m.len() > LIMIT_BYTES) {
-        fs::rename(path, path.with_file_name(OLD_FILE))?;
+        fs::rename(path, old_path(path))?;
     }
     fs::OpenOptions::new()
         .create(true)
@@ -226,7 +231,8 @@ mod tests {
         fs::write(&log, vec![b'x'; LIMIT_BYTES as usize + 1]).unwrap();
         append(&log, "after\n").unwrap();
         assert_eq!(fs::read_to_string(&log).unwrap(), "after\n");
-        let old = fs::metadata(dir.path().join("logs").join(OLD_FILE)).unwrap();
+        let old = fs::metadata(old_path(&log)).unwrap();
+        assert!(old_path(&log).ends_with("crash.old.log"));
         assert_eq!(old.len(), LIMIT_BYTES + 1);
     }
 
@@ -237,7 +243,7 @@ mod tests {
         let barrier = std::sync::Barrier::new(16);
         for _round in 0..20 {
             fs::write(&log, vec![b'x'; LIMIT_BYTES as usize + 1]).unwrap();
-            let _ = fs::remove_file(dir.path().join(OLD_FILE));
+            let _ = fs::remove_file(old_path(&log));
             std::thread::scope(|s| {
                 for n in 0..16 {
                     let (log, barrier) = (&log, &barrier);
@@ -248,7 +254,7 @@ mod tests {
                 }
             });
             let kept = fs::read_to_string(&log).unwrap()
-                + &String::from_utf8_lossy(&fs::read(dir.path().join(OLD_FILE)).unwrap());
+                + &String::from_utf8_lossy(&fs::read(old_path(&log)).unwrap());
             for n in 0..16 {
                 assert!(kept.contains(&format!("record {n}\n")), "lost record {n}");
             }
