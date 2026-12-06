@@ -700,6 +700,20 @@ fn find_lens_by_fuzzy_model(
 ) -> Option<(String, String)> {
     let clean_maker = maker.trim().trim_matches('"').to_string();
     let clean_model = model.trim().trim_matches('"').to_string();
+
+    // Argentum: the one lens Lensfun lists under exactly this name is the one. On
+    // a tie the fuzzy scores below take the last lens listed, so a lens added
+    // later under a longer name took the photos of the lens named exactly
+    // (Lensfun 0fff48cc's "OM 40-150mm F4.0-5.6 R" those of "OM 40-150mm F4.0").
+    let mut named = db.lenses.iter().filter(|lens| {
+        lens.model
+            .iter()
+            .any(|m| m.value.trim().eq_ignore_ascii_case(&clean_model))
+    });
+    if let (Some(lens), None) = (named.next(), named.next()) {
+        return Some(lens_result(db, lens));
+    }
+
     let matcher = fuzzy_matcher::skim::SkimMatcherV2::default().ignore_case();
 
     let lenses_from_maker: Vec<&Lens> = db
@@ -826,10 +840,21 @@ pub fn resolve_lens_params(
 }
 
 /// The lens an edit names: its maker and the display name `lens_result` gave it.
+/// A name the database no longer shows still finds its lens: Lensfun may since
+/// have given the lens an English name, or listed another under the same one,
+/// so the display name changed. Then the first lens, in database order, with
+/// that name among its own (with or without its maker's) is the one: an edit
+/// keeps its lens across database updates.
 pub(crate) fn lens_named<'a>(db: &'a LensDatabase, maker: &str, model: &str) -> Option<&'a Lens> {
     let maker_lenses = lenses_for_maker(db, maker);
+    let own_name = |l: &Lens| {
+        l.model
+            .iter()
+            .any(|m| m.value == model || strip_maker_prefix(&m.value, &l.get_maker()) == model)
+    };
     maker_lenses
         .iter()
         .find(|l| l.get_display_name(&maker_lenses) == model)
+        .or_else(|| maker_lenses.iter().find(|l| own_name(l)))
         .copied()
 }
