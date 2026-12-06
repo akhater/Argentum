@@ -13,8 +13,9 @@
 //   * warns when RapidRAW has released past the version the last harvest
 //     review read (the CHANGELOG's "read up to" line): a review is due;
 //   * warns when RAWmakase has released past a table generated from it (DEC-34),
-//     and when RawTherapee changes the camera profiles after the commit
-//     src-tauri/src/mods/rt_profiles.tsv names;
+//     when RawTherapee changes the camera profiles after the commit
+//     src-tauri/src/mods/rt_profiles.tsv names, and when Lensfun changes its lens
+//     database after the commit src-tauri/lensfun_db/SOURCE.txt names;
 //   * warns when FlashRaw has released past the version the engine pins: a new
 //     version is measured against rawler's image before the pin moves;
 //   * warns when Shoebox's main pins a different rawler commit: the two apps
@@ -38,6 +39,7 @@ import { lensWarning } from './rawmakase-lens-baselines.mjs';
 import { namesWarning } from './rawmakase-camera-names.mjs';
 import { ruleWarning } from './rawmakase-tone-rule.mjs';
 import { profilesWarning } from './rawtherapee-profiles.mjs';
+import { lensfunWarning } from './lensfun-db.mjs';
 
 export const RAPIDRAW = 'https://github.com/CyberTimon/RapidRAW';
 export const FLASHRAW = 'https://github.com/ybouane/flashraw';
@@ -228,6 +230,7 @@ async function main() {
       namesWarning(root).catch((error) => `camera names not checked against RAWmakase: ${error.message}`),
       ruleWarning(root).catch((error) => `Shadows and Highlights rule not checked against RAWmakase: ${error.message}`),
       profilesWarning(root).catch((error) => `camera profiles not checked against RawTherapee: ${error.message}`),
+      lensfunWarning(root).catch((error) => `lens database not checked against Lensfun: ${error.message}`),
       flashrawWarning(root),
       rawlerWarning(root),
     ])
