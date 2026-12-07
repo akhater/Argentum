@@ -38,54 +38,15 @@ import { useEffect } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { holdsViewKey } from './heldViewKey';
-import { thresholdViewFor, type ThresholdSlider, type ThresholdView } from './thresholdSliders';
-
-/** A slider found under the pointer: the view it holds, and its label element for the hint. */
-export interface SliderHit {
-  readonly view: ThresholdView;
-  readonly label: Element;
-}
+import { viewDeclaredAt, type ThresholdView } from './thresholdSliders';
 
 /**
- * The slider the pointer is on, if it is one in `sliders`.
- *
- * The sliders carry no id, so a slider is found by its visible label, which is
- * already there and already translated — the same translation the user sees,
- * in every language, with no list of our own. The slider is the nearest block
- * around the pointer holding one range input and some text (the inherited
- * Slider: its label, then its value, then the range); its label is its first
- * span, compared whole. A heading that only *contains* the word, like Colour
- * Grading's Shadows wheel over its Luminance slider, is not the slider's label.
- */
-function sliderUnder(target: EventTarget | null, sliders: readonly ThresholdSlider[]): SliderHit | null {
-  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) {
-    return null;
-  }
-  const RANGE = 'input[type="range"]';
-  let el: HTMLElement | null = target;
-  for (let depth = 0; el && depth < 6; depth += 1, el = el.parentElement) {
-    const ranges = el.matches(RANGE) ? 1 : el.querySelectorAll(RANGE).length;
-    if (ranges === 0 || !(el.textContent ?? '').trim()) {
-      continue;
-    }
-    if (ranges > 1) {
-      return null; // More than one slider: the pointer is between them.
-    }
-    const label = el.querySelector('span');
-    const view = label ? thresholdViewFor(label.textContent ?? '', sliders) : null;
-    return view === null || !label ? null : { view, label };
-  }
-  return null;
-}
-
-/**
- * Listen on `win` for a held key during a drag of a slider `find` recognises,
- * and show its view through `previewOverride`. Returns the cleanup.
+ * Listen on `win` for a held key during a drag of a slider whose view `find`
+ * reads, and show that view through `previewOverride`. Returns the cleanup.
  */
 export function attachThresholdPreview(
   win: EventTarget,
-  find: (target: EventTarget | null) => SliderHit | null,
-  hint: string,
+  find: (target: EventTarget | null) => ThresholdView | null,
 ): () => void {
   // Which slider is under the pointer, and whether the preview is actually
   // up, are two different facts, so they are two variables: pointer-down sets
@@ -96,19 +57,22 @@ export function attachThresholdPreview(
   let showing: ThresholdView | null = null;
   let dragging = false;
   let held = false;
+  // The override this put up: only that one is rewritten or taken down.
+  let ours: object | null = null;
 
   const show = (which: ThresholdView) => {
     const state = useEditorStore.getState() as any;
     if (useUIStore.getState().activeView !== 'editor' || !state.selectedImage?.isReady) {
       return;
     }
-    // Never on top of somebody else's override — the before/after view
-    // uses the same field.
-    if (showing === null && state.previewOverride) {
+    // Never on top of somebody else's override - the before/after view
+    // uses the same field, and may be turned on during the hold.
+    if (state.previewOverride && state.previewOverride !== ours) {
       return;
     }
     showing = which;
-    state.setEditor({ previewOverride: { ...state.adjustments, showClipping: which } });
+    ours = { ...state.adjustments, showClipping: which };
+    state.setEditor({ previewOverride: ours });
   };
 
   const hide = () => {
@@ -116,7 +80,11 @@ export function attachThresholdPreview(
       return;
     }
     showing = null;
-    (useEditorStore.getState() as any).setEditor({ previewOverride: null });
+    const state = useEditorStore.getState() as any;
+    if (state.previewOverride === ours) {
+      state.setEditor({ previewOverride: null });
+    }
+    ours = null;
   };
 
   const update = () => {
@@ -128,13 +96,13 @@ export function attachThresholdPreview(
   };
 
   const onPointerDown = (e: Event) => {
-    const hit = find(e.target);
-    if (hit === null) {
+    const view = find(e.target);
+    if (view === null) {
       return;
     }
     // Remember the slider either way; only `update` decides whether
     // anything is shown.
-    slider = hit.view;
+    slider = view;
     dragging = true;
     held = holdsViewKey(e as PointerEvent);
     update();
@@ -161,36 +129,17 @@ export function attachThresholdPreview(
     }
   });
 
-  // Nobody discovers a held key on their own. The hint goes on the sliders it
-  // applies to, using their own global tooltip, and only while the pointer is
-  // over one — so nothing is written into their DOM that outlives the hover.
-  let hinted: Element | null = null;
-  const onPointerOver = (e: Event) => {
-    if (hinted) {
-      hinted.removeAttribute('data-tooltip');
-      hinted = null;
-    }
-    const label = find(e.target)?.label;
-    if (!label || label.hasAttribute('data-tooltip')) {
-      return; // Not one of ours, or theirs wins.
-    }
-    label.setAttribute('data-tooltip', hint);
-    hinted = label;
-  };
-
-  win.addEventListener('pointerover', onPointerOver, true);
   win.addEventListener('pointerdown', onPointerDown, true);
   win.addEventListener('pointerup', onPointerUp, true);
+  // A pen or touch the system takes over ends the drag with no pointerup.
+  win.addEventListener('pointercancel', onPointerUp, true);
   win.addEventListener('keydown', onKey, true);
   win.addEventListener('keyup', onKey, true);
   win.addEventListener('blur', onPointerUp);
   return () => {
-    win.removeEventListener('pointerover', onPointerOver, true);
     win.removeEventListener('pointerdown', onPointerDown, true);
-    if (hinted) {
-      hinted.removeAttribute('data-tooltip');
-    }
     win.removeEventListener('pointerup', onPointerUp, true);
+    win.removeEventListener('pointercancel', onPointerUp, true);
     win.removeEventListener('keydown', onKey, true);
     win.removeEventListener('keyup', onKey, true);
     win.removeEventListener('blur', onPointerUp);
@@ -199,7 +148,7 @@ export function attachThresholdPreview(
   };
 }
 
-/** `sliders` with their labels translated; keep it the same array between renders. */
-export function useThresholdPreview(sliders: readonly ThresholdSlider[], hint: string) {
-  useEffect(() => attachThresholdPreview(window, (target) => sliderUnder(target, sliders), hint), [sliders, hint]);
+/** The held views on the sliders that declare one (Slider's `clippingView`). */
+export function useThresholdPreview() {
+  useEffect(() => attachThresholdPreview(window, viewDeclaredAt), []);
 }

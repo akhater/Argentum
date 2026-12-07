@@ -1,42 +1,61 @@
 import { describe, expect, it } from 'vitest';
 
-import en from '../i18n/locales/en.json';
+import { BasicAdjustment } from '../utils/adjustments';
 import { holdsViewKey } from './heldViewKey';
-import { BLACK_POINT, THRESHOLD_SLIDERS, WHITE_POINT, thresholdViewFor } from './thresholdSliders';
+import { BLACK_POINT, THRESHOLD_SLIDERS, WHITE_POINT, thresholdViewOf, viewDeclaredAt } from './thresholdSliders';
 
-/** The table with English labels, as the interface hands it over. */
-const translated = THRESHOLD_SLIDERS.map((s) => ({
-  label: s.label.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], en) as string,
-  view: s.view,
-}));
+// The components, and the Rust that draws the views, as Vite reads them.
+const sources = import.meta.glob(['../**/*.tsx', '!../**/*.test.tsx', '../../src-tauri/src/mods/clipping.rs'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
 
 describe('which held view each slider shows', () => {
   // RAWmakase 3e92b2af (#1515): Exposure, Highlights and Whites the highlights',
   // Shadows and Blacks the shadows'.
   it('Exposure, Highlights and Whites show what is blown; Shadows and Blacks what is crushed', () => {
-    for (const label of ['Exposure', 'Highlights', 'Whites']) {
-      expect(thresholdViewFor(label, translated), label).toBe(WHITE_POINT);
+    for (const key of [BasicAdjustment.Exposure, BasicAdjustment.Highlights, BasicAdjustment.Whites]) {
+      expect(thresholdViewOf(key), key).toBe(WHITE_POINT);
     }
-    for (const label of ['Shadows', 'Blacks']) {
-      expect(thresholdViewFor(label, translated), label).toBe(BLACK_POINT);
+    for (const key of [BasicAdjustment.Shadows, BasicAdjustment.Blacks]) {
+      expect(thresholdViewOf(key), key).toBe(BLACK_POINT);
     }
   });
 
   it('no other slider has one', () => {
-    for (const label of ['Contrast', 'Brightness', 'Clarity', 'Vibrance', 'Shadow Softness', 'Highlights Hue', '']) {
-      expect(thresholdViewFor(label, translated), label).toBeNull();
+    expect(Object.keys(THRESHOLD_SLIDERS)).toHaveLength(5);
+    for (const key of [BasicAdjustment.Contrast, BasicAdjustment.Brightness, 'vibrance', '']) {
+      expect(thresholdViewOf(key), key).toBeUndefined();
     }
   });
 
-  it('every label key is a real string, so the label is never the raw key', () => {
-    for (const s of translated) {
-      expect(typeof s.label, JSON.stringify(s)).toBe('string');
-      expect(s.label.length).toBeGreaterThan(0);
-    }
+  // A slider declares its view; none is found by its label. The Parametric Curve's
+  // Highlights and Shadows and Negative Conversion's Exposure share the Basic labels.
+  it('only the Basic panel declares a view', () => {
+    const declaring = Object.keys(sources).filter((path) => /clippingView=\{/.test(sources[path]));
+    expect(declaring).toEqual(['../components/adjustments/Basic.tsx']);
+    expect(sources['../components/adjustments/Basic.tsx']).toContain('clippingView={thresholdViewOf(key)}');
   });
 
-  it('the label is compared whole, ignoring the space around it', () => {
-    expect(thresholdViewFor('  Whites ', translated)).toBe(WHITE_POINT);
+  it('is read from the slider the pointer is on, never from a label', () => {
+    // No DOM: an element is whatever answers closest().
+    const on = (declared: string | null) => ({
+      closest: (selector: string) =>
+        declared === null ? null : { getAttribute: (name: string) => (selector.includes(name) ? declared : null) },
+    });
+    expect(viewDeclaredAt(on(String(WHITE_POINT)))).toBe(WHITE_POINT);
+    expect(viewDeclaredAt(on(String(BLACK_POINT)))).toBe(BLACK_POINT);
+    // The Curves "Highlights" slider declares nothing.
+    expect(viewDeclaredAt(on(null))).toBeNull();
+    expect(viewDeclaredAt(on('2'))).toBeNull();
+    expect(viewDeclaredAt(null)).toBeNull();
+  });
+
+  it('matches the views the Rust draws (mods/clipping.rs)', () => {
+    const rust = sources['../../src-tauri/src/mods/clipping.rs'];
+    expect(rust).toContain(`pub const WHITE_POINT: u32 = ${WHITE_POINT};`);
+    expect(rust).toContain(`pub const BLACK_POINT: u32 = ${BLACK_POINT};`);
   });
 });
 

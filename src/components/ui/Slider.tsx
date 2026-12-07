@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { GLOBAL_KEYS } from './AppProperties';
 import { TYPED_VALUE_KEYS, claimKey } from '../../argentum/keyOwner';
 import { watchTruncation } from '../../argentum/truncatedLabel';
+import { CLIPPING_VIEW_ATTR, type ThresholdView } from '../../argentum/thresholdSliders';
+import { useAgTranslation } from '../../argentum/locales';
 
 export type SliderChangeEvent =
   | React.ChangeEvent<HTMLInputElement>
@@ -43,6 +45,8 @@ interface SliderProps {
   trackClassName?: string;
   fillOrigin?: 'min' | 'default';
   suffix?: string;
+  /** Argentum: the clipping view a held key shows while this slider is dragged (argentum/thresholdSliders.ts). */
+  clippingView?: ThresholdView;
 }
 
 const DOUBLE_CLICK_THRESHOLD_MS = 150;
@@ -71,8 +75,10 @@ const Slider = ({
   trackClassName,
   fillOrigin = 'default',
   suffix = '',
+  clippingView,
 }: SliderProps) => {
   const { t } = useTranslation();
+  const agT = useAgTranslation();
   const [displayValue, setDisplayValue] = useState<number>(value);
   const [isDragging, setIsDragging] = useState(false);
   const animationFrameRef = useRef<number | undefined>(undefined);
@@ -578,7 +584,11 @@ const Slider = ({
   const numericValue = isNaN(Number(value)) ? 0 : Number(value);
 
   return (
-    <div className={`mb-2 group ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`} ref={containerRef}>
+    <div
+      className={`mb-2 group ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+      ref={containerRef}
+      {...{ [CLIPPING_VIEW_ATTR]: clippingView }}
+    >
       <div className="flex justify-between items-center gap-2 mb-1">
         <div
           className={`grid min-w-0 ${typeof label === 'string' && !disabled ? 'cursor-pointer' : ''}`}
@@ -586,6 +596,9 @@ const Slider = ({
           onDoubleClick={typeof label === 'string' && !disabled ? handleReset : undefined}
           onMouseEnter={typeof label === 'string' && !disabled ? () => setIsLabelHovered(true) : undefined}
           onMouseLeave={typeof label === 'string' && !disabled ? () => setIsLabelHovered(false) : undefined}
+          // Argentum: the held key's hint, on the label's box; a cut-off label's own full-text tooltip
+          // (truncatedLabel.ts) is on the label inside it and wins while it is cut.
+          data-tooltip={clippingView === undefined || disabled ? undefined : agT('thresholdHint')}
         >
           <span
             ref={labelRef}
