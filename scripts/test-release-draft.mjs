@@ -36,6 +36,16 @@ test('a published release is refused: its installers would go out before the lau
   assert.throws(() => pickDraft(RELEASES, '26.49.3'), /26\.49\.3 is already published.*--draft/);
 });
 
+test('a draft on a branch is refused: publishing would tag whatever the branch points at by then', () => {
+  const onMain = [{ tag_name: '26.50.1', draft: true, id: 271000, target_commitish: 'main' }];
+  assert.throws(() => pickDraft(onMain, '26.50.1'), /26\.50\.1 targets main, not a commit.*--target <merge sha>/);
+});
+
+test('a short sha is refused too: only the full 40-character sha names one commit for good', () => {
+  const short = [{ tag_name: '26.50.1', draft: true, id: 271000, target_commitish: 'b81538564' }];
+  assert.throws(() => pickDraft(short, '26.50.1'), /targets b81538564, not a commit/);
+});
+
 test('a tag with no release says how to create the draft', () => {
   assert.throws(() => pickDraft(RELEASES, '26.50.1'), /gh release create 26\.50\.1 --draft --target/);
 });

@@ -4,8 +4,9 @@ name: 'Release: Build & Package App'
 #
 # A release is created as a draft (docs/RELEASING.md step 5), then this workflow is run with its
 # tag: it builds every installer into the draft, launches the Windows build
-# (scripts/launch-check.mjs), writes the Download table and only then publishes the release. A
-# build that fails, or crashes at start, leaves the release a draft that no one can download.
+# (scripts/launch-check.mjs), writes the Download table, checks installer sizes
+# (scripts/installer-size.mjs) and only then publishes the release. A build that fails, crashes at
+# start or grew unexplained leaves the release a draft that no one can download.
 # GitHub runs no workflow when a draft is created, so the run is started by hand:
 #
 #   gh workflow run release.yml -f tag=<version>
@@ -129,18 +130,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-  # Publishing creates the tag on the draft's commit and makes the release and its files public.
-  publish:
+  # Each installer of the draft against the same file of the latest published release: one that
+  # grew by more than 3% fails this job, and the release stays a draft, until the notes say why in
+  # a line starting "Installer size:"; then re-run the failed jobs (scripts/installer-size.mjs).
+  # North star 7: installer size is the smoke alarm.
+  installer-size:
     needs: downloads
+    if: inputs.tag != ''
+    runs-on: ubuntu-latest
+    # GitHub shows a draft release only to a token that can write contents.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Installer size against the last release
+        run: node scripts/installer-size.mjs "$TAG"
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  # Publishing creates the tag on the commit that was built and makes the release and its files
+  # public. The target is passed again so the tag can only land on that commit.
+  publish:
+    needs: [draft, installer-size]
     if: inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Publish the release
-        run: gh release edit "$TAG" --draft=false
+        run: gh release edit "$TAG" --draft=false --target "$SHA"
         env:
           TAG: ${{ inputs.tag }}
+          SHA: ${{ needs.draft.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
@@ -158,23 +181,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Close the issues this release fixed
         run: node scripts/release-issues.mjs released "$TAG"
-        env:
-          TAG: ${{ inputs.tag }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-
-  # Each installer against the same file of the release before: one that grew by more than 3%
-  # fails this job until the notes say why, in a line starting "Installer size:"; then re-run it
-  # (scripts/installer-size.mjs). North star 7: installer size is the smoke alarm. It runs once
-  # the release is published: it finds the release before by publication date.
-  installer-size:
-    needs: publish
-    if: inputs.tag != ''
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Installer size against the last release
-        run: node scripts/installer-size.mjs "$TAG"
         env:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
