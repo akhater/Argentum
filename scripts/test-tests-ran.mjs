@@ -21,14 +21,23 @@ const test = async (name, fn) => {
 };
 
 /** A command that prints `out` and exits with `code`, as cargo test would. */
-const fake = (out, code = 0) => run(process.execPath, ['-e', `process.stdout.write(${JSON.stringify(out)}); process.exitCode = ${code};`]);
+const fake = (out, code = 0) =>
+  run(process.execPath, ['-e', `process.stdout.write(${JSON.stringify(out)}); process.exitCode = ${code};`]);
 
 await test('one test passed counts as a run', () => {
-  assert.ok(testsRan('running 1 test\ntest a::b ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2412 filtered out; finished in 3.10s\n'));
+  assert.ok(
+    testsRan(
+      'running 1 test\ntest a::b ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2412 filtered out; finished in 3.10s\n',
+    ),
+  );
 });
 
 await test('0 passed does not, which is what a renamed test gives with --exact', () => {
-  assert.ok(!testsRan('running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2413 filtered out; finished in 0.00s\n'));
+  assert.ok(
+    !testsRan(
+      'running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2413 filtered out; finished in 0.00s\n',
+    ),
+  );
 });
 
 await test('a run with no summary at all does not', () => {
