@@ -1,6 +1,7 @@
 // The library's name order (fileNameSort.ts, used by hooks/useSortedLibrary.ts). RapidRAW 9d3f0d1e.
 import { describe, expect, it } from 'vitest';
-import { compareFileNames, fileNameOf } from './fileNameSort';
+import { compareFileNames } from './fileNameSort';
+import { fileNameOf } from './paths';
 import { computeSortedLibrary } from '../hooks/useSortedLibrary';
 import { ImageFile, SortDirection } from '../components/ui/AppProperties';
 
