@@ -540,6 +540,48 @@ impl DecodedImageCache {
         Some(result)
     }
 
+    // RapidRAW 9aae4523: src-tauri/src/cache_utils.rs (has_room_for), on bytes.
+    /// Whether `bytes` more fit in the budget beside what is held, evicting nothing.
+    pub fn has_room_for(&self, bytes: u64) -> bool {
+        self.held_bytes.saturating_add(bytes) <= self.budget_bytes
+    }
+
+    /// Whether the photo decoded from `path` as it is now is held. Unlike
+    /// `get`, it moves nothing.
+    pub fn contains(&self, path: &str, fingerprint: &DecodeFingerprint) -> bool {
+        self.items
+            .iter()
+            .any(|e| e.path == path && e.fingerprint == *fingerprint)
+    }
+
+    /// Keeps a photo decoded ahead of its opening (mods/preload.rs) as the
+    /// oldest entry, the first to go, and only when it fits without evicting
+    /// anything. Returns whether it was kept.
+    pub fn insert_ahead(
+        &mut self,
+        path: String,
+        fingerprint: DecodeFingerprint,
+        image: Arc<DynamicImage>,
+        exif: HashMap<String, String>,
+    ) -> bool {
+        let bytes = image.as_bytes().len() as u64;
+        if self.items.iter().any(|e| e.path == path) || !self.has_room_for(bytes) {
+            return false;
+        }
+        self.held_bytes += bytes;
+        self.items.insert(
+            0,
+            DecodedEntry {
+                path,
+                fingerprint,
+                image,
+                exif,
+                bytes,
+            },
+        );
+        true
+    }
+
     pub fn clear(&mut self) {
         self.items.clear();
         self.held_bytes = 0;

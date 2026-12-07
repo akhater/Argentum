@@ -581,6 +581,9 @@ macro_rules! commands {
 commands! {
     state, app_handle, window;
 
+    "preload_next" => (a: PathArgs) -> () {
+        crate::mods::preload::preload_next(&state, &app_handle, &a.path);
+    }
     "selection_models_status" => () -> crate::mods::model_download::Status {
         let dir = crate::mods::selection_models::dir(&app_handle)?;
         crate::mods::selection_models::status(&dir)

@@ -1018,6 +1018,7 @@ export interface AgCommands {
   measure_auto_white_balance: { args: MeasureWbArgs; answer: Measured };
   modern_start: { args: ModernStartArgs; answer: ModernStart };
   modern_theme: { args: Record<string, never>; answer: ModernTheme };
+  preload_next: { args: PathArgs; answer: null };
   profiles_for_camera: { args: ModelArgs; answer: CameraProfiles };
   provider_look_cancel: { args: ProviderLookCancelArgs; answer: null };
   provider_look_delete: { args: ProviderLookDeleteArgs; answer: LooksDeleted };

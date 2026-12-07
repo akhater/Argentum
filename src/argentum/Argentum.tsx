@@ -46,6 +46,7 @@ import { THRESHOLD_SLIDERS } from './thresholdSliders';
 import { useAutoWhiteBalanceFollows } from './autoWhiteBalance';
 import { useLensBuiltinOnOpen } from './lensBuiltin';
 import { useNewPhotoDefaults } from './newPhotoDefaults';
+import { usePreloadNext } from './preloadNext';
 import LazySuperResolutionModal from './LazySuperResolutionModal';
 
 // The About tab carries the release notes, credits and known issues (about 1,300 lines
@@ -126,6 +127,8 @@ export default function Argentum({ onLibraryRefresh, onImageSelect }: ArgentumPr
   useLensBuiltinOnOpen();
   // My Lenses' "Correct new photos": each lens joins as its photo opens.
   useNewPhotoDefaults();
+  // The next photo decoded ahead of the arrow key, while the edit is still.
+  usePreloadNext();
 
   // Ctrl (Cmd on macOS) while dragging a tone slider empties the picture and
   // shows only what is being blown or crushed, which is how a white and a black
