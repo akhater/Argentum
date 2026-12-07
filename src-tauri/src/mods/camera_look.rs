@@ -66,10 +66,12 @@ pub fn initialize_cache_dir(app_cache: &Path) {
 }
 
 /// An outcome kept in memory: its cache key, the file as it was (`file_stamp`),
-/// its look's number (0 for none).
+/// the base's exposure offset it was fitted over where the key names one
+/// (`base_of`), its look's number (0 for none).
 struct Kept {
     key: String,
     stamp: String,
+    base: Option<String>,
     number: u32,
     outcome: Arc<Outcome>,
 }
@@ -86,12 +88,13 @@ pub fn outcome_for(path: &str, settings: &AppSettings) -> Result<Arc<Outcome>, S
     let (source, _) = crate::file_management::parse_virtual_path(path);
     let key = key_of(&source, settings).ok_or("The photo can't be read")?;
     let stamp = file_stamp(&source).unwrap_or_default();
+    let base = base_of(&source);
     if let Some(found) = kept(&key) {
         return Ok(found);
     }
     let dir = CACHE_DIR.get().cloned();
     if let Some(found) = dir.as_deref().and_then(|d| load(d, &key)) {
-        return Ok(keep(key, stamp, found));
+        return Ok(keep(key, stamp, base, found));
     }
     // One fit of a file at a time where waiting is safe; another caller's
     // result is read from the cache once it is done.
@@ -100,7 +103,7 @@ pub fn outcome_for(path: &str, settings: &AppSettings) -> Result<Arc<Outcome>, S
         return Ok(found);
     }
     if let Some(found) = dir.as_deref().and_then(|d| load(d, &key)) {
-        return Ok(keep(key, stamp, found));
+        return Ok(keep(key, stamp, base, found));
     }
     // A fit that panics must not stop the photo rendering: it renders as
     // it would without one, and is tried again next time.
@@ -115,6 +118,7 @@ pub fn outcome_for(path: &str, settings: &AppSettings) -> Result<Arc<Outcome>, S
         return Ok(keep(
             key,
             stamp,
+            base,
             Outcome::Refused {
                 reason,
                 fallback: Vec::new(),
@@ -130,7 +134,7 @@ pub fn outcome_for(path: &str, settings: &AppSettings) -> Result<Arc<Outcome>, S
     {
         log::warn!("Camera Look: the fit of {source_text} isn't cached: {e}");
     }
-    Ok(keep(key, stamp, outcome))
+    Ok(keep(key, stamp, base, outcome))
 }
 
 /// What the interface says about a photo's Camera Look: whether the look is
@@ -269,15 +273,34 @@ fn number_of(outcome: &Outcome) -> u32 {
 }
 
 /// The outcome kept for the file at `photo` as it is now (its length and
-/// time), if any: what a render asks for at every slider tick.
+/// time) and as its edit's rule now places its base (`base_of`), if any:
+/// what a render asks for at every slider tick. The rule can change while
+/// the file does not (an old edit reset, then saved again as new), and a fit
+/// made over the old base is then not this photo's.
 fn kept_for_photo(photo: &str) -> Option<Arc<Outcome>> {
     let (source, _) = crate::file_management::parse_virtual_path(photo);
     let stamp = file_stamp(&source)?;
+    kept_matching(&stamp, base_of(&source).as_deref())
+}
+
+/// The outcome kept for a file stamped `stamp`, fitted over `base`.
+fn kept_matching(stamp: &str, base: Option<&str>) -> Option<Arc<Outcome>> {
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     kept.iter()
         .rev()
-        .find(|k| k.stamp == stamp)
+        .find(|k| k.stamp == stamp && k.base.as_deref() == base)
         .map(|k| k.outcome.clone())
+}
+
+/// The part of the cache's name that says which exposure offset the base
+/// sits on, where the baseline rule moved it for this photo's edit
+/// (`dng_standard::offset_moved_for_photo`); none for every other photo.
+fn base_of(source: &Path) -> Option<String> {
+    let photo = source.to_string_lossy();
+    crate::mods::dng_standard::offset_moved_for_photo(&photo).then(|| {
+        let ev = crate::mods::dng_standard::offset_for_photo(Some(&photo));
+        format!("base {ev}")
+    })
 }
 
 /// The cache's name for a photo: its decode's fingerprint and the fit's
@@ -291,10 +314,9 @@ fn key_of(source: &Path, settings: &AppSettings) -> Option<String> {
         source.to_string_lossy(),
         fingerprint.key_text()
     );
-    let photo = source.to_string_lossy();
-    if crate::mods::dng_standard::offset_moved_for_photo(&photo) {
-        let ev = crate::mods::dng_standard::offset_for_photo(Some(&photo));
-        text.push_str(&format!("\0base {ev}"));
+    if let Some(base) = base_of(source) {
+        text.push('\0');
+        text.push_str(&base);
     }
     Some(blake3::hash(text.as_bytes()).to_hex().to_string())
 }
@@ -306,7 +328,7 @@ fn kept(key: &str) -> Option<Arc<Outcome>> {
         .map(|k| k.outcome.clone())
 }
 
-fn keep(key: String, stamp: String, outcome: Outcome) -> Arc<Outcome> {
+fn keep(key: String, stamp: String, base: Option<String>, outcome: Outcome) -> Arc<Outcome> {
     let number = number_of(&outcome);
     let outcome = Arc::new(outcome);
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
@@ -317,6 +339,7 @@ fn keep(key: String, stamp: String, outcome: Outcome) -> Arc<Outcome> {
     kept.push_back(Kept {
         key,
         stamp,
+        base,
         number,
         outcome: outcome.clone(),
     });
@@ -585,6 +608,27 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A fit kept for a file is not served once the photo's edit puts its
+    /// base on another exposure offset, though the file is the same.
+    #[test]
+    fn a_kept_fit_is_the_photo_s_only_over_the_same_base() {
+        let stamp = format!("camera-look-base-{}", std::process::id());
+        keep(format!("{stamp}-old"), stamp.clone(), None, fitted());
+        assert!(kept_matching(&stamp, None).is_some());
+        assert!(
+            kept_matching(&stamp, Some("base 0.35")).is_none(),
+            "an edit that moved to the new offsets is fitted again"
+        );
+        keep(
+            format!("{stamp}-new"),
+            stamp.clone(),
+            Some("base 0.35".into()),
+            fitted(),
+        );
+        assert!(kept_matching(&stamp, Some("base 0.35")).is_some());
+        assert!(kept_matching(&stamp, None).is_none(), "the older is gone");
+    }
+
     /// The key follows the file and the decode settings, as the decoded
     /// photo's does.
     #[test]
@@ -694,6 +738,7 @@ mod tests {
             keep(
                 key_of(source, &settings).unwrap(),
                 file_stamp(source).unwrap(),
+                base_of(source),
                 Outcome::Fitted {
                     look: look.clone(),
                     kind: Kind::Colour,

@@ -64,10 +64,8 @@ fn compute_thumbnail_cache_hash(
 ) -> Option<String> {
     let (source_path, _) = parse_virtual_path(path_str);
     // RapidRAW 49beb4314: src-tauri/src/file_management.rs (render settings in the key)
-    let render_key = crate::mods::thumbnail_render_key::thumbnail_render_key(
-        settings,
-        crate::formats::is_raw_file(path_str),
-    );
+    let render_key =
+        crate::mods::thumbnail_render_key::thumbnail_render_key(settings, path_str);
 
     let img_mod_time = fs::metadata(&source_path)
         .ok()?
@@ -1551,7 +1549,7 @@ fn generate_single_thumbnail_and_cache(
         );
         (0, EditStatus::default(), Vec::new())
     } else if let Some(meta) = crate::exif_processing::peek_sidecar(&sidecar_path) {
-        let is_raw = crate::formats::is_raw_file(path_str);
+        let is_raw = crate::formats::is_raw_file(&source_path); // Argentum: the file, not a virtual copy
         let tm = crate::image_processing::resolve_tonemapper_override(settings, is_raw);
         (
             meta.rating,

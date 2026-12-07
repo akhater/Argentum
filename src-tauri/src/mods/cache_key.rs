@@ -1,7 +1,16 @@
-//! Regression tests for the inherited cache keys. Ours.
+//! Cache keys of ours, and regression tests for the inherited ones. Ours.
 //!
-//! The functions under test are in `cache_utils.rs` and are `pub`, so the tests
-//! live here, apart from that file.
+//! The inherited functions under test are in `cache_utils.rs` and are `pub`,
+//! so the tests live here, apart from that file.
+//!
+//! THE PHOTO'S RULE IS IN EVERY STAGE KEY
+//!
+//! A photo's decode rule (`highlight_rule.rs`) changes how its stages render
+//! (the decode, the lens warp) and can change mid-session while the edit and
+//! the geometry stay the same: a sidecar written back to nothing starts again
+//! as new. A stage cache keyed by the edit alone would then serve the picture
+//! made under the old rule. So every stage key carries the rule: the ones
+//! below, and `full_transformed_cache` and `patched_warped_cache` in `lib.rs`.
 //!
 //! THE BUG THESE GUARD
 //!
@@ -21,8 +30,47 @@
 //! Reported upstream as part of RapidRAW PR #1307; fixed here on 2026-09-13
 //! rather than waiting, because it produces visibly wrong output.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+use crate::mods::highlight_rule::Rule;
+
+/// Key of the Crop view's uncropped base (`geometry_cache`): the visual hash,
+/// the photo's rule, and the preview size it was scaled to, so a changed
+/// editor preview resolution is not served the base made at the old size.
+// RapidRAW 346a49eab: src-tauri/src/lib.rs `generate_uncropped_preview` (target_dim in the key)
+pub fn uncropped_base_key(visual_hash: u64, rule: Rule, target_dim: u32) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    visual_hash.hash(&mut hasher);
+    rule.hash(&mut hasher);
+    target_dim.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Key of the full-size warped photo (`full_warped_cache`): the photo, its
+/// rule, and its geometry (`calculate_geometry_hash`).
+pub fn warped_key(path: &str, rule: Rule, geometry_hash: u64) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    path.hash(&mut hasher);
+    rule.hash(&mut hasher);
+    geometry_hash.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The editor preview's transform hash (`CachedPreview::transform_hash`,
+/// which also keys the GPU's base texture and the full picture sharpening
+/// measures on): the edit's transform (`calculate_transform_hash`) and the
+/// rule of `photo`.
+pub fn preview_transform_hash(photo: &str, adjustments: &serde_json::Value) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    crate::cache_utils::calculate_transform_hash(adjustments).hash(&mut hasher);
+    crate::mods::highlight_rule::rule_for(Some(photo)).hash(&mut hasher);
+    hasher.finish()
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::cache_utils::calculate_transform_hash;
     use serde_json::json;
 
@@ -81,15 +129,50 @@ mod tests {
     // RapidRAW 346a49eab: the Crop view's base is kept per preview size.
     #[test]
     fn uncropped_base_differs_by_preview_size() {
-        use crate::cache_utils::{calculate_visual_hash, uncropped_base_key};
+        use crate::cache_utils::calculate_visual_hash;
         let visual = calculate_visual_hash("/photos/a.raf", &json!({ "exposure": 0.5 }));
         assert_ne!(
-            uncropped_base_key(visual, 1920),
-            uncropped_base_key(visual, 3840)
+            uncropped_base_key(visual, Rule::LATEST, 1920),
+            uncropped_base_key(visual, Rule::LATEST, 3840)
         );
         assert_eq!(
-            uncropped_base_key(visual, 1920),
-            uncropped_base_key(visual, 1920)
+            uncropped_base_key(visual, Rule::LATEST, 1920),
+            uncropped_base_key(visual, Rule::LATEST, 1920)
+        );
+    }
+
+    /// A photo whose rule changes mid-session with the same edit and geometry
+    /// (its sidecar written back to nothing, then saved again) gets new keys
+    /// for its warped photo, its Crop view base and its preview.
+    #[test]
+    fn every_stage_key_moves_with_the_photo_s_rule() {
+        let before = Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone;
+        assert_ne!(
+            warped_key("/photos/a.raf", before, 7),
+            warped_key("/photos/a.raf", Rule::LATEST, 7)
+        );
+        assert_ne!(
+            uncropped_base_key(7, before, 1920),
+            uncropped_base_key(7, Rule::LATEST, 1920)
+        );
+
+        let dir = std::env::temp_dir().join("argentum-cache-key-rule");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("IMG_1.CR3");
+        let path = photo.to_string_lossy().to_string();
+        let edit = json!({ "rotation": 1.5 });
+        let new = preview_transform_hash(&path, &edit);
+        std::fs::write(
+            crate::file_management::sidecar_for(&photo, None),
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone"}"#,
+        )
+        .unwrap();
+        assert_ne!(preview_transform_hash(&path, &edit), new);
+        assert_eq!(
+            preview_transform_hash(&path, &edit),
+            preview_transform_hash(&path, &edit.clone()),
+            "the same photo, rule and edit share it"
         );
     }
 }

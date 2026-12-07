@@ -286,17 +286,6 @@ pub fn calculate_visual_hash(path: &str, adjustments: &serde_json::Value) -> u64
     hasher.finish()
 }
 
-/// Key of the Crop view's uncropped base: the visual hash and the preview
-/// size it was scaled to, so a changed editor preview resolution is not served
-/// the base made at the old size.
-// RapidRAW 346a49eab: src-tauri/src/lib.rs `generate_uncropped_preview` (target_dim in the key)
-pub fn uncropped_base_key(visual_hash: u64, target_dim: u32) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    visual_hash.hash(&mut hasher);
-    target_dim.hash(&mut hasher);
-    hasher.finish()
-}
-
 pub fn calculate_transform_hash(adjustments: &serde_json::Value) -> u64 {
     let mut hasher = DefaultHasher::new();
 
