@@ -152,10 +152,7 @@ pub async fn open_photo(
         .cached_preview
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = None;
-    *state
-        .gpu_image_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+    crate::mods::gl_turn::clear_image_cache(&state);
     *state
         .full_warped_cache
         .lock()

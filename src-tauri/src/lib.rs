@@ -584,10 +584,7 @@ fn process_preview_job(
             cached.unscaled_crop_offset,
         )
     } else {
-        *state
-            .gpu_image_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
+        crate::mods::gl_turn::clear_image_cache(&state);
 
         let (base, scale, offset) =
             generate_transformed_preview(&state, &loaded_image, &adjustments_clone, preview_dim)?;
@@ -617,10 +614,7 @@ fn process_preview_job(
         };
 
         if is_interactive && base_valid {
-            *state
-                .gpu_image_cache
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = None;
+            crate::mods::gl_turn::clear_image_cache(&state);
         }
 
         small
