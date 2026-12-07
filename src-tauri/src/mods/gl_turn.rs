@@ -12,6 +12,8 @@
 //!
 //! So on OpenGL every GPU user takes this turn first and waits here, as long as it takes, never
 //! inside wgpu. On any other backend `take` returns at once and holds nothing.
+//! Whoever holds the turn hands no work to rayon's global pool: its workers may all be waiting
+//! for the turn (mods/gpu_side_pool.rs).
 //!
 //! THE ORDER
 //!
@@ -22,8 +24,14 @@
 //!
 //! The thread holding the turn may take it again (it re-enters), so one GPU user calling
 //! another cannot block itself.
+//!
+//! Freeing GPU resources is GPU use: dropping a texture destroys it at once, on the GL context.
+//! The image cache is emptied through `clear_image_cache` for that reason, and
+//! `mods/gl_turn_scan.rs` fails any function that touches the processor or its cache before
+//! it has the turn.
 
 use parking_lot::{ReentrantMutex, ReentrantMutexGuard, const_reentrant_mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 static TURN: ReentrantMutex<()> = const_reentrant_mutex(());
 
@@ -54,6 +62,34 @@ fn try_take_on(backend: wgpu::Backend) -> Option<GlTurn> {
         return Some(GlTurn(None));
     }
     TURN.try_lock().map(|guard| GlTurn(Some(guard)))
+}
+
+/// Empties the processor's image cache (`AppState::gpu_image_cache`) with the turn held.
+///
+/// Every place that drops the cache comes here. Not the cache's own `Drop`: that runs
+/// wherever the cache is dropped, which is under the cache's lock, and waiting for the turn
+/// there would turn THE ORDER around against a render that holds the turn and wants the cache.
+pub fn clear_image_cache(state: &crate::AppState) {
+    let device = state
+        .gpu_context
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|context| Arc::clone(&context.device));
+    clear_under_turn(device.as_deref(), &state.gpu_image_cache);
+}
+
+/// Empties `slot`, a lock holding GPU resources, with the turn held when `device` runs on
+/// OpenGL: dropping a texture frees it at once, and freeing it uses the GL context. The turn
+/// is taken before the slot's lock, as THE ORDER says. No device, no GPU: emptied at once.
+fn clear_under_turn<T>(device: Option<&wgpu::Device>, slot: &Mutex<Option<T>>) {
+    clear_on(device.map(|d| d.adapter_info().backend), slot);
+}
+
+fn clear_on<T>(backend: Option<wgpu::Backend>, slot: &Mutex<Option<T>>) {
+    let _turn = backend.map(take_on);
+    let stale = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+    drop(stale);
 }
 
 #[cfg(test)]
@@ -116,6 +152,62 @@ mod tests {
         thread::spawn(|| assert!(try_take_on(wgpu::Backend::Vulkan).is_some()))
             .join()
             .unwrap();
+    }
+
+    /// A GPU resource in a test: says, as it is dropped, whether this thread held the turn.
+    struct Texture(mpsc::Sender<bool>);
+
+    impl Drop for Texture {
+        fn drop(&mut self) {
+            let _ = self.0.send(TURN.is_owned_by_current_thread());
+        }
+    }
+
+    #[test]
+    fn the_image_cache_is_emptied_with_the_turn_held() {
+        let _serial = serial();
+        let (told, heard) = mpsc::channel();
+        let slot = Mutex::new(Some(Texture(told)));
+        clear_on(Some(wgpu::Backend::Gl), &slot);
+        assert!(slot.lock().unwrap().is_none());
+        assert!(heard.recv().unwrap(), "dropped without the turn");
+    }
+
+    #[test]
+    fn off_opengl_and_without_a_device_the_cache_is_emptied_at_once() {
+        let _serial = serial();
+        let _held_elsewhere = take_on(wgpu::Backend::Gl);
+        for backend in [Some(wgpu::Backend::Vulkan), None] {
+            let (told, heard) = mpsc::channel();
+            let slot = Arc::new(Mutex::new(Some(Texture(told))));
+            let other = Arc::clone(&slot);
+            thread::spawn(move || clear_on(backend, &other))
+                .join()
+                .unwrap();
+            assert!(slot.lock().unwrap().is_none(), "{backend:?}");
+            assert!(!heard.recv().unwrap(), "{backend:?}");
+        }
+    }
+
+    /// The turn first, then the cache's lock: a render holding the turn can still take the
+    /// cache while a clear waits.
+    #[test]
+    fn a_clear_waits_for_the_turn_before_it_locks_the_cache() {
+        let _serial = serial();
+        let (told, heard) = mpsc::channel();
+        let slot = Arc::new(Mutex::new(Some(Texture(told))));
+        let held = take_on(wgpu::Backend::Gl);
+        let other = Arc::clone(&slot);
+        let clearer = thread::spawn(move || clear_on(Some(wgpu::Backend::Gl), &other));
+        thread::sleep(Duration::from_millis(100));
+        assert!(
+            slot.try_lock().is_ok_and(|s| s.is_some()),
+            "locked the cache to wait"
+        );
+        drop(held);
+        clearer.join().unwrap();
+        assert!(slot.lock().unwrap().is_none());
+        assert!(heard.recv().unwrap(), "dropped without the turn");
     }
 
     /// wgpu builds no OpenGL backend on Apple systems (wgpu-hal's `gles` cfg), so the tests that

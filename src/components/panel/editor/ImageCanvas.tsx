@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { useEditorStore } from '../../../store/useEditorStore';
 import type { OverlayMode } from '../right/CropPanel';
 import CompositionOverlays from './overlays/CompositionOverlays';
+import { isPainted, isStandaloneMask } from '../../../argentum/brushTools';
 import { GUIDE_EDGE, GUIDE_LINE } from '../../../argentum/guideStroke';
 import { screenToImagePx, screenToStagePx } from '../../../argentum/canvasThresholds';
 import { type RelightBasis } from './overlays/RelightLightShape';
@@ -32,6 +33,7 @@ import {
   type CropClick,
   type CropPress,
   applyCrop,
+  cropPressOf,
   followCropClick,
   insideCrop,
   markCropDrag,
@@ -1019,14 +1021,7 @@ const MaskOverlay = memo(
       return null;
     }
 
-    if (
-      subMask.type === Mask.Brush ||
-      subMask.type === Mask.Flow ||
-      subMask.type === Mask.Clone ||
-      subMask.type === Mask.Heal ||
-      subMask.type === Mask.Liquify ||
-      subMask.type === Mask.Retouch
-    ) {
+    if (isPainted(subMask.type)) {
       const { lines = [], sourceX, sourceY } = p;
 
       let dx = 0;
@@ -1541,13 +1536,7 @@ const ImageCanvas = memo(
         const rulerReady = isStraightenActive || isGuidedPerspectiveActive;
         // A press let go outside the crop never reached the release below: it parts two clicks.
         if (cropPressRef.current) cropClickRef.current = null;
-        cropPressRef.current = {
-          x: e.clientX,
-          y: e.clientY,
-          inside: !rulerReady && insideCrop(e.target),
-          plain: e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey,
-          dragged: false,
-        };
+        cropPressRef.current = cropPressOf(e, { inside: insideCrop(e.target), rulerReady });
       },
       [isStraightenActive, isGuidedPerspectiveActive],
     );
@@ -1850,12 +1839,7 @@ const ImageCanvas = memo(
     const isLiquifyActive = isAiEditing && activeSubMask?.type === Mask.Liquify;
     const isRetouchActive = isAiEditing && activeSubMask?.type === Mask.Retouch;
 
-    const isDirectPatchActive =
-      (isMasking || isAiEditing) &&
-      (activeSubMask?.type === Mask.Clone ||
-        activeSubMask?.type === Mask.Heal ||
-        activeSubMask?.type === Mask.Liquify ||
-        activeSubMask?.type === Mask.Retouch);
+    const isDirectPatchActive = (isMasking || isAiEditing) && isStandaloneMask(activeSubMask?.type);
 
     const isBrushActive =
       (isMasking || isAiEditing) &&
@@ -1986,8 +1970,7 @@ const ImageCanvas = memo(
       const processContainers = (containers: any[], isAi: boolean) => {
         containers.forEach((container) => {
           container.subMasks.forEach((sm: SubMask) => {
-            if (sm.type !== Mask.Clone && sm.type !== Mask.Heal && sm.type !== Mask.Liquify && sm.type !== Mask.Retouch)
-              return;
+            if (!isStandaloneMask(sm.type)) return;
             const lines = sm.parameters?.lines || [];
             if (lines.length === 0) return;
 
@@ -3706,11 +3689,7 @@ const ImageCanvas = memo(
                                 ? { ...subMask, parameters: localInitialDrawParams }
                                 : subMask;
 
-                            const isDirectPatch =
-                              renderSubMask.type === Mask.Clone ||
-                              renderSubMask.type === Mask.Heal ||
-                              renderSubMask.type === Mask.Liquify ||
-                              renderSubMask.type === Mask.Retouch;
+                            const isDirectPatch = isStandaloneMask(renderSubMask.type);
 
                             const isThisSubMaskActive = renderSubMask.id === activeId;
                             const isActivelyDrawingThis = isThisSubMaskActive && isDrawing.current;

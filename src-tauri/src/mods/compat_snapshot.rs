@@ -3,11 +3,20 @@
 //!
 //! For one edit it writes, with the code of today:
 //!
+//! - the rule the stored edit renders by: its sidecar's `agHighlights` mark,
+//!   none being the rebuild (`highlight_rule::read_rule`), and what it decides
+//!   that no fixture value shows: the Shadows and Highlights fit
+//!   (`local_tone::Params::fit_v0_11`) and the DNG Standard exposure offset
+//!   (`dng_standard::offset_for_photo`, the table's median for a photo that
+//!   can't be read, as here);
 //! - the `AllAdjustments` the GPU is sent (`get_all_adjustments_from_json`,
 //!   as-shot white balance fixed at `AsShot::reference`, default
-//!   `RenderOptions`, no photo), once as a RAW and once not: each 32-bit word
-//!   that is not zero, named by its place in the struct;
-//! - the geometry the warp takes (`get_geometry_params_from_json`), the size
+//!   `RenderOptions`, a stand-in photo whose own sidecar holds the edit's
+//!   mark, so every step that reads the photo's rule reads it as the app
+//!   would), once as a RAW and once not: each 32-bit word that is not zero,
+//!   named by its place in the struct;
+//! - the geometry the warp takes (`get_geometry_params_from_json`, under the
+//!   edit's rule), the size
 //!   and crop offset `apply_spatial_transformations` gives a photo of
 //!   `PHOTO_PX`, and the bitmap each mask makes at `MASK_SCALE` of it, as the
 //!   mean of each `CELL_PX` square and of the whole.
@@ -40,6 +49,7 @@ use crate::image_processing::{
     is_geometry_identity,
 };
 use crate::mask_generation::{MaskDefinition, build_full_warped_image, generate_mask_bitmap};
+use crate::mods::highlight_rule::Rule;
 
 /// The photo every fixture's coordinates are in, before its orientation.
 pub const PHOTO_PX: (u32, u32) = (600, 400);
@@ -86,16 +96,19 @@ impl Section {
     }
 }
 
-/// Every section for one edit, its titles starting with `label`.
-pub fn sections_for(label: &str, edit: &Value) -> Vec<Section> {
-    let mut out = Vec::new();
+/// Every section for one edit stored under `rule` (its photo's sidecar's),
+/// its titles starting with `label`.
+pub fn sections_for(label: &str, edit: &Value, rule: Rule) -> Vec<Section> {
+    let stand_in = StandIn::marked(rule);
+    let photo = stand_in.photo();
+    let mut out = vec![rule_section(label, edit, rule, &photo)];
     for (is_raw, kind) in [(true, "raw"), (false, "not raw")] {
         let all = get_all_adjustments_from_json(
             edit,
             is_raw,
             AsShot::reference(),
             RenderOptions::default(),
-            None,
+            Some(&photo),
         );
         let mut section = Section::new(format!("{label} / gpu, {kind}"));
         for (name, leaf) in gpu_words(&all) {
@@ -105,11 +118,11 @@ pub fn sections_for(label: &str, edit: &Value) -> Vec<Section> {
         }
         out.push(section);
     }
-    out.push(geometry(label, edit));
+    out.push(geometry(label, edit, rule));
 
-    let photo = synthetic_photo();
+    let picture = synthetic_photo();
     let (transformed, crop_offset) =
-        crate::adjustment_utils::apply_spatial_transformations(&photo, edit);
+        crate::adjustment_utils::apply_spatial_transformations(&picture, edit);
     let (width, height) = transformed.dimensions();
     let mut transform = Section::new(format!("{label} / transform"));
     transform.push("size_px", format!("{width} {height}"));
@@ -136,12 +149,7 @@ pub fn sections_for(label: &str, edit: &Value) -> Vec<Section> {
         (height as f32 * MASK_SCALE).round() as u32,
     );
     let offset = (crop_offset.0 * MASK_SCALE, crop_offset.1 * MASK_SCALE);
-    let warped = build_full_warped_image(
-        &photo,
-        false,
-        edit,
-        crate::mods::highlight_rule::Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
-    );
+    let warped = build_full_warped_image(&picture, false, edit, rule);
     for (index, definition) in definitions.iter().enumerate() {
         let Some(bitmap) = generate_mask_bitmap(
             definition,
@@ -167,6 +175,63 @@ pub fn sections_for(label: &str, edit: &Value) -> Vec<Section> {
         out.push(section);
     }
     out
+}
+
+/// The rule an edit renders by, and what it decides that no fixture value
+/// shows, for the stand-in `photo` carrying it.
+fn rule_section(label: &str, edit: &Value, rule: Rule, photo: &str) -> Section {
+    let mut section = Section::new(format!("{label} / rule"));
+    let mark = serde_json::to_value(rule).expect("a rule writes");
+    section.push("mark", mark.as_str().unwrap_or("?"));
+    let all = get_all_adjustments_from_json(
+        edit,
+        true,
+        AsShot::reference(),
+        RenderOptions::default(),
+        Some(photo),
+    );
+    section.push("fit_v0_11", all.global.ag_local_tone.fit_v0_11.to_string());
+    section.push(
+        "dng_offset_ev",
+        sig6(crate::mods::dng_standard::offset_for_photo(Some(photo))),
+    );
+    section
+}
+
+/// A photo that is not there, whose own sidecar holds only a rule's mark (none
+/// for the rebuild): what every step that reads a photo's rule
+/// (`highlight_rule::rule_for`) reads. Its folder goes when it is dropped.
+struct StandIn(tempfile::TempDir);
+
+impl StandIn {
+    fn marked(rule: Rule) -> Self {
+        let dir = tempfile::tempdir().expect("a folder for the stand-in photo");
+        let stand_in = StandIn(dir);
+        let mut sidecar = serde_json::json!({ "version": 1 });
+        if rule != Rule::Rebuild {
+            sidecar[crate::mods::highlight_rule::KEY] =
+                serde_json::to_value(rule).expect("a rule writes");
+        }
+        let photo = std::path::PathBuf::from(stand_in.photo());
+        std::fs::write(
+            crate::file_management::sidecar_for(&photo, None),
+            sidecar.to_string(),
+        )
+        .expect("the stand-in's sidecar");
+        assert_eq!(
+            crate::mods::highlight_rule::rule_for(Some(&stand_in.photo())),
+            rule
+        );
+        stand_in
+    }
+
+    fn photo(&self) -> String {
+        self.0
+            .path()
+            .join("photo.dng")
+            .to_string_lossy()
+            .into_owned()
+    }
 }
 
 /// Every word of `all`, named.
@@ -217,12 +282,9 @@ fn gpu_words(all: &AllAdjustments) -> Vec<(String, Leaf)> {
     out
 }
 
-fn geometry(label: &str, edit: &Value) -> Section {
+fn geometry(label: &str, edit: &Value, rule: Rule) -> Section {
     let mut section = Section::new(format!("{label} / geometry"));
-    let params = get_geometry_params_from_json(
-        edit,
-        crate::mods::highlight_rule::Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
-    );
+    let params = get_geometry_params_from_json(edit, rule);
     section.push("identity", is_geometry_identity(&params).to_string());
     for (name, leaf) in leaves_of("", &params) {
         section.push(name, leaf.to_string());

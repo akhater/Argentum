@@ -9,6 +9,7 @@
  */
 
 import { Panel } from '../components/ui/AppProperties';
+import { typingInto } from './typingInto';
 
 /** Enter confirms and Escape reverts a typed value: both are the text box's, never a shortcut. */
 export const TYPED_VALUE_KEYS: readonly string[] = ['Enter', 'Escape'];
@@ -34,6 +35,42 @@ export function claimKey(e: ClaimableKey, keys: readonly string[], owns = true):
 // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts (Escape's Crop branch gated on the editor)
 export function keyFinishesCrop(activeView: string, activePanel: Panel | null): boolean {
   return activeView === 'editor' && activePanel === Panel.Crop;
+}
+
+/** Enter applies the crop and leaves the Crop tool, in the editor only (argentum/cropFinish.ts). */
+export function enterAppliesCrop(
+  e: Pick<KeyboardEvent, 'key'>,
+  ui: { activeView: string; activePanel: Panel | null },
+): boolean {
+  return e.key === 'Enter' && keyFinishesCrop(ui.activeView, ui.activePanel);
+}
+
+/**
+ * What a key pressed in a dropdown does. The dropdown owns Enter and Escape, as a
+ * text box does, so the window's shortcuts never see them: Enter on a focused
+ * dropdown in the Crop panel opens it or picks, and no longer applies the crop.
+ * `native`: the focused button's own Enter (open, close or pick that option);
+ * `pickOnlyMatch`: typing has left one option, and Enter picks it; `close`: Escape.
+ * Null for any other key, which goes on.
+ */
+export function ownDropdownKey(
+  e: ClaimableKey,
+  isOpen: boolean,
+  matches: number,
+): 'native' | 'pickOnlyMatch' | 'close' | null {
+  if (!claimKey(e, TYPED_VALUE_KEYS)) return null;
+  if (e.key === 'Escape') return 'close';
+  return isOpen && matches === 1 ? 'pickOnlyMatch' : 'native';
+}
+
+/**
+ * Whether a key was pressed into text, so the window's shortcuts leave it. Asks
+ * the key's own target: a field that blurs itself on Enter (export sizes, slider
+ * numbers) is no longer the focused element when the window sees that Enter.
+ */
+// RapidRAW 44790ff32: src/hooks/useKeyboardShortcuts.ts
+export function keyIsTyped(e: { readonly target: unknown }): boolean {
+  return typingInto(e.target);
 }
 
 /** The editor state the Delete shortcuts read. */

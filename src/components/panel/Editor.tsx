@@ -30,7 +30,8 @@ import { useAiMasking } from '../../hooks/useAiMasking';
 import { isObjectSelection } from '../../argentum/selection/selection';
 import { useEditorActions } from '../../hooks/useEditorActions';
 import { screenDpr, shownImageSize, viewScaleLimits } from '../../argentum/zoomScale';
-import { paintsStrokes } from '../../argentum/brushTools';
+import { isPainted, paintsStrokes } from '../../argentum/brushTools';
+import { DOUBLE_CLICK_MS } from '../../argentum/cropFinish';
 
 const parseRgb = (rgbStr: string): [number, number, number, number] => {
   const match = rgbStr.match(/[\d.]+/g);
@@ -661,12 +662,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
         activeSubMask?.type === Mask.Luminance ||
         activeSubMask?.parameters?.isInitialDraw)) ||
     (isAiEditing &&
-      (activeSubMask?.type === Mask.Brush ||
-        activeSubMask?.type === Mask.Flow ||
-        activeSubMask?.type === Mask.Clone ||
-        activeSubMask?.type === Mask.Liquify ||
-        activeSubMask?.type === Mask.Retouch ||
-        activeSubMask?.type === Mask.Heal ||
+      (isPainted(activeSubMask?.type) ||
         activeSubMask?.type === Mask.AiSubject ||
         activeSubMask?.type === Mask.QuickEraser ||
         activeSubMask?.type === Mask.Color ||
@@ -842,7 +838,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
         if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
         const now = Date.now();
-        if (now - lastCtrlClickTimeRef.current < 300) {
+        if (now - lastCtrlClickTimeRef.current < DOUBLE_CLICK_MS) {
           lastCtrlClickTimeRef.current = 0;
 
           setAdjustments((prev) => ({

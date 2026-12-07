@@ -2,6 +2,11 @@
 # (src-tauri/src/mods/compat_snapshot.rs). Rewritten on purpose, never by hand:
 # AG_COMPAT_UPDATE=<release> cargo test --lib mods::compat_corpus
 
+[edit / rule]
+mark = pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies
+fit_v0_11 = 0
+dng_offset_ev = 0.15
+
 [edit / gpu, raw]
 global.exposure = 0.8125
 global.brightness = 0.4375
@@ -199,7 +204,6 @@ global.ag_black_white.mix[5] = -0.3
 global.ag_black_white.mix[6] = 0.15
 global.ag_black_white.mix[7] = 0.25
 global.ag_local_tone.on = 1
-global.ag_local_tone.dehaze = 1
 mask[0].exposure = 0.25
 mask[0].brightness = 0.25
 mask[0].contrast = 0.12
@@ -1481,7 +1485,6 @@ global.ag_black_white.mix[5] = -0.3
 global.ag_black_white.mix[6] = 0.15
 global.ag_black_white.mix[7] = 0.25
 global.ag_local_tone.on = 1
-global.ag_local_tone.dehaze = 1
 mask[0].exposure = 0.25
 mask[0].brightness = 0.25
 mask[0].contrast = 0.12
@@ -2712,33 +2715,33 @@ row 10 = 216.0 216.0 216.0 216.0 216.0 216.0 216.0
 
 [edit / mask 4 "Colour" color]
 size_px = 68 102
-mean = 30.43
-row 00 = 0.0 0.0 0.0 0.0 1.1 5.6 3.2
-row 01 = 0.0 0.0 0.1 3.5 14.3 12.0 23.7
-row 02 = 0.0 0.0 3.0 16.4 20.5 30.9 19.4
-row 03 = 0.0 0.6 13.6 23.6 32.6 39.1 44.5
-row 04 = 0.0 3.7 21.6 36.3 43.6 41.6 48.1
-row 05 = 0.0 10.4 25.8 46.3 51.5 71.5 53.2
-row 06 = 0.5 11.8 35.6 51.1 69.0 57.5 90.1
-row 07 = 0.7 18.2 41.8 51.0 79.2 94.6 59.7
-row 08 = 0.6 19.7 31.4 84.0 60.7 92.5 102.4
-row 09 = 0.3 14.7 41.9 36.9 102.8 72.5 69.7
-row 10 = 0.0 8.4 8.9 86.1 29.3 82.2 115.1
+mean = 29.25
+row 00 = 0.0 0.0 0.0 0.0 0.7 2.8 1.7
+row 01 = 0.0 0.0 0.0 1.9 10.4 11.7 19.6
+row 02 = 0.0 0.0 1.6 13.0 19.2 26.1 21.0
+row 03 = 0.0 0.4 9.9 23.1 32.0 37.6 38.6
+row 04 = 0.0 2.7 18.3 33.3 44.5 42.0 55.6
+row 05 = 0.0 9.7 26.3 44.2 53.4 67.1 46.1
+row 06 = 0.0 10.3 34.1 51.6 61.9 62.9 89.8
+row 07 = 0.2 15.5 40.8 44.9 85.2 84.0 56.7
+row 08 = 0.1 16.1 35.4 78.2 53.9 101.6 92.4
+row 09 = 0.0 12.0 35.7 44.7 94.1 67.8 81.0
+row 10 = 0.0 8.2 20.9 84.3 40.0 111.8 67.1
 
 [edit / mask 5 "Luminance" luminance]
 size_px = 68 102
-mean = 145.64
-row 00 = 86.4 97.6 170.8 190.2 216.0 216.0 216.0
-row 01 = 57.3 92.7 135.5 206.3 212.8 216.0 216.0
-row 02 = 63.5 67.4 143.8 175.2 213.4 216.0 216.0
-row 03 = 54.1 71.1 111.5 177.9 203.6 216.0 216.0
-row 04 = 67.9 55.3 106.7 159.5 203.0 215.7 216.0
-row 05 = 80.7 55.6 95.0 147.5 192.3 214.4 216.0
-row 06 = 103.8 46.6 76.7 136.4 184.5 211.2 216.0
-row 07 = 115.2 64.3 64.5 124.4 173.2 207.6 216.0
-row 08 = 137.9 69.8 63.1 96.8 170.4 199.0 216.0
-row 09 = 166.7 82.5 52.3 101.5 138.9 201.1 214.0
-row 10 = 165.2 103.0 56.2 65.7 160.6 190.6 210.6
+mean = 147.62
+row 00 = 104.8 97.8 167.2 195.5 216.0 216.0 216.0
+row 01 = 74.2 91.8 138.7 208.1 214.2 216.0 216.0
+row 02 = 77.3 68.3 148.2 176.2 214.9 216.0 216.0
+row 03 = 56.1 70.4 114.8 179.6 204.5 216.0 216.0
+row 04 = 71.8 54.1 109.5 162.8 204.7 216.0 216.0
+row 05 = 84.7 51.0 94.2 150.5 193.7 215.2 216.0
+row 06 = 104.8 47.0 75.8 137.7 189.9 211.7 216.0
+row 07 = 120.2 62.4 64.7 128.5 173.5 211.4 216.0
+row 08 = 142.8 71.9 58.7 100.4 176.3 199.9 216.0
+row 09 = 171.7 85.8 55.1 98.0 144.6 204.4 214.9
+row 10 = 185.3 112.6 46.0 66.2 157.8 180.0 214.4
 
 [edit / mask 6 "Whole image" all]
 size_px = 68 102
@@ -2859,6 +2862,11 @@ row 07 = 216.0 216.0 216.0 216.0 216.0 216.0 216.0
 row 08 = 216.0 216.0 216.0 216.0 216.0 216.0 216.0
 row 09 = 216.0 216.0 216.0 216.0 216.0 216.0 216.0
 row 10 = 216.0 216.0 216.0 216.0 216.0 216.0 216.0
+
+[snapshot 0 "Colour, sharpening and lens on, no masks" / rule]
+mark = pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies
+fit_v0_11 = 0
+dng_offset_ev = 0.15
 
 [snapshot 0 "Colour, sharpening and lens on, no masks" / gpu, raw]
 global.exposure = 0.8125
@@ -3033,7 +3041,6 @@ global.ag_sharpen.flags = 4
 global.ag_sharpen.usm_contrast = 25
 global.ag_grade.global = 1
 global.ag_local_tone.on = 1
-global.ag_local_tone.dehaze = 1
 mask_atlas_cols = 1
 
 [snapshot 0 "Colour, sharpening and lens on, no masks" / gpu, not raw]
@@ -3198,7 +3205,6 @@ global.ag_sharpen.flags = 4
 global.ag_sharpen.usm_contrast = 25
 global.ag_grade.global = 1
 global.ag_local_tone.on = 1
-global.ag_local_tone.dehaze = 1
 mask_atlas_cols = 1
 
 [snapshot 0 "Colour, sharpening and lens on, no masks" / geometry]
@@ -3251,6 +3257,11 @@ crop_offset_px = 20 30
 
 [snapshot 0 "Colour, sharpening and lens on, no masks" / masks]
 read = 0
+
+[snapshot 1 "Every section hidden, no masks" / rule]
+mark = pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies
+fit_v0_11 = 0
+dng_offset_ev = 0.15
 
 [snapshot 1 "Every section hidden, no masks" / gpu, raw]
 global.centre_x = 0.5
@@ -3459,6 +3470,11 @@ crop_offset_px = 20 30
 
 [snapshot 1 "Every section hidden, no masks" / masks]
 read = 0
+
+[snapshot 2 "Reset" / rule]
+mark = pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies
+fit_v0_11 = 0
+dng_offset_ev = 0.15
 
 [snapshot 2 "Reset" / gpu, raw]
 global.centre_x = 0.5

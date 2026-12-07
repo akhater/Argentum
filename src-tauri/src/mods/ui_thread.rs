@@ -26,7 +26,7 @@
 use std::path::{Path, PathBuf};
 
 /// The source files of the app, tests included.
-fn sources() -> Vec<(PathBuf, String)> {
+pub(super) fn sources() -> Vec<(PathBuf, String)> {
     fn walk(folder: &Path, found: &mut Vec<(PathBuf, String)>) {
         for entry in std::fs::read_dir(folder).expect("source folder") {
             let path = entry.expect("entry").path();
@@ -68,7 +68,7 @@ fn body_from(source: &str, from: usize) -> &str {
 }
 
 /// Every function declared in `source`, as `(name, body)`.
-fn functions(source: &str) -> Vec<(&str, &str)> {
+pub(super) fn functions(source: &str) -> Vec<(&str, &str)> {
     let mut found = Vec::new();
     let mut from = 0;
     while let Some(at) = source[from..].find("fn ") {
@@ -97,7 +97,7 @@ fn functions(source: &str) -> Vec<(&str, &str)> {
 
 /// `code` with its whitespace gone, so a chain broken over lines still reads as
 /// one: `context\n    .display\n    .lock()` is `context.display.lock()`.
-fn flat(code: &str) -> String {
+pub(super) fn flat(code: &str) -> String {
     code.split_whitespace().collect()
 }
 

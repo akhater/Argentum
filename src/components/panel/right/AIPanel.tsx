@@ -70,10 +70,7 @@ import { useUIStore } from '../../../store/useUIStore';
 import { useEditorActions } from '../../../hooks/useEditorActions';
 import { useAiMasking } from '../../../hooks/useAiMasking';
 import { aiPanelEscapeStep } from '../../../argentum/aiPanelEscape';
-
-export const STANDALONE_MASK_TYPES: Mask[] = [Mask.Clone, Mask.Heal, Mask.Liquify, Mask.Retouch];
-
-export const isStandaloneMask = (type?: Mask): boolean => Boolean(type && STANDALONE_MASK_TYPES.includes(type));
+import { isStandaloneMask } from '../../../argentum/brushTools';
 
 export const isStandaloneContainer = (container?: AiPatch | null): boolean =>
   Boolean(container?.subMasks?.length === 1 && isStandaloneMask(container.subMasks[0].type));

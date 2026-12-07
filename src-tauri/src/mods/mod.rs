@@ -91,10 +91,13 @@ pub mod folder_walk;
 pub mod fuji_ish;
 pub mod generated_image;
 pub mod gl_turn;
+#[cfg(test)]
+mod gl_turn_scan;
 pub mod gpu_backend_fallback;
 pub mod gpu_pipelines;
 pub mod gpu_runtime;
 pub mod gpu_setup_mark;
+pub mod gpu_side_pool;
 pub mod gpu_size_limit;
 #[cfg(test)]
 mod gpu_tests;
@@ -136,6 +139,8 @@ pub mod library_path;
 pub mod local_tone;
 #[cfg(test)]
 mod local_tone_refit_measure;
+#[cfg(test)]
+mod lock_recovery_scan;
 #[cfg(test)]
 mod look_check;
 pub mod look_grain;

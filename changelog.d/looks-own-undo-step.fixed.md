@@ -1,0 +1,2 @@
+- A film LUT, Camera Look or external look put on within half a second of a slider change is its own Undo step: one Undo takes off the look and keeps the slider change (`src/argentum/looks/LooksPanel.tsx`, `src/argentum/looks/providerLooksStore.tsx`; RapidRAW `caeb9940`).
+- Removing a LUT and importing another file of the same name shows the new file's swatch, not the old one's (`src/argentum/looks/lutSwatches.ts`; RapidRAW `34781a58b`).

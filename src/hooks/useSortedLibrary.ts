@@ -12,7 +12,8 @@ import {
 } from '../components/ui/AppProperties';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 // RapidRAW 9d3f0d1e: src/hooks/useSortedLibrary.ts. IMG_2 before IMG_10.
-import { compareFileNames, fileNameOf } from '../argentum/fileNameSort';
+import { compareFileNames } from '../argentum/fileNameSort';
+import { fileNameOf } from '../argentum/paths';
 
 // RapidRAW 1c2f1d64: src/hooks/useSortedLibrary.ts, adapted. A field counts only when a colon, an
 // operator or a space follows it, so a tag such as "summer" is not read as s(hutter) "ummer".

@@ -138,10 +138,15 @@ A release is a merge commit on `main`, published in this order.
    (`.github/workflows/issues.yml`), so an issue stays open until users can
    get the fix. A pre-release closes nothing; for one that missed it, run
    **Issues close at release** from the Actions tab with the tag.
-   Another job compares each installer with the same file of the previous
-   release (`scripts/installer-size.mjs`) and fails when one grew by more than
-   3%: add a line starting `Installer size:` to the notes saying why, then re-run
-   that job.
+   Before publishing, the `installer-size` job compares each installer of the
+   draft with the same file of the latest published release
+   (`scripts/installer-size.mjs`) and fails when one grew by more than 3%, which
+   keeps the release a draft: add a line starting `Installer size:` to the
+   draft's notes saying why, then re-run the failed jobs.
+
+   The draft's `--target` must be the full 40-character merge sha:
+   `scripts/release-draft.mjs` refuses a branch or a short sha, and the publish
+   step tags that same sha, the commit that was built and checked.
 
    The macOS builds are signed with the self-signed certificate in the
    `MACOS_CERTIFICATE` secret, and fail without it. Keep that certificate:

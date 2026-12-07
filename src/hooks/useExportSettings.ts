@@ -1,19 +1,10 @@
-import { useState, useMemo, useCallback, useEffect, useLayoutEffect } from 'react';
-import {
-  BorderBasis,
-  DEFAULT_EXPORT_DPI,
-  ExportPreset,
-  WatermarkAnchor,
-} from '../components/ui/ExportImportProperties';
-
-// RapidRAW 8e84c0aa3: src/hooks/useExportSettings.ts (`sessionSettings`). The Export panel's settings
-// outlive the panel: switching tab unmounted it, and its changes not yet exported were lost.
-type SessionSettings = Omit<ExportPreset, 'id' | 'name'>;
-
-let sessionSettings: SessionSettings | null = null;
+import { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { BorderBasis, DEFAULT_EXPORT_DPI, FileFormats, WatermarkAnchor } from '../components/ui/ExportImportProperties';
+import { keepExportSettings, keptExportSettings, type SessionSettings } from '../argentum/exportSession';
 
 export function useExportSettings() {
-  const [restored] = useState(() => sessionSettings);
+  // RapidRAW 8e84c0aa3: src/hooks/useExportSettings.ts. The settings outlive the panel (argentum/exportSession.ts).
+  const [restored] = useState(() => keptExportSettings());
   const [fileFormat, setFileFormat] = useState('jpeg');
   const [jpegQuality, setJpegQuality] = useState(90);
   const [dpi, setDpi] = useState(DEFAULT_EXPORT_DPI);
@@ -150,15 +141,29 @@ export function useExportSettings() {
     if (restored) handleApplyPreset(restored);
   }, [restored, handleApplyPreset]);
 
+  // The format before a LUT save asked for CUBE, while that CUBE stands; the session keeps it, not CUBE.
+  const lutRequestFrom = useRef<string | null>(null);
+  const requestLutFormat = useCallback(
+    () =>
+      setFileFormat((was) => {
+        if (was !== FileFormats.Cube) lutRequestFrom.current = was;
+        return FileFormats.Cube;
+      }),
+    [],
+  );
+
   useEffect(() => {
-    sessionSettings = currentSettingsObject;
-  }, [currentSettingsObject]);
+    if (fileFormat !== FileFormats.Cube) lutRequestFrom.current = null;
+    keepExportSettings(currentSettingsObject, lutRequestFrom.current);
+  }, [currentSettingsObject, fileFormat]);
 
   return {
     /** The settings came back from before the panel last closed: the last-used preset is not applied over them. */
     restored: restored !== null,
     fileFormat,
     setFileFormat,
+    /** Looks > Save > As LUT file: CUBE for this visit, not kept for the session. */
+    requestLutFormat,
     jpegQuality,
     setJpegQuality,
     dpi,

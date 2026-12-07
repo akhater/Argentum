@@ -25,9 +25,12 @@
 //! offsets of the releases before (the tables' `before` lines). Edits made
 //! since the skies rule read Shadows and Highlights with RAWmakase v0.12.0's
 //! refit (01ba9a5d), where those before keep v0.11.0's weights
-//! (`rm_local_tone::Fit`). Edits made since the dehaze rule take Dehaze by
-//! RAWmakase's haze model (`dehaze.rs`), where those before take RapidRAW's.
-//! An edit keeps the look it was made with.
+//! (`rm_local_tone::Fit`). Edits made since the float rule leave a float
+//! RAW's highlights (an HDR or panorama merge saved as a float DNG) as they
+//! were merged (RapidRAW 3bb441705, `decode.rs`), where those before judge,
+//! rebuild and settle them as clipped. Edits made since the dehaze rule take
+//! Dehaze by RAWmakase's haze model (`dehaze.rs`), where those before take
+//! RapidRAW's. An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
@@ -102,19 +105,26 @@ pub enum Rule {
     /// shader, not in the decode.
     #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies")]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
+    /// All of the above, and a float RAW's values above white kept as the
+    /// light a merge recorded, not judged clipped (RapidRAW 3bb441705,
+    /// `decode.rs`). It renders in the decode.
+    #[serde(
+        rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats"
+    )]
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats,
     /// All of the above, and Dehaze by RAWmakase's haze model (`dehaze.rs`,
     /// a42d327a), where those before take RapidRAW's. It renders in the
     /// shader, not in the decode.
     #[serde(
-        rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-dehaze"
+        rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze"
     )]
-    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze,
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze,
 }
 
 impl Rule {
     /// The rule of a photo with no edit yet.
     pub const LATEST: Rule =
-        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze;
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -168,16 +178,26 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
     }
 
-    /// Dehaze is RAWmakase's haze model (`dehaze.rs`).
-    pub fn dehazes_by_rule(self) -> bool {
-        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze
+    /// A float RAW's highlights are left as merged (RapidRAW 3bb441705).
+    pub fn keeps_float_highlights(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
     }
 
-    /// The part of the rule the decode reads: the tone rule renders in the
-    /// shader, so a photo decodes as it did before it, and its decode keeps
-    /// the same cache key (`cache_utils::DecodeFingerprint`).
+    /// Dehaze is RAWmakase's haze model (`dehaze.rs`).
+    pub fn dehazes_by_rule(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze
+    }
+
+    /// The part of the rule the decode reads: the rules from tone to skies
+    /// render in the shader, the warp or the tone curve, so a photo under
+    /// them decodes as under dark-green, and its decode keeps that cache key
+    /// (`cache_utils::DecodeFingerprint`). The float rule is the decode's.
     pub fn decode(self) -> Rule {
-        self.min(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
+        if self.keeps_float_highlights() {
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
+        } else {
+            self.min(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
+        }
     }
 
     /// The rule a stored mark names; none for a word this version does not know.
@@ -205,9 +225,10 @@ impl Rule {
             "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies" => {
                 Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies)
             }
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-dehaze" => {
-                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze)
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats" => {
+                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats)
             }
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze" => Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze),
             _ => None,
         }
     }
@@ -229,14 +250,39 @@ pub fn rule_for(photo: Option<&str>) -> Rule {
     ))
 }
 
-/// The rule a photo's own sidecar at `sidecar` says. One that does not read
-/// was still an edit, saved before or by something else, and keeps today's.
+/// The rule a photo's own sidecar at `sidecar` says, for a render. One that
+/// cannot be read even after waiting out a hold is taken as the rebuild for
+/// this render (a decode cannot wait for it), and said in the log; a save
+/// never takes this guess (`stamped`).
 pub fn rule_of_sidecar(sidecar: &Path) -> Rule {
-    let text = match std::fs::read_to_string(sidecar) {
+    read_rule(sidecar).unwrap_or_else(|e| {
+        log::warn!(
+            "the edit rule of {} can't be read now ({e}); rendering by the rebuild",
+            sidecar.display()
+        );
+        Rule::Rebuild
+    })
+}
+
+/// The rule a photo's own sidecar at `sidecar` says: the latest when there is
+/// none. A sidecar that reads but does not parse (or names a rule this
+/// version does not know) was still an edit, saved before or by something
+/// else, and keeps the rebuild. One that cannot be read now, held by another
+/// process past the wait (`atomic_write::read_to_string_waiting`) or not
+/// readable at all, is an error: what it says is not known.
+pub fn read_rule(sidecar: &Path) -> std::io::Result<Rule> {
+    let text = match crate::mods::atomic_write::read_to_string_waiting(sidecar) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Rule::LATEST,
-        Err(_) => return Rule::Rebuild,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Rule::LATEST),
+        // Not UTF-8: read, and not an edit this version can parse.
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return Ok(Rule::Rebuild),
+        Err(e) => return Err(e),
     };
+    Ok(rule_of_text(&text))
+}
+
+/// The rule a sidecar's text says.
+fn rule_of_text(text: &str) -> Rule {
     // Most sidecars predate the mark, and some hold a long History: the key
     // is looked for before anything is parsed.
     if !text.contains(KEY) {
@@ -247,7 +293,7 @@ pub fn rule_of_sidecar(sidecar: &Path) -> Rule {
         #[serde(rename = "agHighlights")]
         mark: Option<serde_json::Value>,
     }
-    match serde_json::from_str::<Marked>(&text) {
+    match serde_json::from_str::<Marked>(text) {
         Ok(Marked {
             mark: Some(serde_json::Value::String(mark)),
         }) => Rule::of_mark(&mark).unwrap_or(Rule::Rebuild),
@@ -268,9 +314,11 @@ pub fn lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Rule>, D
 
 /// The mark a write of a photo's own sidecar at `sidecar` carries: the rule
 /// the sidecar there now says (the latest when there is none), and none for
-/// the rebuild, whatever the edit being written came with.
-pub fn stamped(sidecar: &Path) -> Option<Rule> {
-    Some(rule_of_sidecar(sidecar)).filter(|rule| *rule != Rule::Rebuild)
+/// the rebuild, whatever the edit being written came with. A sidecar that
+/// cannot be read now is an error, and the save with it: written without its
+/// mark, the edit would take the rebuild for good.
+pub fn stamped(sidecar: &Path) -> std::io::Result<Option<Rule>> {
+    Ok(Some(read_rule(sidecar)?).filter(|rule| *rule != Rule::Rebuild))
 }
 
 #[cfg(test)]
@@ -290,11 +338,11 @@ mod tests {
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze
         );
         assert_eq!(
             rule_for(None),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze
         );
         assert!(
             Rule::LATEST.pulls()
@@ -307,12 +355,29 @@ mod tests {
                 && Rule::LATEST.exact_lens_geometry()
                 && Rule::LATEST.takes_new_baselines()
                 && Rule::LATEST.refits_skies()
+                && Rule::LATEST.keeps_float_highlights()
                 && Rule::LATEST.dehazes_by_rule()
+        );
+        assert!(
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
+                .keeps_float_highlights()
+                && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
+                    .dehazes_by_rule()
         );
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies.refits_skies()
                 && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
-                    .dehazes_by_rule()
+                    .keeps_float_highlights()
+        );
+        // The float rule is the decode's: it has a decode key of its own,
+        // while the shader's rules before it decode as dark-green.
+        assert_eq!(
+            Rule::LATEST.decode(),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
+        );
+        assert_eq!(
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies.decode(),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
         );
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines.tones_by_rule()
@@ -329,7 +394,7 @@ mod tests {
         );
         // The tone rule renders in the shader: the decode reads the rule before it.
         assert_eq!(
-            Rule::LATEST.decode(),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone.decode(),
             Rule::PullShadowsDemosaicProfilesLinearDarkGreen
         );
         assert_eq!(Rule::PullShadows.decode(), Rule::PullShadows);
@@ -365,7 +430,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rule_for(Some(&photo.to_string_lossy())), Rule::Rebuild);
-        assert_eq!(stamped(&sidecar), None);
+        assert_eq!(stamped(&sidecar).unwrap(), None);
         // Unreadable is an edit too.
         std::fs::write(&sidecar, "{ not json").unwrap();
         assert_eq!(rule_for(Some(&photo.to_string_lossy())), Rule::Rebuild);
@@ -383,7 +448,7 @@ mod tests {
         .unwrap();
         let path = photo.to_string_lossy().to_string();
         assert_eq!(rule_for(Some(&path)), Rule::Pull);
-        assert_eq!(stamped(&sidecar), Some(Rule::Pull));
+        assert_eq!(stamped(&sidecar).unwrap(), Some(Rule::Pull));
         let copy = format!("{path}{}abc123", crate::file_management::VIRTUAL_COPY);
         assert_eq!(rule_for(Some(&copy)), Rule::Pull);
         // An edit made since the shadow rule keeps it.
@@ -393,7 +458,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rule_for(Some(&path)), Rule::PullShadows);
-        assert_eq!(stamped(&sidecar), Some(Rule::PullShadows));
+        assert_eq!(stamped(&sidecar).unwrap(), Some(Rule::PullShadows));
         assert_eq!(rule_for(Some(&copy)), Rule::PullShadows);
         // And one made since the demosaic rule keeps that.
         std::fs::write(
@@ -402,7 +467,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rule_for(Some(&path)), Rule::PullShadowsDemosaic);
-        assert_eq!(stamped(&sidecar), Some(Rule::PullShadowsDemosaic));
+        assert_eq!(stamped(&sidecar).unwrap(), Some(Rule::PullShadowsDemosaic));
         // And one made since the profile rule keeps that.
         std::fs::write(
             &sidecar,
@@ -410,7 +475,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rule_for(Some(&path)), Rule::PullShadowsDemosaicProfiles);
-        assert_eq!(stamped(&sidecar), Some(Rule::PullShadowsDemosaicProfiles));
+        assert_eq!(
+            stamped(&sidecar).unwrap(),
+            Some(Rule::PullShadowsDemosaicProfiles)
+        );
         // And one made since the linear rule keeps that.
         std::fs::write(
             &sidecar,
@@ -422,7 +490,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinear
         );
         assert_eq!(
-            stamped(&sidecar),
+            stamped(&sidecar).unwrap(),
             Some(Rule::PullShadowsDemosaicProfilesLinear)
         );
         // And one made since the dark-green rule keeps that.
@@ -436,7 +504,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreen
         );
         assert_eq!(
-            stamped(&sidecar),
+            stamped(&sidecar).unwrap(),
             Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
         );
         // And one made since the tone rule keeps that.
@@ -450,7 +518,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone
         );
         assert_eq!(
-            stamped(&sidecar),
+            stamped(&sidecar).unwrap(),
             Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone)
         );
         // And one made since the lens rule keeps that.
@@ -464,7 +532,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens
         );
         assert_eq!(
-            stamped(&sidecar),
+            stamped(&sidecar).unwrap(),
             Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens)
         );
         // And one made since the baseline rule keeps v0.11.0's Shadows and Highlights.
@@ -478,7 +546,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines
         );
         assert_eq!(
-            stamped(&sidecar),
+            stamped(&sidecar).unwrap(),
             Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines)
         );
         // A value this version does not know keeps today's.
@@ -508,14 +576,26 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-dehaze",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-dehaze",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze",
             "and it stays"
+        );
+
+        std::fs::write(
+            &own,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats"}"#,
+        )
+        .unwrap();
+        crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+        assert_eq!(
+            mark(&own),
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats",
+            "an edit made before the dehaze rule keeps RapidRAW's Dehaze"
         );
 
         std::fs::write(
@@ -527,7 +607,7 @@ mod tests {
         assert_eq!(
             mark(&own),
             "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies",
-            "an edit made before the dehaze rule keeps RapidRAW's Dehaze"
+            "an edit made before the float rule judges a float RAW's highlights"
         );
 
         std::fs::write(
@@ -640,6 +720,138 @@ mod tests {
         assert!(mark(&copy).is_null(), "a virtual copy's sidecar");
     }
 
+    /// Another process holding `path` so that nothing can read it, as a
+    /// virus scanner or a sync client does for a moment. Windows: open with
+    /// no read sharing (delete is shared, so a replace can still land, as it
+    /// does for a scanner that lets go). Unix has no share modes: the file's
+    /// read permission is taken away instead. Let go when dropped.
+    struct Held {
+        #[cfg(windows)]
+        _file: std::fs::File,
+        #[cfg(unix)]
+        path: std::path::PathBuf,
+    }
+
+    impl Held {
+        /// None where the hold cannot stop a read (a Unix test run as root).
+        fn on(path: &Path) -> Option<Held> {
+            #[cfg(windows)]
+            let held = {
+                use std::os::windows::fs::OpenOptionsExt;
+                const FILE_SHARE_DELETE: u32 = 4;
+                Held {
+                    _file: std::fs::OpenOptions::new()
+                        .read(true)
+                        .share_mode(FILE_SHARE_DELETE)
+                        .open(path)
+                        .expect("hold"),
+                }
+            };
+            #[cfg(unix)]
+            let held = {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000))
+                    .expect("hold");
+                Held {
+                    path: path.to_path_buf(),
+                }
+            };
+            std::fs::read(path).is_err().then_some(held)
+        }
+
+        /// Let go after `ms`, from another thread.
+        fn release_after(self, ms: u64) -> std::thread::JoinHandle<()> {
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                drop(self);
+            })
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for Held {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(0o644));
+        }
+    }
+
+    /// A save while the sidecar is held for a moment waits the moment out and
+    /// keeps the photo's rule, rather than reading nothing and writing the
+    /// edit without its mark (which would put it on the rebuild for good).
+    #[test]
+    fn a_sidecar_held_for_a_moment_keeps_its_mark() {
+        use crate::image_processing::ImageMetadata;
+        let dir = scratch("held-moment");
+        let photo = dir.join("IMG_5.CR3");
+        let own = crate::file_management::sidecar_for(&photo, None);
+        std::fs::write(&own, r#"{"version":1,"rating":1,"agHighlights":"pull"}"#).unwrap();
+        let Some(held) = Held::on(&own) else {
+            eprintln!("this user reads any file: nothing to hold");
+            return;
+        };
+        let released = held.release_after(60);
+        let edit = ImageMetadata {
+            rating: 4,
+            ..Default::default()
+        };
+        let saved = crate::exif_processing::write_sidecar(&own, &photo, &edit);
+        released.join().unwrap();
+        saved.unwrap();
+        let text = std::fs::read_to_string(&own).unwrap();
+        let written: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(written["rating"], 4);
+        assert_eq!(written[KEY], "pull", "the edit keeps its rule");
+    }
+
+    /// A sidecar that cannot be read at all fails the save and stays as it
+    /// was: what it says is not known, so no mark can be written for it.
+    #[test]
+    fn a_sidecar_that_cannot_be_read_fails_the_save_and_stays() {
+        use crate::image_processing::ImageMetadata;
+        let dir = scratch("held-long");
+        let photo = dir.join("IMG_6.CR3");
+        let own = crate::file_management::sidecar_for(&photo, None);
+        let before = r#"{"version":1,"rating":1,"agHighlights":"pull-shadows"}"#;
+        std::fs::write(&own, before).unwrap();
+        let Some(held) = Held::on(&own) else {
+            eprintln!("this user reads any file: nothing to hold");
+            return;
+        };
+        let edit = ImageMetadata {
+            rating: 4,
+            ..Default::default()
+        };
+        let saved = crate::exif_processing::write_sidecar(&own, &photo, &edit);
+        assert!(
+            read_rule(&own).is_err(),
+            "unreadable now is not unparseable"
+        );
+        drop(held);
+        assert!(saved.is_err(), "the save fails");
+        assert_eq!(std::fs::read_to_string(&own).unwrap(), before);
+        assert_eq!(rule_of_sidecar(&own), Rule::PullShadows);
+    }
+
+    /// What can be read but not understood was still an edit, saved before
+    /// or by something else: the rebuild, and the save goes ahead.
+    #[test]
+    fn an_unparseable_sidecar_is_the_rebuild_not_an_error() {
+        let dir = scratch("unparseable");
+        let sidecar = dir.join("IMG_7.CR3.agdata");
+        std::fs::write(&sidecar, "{ not json agHighlights").unwrap();
+        assert_eq!(read_rule(&sidecar).unwrap(), Rule::Rebuild);
+        std::fs::write(&sidecar, [0xffu8, 0xfe, 0x00, 0x41]).unwrap();
+        assert_eq!(read_rule(&sidecar).unwrap(), Rule::Rebuild, "not UTF-8");
+        assert_eq!(stamped(&sidecar).unwrap(), None);
+        std::fs::remove_file(&sidecar).unwrap();
+        assert_eq!(
+            read_rule(&sidecar).unwrap(),
+            Rule::LATEST,
+            "none: a new photo"
+        );
+    }
+
     #[test]
     fn the_marks_are_stored_as_the_words_read_back() {
         for rule in [
@@ -653,7 +865,8 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze,
         ] {
             let word = serde_json::to_value(rule).unwrap();
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));

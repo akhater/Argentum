@@ -308,7 +308,10 @@ fn sharpening(
         return (none, None);
     }
 
-    let thresholds = sharpen::thresholds(&params, at.measure_on, at.measure_key, is_raw);
+    // Under the GPU turn and the processor: off rayon's global pool (mods/gpu_side_pool.rs).
+    let thresholds = super::gpu_side_pool::install(|| {
+        sharpen::thresholds(&params, at.measure_on, at.measure_key, is_raw)
+    });
     let region = request.roi.as_ref().map(|r| [r.x, r.y, r.width, r.height]);
     let view = sharpen_gpu::run(
         context,

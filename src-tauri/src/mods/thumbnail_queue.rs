@@ -6,7 +6,8 @@
 //! keep popping an empty queue forever, holding its lock: thumbnails stopped
 //! for good. Now the request itself is cut to the limit first.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
+use std::sync::{Mutex, PoisonError};
 
 /// The most thumbnail requests that wait at once.
 pub const MAX_QUEUED_THUMBNAILS: usize = 500;
@@ -20,10 +21,31 @@ pub fn make_room(queue: &mut VecDeque<String>, incoming: &mut Vec<String>) {
     while queue.len() + incoming.len() > MAX_QUEUED_THUMBNAILS && queue.pop_front().is_some() {}
 }
 
+/// Works on `path`, which this worker claimed in `claimed` (`processing_now`), and lets the
+/// claim go however `work` ends. Whether `work` finished.
+///
+/// A panic in one photo's thumbnail is caught and logged here, as the preview worker does
+/// (RapidRAW cc480a4e): it ends that thumbnail, not the worker thread, and with the claim gone
+/// the photo can be asked for again. Before, the worker ended for the session and the photo
+/// stayed claimed, so it never got a thumbnail until a restart.
+pub fn work_on_claimed(path: &str, claimed: &Mutex<HashSet<String>>, work: impl FnOnce()) -> bool {
+    let finished = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).is_ok();
+    if !finished {
+        log::error!("The thumbnail of {path} panicked; its worker goes on.");
+    }
+    claimed
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(path);
+    finished
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{MAX_QUEUED_THUMBNAILS, make_room};
+    use super::{MAX_QUEUED_THUMBNAILS, make_room, work_on_claimed};
+    use std::collections::HashSet;
     use std::collections::VecDeque;
+    use std::sync::Mutex;
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -70,5 +92,26 @@ mod tests {
         let (queue, incoming) = make_room_in_time(paths("old", 3).into(), paths("new", 2));
         assert_eq!(queue.len(), 3);
         assert_eq!(incoming.len(), 2);
+    }
+
+    fn claimed(path: &str) -> Mutex<HashSet<String>> {
+        Mutex::new(HashSet::from([path.to_string()]))
+    }
+
+    #[test]
+    fn a_finished_thumbnail_lets_its_claim_go() {
+        let claimed = claimed("a.raf");
+        assert!(work_on_claimed("a.raf", &claimed, || {}));
+        assert!(claimed.lock().unwrap().is_empty());
+    }
+
+    /// A panic in one photo's thumbnail ends that thumbnail, not the worker, and the photo can be
+    /// asked for again.
+    #[test]
+    fn a_panicking_thumbnail_lets_its_claim_go_and_the_worker_goes_on() {
+        let claimed = claimed("a.raf");
+        let finished = work_on_claimed("a.raf", &claimed, || panic!("a bad photo"));
+        assert!(!finished);
+        assert!(claimed.lock().unwrap().is_empty());
     }
 }

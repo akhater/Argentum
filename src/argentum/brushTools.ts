@@ -6,15 +6,16 @@
 
 import { Mask } from '../components/panel/right/Masks';
 
-// RapidRAW 19427777f: src/components/panel/Editor.tsx (Clone, Heal, Liquify and Retouch paint too)
-const PAINTED: ReadonlySet<string> = new Set([
-  Mask.Brush,
-  Mask.Flow,
-  Mask.Clone,
-  Mask.Heal,
-  Mask.Liquify,
-  Mask.Retouch,
-]);
+/** The AI tools painted on their own, each in a patch of its own (moved from AIPanel.tsx). */
+export const STANDALONE_MASK_TYPES: readonly Mask[] = [Mask.Clone, Mask.Heal, Mask.Liquify, Mask.Retouch];
 
-export const paintsStrokes = (editing: boolean, type: string | undefined): boolean =>
-  editing && type !== undefined && PAINTED.has(type);
+export const isStandaloneMask = (type?: string): boolean =>
+  type !== undefined && (STANDALONE_MASK_TYPES as readonly string[]).includes(type);
+
+// RapidRAW 19427777f: src/components/panel/Editor.tsx (Clone, Heal, Liquify and Retouch paint too)
+const PAINTED: ReadonlySet<string> = new Set([Mask.Brush, Mask.Flow, ...STANDALONE_MASK_TYPES]);
+
+/** Whether a mask or AI tool of `type` is painted with strokes. */
+export const isPainted = (type: string | undefined): boolean => type !== undefined && PAINTED.has(type);
+
+export const paintsStrokes = (editing: boolean, type: string | undefined): boolean => editing && isPainted(type);

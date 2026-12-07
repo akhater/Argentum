@@ -34,7 +34,7 @@ use crate::lut_processing::{convert_image_to_cube_lut, generate_identity_lut_ima
 use crate::mask_generation::{MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap};
 
 use crate::as_shot::as_shot;
-use crate::cache_utils::{calculate_full_job_hash, calculate_transform_hash};
+use crate::cache_utils::calculate_full_job_hash;
 use crate::mods::{
     export_at_size, export_batch, jxl_export,
     export_metadata::write_export_metadata,
@@ -1725,8 +1725,12 @@ pub(crate) async fn export_images_impl(
                     };
 
                     let base_image = if let Some(loaded_image) = loaded_image {
-                        composite_patches_on_image(&loaded_image.image, &js_adjustments, crate::mods::highlight_rule::rule_for(Some(&source_path_str)))
-                            .map_err(|e| format!("Failed to composite AI patches: {}", e))?
+                        composite_patches_on_image(
+                            &loaded_image.image,
+                            &js_adjustments,
+                            crate::mods::highlight_rule::rule_for(Some(&source_path_str)),
+                        )
+                        .map_err(|e| format!("Failed to composite AI patches: {}", e))?
                     } else {
                         match read_file_mapped(Path::new(&source_path_str)) {
                             Ok(mmap) => load_and_composite(
@@ -2234,8 +2238,14 @@ pub async fn estimate_export_sizes(
     {
         hydrate_adjustments(&state, &mut adjustments_clone);
 
-        let new_transform_hash = calculate_transform_hash(&adjustments_clone);
-        let cached_preview_lock = state.cached_preview.lock().unwrap();
+        let new_transform_hash = crate::mods::cache_key::preview_transform_hash(
+            &loaded_image.path,
+            &adjustments_clone,
+        );
+        let cached_preview_lock = state
+            .cached_preview
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let preview_dim = settings.editor_preview_resolution.unwrap_or(1920);
 
         let (preview_image, scale, unscaled_crop_offset) = if let Some(cached) =

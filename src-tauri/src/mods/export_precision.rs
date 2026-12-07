@@ -511,10 +511,15 @@ pub fn render_high_precision(
     let _serialised = ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    // Held until the renderer is dropped too: freeing it uses the GL context (mods/gl_turn.rs).
-    let _gl_turn = crate::mods::gl_turn::take(&context.device);
     let (width, height) = base_image.dimensions();
-    HighPrecisionRenderer::new(context, width, height)?.render(base_image, request)
+    // Held until the renderer is dropped too: freeing it uses the GL context (mods/gl_turn.rs).
+    let gl_turn = crate::mods::gl_turn::take(&context.device);
+    let renderer = HighPrecisionRenderer::new(context, width, height)?;
+    let readback = renderer.read_back(base_image, request)?;
+    drop(renderer);
+    // The rest is CPU work: the preview need not wait for it.
+    drop(gl_turn);
+    readback.into_image()
 }
 
 /// A high-precision processor kept for several renders of images up to one
@@ -557,11 +562,23 @@ impl HighPrecisionRenderer {
         })
     }
 
+    /// For the callers that keep a renderer, all in tests; an export reads back and converts
+    /// apart, so it can give the turn back in between (`render_high_precision`).
+    #[cfg(test)]
     pub fn render(
         &self,
         base_image: &DynamicImage,
         request: RenderRequest,
     ) -> Result<DynamicImage, String> {
+        self.read_back(base_image, request)?.into_image()
+    }
+
+    /// The GPU half of `render`: the float pixels as read back, with the turn already given back.
+    fn read_back(
+        &self,
+        base_image: &DynamicImage,
+        request: RenderRequest,
+    ) -> Result<Readback, String> {
         let (width, height) = base_image.dimensions();
         if width > self.max_width || height > self.max_height {
             return Err(format!(
@@ -569,17 +586,55 @@ impl HighPrecisionRenderer {
                 self.max_width, self.max_height
             ));
         }
-        render_on(&self.context, &self.processor, base_image, request)
+        read_back_on(&self.context, &self.processor, base_image, request)
     }
 }
 
-/// One render on `processor`, which is at least as large as `base_image`.
-fn render_on(
+/// A render's float pixels as the GPU handed them back, before they are a picture.
+struct Readback {
+    bytes: Vec<u8>,
+    width: u32,
+    height: u32,
+}
+
+impl Readback {
+    /// The picture, on the CPU: no GPU and no turn needed.
+    fn into_image(self) -> Result<DynamicImage, String> {
+        let Self {
+            bytes,
+            width,
+            height,
+        } = self;
+        let expected = width as usize * height as usize * BYTES_PER_PIXEL as usize;
+        if bytes.len() != expected {
+            return Err(format!(
+                "high-precision readback was {} bytes, expected {expected} for {width}x{height}",
+                bytes.len()
+            ));
+        }
+
+        // Not `bytemuck::cast_slice`: that panics on a buffer whose address is not
+        // 4-aligned, and nothing in the type of a `Vec<u8>` from a mapped GPU buffer
+        // promises alignment. It happens to hold with this allocator, which is the
+        // sort of thing that holds until it does not.
+        let samples = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_ne_bytes(*b))
+            .collect();
+        pixels_to_image(width, height, samples)
+    }
+}
+
+/// One render on `processor`, which is at least as large as `base_image`, up to its readback.
+/// Every GPU resource it makes is dropped before the turn it takes.
+fn read_back_on(
     context: &GpuContext,
     processor: &GpuProcessor,
     base_image: &DynamicImage,
     request: RenderRequest,
-) -> Result<DynamicImage, String> {
+) -> Result<Readback, String> {
     let (width, height) = base_image.dimensions();
     let _gl_turn = crate::mods::gl_turn::take(&context.device);
 
@@ -621,26 +676,11 @@ fn render_on(
         staged.request,
         false,
     )?;
-
-    let expected = out_w as usize * out_h as usize * BYTES_PER_PIXEL as usize;
-    if bytes.len() != expected {
-        return Err(format!(
-            "high-precision readback was {} bytes, expected {expected} for {out_w}x{out_h}",
-            bytes.len()
-        ));
-    }
-
-    // Not `bytemuck::cast_slice`: that panics on a buffer whose address is not
-    // 4-aligned, and nothing in the type of a `Vec<u8>` from a mapped GPU buffer
-    // promises alignment. It happens to hold with this allocator, which is the
-    // sort of thing that holds until it does not.
-    let samples = bytes
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|b| f32::from_ne_bytes(*b))
-        .collect();
-    pixels_to_image(out_w, out_h, samples)
+    Ok(Readback {
+        bytes,
+        width: out_w,
+        height: out_h,
+    })
 }
 
 /// Render for a size estimate, which needs the right *size* and not the right

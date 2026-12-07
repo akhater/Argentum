@@ -64,10 +64,8 @@ fn compute_thumbnail_cache_hash(
 ) -> Option<String> {
     let (source_path, _) = parse_virtual_path(path_str);
     // RapidRAW 49beb4314: src-tauri/src/file_management.rs (render settings in the key)
-    let render_key = crate::mods::thumbnail_render_key::thumbnail_render_key(
-        settings,
-        crate::formats::is_raw_file(path_str),
-    );
+    let render_key =
+        crate::mods::thumbnail_render_key::thumbnail_render_key(settings, path_str);
 
     let img_mod_time = fs::metadata(&source_path)
         .ok()?
@@ -1551,7 +1549,7 @@ fn generate_single_thumbnail_and_cache(
         );
         (0, EditStatus::default(), Vec::new())
     } else if let Some(meta) = crate::exif_processing::peek_sidecar(&sidecar_path) {
-        let is_raw = crate::formats::is_raw_file(path_str);
+        let is_raw = crate::formats::is_raw_file(&source_path); // Argentum: the file, not a virtual copy
         let tm = crate::image_processing::resolve_tonemapper_override(settings, is_raw);
         (
             meta.rating,
@@ -1642,44 +1640,53 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                 };
 
                 let state = app_clone.state::<crate::AppState>();
-                let gpu_context =
-                    crate::gpu_processing::get_or_init_gpu_context(&state, &app_clone).ok();
+                // One photo at a time, its claim let go however it ends (mods/thumbnail_queue.rs).
+                let finished = crate::mods::thumbnail_queue::work_on_claimed(
+                    &path_to_process,
+                    &manager_clone.processing_now,
+                    || {
+                        let gpu_context =
+                            crate::gpu_processing::get_or_init_gpu_context(&state, &app_clone).ok();
 
-                let current_settings = load_settings(app_clone.clone()).unwrap_or_default();
+                        let current_settings = load_settings(app_clone.clone()).unwrap_or_default();
 
-                if let Ok(cache_dir) = get_thumb_cache_dir(&app_clone) {
-                    if manager_clone.rotational_disk.load(Ordering::Relaxed) {
-                        let _io_permit = manager_clone.io_gate.lock().unwrap();
-                        prefetch_source_file(&path_to_process);
-                    }
+                        if let Ok(cache_dir) = get_thumb_cache_dir(&app_clone) {
+                            if manager_clone.rotational_disk.load(Ordering::Relaxed) {
+                                let _io_permit = manager_clone
+                                    .io_gate
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                prefetch_source_file(&path_to_process);
+                            }
 
-                    let result = generate_single_thumbnail_and_cache(
-                        &path_to_process,
-                        &cache_dir,
-                        gpu_context.as_ref(),
-                        None,
-                        false,
-                        &app_clone,
-                        &current_settings,
-                    );
+                            let result = generate_single_thumbnail_and_cache(
+                                &path_to_process,
+                                &cache_dir,
+                                gpu_context.as_ref(),
+                                None,
+                                false,
+                                &app_clone,
+                                &current_settings,
+                            );
 
-                    if let Some((small_path, medium_path, rating, edit)) = result {
-                        emit_thumbnail_generated(
-                            &app_clone,
-                            &path_to_process,
-                            &small_path,
-                            &medium_path,
-                            rating,
-                            edit,
-                        );
-                    }
+                            if let Some((small_path, medium_path, rating, edit)) = result {
+                                emit_thumbnail_generated(
+                                    &app_clone,
+                                    &path_to_process,
+                                    &small_path,
+                                    &medium_path,
+                                    rating,
+                                    edit,
+                                );
+                            }
+                            increment_thumbnail_progress(&state, &app_clone);
+                        }
+                    },
+                );
+                if !finished {
+                    // Counted here, as the panic came before the count.
                     increment_thumbnail_progress(&state, &app_clone);
                 }
-                manager_clone
-                    .processing_now
-                    .lock()
-                    .unwrap()
-                    .remove(&path_to_process);
             }
         });
     }
@@ -2457,6 +2464,8 @@ fn update_sidecars_and_thumbnails(
 // every batch threads of its own; on the shared pool, batches running at once
 // (auto-sync fires on every pause of a slider) still never decode more photos
 // at a time than before. Never call it from rayon's pool with items that wait.
+// Its work waits for the GPU turn and the processor, so whoever holds those
+// hands no work to the global pool (mods/gpu_side_pool.rs).
 fn run_batch_workers<T: Send>(items: impl Iterator<Item = T>, work: impl Fn(T) + Sync) {
     let work = &work;
     rayon::in_place_scope(|scope| {
