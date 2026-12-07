@@ -90,6 +90,8 @@ pub mod folder_walk;
 pub mod fuji_ish;
 pub mod generated_image;
 pub mod gl_turn;
+#[cfg(test)]
+mod gl_turn_scan;
 pub mod gpu_backend_fallback;
 pub mod gpu_pipelines;
 pub mod gpu_runtime;
