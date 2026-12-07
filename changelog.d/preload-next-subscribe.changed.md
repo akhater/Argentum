@@ -1,0 +1,1 @@
+- Moving an edit slider no longer re-renders the app's top-level component on every step.

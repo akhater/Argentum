@@ -31,13 +31,36 @@ export function directionOfTravel(
   return direction;
 }
 
+/**
+ * Runs `run` once the edit has stayed still for `PRELOAD_QUIET_MS`. Each change to `adjustments` in the
+ * store restarts that wait. Read from the store, not from React state, so a slider tick re-renders nothing.
+ * Returns the function that cancels the wait and stops listening.
+ */
+export function runWhenEditStill(run: () => void, store: Pick<typeof useEditorStore, 'getState' | 'subscribe'>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(run, PRELOAD_QUIET_MS);
+  };
+  arm();
+  let adjustments = store.getState().adjustments;
+  const unsubscribe = store.subscribe((state) => {
+    if (state.adjustments === adjustments) return;
+    adjustments = state.adjustments;
+    arm();
+  });
+  return () => {
+    clearTimeout(timer);
+    unsubscribe();
+  };
+}
+
 const sortedPaths = () =>
   computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).map((image) => image.path);
 
 export function usePreloadNext() {
   const path = useEditorStore((s) => (s.selectedImage?.isReady ? s.selectedImage.path : null));
   const firstFrame = useEditorStore((s) => s.hasRenderedFirstFrame);
-  const adjustments = useEditorStore((s) => s.adjustments);
   const inEditor = useUIStore((s) => s.activeView === 'editor');
   const travel = useRef<{ path: string | null; direction: 1 | -1 }>({ path: null, direction: 1 });
 
@@ -49,10 +72,9 @@ export function usePreloadNext() {
 
   useEffect(() => {
     if (!path || !firstFrame || !inEditor) return;
-    const timer = setTimeout(() => {
+    return runWhenEditStill(() => {
       const next = stepFrom(sortedPaths(), [], path, travel.current.direction);
       if (next && next !== path) ag('preload_next', { path: next }).catch((err) => console.warn('Preload:', err));
-    }, PRELOAD_QUIET_MS);
-    return () => clearTimeout(timer);
-  }, [path, firstFrame, inEditor, adjustments]);
+    }, useEditorStore);
+  }, [path, firstFrame, inEditor]);
 }
