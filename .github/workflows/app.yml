@@ -131,9 +131,9 @@ jobs:
           export AG_LOOK_SAMPLES="$HOME/look-samples"
           bin=$(ls -t target/debug/deps/argentum_lib-* 2>/dev/null | grep -v '\.d$' | head -n 1)
           if [ -x "$bin" ]; then
-            node ../scripts/tests-ran.mjs "$bin" mods::raw_decoder::tests::flashraw_gives_rawlers_image_renamed --ignored --exact --nocapture
+            node ../scripts/tests-ran.mjs "$bin" mods::raw_decoder::tests::flashraw_gives_rawlers_image --ignored --exact --nocapture
           else
-            node ../scripts/tests-ran.mjs cargo test --lib mods::raw_decoder::tests::flashraw_gives_rawlers_image_renamed -- --ignored --exact --nocapture
+            node ../scripts/tests-ran.mjs cargo test --lib mods::raw_decoder::tests::flashraw_gives_rawlers_image -- --ignored --exact --nocapture
           fi
 
       # THE GPU-ONLY TESTS (src-tauri/src/mods/gpu_tests.rs): the #[ignore]d

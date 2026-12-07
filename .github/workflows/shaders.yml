@@ -148,7 +148,7 @@ jobs:
       - name: Every backend we offer
         working-directory: src-tauri
         shell: bash
-        run: node ../scripts/tests-ran.mjs cargo test --lib mods::sharpen_gpu::tests::every_backend_we_offer_renamed -- --ignored --exact --nocapture
+        run: node ../scripts/tests-ran.mjs cargo test --lib mods::sharpen_gpu::tests::every_backend_we_offer -- --ignored --exact --nocapture
 
       # The preview's Metal layer is tagged sRGB through every configure
       # (src-tauri/src/mods/preview_surface.rs), on a bare layer, no window.
