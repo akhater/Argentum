@@ -28,6 +28,33 @@ cargo test                     # everything; real-photo and GPU tests skip when 
 cargo test --test rerun -- --nocapture   # one file, with its printed numbers
 ```
 
+## A twin's shader stage and DirectX 12's software renderer
+
+CI's required "Shaders on DirectX 12 (WARP)" job renders the app's main shader, compiled
+by FXC (the compiler the app ships with), on WARP, Microsoft's software renderer and what
+a PC with no usable GPU falls back to. Some code in the main shader makes WARP render it
+wrong with no error anywhere: the picture comes out black, a mask's adjustment does
+nothing, or the render times out. FXC compiles that code cleanly and GPUs run the same
+compiled shader right. It is not the shader's size: the same shader padded past the
+failing versions' instruction and buffer-read counts rendered right. Seen so far
+(Dehaze and Clarity ports, PR #571):
+
+- an early `return` in a function the stage calls (write one exit, guard in the caller);
+- the same buffer-reading helper called in both branches of an `if`/`else` (read once,
+  before the branch);
+- RAWmakase's Clarity, even written without branches (not ported).
+
+Check a stage on WARP before pushing, on any Windows machine (about 30 s once built):
+
+```bash
+cd src-tauri
+WGPU_DX12_COMPILER=fxc cargo test --lib mods::sharpen_gpu::tests::every_backend_we_offer -- --ignored --exact --nocapture
+```
+
+A stage that still fails goes in a compute pass of its own before the main shader,
+writing a texture the main pass reads once (as the guided filter's `gf_coeffs_texture`
+does), not in the main shader.
+
 ## The interface's contract (`src/contract.rs`, `src/engine.rs`)
 
 Every type the interface sees is in `contract.rs` and nowhere else. The
