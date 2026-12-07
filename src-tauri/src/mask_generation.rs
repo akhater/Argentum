@@ -864,9 +864,11 @@ fn generate_ai_bitmap_from_full_mask(
         }
     };
 
-    for (x_out, y_out, pixel) in final_mask.enumerate_pixels_mut() {
-        pixel[0] = sample(to_source(x_out as f32, y_out as f32)) as u8;
-    }
+    for_each_mask_row(&mut final_mask, |y_out, row| {
+        for (x_out, value) in row.iter_mut().enumerate() {
+            *value = sample(to_source(x_out as f32, y_out as f32)) as u8;
+        }
+    });
 
     let taps = (tf.scale.recip() - 1.0e-3).ceil().max(1.0) as u32;
     if taps == 1 {
@@ -893,25 +895,45 @@ fn generate_ai_bitmap_from_full_mask(
     let (width, height) = (tf.width as usize, tf.height as usize);
     let near = nearest.as_raw();
     let at = |nx: usize, ny: usize| near[ny * width + nx];
-    for (x_out, y_out, pixel) in final_mask.enumerate_pixels_mut() {
-        let (x, y) = (x_out as usize, y_out as usize);
-        let v = pixel[0];
-        let edge = (v != 0 && v != 255)
-            || (x > 0 && at(x - 1, y) != v)
-            || (x + 1 < width && at(x + 1, y) != v)
-            || (y > 0 && at(x, y - 1) != v)
-            || (y + 1 < height && at(x, y + 1) != v);
-        if edge {
-            let corner = to_source(x as f32, y as f32);
-            let sum: u32 = offsets
-                .iter()
-                .map(|&(dx, dy)| sample((corner.0 + dx, corner.1 + dy)))
-                .sum();
-            pixel[0] = ((sum + count / 2) / count) as u8;
+    for_each_mask_row(&mut final_mask, |y_out, row| {
+        let y = y_out as usize;
+        for (x, value) in row.iter_mut().enumerate() {
+            let v = *value;
+            let edge = (v != 0 && v != 255)
+                || (x > 0 && at(x - 1, y) != v)
+                || (x + 1 < width && at(x + 1, y) != v)
+                || (y > 0 && at(x, y - 1) != v)
+                || (y + 1 < height && at(x, y + 1) != v);
+            if edge {
+                let corner = to_source(x as f32, y as f32);
+                let sum: u32 = offsets
+                    .iter()
+                    .map(|&(dx, dy)| sample((corner.0 + dx, corner.1 + dy)))
+                    .sum();
+                *value = ((sum + count / 2) / count) as u8;
+            }
         }
-    }
+    });
 
     final_mask
+}
+
+/// Fills `mask` a row at a time, rows in parallel. A depth map or a soft sky
+/// mask has almost no pixel at exactly 0 or 255, so at preview size nearly
+/// every pixel averages the full grid: one thread took 126 ms at 1920 px on a
+/// 24 MP map. On the GPU-side pool, so a caller holding the GPU turn cannot
+/// stall it (mods/gpu_side_pool.rs).
+// RapidRAW v1.7.2: src-tauri/src/masks/morphology.rs `for_each_mask_row`
+fn for_each_mask_row(mask: &mut GrayImage, fill_row: impl Fn(u32, &mut [u8]) + Sync) {
+    let width = mask.width() as usize;
+    if width == 0 {
+        return;
+    }
+    crate::mods::gpu_side_pool::install(|| {
+        mask.par_chunks_mut(width)
+            .enumerate()
+            .for_each(|(y, row)| fill_row(y as u32, row));
+    });
 }
 
 pub fn generate_ai_bitmap_from_base64(data_url: &str, tf: &TransformParams) -> Option<GrayImage> {
@@ -1679,5 +1701,70 @@ mod preview_mask_edge_tests {
         let out = generate_ai_bitmap_from_full_mask(&mask, &placement(64, 64, 0.25));
         assert_eq!(out.get_pixel(32, 32)[0], 255);
         assert_eq!(out.get_pixel(1, 1)[0], 0);
+    }
+
+    /// A depth-range slider tick at the editor's preview sizes on a 24 MP photo:
+    /// the full-resolution depth map (smooth, so almost no pixel is exactly 0 or
+    /// 255) placed at preview size, against a flat map of the same size, which
+    /// runs the same nearest pass and edge test but averages nothing (what the
+    /// tick cost before the edge averaging); and the whole tick.
+    ///
+    /// 2026-12-07, 8 cores, best of 5 (placement / flat map / whole tick, ms):
+    /// one thread, 1920 px 126 / 15 / 147, 3200 px 157 / 40 / 191; rows in
+    /// parallel, 1920 px 21 / 3 / 41, 3200 px 25 / 7 / 58.
+    /// `cargo test --profile measure --lib mask_generation::preview_mask_edge_tests::depth_tick_time -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing, run by hand"]
+    fn depth_tick_time() {
+        use base64::Engine as _;
+        let (w, h) = (6000u32, 4000u32);
+        let depth = GrayImage::from_fn(w, h, |x, y| {
+            let v = 40.0 + 170.0 * (y as f32 / h as f32) + 20.0 * ((x as f32) / 300.0).sin();
+            Luma([v.clamp(1.0, 254.0) as u8])
+        });
+        let flat = GrayImage::from_pixel(w, h, Luma([0]));
+        let mut png = Vec::new();
+        depth
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let data_url = format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(&png)
+        );
+        let best = |f: &mut dyn FnMut()| {
+            (0..5)
+                .map(|_| {
+                    let at = std::time::Instant::now();
+                    f();
+                    at.elapsed().as_secs_f64() * 1e3
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        for long in [1920u32, 3200] {
+            let scale = long as f32 / w as f32;
+            let tf = placement(long, (h as f32 * scale) as u32, scale);
+            let smooth = best(&mut || {
+                std::hint::black_box(generate_ai_bitmap_from_full_mask(&depth, &tf));
+            });
+            let nearest_only = best(&mut || {
+                std::hint::black_box(generate_ai_bitmap_from_full_mask(&flat, &tf));
+            });
+            let params = serde_json::json!({
+                "minDepth": 20.0, "maxDepth": 60.0, "minFade": 10.0, "maxFade": 10.0,
+                "feather": 0.0, "maskDataBase64": data_url,
+            });
+            let tick = best(&mut || {
+                std::hint::black_box(super::generate_ai_depth_bitmap(
+                    &params,
+                    tf.width,
+                    tf.height,
+                    scale,
+                    (0.0, 0.0),
+                ));
+            });
+            println!(
+                "{long} px: placement {smooth:.1} ms (flat map {nearest_only:.1} ms), whole tick {tick:.1} ms"
+            );
+        }
     }
 }
