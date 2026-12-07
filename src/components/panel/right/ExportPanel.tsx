@@ -419,15 +419,16 @@ export default function ExportPanel({
     subfolder,
     setSubfolder,
     restored,
+    requestLutFormat,
   } = useExportSettings();
 
   // Argentum: Looks > Save > As LUT file opens this tab set to CUBE.
   const wantLutExport = useLooks((s) => s.wantLutExport);
   useEffect(() => {
     if (!wantLutExport) return;
-    setFileFormat(FileFormats.Cube);
+    requestLutFormat();
     useLooks.setState({ wantLutExport: false });
-  }, [wantLutExport, setFileFormat]);
+  }, [wantLutExport, requestLutFormat]);
 
   const adjustmentsRef = useRef(useEditorStore.getState().adjustments);
 
