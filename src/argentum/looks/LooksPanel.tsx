@@ -98,6 +98,7 @@ import { asksOf, withOutlines, withoutOutlines } from '../selection/foundAgain';
 import { findMasksAgain } from '../selection/findAgain';
 import { type Light, MIN_PICKS, SHOWN, type Suggested, type Suggestion, useSuggested } from './suggestions';
 import { loggedReason } from '../../utils/errors';
+import { lutSwatchesAfterReload, withLutSwatches } from './lutSwatches';
 
 type Kind = 'preset' | 'lut' | 'camera';
 type Chip = 'all' | 'favourites' | 'presets' | 'luts';
@@ -456,12 +457,16 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     }, PREVIEW_AFTER_MS);
   };
 
+  /** A look onto the open photo, as a History step of its own: a slider clicked just before is not part of it. */
+  // RapidRAW caeb9940: src/hooks/useEditorActions.ts (a whole action is its own step)
+  const putLookOn = (change: (prev: Adjustments) => Adjustments) => setAdjustments(change, true);
+
   /** The LUT onto the open photo, at full strength. */
   const putOnLut = async (lut: LutEntry) => {
     if (photo) cancelProviderLook(photo.path);
     try {
       const { size } = await invoke<{ size: number }>('load_and_parse_lut', { path: lut.path });
-      setAdjustments((prev: Adjustments) => ({
+      putLookOn((prev: Adjustments) => ({
         ...prev,
         ...providerLookOff(prev),
         ...lutSwap(prev, lut.isBuiltIn),
@@ -485,7 +490,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
   /** A camera look onto the open photo, in place of a film LUT or provider look that would hide it. */
   const putOnCameraLook = (rendering: string) => {
     if (photo) cancelProviderLook(photo.path);
-    setAdjustments((prev: Adjustments) => ({ ...prev, ...cameraLookOnto(prev, rendering) }));
+    putLookOn((prev: Adjustments) => ({ ...prev, ...cameraLookOnto(prev, rendering) }));
   };
 
   const takeOffCameraLook = () => setAdjustments((prev: Adjustments) => ({ ...prev, ...CAMERA_LOOK_OFF }));
@@ -1063,7 +1068,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     .slice(0, SHOWN);
   const shownSuggested = showSuggested && open.has('suggested') ? suggestedLooks.map((s) => s.look) : [];
   const swatchLooks = [...new Map([...visible, ...onPhotoLooks, ...shownSuggested].map((l) => [l.id, l])).values()];
-  const swatches = useSwatches(swatchLooks, photo?.path ?? null, !!photo?.isReady);
+  const swatches = useSwatches(swatchLooks, photo?.path ?? null, !!photo?.isReady, luts);
 
   const toggle = (id: string) =>
     setOpen((was) => {
@@ -1481,16 +1486,20 @@ const swatchEdit = (look: Look): Partial<Adjustments> | null =>
  * through their generate_preset_preview, as today's presets panel does, on the
  * app's defaults. Kept for the photo until another one opens.
  */
-function useSwatches(looks: Look[], photoPath: string | null, ready: boolean) {
+function useSwatches(looks: Look[], photoPath: string | null, ready: boolean, lutList: readonly LutEntry[]) {
   const [swatches, setSwatches] = useState<Record<string, string>>({});
   const forPhoto = useRef<string | null>(null);
   const asked = useRef<Set<string>>(new Set());
+  // The imported LUTs asked for: a file can change under the same path (lutSwatches.ts).
+  const askedLuts = useRef<Set<string>>(new Set());
+  const lutsRead = useRef(lutList);
   const key = looks.map((l) => l.id).join('|');
 
   useEffect(() => {
     if (forPhoto.current !== photoPath) {
       forPhoto.current = photoPath;
       asked.current = new Set();
+      askedLuts.current = new Set();
       setSwatches((was) => {
         Object.values(was).forEach((url) => url.startsWith('blob:') && URL.revokeObjectURL(url));
         return {};
@@ -1498,12 +1507,33 @@ function useSwatches(looks: Look[], photoPath: string | null, ready: boolean) {
     }
   }, [photoPath]);
 
+  // The list read again (`lutList` is a new array each time): before the asking below, which runs after it.
+  useEffect(() => {
+    if (lutsRead.current === lutList) return;
+    lutsRead.current = lutList;
+    const { askAgain, drop } = lutSwatchesAfterReload(askedLuts.current, new Set(lutList.map((l) => l.path)));
+    for (const path of [...askAgain, ...drop]) {
+      asked.current.delete(path);
+      askedLuts.current.delete(path);
+    }
+    if (drop.length)
+      setSwatches((was) =>
+        withLutSwatches(
+          was,
+          drop.map((path) => ({ path, thumb: null })),
+        ),
+      );
+  }, [lutList]);
+
   useEffect(() => {
     if (!photoPath || !ready) return;
     const path = photoPath;
     const luts = looks.filter((l) => l.lut && !asked.current.has(l.id));
     const presets = looks.filter((l) => swatchEdit(l) && !asked.current.has(l.id));
-    luts.forEach((l) => asked.current.add(l.id));
+    luts.forEach((l) => {
+      asked.current.add(l.id);
+      if (!l.lut?.isBuiltIn) askedLuts.current.add(l.id);
+    });
     if (luts.length) {
       invoke<{ path: string; thumb: string | null }[]>('generate_lut_previews', {
         luts: luts.map((l) => ({ path: l.lut?.path, isBuiltIn: l.lut?.isBuiltIn })),
@@ -1511,11 +1541,7 @@ function useSwatches(looks: Look[], photoPath: string | null, ready: boolean) {
       })
         .then((results) => {
           if (forPhoto.current !== path) return;
-          setSwatches((was) => {
-            const next = { ...was };
-            results.forEach((r) => r.thumb && (next[r.path] = r.thumb));
-            return next;
-          });
+          setSwatches((was) => withLutSwatches(was, results));
         })
         .catch((err) => console.warn('Looks: LUT swatches:', err));
     }
@@ -1541,7 +1567,7 @@ function useSwatches(looks: Look[], photoPath: string | null, ready: boolean) {
       stopped = true;
     };
     // Keyed on which looks, not the array, which is new on every render.
-  }, [key, photoPath, ready]);
+  }, [key, photoPath, ready, lutList]);
 
   return swatches;
 }
