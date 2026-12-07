@@ -1,0 +1,1 @@
+- While a slider moves, the editor no longer reads the photo's sidecar from disk several times for every preview, and a virus scanner or a sync client holding that file for a moment no longer stalls the preview. The file is read again once it changes (`src-tauri/src/mods/highlight_rule.rs`).
