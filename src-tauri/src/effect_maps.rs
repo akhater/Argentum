@@ -32,7 +32,11 @@ pub fn is_source_space_map(data_url: &str) -> bool {
     data_url.starts_with(SOURCE_SPACE_MAP_PREFIX)
 }
 
-pub fn effect_map_key(data_url: &str, adjustments: &serde_json::Value, rule: crate::mods::highlight_rule::Rule) -> u64 {
+pub fn effect_map_key(
+    data_url: &str,
+    adjustments: &serde_json::Value,
+    rule: crate::mods::highlight_rule::Rule,
+) -> u64 {
     let mut hasher = DefaultHasher::new();
     data_url.hash(&mut hasher);
 
@@ -103,7 +107,10 @@ pub fn resolve_rgba_map(
     )
 }
 
-fn effect_map_geometry_params(adjustments: &serde_json::Value, rule: crate::mods::highlight_rule::Rule) -> GeometryParams {
+fn effect_map_geometry_params(
+    adjustments: &serde_json::Value,
+    rule: crate::mods::highlight_rule::Rule,
+) -> GeometryParams {
     let mut params = get_geometry_params_from_json(adjustments, rule);
     params.lens_vignette_enabled = false;
     params.lens_tca_enabled = false;
@@ -117,7 +124,11 @@ fn effect_map_geometry_params(adjustments: &serde_json::Value, rule: crate::mods
     params
 }
 
-fn warp_effect_map(map: &DynamicImage, adjustments: &serde_json::Value, rule: crate::mods::highlight_rule::Rule) -> DynamicImage {
+fn warp_effect_map(
+    map: &DynamicImage,
+    adjustments: &serde_json::Value,
+    rule: crate::mods::highlight_rule::Rule,
+) -> DynamicImage {
     let params = effect_map_geometry_params(adjustments, rule);
 
     if is_geometry_identity(&params) {
@@ -279,7 +290,12 @@ mod tests {
             assert!(expected.abs() > 5.0, "the warp should turn the picture");
 
             let url = uniform_normal_map(width, height, 1.0, 0.0);
-            let map = resolve_rgba_map(&url, &adjustments, crate::mods::highlight_rule::Rule::LATEST).unwrap();
+            let map = resolve_rgba_map(
+                &url,
+                &adjustments,
+                crate::mods::highlight_rule::Rule::LATEST,
+            )
+            .unwrap();
             let (nx, ny) = decode_normal(map.get_pixel(width / 2, height / 2));
             let got = ny.atan2(nx).to_degrees();
 
@@ -302,7 +318,8 @@ mod tests {
             ])
         });
         let url = encode_source_space_map(&DynamicImage::ImageRgba8(map.clone())).unwrap();
-        let resolved = resolve_rgba_map(&url, &json!({}), crate::mods::highlight_rule::Rule::LATEST).unwrap();
+        let resolved =
+            resolve_rgba_map(&url, &json!({}), crate::mods::highlight_rule::Rule::LATEST).unwrap();
         assert_eq!(resolved.as_raw(), map.as_raw());
     }
 
@@ -320,9 +337,18 @@ mod tests {
             json!({ "lensDistortionParams": { "k1": 0.04, "k2": -0.01, "k3": 0.0 } }),
             json!({ "transformScale": 120.0 }),
         ] {
-            let warped_only =
-                warp_effect_map(&DynamicImage::ImageRgba8(map.clone()), &adjustments, crate::mods::highlight_rule::Rule::LATEST).into_rgb8();
-            let resolved = resolve_rgba_map(&url, &adjustments, crate::mods::highlight_rule::Rule::LATEST).unwrap();
+            let warped_only = warp_effect_map(
+                &DynamicImage::ImageRgba8(map.clone()),
+                &adjustments,
+                crate::mods::highlight_rule::Rule::LATEST,
+            )
+            .into_rgb8();
+            let resolved = resolve_rgba_map(
+                &url,
+                &adjustments,
+                crate::mods::highlight_rule::Rule::LATEST,
+            )
+            .unwrap();
             for (x, y, p) in resolved.enumerate_pixels() {
                 let w = warped_only.get_pixel(x, y);
                 assert_eq!([p[0], p[1], p[2]], w.0, "{adjustments} at {x},{y}");
@@ -336,7 +362,13 @@ mod tests {
     fn the_cameras_lens_correction_changes_the_key() {
         let url = uniform_normal_map(8, 8, 0.0, 0.0);
         let params = json!({ "distortion": [1.0, 0.01] });
-        let key = |adjustments: serde_json::Value| effect_map_key(&url, &adjustments, crate::mods::highlight_rule::Rule::LATEST);
+        let key = |adjustments: serde_json::Value| {
+            effect_map_key(
+                &url,
+                &adjustments,
+                crate::mods::highlight_rule::Rule::LATEST,
+            )
+        };
 
         let off = key(json!({ "lensBuiltin": false, "lensBuiltinParams": params }));
         let on = key(json!({ "lensBuiltin": true, "lensBuiltinParams": params }));
@@ -368,7 +400,12 @@ mod tests {
 
         let flat = GrayImage::from_pixel(width, height, Luma([100]));
         let url = encode_source_space_map(&DynamicImage::ImageLuma8(flat)).unwrap();
-        let depth = resolve_luma_map(&url, &adjustments, crate::mods::highlight_rule::Rule::LATEST).unwrap();
+        let depth = resolve_luma_map(
+            &url,
+            &adjustments,
+            crate::mods::highlight_rule::Rule::LATEST,
+        )
+        .unwrap();
         for (x, y, p) in depth.enumerate_pixels().filter(|(x, y, _)| inside(*x, *y)) {
             assert!(p[0].abs_diff(100) <= 1, "at {x},{y}: {}", p[0]);
         }
@@ -378,8 +415,16 @@ mod tests {
             Rgba([v, v, v, 255])
         });
         let url = encode_source_space_map(&DynamicImage::ImageRgba8(ramp)).unwrap();
-        let normals = resolve_rgba_map(&url, &adjustments, crate::mods::highlight_rule::Rule::LATEST).unwrap();
-        for (x, y, p) in normals.enumerate_pixels().filter(|(x, y, _)| inside(*x, *y)) {
+        let normals = resolve_rgba_map(
+            &url,
+            &adjustments,
+            crate::mods::highlight_rule::Rule::LATEST,
+        )
+        .unwrap();
+        for (x, y, p) in normals
+            .enumerate_pixels()
+            .filter(|(x, y, _)| inside(*x, *y))
+        {
             assert!(p[0].abs_diff(p[2]) <= 1, "at {x},{y}: {p:?}");
         }
     }
