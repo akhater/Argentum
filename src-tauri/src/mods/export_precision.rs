@@ -562,6 +562,9 @@ impl HighPrecisionRenderer {
         })
     }
 
+    /// For the callers that keep a renderer, all in tests; an export reads back and converts
+    /// apart, so it can give the turn back in between (`render_high_precision`).
+    #[cfg(test)]
     pub fn render(
         &self,
         base_image: &DynamicImage,
