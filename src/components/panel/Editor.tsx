@@ -191,6 +191,8 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
   const cropPanStartCropRef = useRef<Crop | null>(null);
   const cropWheelTimeoutRef = useRef<number | null>(null);
   const lastCtrlClickTimeRef = useRef<number>(0);
+  // RapidRAW 5a7836cc3: src/components/panel/Editor.tsx. macOS raises a context menu for ctrl+click.
+  const suppressContextMenuRef = useRef(false);
 
   const getEffectiveCrop = useCallback(() => {
     if (!selectedImage) return null;
@@ -815,6 +817,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       wasPanningDisabledOnDown.current = isPanningDisabled;
+      suppressContextMenuRef.current = false;
 
       const isCropHandle = isCropping && e.button === 0 && !!(e.target as HTMLElement).closest('[data-ord]');
       cropResizeStartRef.current = isCropHandle ? lastValidCropRef.current : null;
@@ -834,6 +837,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
       }
 
       if (e.pointerType === 'mouse' && e.button === 0 && (e.ctrlKey || e.metaKey) && !isBrushActive) {
+        suppressContextMenuRef.current = e.ctrlKey;
         if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
         if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
@@ -1106,6 +1110,13 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
   // RapidRAW 4d52ecd4: right-click cancels a picker on the photo before it opens the menu.
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
+      // RapidRAW 5a7836cc3 + 4e17e94d6: src/components/panel/Editor.tsx. A ctrl+click pan or crop reset
+      // on macOS opens no menu.
+      if (suppressContextMenuRef.current && e.ctrlKey) {
+        suppressContextMenuRef.current = false;
+        e.preventDefault();
+        return;
+      }
       if (cancelCanvasTool()) {
         e.preventDefault();
         return;

@@ -12,6 +12,7 @@ import { useProcessStore } from '../../store/useProcessStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useDraggable } from '@dnd-kit/core';
+import { useCtrlClickMenuGuard } from '../../hooks/useCtrlClickMenuGuard';
 import EditMark from '../../argentum/looks/EditMark';
 import { fileNameOf, isVirtualCopyPath, physicalPathOf } from '../../argentum/paths';
 import { missingThumbnails } from '../../argentum/filmstripThumbnails';
@@ -64,6 +65,8 @@ const FilmstripThumbnail = memo(
   }) => {
     const { t } = useTranslation();
     const thumbData = useProcessStore((s) => s.thumbnails[imageFile.path]);
+    // RapidRAW 4e17e94d6: src/components/panel/Filmstrip.tsx. On macOS ctrl+click selects.
+    const ctrlClickMenuGuard = useCtrlClickMenuGuard((e) => onImageSelect?.(imageFile.path, e));
 
     const [layers, setLayers] = useState<ImageLayer[]>([]);
 
@@ -187,6 +190,7 @@ const FilmstripThumbnail = memo(
           ringClass,
           isDragging && 'opacity-50 ring-2 ring-accent z-50',
         )}
+        {...ctrlClickMenuGuard}
         onClick={(e: any) => {
           e.stopPropagation();
           onImageSelect?.(path, e);
