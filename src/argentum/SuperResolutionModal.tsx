@@ -6,6 +6,7 @@ import { SUPER_RESOLUTION_OPEN_EVENT } from './superResolution';
 import { useAgTranslation } from './locales';
 import { useProcessStore } from '../store/useProcessStore';
 import { AG_EVENTS, type PreviewPayload } from './ag.generated';
+import { useModalGate } from './modalGate';
 
 interface ProgressPayload {
   completed: number;
@@ -36,6 +37,8 @@ export default function SuperResolutionModal({
   const agT = useAgTranslation();
   const modelStatus = useProcessStore((state) => state.aiModelDownloadStatus);
   const [paths, setPaths] = useState<string[]>(initialPaths ?? []);
+  // Shortcuts wait while it is open, or ratings, arrows, Delete and Escape act on the photos behind it.
+  useModalGate(paths.length > 0);
   const [scale, setScale] = useState(2);
   const [restore, setRestore] = useState(false);
   const [mask, setMask] = useState(DEFAULT_MASK);
