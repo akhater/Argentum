@@ -255,7 +255,8 @@ fn compute_transformed_preview(
     // Argentum: sharpening measures the preview on the full-resolution picture it
     // is a copy of (mods/input_stage.rs), which this staged preview no longer makes.
     // Argentum: keyed as the preview's render keys its lookup (new_transform_hash).
-    let transform_hash = calculate_transform_hash(adjustments);
+    let transform_hash =
+        crate::mods::cache_key::preview_transform_hash(&loaded_image.path, adjustments);
     crate::mods::input_stage::keep_full_picture(&loaded_image.path, transform_hash, || {
         match crate::adjustment_utils::apply_spatial_transformations(Cow::Borrowed(warped.as_ref()), adjustments).0 {
             Cow::Borrowed(_) => Arc::clone(&warped),
@@ -440,10 +441,12 @@ pub fn get_cached_full_warped_image_for_path(
     }
 
     let rule = crate::mods::highlight_rule::rule_for(Some(&loaded_image.path)); // Argentum
-    let mut hasher = DefaultHasher::new();
-    loaded_image.path.hash(&mut hasher);
-    calculate_geometry_hash(js_adjustments).hash(&mut hasher);
-    let cache_key = hasher.finish();
+    // Argentum: the rule is in the key (mods/cache_key.rs).
+    let cache_key = crate::mods::cache_key::warped_key(
+        &loaded_image.path,
+        rule,
+        calculate_geometry_hash(js_adjustments),
+    );
 
     {
         let cache_lock = state
@@ -545,7 +548,9 @@ fn process_preview_job(
         .clone();
     drop(loaded_image_guard);
 
-    let new_transform_hash = calculate_transform_hash(&adjustments_clone);
+    // Argentum: with the photo's rule (mods/cache_key.rs).
+    let new_transform_hash =
+        crate::mods::cache_key::preview_transform_hash(&loaded_image.path, &adjustments_clone);
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let live_quality = settings.live_preview_quality.as_deref().unwrap_or("high");
 
@@ -961,12 +966,13 @@ async fn generate_uncropped_preview(
         let is_raw = loaded_image.is_raw;
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let target_dim = (settings.editor_preview_resolution.unwrap_or(1920) as f32) as u32;
+        let rule = crate::mods::highlight_rule::rule_for(Some(&path)); // Argentum
         // RapidRAW 346a49eab: src-tauri/src/lib.rs (the preview size is part of the key)
-        let base_key = crate::cache_utils::uncropped_base_key(
+        let base_key = crate::mods::cache_key::uncropped_base_key(
             calculate_visual_hash(&path, &adjustments_clone),
+            rule,
             target_dim,
         );
-        let rule = crate::mods::highlight_rule::rule_for(Some(&path)); // Argentum
 
         let pre_geometry_base = {
             let mut cache = state.geometry_cache.lock().unwrap();

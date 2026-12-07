@@ -34,7 +34,7 @@ use crate::lut_processing::{convert_image_to_cube_lut, generate_identity_lut_ima
 use crate::mask_generation::{MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap};
 
 use crate::as_shot::as_shot;
-use crate::cache_utils::{calculate_full_job_hash, calculate_transform_hash};
+use crate::cache_utils::calculate_full_job_hash;
 use crate::mods::{
     export_at_size, export_batch, jxl_export,
     export_metadata::write_export_metadata,
@@ -2238,7 +2238,10 @@ pub async fn estimate_export_sizes(
     {
         hydrate_adjustments(&state, &mut adjustments_clone);
 
-        let new_transform_hash = calculate_transform_hash(&adjustments_clone);
+        let new_transform_hash = crate::mods::cache_key::preview_transform_hash(
+            &loaded_image.path,
+            &adjustments_clone,
+        );
         let cached_preview_lock = state.cached_preview.lock().unwrap();
         let preview_dim = settings.editor_preview_resolution.unwrap_or(1920);
 

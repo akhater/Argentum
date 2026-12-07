@@ -1,0 +1,3 @@
+- A virtual copy of a RAW now gets a new thumbnail when "Always decode RAW thumbnails" or the RAW tone mapper changes, as its photo does, and no longer when the non-RAW tone mapper changes (RapidRAW `49beb4314`, `src-tauri/src/file_management.rs`).
+- When an open photo's edit rule changed during a session (its edit reset to nothing, then edited again), AI masks, the Crop view and the preview could keep using the picture warped under the old rule. The rule is now part of those caches' keys (`src-tauri/src/mods/cache_key.rs`).
+- Choosing Camera Look again after resetting an older edit no longer reuses the look fitted over the older exposure offset for the twelve cameras RAWmakase 0.12.0 moved (`src-tauri/src/mods/camera_look.rs`).
