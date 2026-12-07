@@ -6,6 +6,7 @@ import Input from './Input';
 import Text from './Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../types/typography';
 import clsx from 'clsx';
+import { ownDropdownKey } from '../../argentum/keyOwner';
 
 // RapidRAW b6365892b: src/components/ui/Dropdown.tsx. The menu is drawn on the page, next to its
 // button, so a scrolling panel no longer clips it; it opens upwards when there is no room below.
@@ -113,20 +114,14 @@ const Dropdown = <T extends React.Key>({
   };
 
   const handleContainerKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      setIsOpen(false);
-      return;
+    // Argentum: Enter and Escape are the dropdown's, never the window's shortcuts (argentum/keyOwner.ts).
+    const owned = ownDropdownKey(e, isOpen, filteredOptions.length);
+    if (owned === 'close') setIsOpen(false);
+    if (owned === 'pickOnlyMatch') {
+      e.preventDefault();
+      handleSelect(filteredOptions[0]);
     }
-
-    if (e.key === 'Enter') {
-      if (isOpen && filteredOptions.length === 1) {
-        e.stopPropagation();
-        e.preventDefault();
-        handleSelect(filteredOptions[0]);
-      }
-      return;
-    }
+    if (owned) return;
 
     if (e.target === searchInputRef.current) return;
 

@@ -3,11 +3,21 @@ import {
   CLICK_SLOP_PX,
   type CropClick,
   type CropPress,
+  cropPressOf,
   DOUBLE_CLICK_MS,
   followCropClick,
   insideCrop,
   markCropDrag,
 } from './cropFinish';
+
+// The canvas and editor, as Vite reads them.
+const canvas = import.meta.glob(['../components/panel/editor/ImageCanvas.tsx', '../components/panel/Editor.tsx'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+const canvasSource = canvas['../components/panel/editor/ImageCanvas.tsx'];
+const editorSource = canvas['../components/panel/Editor.tsx'];
 
 const press = (over: Partial<CropPress> = {}): CropPress => ({
   x: 100,
@@ -109,5 +119,49 @@ describe('insideCrop', () => {
     expect(insideCrop(at(true, true) as unknown as EventTarget)).toBe(false);
     expect(insideCrop(at(false, false) as unknown as EventTarget)).toBe(false);
     expect(insideCrop(null)).toBe(false);
+  });
+});
+
+describe('cropPressOf', () => {
+  const pointer = (over: Partial<Parameters<typeof cropPressOf>[0]> = {}) => ({
+    clientX: 10,
+    clientY: 20,
+    button: 0,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    ...over,
+  });
+
+  it('is a plain press inside the crop, not yet dragged', () => {
+    expect(cropPressOf(pointer(), { inside: true, rulerReady: false })).toEqual({
+      x: 10,
+      y: 20,
+      inside: true,
+      plain: true,
+      dragged: false,
+    });
+  });
+
+  it('is not plain with another button or any modifier (Ctrl double-click resets the crop)', () => {
+    for (const over of [{ button: 2 }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
+      expect(cropPressOf(pointer(over), { inside: true, rulerReady: false }).plain).toBe(false);
+    }
+  });
+
+  it('is never inside while the Straighten ruler or guided lines take the photo', () => {
+    expect(cropPressOf(pointer(), { inside: true, rulerReady: true }).inside).toBe(false);
+  });
+
+  it('is what the canvas records on a press', () => {
+    expect(canvasSource).toContain('cropPressOf(e, {');
+  });
+});
+
+describe('DOUBLE_CLICK_MS', () => {
+  it('is the one double-click time on the canvas', () => {
+    expect(editorSource).toContain('< DOUBLE_CLICK_MS');
+    expect(editorSource).not.toMatch(/ClickTimeRef.current < d/);
   });
 });

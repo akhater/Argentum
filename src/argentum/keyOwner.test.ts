@@ -1,6 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Panel } from '../components/ui/AppProperties';
-import { TYPED_VALUE_KEYS, claimKey, deleteRemovesMask, keyFinishesCrop } from './keyOwner';
+import {
+  TYPED_VALUE_KEYS,
+  claimKey,
+  deleteRemovesMask,
+  enterAppliesCrop,
+  keyFinishesCrop,
+  keyIsTyped,
+  ownDropdownKey,
+} from './keyOwner';
+
+// The window's shortcut handler, as Vite reads it.
+const shortcutsSource = Object.values(
+  import.meta.glob('../hooks/useKeyboardShortcuts.ts', { query: '?raw', import: 'default', eager: true }),
+)[0] as string;
 
 const press = (key: string) => ({ key, stopPropagation: vi.fn() });
 
@@ -67,5 +80,69 @@ describe('keyFinishesCrop', () => {
   it('has no Crop to finish on another panel', () => {
     expect(keyFinishesCrop('editor', Panel.Adjustments)).toBe(false);
     expect(keyFinishesCrop('editor', null)).toBe(false);
+  });
+});
+
+describe('enterAppliesCrop', () => {
+  const editorCrop = { activeView: 'editor', activePanel: Panel.Crop };
+
+  it('applies the crop on Enter in the editor', () => {
+    expect(enterAppliesCrop({ key: 'Enter' }, editorCrop)).toBe(true);
+  });
+
+  it('leaves other keys, the Library and other panels alone', () => {
+    expect(enterAppliesCrop({ key: 'a' }, editorCrop)).toBe(false);
+    expect(enterAppliesCrop({ key: 'Enter' }, { activeView: 'library', activePanel: Panel.Crop })).toBe(false);
+    expect(enterAppliesCrop({ key: 'Enter' }, { activeView: 'editor', activePanel: Panel.Adjustments })).toBe(false);
+  });
+
+  it('is what the window shortcut matches', () => {
+    expect(shortcutsSource).toContain('enterAppliesCrop(e, s.ui)');
+  });
+});
+
+describe('ownDropdownKey', () => {
+  it('owns Enter on a closed dropdown: its button opens, the crop is not applied', () => {
+    const e = press('Enter');
+    expect(ownDropdownKey(e, false, 5)).toBe('native');
+    expect(e.stopPropagation).toHaveBeenCalledOnce();
+  });
+
+  it('owns Enter on an open list: the focused option is picked, or the one match typing left', () => {
+    expect(ownDropdownKey(press('Enter'), true, 5)).toBe('native');
+    expect(ownDropdownKey(press('Enter'), true, 1)).toBe('pickOnlyMatch');
+  });
+
+  it('closes on Escape, which never reaches the window', () => {
+    const e = press('Escape');
+    expect(ownDropdownKey(e, true, 5)).toBe('close');
+    expect(e.stopPropagation).toHaveBeenCalledOnce();
+  });
+
+  it('lets other keys go on', () => {
+    const e = press('ArrowDown');
+    expect(ownDropdownKey(e, true, 5)).toBeNull();
+    expect(e.stopPropagation).not.toHaveBeenCalled();
+  });
+});
+
+describe('keyIsTyped', () => {
+  // No DOM: a target is whatever has the properties typingInto reads.
+  const target = (tagName: string) => ({ tagName, isContentEditable: false });
+
+  it("reads the key's own target: a field that blurred itself on Enter still owns that Enter", () => {
+    // By the time the window sees the Enter, an export size or slider number has blurred, so
+    // document.activeElement is the body; the key's target is still the field.
+    expect(keyIsTyped({ target: target('INPUT') })).toBe(true);
+  });
+
+  it('is not typing on a button or the body', () => {
+    expect(keyIsTyped({ target: target('BUTTON') })).toBe(false);
+    expect(keyIsTyped({ target: target('BODY') })).toBe(false);
+  });
+
+  it('is what the window shortcuts ask, never document.activeElement', () => {
+    expect(shortcutsSource).toContain('if (keyIsTyped(event)) return;');
+    expect(shortcutsSource).not.toContain('document.activeElement');
   });
 });

@@ -32,6 +32,7 @@ import {
   type CropClick,
   type CropPress,
   applyCrop,
+  cropPressOf,
   followCropClick,
   insideCrop,
   markCropDrag,
@@ -1541,13 +1542,7 @@ const ImageCanvas = memo(
         const rulerReady = isStraightenActive || isGuidedPerspectiveActive;
         // A press let go outside the crop never reached the release below: it parts two clicks.
         if (cropPressRef.current) cropClickRef.current = null;
-        cropPressRef.current = {
-          x: e.clientX,
-          y: e.clientY,
-          inside: !rulerReady && insideCrop(e.target),
-          plain: e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey,
-          dragged: false,
-        };
+        cropPressRef.current = cropPressOf(e, { inside: insideCrop(e.target), rulerReady });
       },
       [isStraightenActive, isGuidedPerspectiveActive],
     );

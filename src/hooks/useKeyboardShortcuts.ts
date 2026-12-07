@@ -16,8 +16,7 @@ import { physicalPathOf } from '../argentum/paths';
 import { selectInGrid } from '../argentum/photoStep';
 import { useFocusPoints } from '../argentum/focusSwitch';
 import { ignoreKeyRepeat } from '../argentum/keyRepeat';
-import { typingInto } from '../argentum/typingInto';
-import { deleteRemovesMask, keyFinishesCrop } from '../argentum/keyOwner';
+import { deleteRemovesMask, enterAppliesCrop, keyFinishesCrop, keyIsTyped } from '../argentum/keyOwner';
 import { applyCrop } from '../argentum/cropFinish';
 import { useMaskOverlay } from '../argentum/maskOverlay';
 import {
@@ -605,10 +604,10 @@ export const useKeyboardShortcuts = ({
       },
       {
         // As in Lightroom and RAWmakase, Enter applies the crop and leaves the tool. A text box keeps its
-        // Enter (typingInto below, claimKey in CropPanel); in the Library Enter opens the photo.
+        // Enter (keyIsTyped below, claimKey in CropPanel), and so does a dropdown (ownDropdownKey); in the
+        // Library Enter opens the photo.
         id: 'apply_crop',
-        match: (e: KeyboardEvent, s: ShortcutState) =>
-          e.key === 'Enter' && keyFinishesCrop(s.ui.activeView, s.ui.activePanel),
+        match: (e: KeyboardEvent, s: ShortcutState) => enterAppliesCrop(e, s.ui),
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           applyCrop();
@@ -664,9 +663,8 @@ export const useKeyboardShortcuts = ({
         return;
       }
 
-      // RapidRAW 44790ff32: src/hooks/useKeyboardShortcuts.ts. Ask the key's own target: a field that
-      // blurs itself on Enter (export sizes, slider numbers) has already left document.activeElement.
-      if (typingInto(event.target)) return;
+      // RapidRAW 44790ff32: src/hooks/useKeyboardShortcuts.ts. Asks the key's own target (keyOwner.ts).
+      if (keyIsTyped(event)) return;
 
       for (const builtin of builtinShortcuts) {
         if (builtin.match(event, state)) {
