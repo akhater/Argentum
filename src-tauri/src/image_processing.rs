@@ -104,14 +104,14 @@ pub struct ImageMetadata {
     pub ag_history: Option<crate::mods::history::HistoryRecord>,
     /// Argentum: the highlight rule the photo renders with
     /// (mods/highlight_rule.rs). Absent on a sidecar saved before it; only
-    /// `write_sidecar` decides it.
+    /// `write_sidecar` decides it. Kept as written, so a newer release's mark
+    /// survives a save and no value stops the sidecar reading.
     #[serde(
         rename = "agHighlights",
         default,
-        deserialize_with = "crate::mods::highlight_rule::lenient",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ag_highlights: Option<crate::mods::highlight_rule::Rule>,
+    pub ag_highlights: Option<Value>,
     /// Top-level keys this release does not know: a newer release wrote them,
     /// and a save writes them back as they were (after the keys above).
     #[serde(flatten)]

@@ -218,7 +218,7 @@ fn metadata() -> Value {
         ag_snapshots: Some(snapshots),
         ag_history: Some(history),
         // As write_sidecar stamps a new photo's sidecar.
-        ag_highlights: Some(crate::mods::highlight_rule::Rule::LATEST),
+        ag_highlights: serde_json::to_value(crate::mods::highlight_rule::Rule::LATEST).ok(),
         extra: Default::default(),
     };
     serde_json::from_str(&serde_json::to_string(&metadata).expect("writes")).expect("reads")
