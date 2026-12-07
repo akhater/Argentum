@@ -701,14 +701,28 @@ fn find_lens_by_fuzzy_model(
     let clean_maker = maker.trim().trim_matches('"').to_string();
     let clean_model = model.trim().trim_matches('"').to_string();
 
-    // Argentum: the one lens Lensfun lists under exactly this name is the one. On
-    // a tie the fuzzy scores below take the last lens listed, so a lens added
-    // later under a longer name took the photos of the lens named exactly
-    // (Lensfun 0fff48cc's "OM 40-150mm F4.0-5.6 R" those of "OM 40-150mm F4.0").
+    // The photo's maker. Lensfun lists a lens under its maker's names, the
+    // translated one among them (0fff48cc: "OM Digital Solutions" and "OM System"),
+    // so a lens is the photo's maker's when any of those names is.
+    let same_maker = |lens: &Lens| {
+        lens.get_maker().eq_ignore_ascii_case(&clean_maker)
+            || lens
+                .maker
+                .iter()
+                .any(|m| m.value.trim().eq_ignore_ascii_case(&clean_maker))
+    };
+
+    // Argentum: the one lens Lensfun lists under exactly this name is the one, of
+    // the photo's maker when it has one (another maker's lens of that name is not
+    // its lens). On a tie the fuzzy scores below take the last lens listed, so a
+    // lens added later under a longer name took the photos of the lens named
+    // exactly (Lensfun 0fff48cc's "OM 40-150mm F4.0-5.6 R" those of "OM 40-150mm F4.0").
     let mut named = db.lenses.iter().filter(|lens| {
-        lens.model
-            .iter()
-            .any(|m| m.value.trim().eq_ignore_ascii_case(&clean_model))
+        (clean_maker.is_empty() || same_maker(lens))
+            && lens
+                .model
+                .iter()
+                .any(|m| m.value.trim().eq_ignore_ascii_case(&clean_model))
     });
     if let (Some(lens), None) = (named.next(), named.next()) {
         return Some(lens_result(db, lens));
@@ -716,11 +730,7 @@ fn find_lens_by_fuzzy_model(
 
     let matcher = fuzzy_matcher::skim::SkimMatcherV2::default().ignore_case();
 
-    let lenses_from_maker: Vec<&Lens> = db
-        .lenses
-        .iter()
-        .filter(|lens| lens.get_maker().eq_ignore_ascii_case(&clean_maker))
-        .collect();
+    let lenses_from_maker: Vec<&Lens> = db.lenses.iter().filter(|lens| same_maker(lens)).collect();
 
     if !lenses_from_maker.is_empty() {
         let best_match = lenses_from_maker
@@ -857,4 +867,44 @@ pub(crate) fn lens_named<'a>(db: &'a LensDatabase, maker: &str, model: &str) -> 
         .find(|l| l.get_display_name(&maker_lenses) == model)
         .or_else(|| maker_lenses.iter().find(|l| own_name(l)))
         .copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn db(lenses: &str) -> LensDatabase {
+        let xml = format!("<lensdatabase version=\"2\">{lenses}</lensdatabase>");
+        quick_xml::de::from_str(&xml).expect("the test database")
+    }
+
+    /// The lens a photo names, matched by the database's maker and model only.
+    fn matched(db: &LensDatabase, maker: &str, model: &str) -> Option<(String, String)> {
+        loose_lens_match(db, maker, model, "")
+    }
+
+    #[test]
+    fn an_exact_name_under_two_makers_picks_the_photos_maker() {
+        let db = db(
+            "<lens><maker>Sigma</maker><model>Sigma Lens A 35mm</model></lens>\
+             <lens><maker>Canon</maker><model>Canon Lens A 35mm</model></lens>\
+             <lens><maker>Canon</maker><model>Lens A 35mm</model></lens>",
+        );
+        assert_eq!(
+            matched(&db, "Canon", "Lens A 35mm").map(|(maker, _)| maker),
+            Some("Canon".to_string())
+        );
+    }
+
+    #[test]
+    fn an_exact_name_only_under_another_maker_does_not_short_cut_to_it() {
+        let db = db(
+            "<lens><maker>Sigma</maker><model>Lens B 35mm</model></lens>\
+             <lens><maker>Canon</maker><model>Canon Lens B 35mm</model></lens>",
+        );
+        assert_eq!(
+            matched(&db, "Canon", "Lens B 35mm").map(|(maker, _)| maker),
+            Some("Canon".to_string())
+        );
+    }
 }
