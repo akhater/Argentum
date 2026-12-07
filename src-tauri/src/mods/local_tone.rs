@@ -168,14 +168,11 @@ pub fn prepare(
                     + weights[2] * copy.rgb[2][i])
         })
         .collect();
-    let tone = LocalTone::new(
-        &lum,
-        copy.width,
-        copy.height,
-        rendered,
-        exposure,
-        global.ag_local_tone.fit(),
-    );
+    // Under the GPU turn and the processor: off rayon's global pool (mods/gpu_side_pool.rs).
+    let fit = global.ag_local_tone.fit();
+    let tone = super::gpu_side_pool::install(|| {
+        LocalTone::new(&lum, copy.width, copy.height, rendered, exposure, fit)
+    });
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let prepared = Arc::new(Prepared {
         id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),

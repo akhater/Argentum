@@ -83,7 +83,9 @@ pub(crate) fn for_each_strip(
     for y in (0..height).step_by(step as usize) {
         let rows = step.min(height - y);
         let strip = &mut halves[..width as usize * 4 * rows as usize];
-        convert_rows(image, y, rows, strip);
+        // Its caller holds the GPU turn or the processor: off rayon's global pool
+        // (mods/gpu_side_pool.rs).
+        super::gpu_side_pool::install(|| convert_rows(image, y, rows, strip));
         write(y, rows, strip);
     }
 }
@@ -178,6 +180,20 @@ mod tests {
                 Rgba([(x * 300) as u16, (y * 500) as u16, (x * y) as u16, 40000])
             })),
         ]
+    }
+
+    /// Converting for an upload goes on while every worker of rayon's global pool waits on a
+    /// lock, as batch thumbnails do on the GPU turn: the caller holds the turn or the processor
+    /// (mods/gpu_side_pool.rs).
+    #[test]
+    fn converts_while_the_global_pool_waits() {
+        let photo = photos(64, 48).remove(0);
+        let three_rows = 64 * BYTES_PER_TEXEL * 3;
+        assert!(
+            super::super::gpu_side_pool::tests::finishes_while_the_global_pool_waits(move || {
+                for_each_strip(&photo, three_rows, |_, _, _| {})
+            })
+        );
     }
 
     /// Strips of 3 rows, the last one short: the same texels as the whole
