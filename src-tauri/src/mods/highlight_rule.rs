@@ -51,6 +51,12 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::mods::stamped_cache::{PHOTO_FACTS_KEPT, StampedCache};
+
+/// The rules read for renders, by sidecar as it is now. A save never takes one
+/// from here (`stamped`).
+static RULES: StampedCache<Rule> = StampedCache::new(PHOTO_FACTS_KEPT);
+
 /// The rule an edit renders its clipped highlights and its deep shadows with.
 /// In the order they came: each does everything the ones before it do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -236,12 +242,14 @@ pub fn rule_for(photo: Option<&str>) -> Rule {
     ))
 }
 
-/// The rule a photo's own sidecar at `sidecar` says, for a render. One that
+/// The rule a photo's own sidecar at `sidecar` says, for a render, which asks
+/// several times over: read once for as long as the file stays as it is. One that
 /// cannot be read even after waiting out a hold is taken as the rebuild for
 /// this render (a decode cannot wait for it), and said in the log; a save
 /// never takes this guess (`stamped`).
 pub fn rule_of_sidecar(sidecar: &Path) -> Rule {
-    read_rule(sidecar).unwrap_or_else(|e| {
+    let read = || read_rule(sidecar).map_err(|e| e.to_string());
+    RULES.get_or_read(sidecar, read).unwrap_or_else(|e| {
         log::warn!(
             "the edit rule of {} can't be read now ({e}); rendering by the rebuild",
             sidecar.display()
@@ -257,6 +265,8 @@ pub fn rule_of_sidecar(sidecar: &Path) -> Rule {
 /// process past the wait (`atomic_write::read_to_string_waiting`) or not
 /// readable at all, is an error: what it says is not known.
 pub fn read_rule(sidecar: &Path) -> std::io::Result<Rule> {
+    #[cfg(test)]
+    tests::READS.set(tests::READS.get() + 1);
     let text = match crate::mods::atomic_write::read_to_string_waiting(sidecar) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Rule::LATEST),
@@ -312,6 +322,11 @@ pub fn stamped(sidecar: &Path) -> std::io::Result<Option<Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        /// The sidecar reads `read_rule` made on this thread.
+        pub(super) static READS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
 
     /// The mark `rule` is written as.
     fn word(rule: Rule) -> Option<Value> {
@@ -834,6 +849,39 @@ mod tests {
             assert_eq!(written(), newer, "the other writer of a photo's sidecar");
             assert_eq!(rule_for(Some(&photo.to_string_lossy())), Rule::Rebuild);
         }
+    }
+
+    /// A render asks for the rule several times over: the sidecar is read
+    /// once for as long as it stays as it is, and again once it is saved.
+    #[test]
+    fn a_sidecar_is_read_once_until_it_is_saved() {
+        let dir = scratch("kept");
+        let photo = dir.join("IMG_9.CR3");
+        let own = crate::file_management::sidecar_for(&photo, None);
+        let path = photo.to_string_lossy().to_string();
+        std::fs::write(&own, r#"{"version":1,"agHighlights":"pull"}"#).unwrap();
+        let before = READS.get();
+        for _ in 0..5 {
+            assert_eq!(rule_for(Some(&path)), Rule::Pull);
+        }
+        assert_eq!(READS.get() - before, 1, "kept, not read again");
+
+        let edit = crate::image_processing::ImageMetadata {
+            rating: 3,
+            ..Default::default()
+        };
+        crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+        let before = READS.get();
+        for _ in 0..5 {
+            assert_eq!(rule_for(Some(&path)), Rule::Pull);
+        }
+        assert_eq!(READS.get() - before, 1, "the saved sidecar, once");
+
+        // Saved with another rule, and gone: both seen at once.
+        std::fs::write(&own, r#"{"version":1,"agHighlights":"pull-shadows"}"#).unwrap();
+        assert_eq!(rule_for(Some(&path)), Rule::PullShadows);
+        std::fs::remove_file(&own).unwrap();
+        assert_eq!(rule_for(Some(&path)), Rule::LATEST);
     }
 
     /// What can be read but not understood was still an edit, saved before
