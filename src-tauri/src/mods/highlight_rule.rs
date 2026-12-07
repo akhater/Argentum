@@ -49,6 +49,7 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// The rule an edit renders its clipped highlights and its deep shadows with.
 /// In the order they came: each does everything the ones before it do.
@@ -268,47 +269,54 @@ pub fn read_rule(sidecar: &Path) -> std::io::Result<Rule> {
 
 /// The rule a sidecar's text says.
 fn rule_of_text(text: &str) -> Rule {
+    mark_of_text(text)
+        .as_ref()
+        .and_then(Value::as_str)
+        .and_then(Rule::of_mark)
+        .unwrap_or(Rule::Rebuild)
+}
+
+/// The mark a sidecar's text holds, as it is written there, known to this
+/// version or not.
+fn mark_of_text(text: &str) -> Option<Value> {
     // Most sidecars predate the mark, and some hold a long History: the key
     // is looked for before anything is parsed.
     if !text.contains(KEY) {
-        return Rule::Rebuild;
+        return None;
     }
     #[derive(Deserialize)]
     struct Marked {
         #[serde(rename = "agHighlights")]
-        mark: Option<serde_json::Value>,
+        mark: Option<Value>,
     }
-    match serde_json::from_str::<Marked>(text) {
-        Ok(Marked {
-            mark: Some(serde_json::Value::String(mark)),
-        }) => Rule::of_mark(&mark).unwrap_or(Rule::Rebuild),
-        _ => Rule::Rebuild,
-    }
+    serde_json::from_str::<Marked>(text).ok()?.mark
 }
 
-/// The mark as `ImageMetadata` reads it: a rule this version knows, or none
-/// for anything else, so a value it does not know cannot stop the sidecar
-/// reading.
-pub fn lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Rule>, D::Error> {
-    let value = Option::<serde_json::Value>::deserialize(d)?;
-    Ok(value
-        .as_ref()
-        .and_then(|v| v.as_str())
-        .and_then(Rule::of_mark))
-}
-
-/// The mark a write of a photo's own sidecar at `sidecar` carries: the rule
-/// the sidecar there now says (the latest when there is none), and none for
-/// the rebuild, whatever the edit being written came with. A sidecar that
-/// cannot be read now is an error, and the save with it: written without its
-/// mark, the edit would take the rebuild for good.
-pub fn stamped(sidecar: &Path) -> std::io::Result<Option<Rule>> {
-    Ok(Some(read_rule(sidecar)?).filter(|rule| *rule != Rule::Rebuild))
+/// The mark a write of a photo's own sidecar at `sidecar` carries, whatever
+/// the edit being written came with: the one the sidecar there now holds, as it
+/// is (a newer release's survives a save here), the latest rule's when there is
+/// no sidecar, and none when it holds none (the rebuild). A sidecar that cannot
+/// be read now is an error, and the save with it: written without its mark, the
+/// edit would take the rebuild for good.
+pub fn stamped(sidecar: &Path) -> std::io::Result<Option<Value>> {
+    match crate::mods::atomic_write::read_to_string_waiting(sidecar) {
+        Ok(text) => Ok(mark_of_text(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::to_value(Rule::LATEST)
+            .map(Some)
+            .map_err(std::io::Error::other),
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The mark `rule` is written as.
+    fn word(rule: Rule) -> Option<Value> {
+        serde_json::to_value(rule).ok()
+    }
 
     fn scratch(label: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("argentum-hl-rule-{label}"));
@@ -423,7 +431,7 @@ mod tests {
         .unwrap();
         let path = photo.to_string_lossy().to_string();
         assert_eq!(rule_for(Some(&path)), Rule::Pull);
-        assert_eq!(stamped(&sidecar).unwrap(), Some(Rule::Pull));
+        assert_eq!(stamped(&sidecar).unwrap(), word(Rule::Pull));
         let copy = format!("{path}{}abc123", crate::file_management::VIRTUAL_COPY);
         assert_eq!(rule_for(Some(&copy)), Rule::Pull);
         // An edit made since the shadow rule keeps it.
@@ -433,7 +441,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rule_for(Some(&path)), Rule::PullShadows);
-        assert_eq!(stamped(&sidecar).unwrap(), Some(Rule::PullShadows));
+        assert_eq!(stamped(&sidecar).unwrap(), word(Rule::PullShadows));
         assert_eq!(rule_for(Some(&copy)), Rule::PullShadows);
         // And one made since the demosaic rule keeps that.
         std::fs::write(
@@ -442,7 +450,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rule_for(Some(&path)), Rule::PullShadowsDemosaic);
-        assert_eq!(stamped(&sidecar).unwrap(), Some(Rule::PullShadowsDemosaic));
+        assert_eq!(stamped(&sidecar).unwrap(), word(Rule::PullShadowsDemosaic));
         // And one made since the profile rule keeps that.
         std::fs::write(
             &sidecar,
@@ -452,7 +460,7 @@ mod tests {
         assert_eq!(rule_for(Some(&path)), Rule::PullShadowsDemosaicProfiles);
         assert_eq!(
             stamped(&sidecar).unwrap(),
-            Some(Rule::PullShadowsDemosaicProfiles)
+            word(Rule::PullShadowsDemosaicProfiles)
         );
         // And one made since the linear rule keeps that.
         std::fs::write(
@@ -466,7 +474,7 @@ mod tests {
         );
         assert_eq!(
             stamped(&sidecar).unwrap(),
-            Some(Rule::PullShadowsDemosaicProfilesLinear)
+            word(Rule::PullShadowsDemosaicProfilesLinear)
         );
         // And one made since the dark-green rule keeps that.
         std::fs::write(
@@ -480,7 +488,7 @@ mod tests {
         );
         assert_eq!(
             stamped(&sidecar).unwrap(),
-            Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
+            word(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
         );
         // And one made since the tone rule keeps that.
         std::fs::write(
@@ -494,7 +502,7 @@ mod tests {
         );
         assert_eq!(
             stamped(&sidecar).unwrap(),
-            Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone)
+            word(Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone)
         );
         // And one made since the lens rule keeps that.
         std::fs::write(
@@ -508,7 +516,7 @@ mod tests {
         );
         assert_eq!(
             stamped(&sidecar).unwrap(),
-            Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens)
+            word(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens)
         );
         // And one made since the baseline rule keeps v0.11.0's Shadows and Highlights.
         std::fs::write(
@@ -522,7 +530,7 @@ mod tests {
         );
         assert_eq!(
             stamped(&sidecar).unwrap(),
-            Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines)
+            word(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines)
         );
         // A value this version does not know keeps today's.
         std::fs::write(&sidecar, r#"{"version":1,"agHighlights":"later"}"#).unwrap();
@@ -671,7 +679,7 @@ mod tests {
 
         std::fs::write(&own, r#"{"version":1,"rating":2,"adjustments":{}}"#).unwrap();
         let carried = ImageMetadata {
-            ag_highlights: Some(Rule::LATEST),
+            ag_highlights: serde_json::to_value(Rule::LATEST).ok(),
             ..edit.clone()
         };
         crate::exif_processing::write_sidecar(&own, &photo, &carried).unwrap();
@@ -794,6 +802,38 @@ mod tests {
         assert!(saved.is_err(), "the save fails");
         assert_eq!(std::fs::read_to_string(&own).unwrap(), before);
         assert_eq!(rule_of_sidecar(&own), Rule::PullShadows);
+    }
+
+    /// A mark a newer release wrote survives this one's saves as it was, so
+    /// the photo is back on its own rule there. This release renders it by
+    /// the rebuild.
+    #[test]
+    fn a_save_keeps_a_mark_this_version_does_not_know() {
+        let dir = scratch("newer");
+        let photo = dir.join("IMG_8.CR3");
+        let own = crate::file_management::sidecar_for(&photo, None);
+        let written = || {
+            let text = std::fs::read_to_string(&own).unwrap();
+            serde_json::from_str::<serde_json::Value>(&text).unwrap()[KEY].clone()
+        };
+        for newer in [
+            serde_json::json!("later"),
+            serde_json::json!({ "rule": 12 }),
+        ] {
+            std::fs::write(
+                &own,
+                format!(r#"{{"version":1,"rating":1,"{KEY}":{newer}}}"#),
+            )
+            .unwrap();
+            let mut edit = crate::exif_processing::load_sidecar(&own);
+            assert_eq!(edit.rating, 1, "the sidecar still reads");
+            edit.rating = 4;
+            crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+            assert_eq!(written(), newer, "a save of the edit");
+            crate::exif_processing::save_primary_metadata(&photo, &edit).unwrap();
+            assert_eq!(written(), newer, "the other writer of a photo's sidecar");
+            assert_eq!(rule_for(Some(&photo.to_string_lossy())), Rule::Rebuild);
+        }
     }
 
     /// What can be read but not understood was still an edit, saved before
