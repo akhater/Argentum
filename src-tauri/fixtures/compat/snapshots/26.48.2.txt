@@ -2,6 +2,11 @@
 # (src-tauri/src/mods/compat_snapshot.rs). Rewritten on purpose, never by hand:
 # AG_COMPAT_UPDATE=<release> cargo test --lib mods::compat_corpus
 
+[edit / rule]
+mark = pull-shadows-demosaic-profiles
+fit_v0_11 = 0
+dng_offset_ev = 0.15
+
 [edit / gpu, raw]
 global.exposure = 0.8125
 global.brightness = 0.4375
@@ -198,7 +203,6 @@ global.ag_black_white.mix[4] = 0.05
 global.ag_black_white.mix[5] = -0.3
 global.ag_black_white.mix[6] = 0.15
 global.ag_black_white.mix[7] = 0.25
-global.ag_local_tone.on = 1
 mask[0].exposure = 0.25
 mask[0].brightness = 0.25
 mask[0].contrast = 0.12
@@ -1479,7 +1483,6 @@ global.ag_black_white.mix[4] = 0.05
 global.ag_black_white.mix[5] = -0.3
 global.ag_black_white.mix[6] = 0.15
 global.ag_black_white.mix[7] = 0.25
-global.ag_local_tone.on = 1
 mask[0].exposure = 0.25
 mask[0].brightness = 0.25
 mask[0].contrast = 0.12
@@ -2858,6 +2861,11 @@ row 08 = 216.0 216.0 216.0 216.0 216.0 216.0 216.0
 row 09 = 216.0 216.0 216.0 216.0 216.0 216.0 216.0
 row 10 = 216.0 216.0 216.0 216.0 216.0 216.0 216.0
 
+[snapshot 0 "Colour, sharpening and lens on, no masks" / rule]
+mark = pull-shadows-demosaic-profiles
+fit_v0_11 = 0
+dng_offset_ev = 0.15
+
 [snapshot 0 "Colour, sharpening and lens on, no masks" / gpu, raw]
 global.exposure = 0.8125
 global.brightness = 0.4375
@@ -3030,7 +3038,6 @@ global.ag_sharpen.contrast = 30
 global.ag_sharpen.flags = 4
 global.ag_sharpen.usm_contrast = 25
 global.ag_grade.global = 1
-global.ag_local_tone.on = 1
 mask_atlas_cols = 1
 
 [snapshot 0 "Colour, sharpening and lens on, no masks" / gpu, not raw]
@@ -3194,7 +3201,6 @@ global.ag_sharpen.contrast = 30
 global.ag_sharpen.flags = 4
 global.ag_sharpen.usm_contrast = 25
 global.ag_grade.global = 1
-global.ag_local_tone.on = 1
 mask_atlas_cols = 1
 
 [snapshot 0 "Colour, sharpening and lens on, no masks" / geometry]
@@ -3247,6 +3253,11 @@ crop_offset_px = 20 30
 
 [snapshot 0 "Colour, sharpening and lens on, no masks" / masks]
 read = 0
+
+[snapshot 1 "Every section hidden, no masks" / rule]
+mark = pull-shadows-demosaic-profiles
+fit_v0_11 = 0
+dng_offset_ev = 0.15
 
 [snapshot 1 "Every section hidden, no masks" / gpu, raw]
 global.centre_x = 0.5
@@ -3455,6 +3466,11 @@ crop_offset_px = 20 30
 
 [snapshot 1 "Every section hidden, no masks" / masks]
 read = 0
+
+[snapshot 2 "Reset" / rule]
+mark = pull-shadows-demosaic-profiles
+fit_v0_11 = 0
+dng_offset_ev = 0.15
 
 [snapshot 2 "Reset" / gpu, raw]
 global.centre_x = 0.5

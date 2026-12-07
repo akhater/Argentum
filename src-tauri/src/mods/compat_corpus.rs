@@ -378,9 +378,13 @@ fn the_gpu_input_of_every_edit_is_as_recorded() {
             problems.push(format!("{release}/{EDIT} does not read"));
             continue;
         };
+        // Every edit in the sidecar renders by the photo's rule, as its mark
+        // (or the lack of one) says.
+        let rule = crate::mods::highlight_rule::read_rule(&root().join(&release).join(EDIT))
+            .expect("the fixture reads");
         let sections: Vec<_> = edits_of(&metadata)
             .into_iter()
-            .flat_map(|(label, edit)| sections_for(&label, edit))
+            .flat_map(|(label, edit)| sections_for(&label, edit, rule))
             .collect();
         let header = format!(
             "What the code of today gives the renderer for fixtures/compat/{release}/{EDIT}\n\
@@ -424,6 +428,50 @@ fn the_gpu_input_of_every_edit_is_as_recorded() {
         problems.is_empty(),
         "{}\n\n{SNAPSHOT_ADVICE}",
         problems.join("\n\n")
+    );
+}
+
+/// The corpus holds edits that render by old rules, as releases stored them,
+/// and their snapshots record what those rules decide: without this the
+/// snapshots would prove nothing about an old edit's look.
+#[test]
+fn old_edits_render_by_the_rule_they_were_stored_with() {
+    use crate::mods::highlight_rule::{Rule, read_rule};
+    let mut rules = Vec::new();
+    for release in releases() {
+        let rule = read_rule(&root().join(&release).join(EDIT)).expect("the fixture reads");
+        let snapshot =
+            std::fs::read_to_string(root().join("snapshots").join(format!("{release}.txt")))
+                .unwrap_or_default();
+        let mark = serde_json::to_value(rule).unwrap();
+        assert!(
+            snapshot.contains(&format!("mark = {}", mark.as_str().unwrap())),
+            "{release}'s snapshot is not rendered by its stored rule {rule:?}"
+        );
+        assert!(snapshot.contains("dng_offset_ev = "), "{release}");
+        if rule.tones_by_rule() && !rule.refits_skies() {
+            assert!(
+                snapshot.contains("fit_v0_11 = 1"),
+                "{release} reads Shadows and Highlights with v0.11.0's weights"
+            );
+        }
+        rules.push(rule);
+    }
+    assert!(
+        rules.contains(&Rule::Rebuild),
+        "an edit saved before any mark"
+    );
+    assert!(
+        rules.iter().any(|r| r.tones_by_rule() && !r.refits_skies()),
+        "an edit on v0.11.0's Shadows and Highlights"
+    );
+    assert!(
+        rules.iter().any(|r| r.pulls() && !r.takes_new_baselines()),
+        "an edit on the exposure offsets before RAWmakase 0.12.0"
+    );
+    assert!(
+        rules.iter().any(|r| r.pulls() && !r.exact_lens_geometry()),
+        "an edit on 1.6.6's lens crop"
     );
 }
 

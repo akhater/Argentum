@@ -2,6 +2,11 @@
 # (src-tauri/src/mods/compat_snapshot.rs). Rewritten on purpose, never by hand:
 # AG_COMPAT_UPDATE=<release> cargo test --lib mods::compat_corpus
 
+[edit / rule]
+mark = rebuild
+fit_v0_11 = 0
+dng_offset_ev = 0.15
+
 [edit / gpu, raw]
 global.exposure = 0.8125
 global.brightness = 0.4375
@@ -164,7 +169,6 @@ global.ag_sharpen.usm_threshold = 0.5
 global.ag_sharpen.contrast = 10
 global.ag_sharpen.flags = 3
 global.ag_sharpen.usm_contrast = 10
-global.ag_local_tone.on = 1
 mask[0].exposure = 0.25
 mask[0].brightness = 0.25
 mask[0].contrast = 0.12
@@ -1140,7 +1144,6 @@ global.ag_sharpen.usm_threshold = 0.5
 global.ag_sharpen.contrast = 10
 global.ag_sharpen.flags = 15
 global.ag_sharpen.usm_contrast = 10
-global.ag_local_tone.on = 1
 mask[0].exposure = 0.25
 mask[0].brightness = 0.25
 mask[0].contrast = 0.12
