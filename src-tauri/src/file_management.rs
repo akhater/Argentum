@@ -1640,44 +1640,53 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                 };
 
                 let state = app_clone.state::<crate::AppState>();
-                let gpu_context =
-                    crate::gpu_processing::get_or_init_gpu_context(&state, &app_clone).ok();
+                // One photo at a time, its claim let go however it ends (mods/thumbnail_queue.rs).
+                let finished = crate::mods::thumbnail_queue::work_on_claimed(
+                    &path_to_process,
+                    &manager_clone.processing_now,
+                    || {
+                        let gpu_context =
+                            crate::gpu_processing::get_or_init_gpu_context(&state, &app_clone).ok();
 
-                let current_settings = load_settings(app_clone.clone()).unwrap_or_default();
+                        let current_settings = load_settings(app_clone.clone()).unwrap_or_default();
 
-                if let Ok(cache_dir) = get_thumb_cache_dir(&app_clone) {
-                    if manager_clone.rotational_disk.load(Ordering::Relaxed) {
-                        let _io_permit = manager_clone.io_gate.lock().unwrap();
-                        prefetch_source_file(&path_to_process);
-                    }
+                        if let Ok(cache_dir) = get_thumb_cache_dir(&app_clone) {
+                            if manager_clone.rotational_disk.load(Ordering::Relaxed) {
+                                let _io_permit = manager_clone
+                                    .io_gate
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                prefetch_source_file(&path_to_process);
+                            }
 
-                    let result = generate_single_thumbnail_and_cache(
-                        &path_to_process,
-                        &cache_dir,
-                        gpu_context.as_ref(),
-                        None,
-                        false,
-                        &app_clone,
-                        &current_settings,
-                    );
+                            let result = generate_single_thumbnail_and_cache(
+                                &path_to_process,
+                                &cache_dir,
+                                gpu_context.as_ref(),
+                                None,
+                                false,
+                                &app_clone,
+                                &current_settings,
+                            );
 
-                    if let Some((small_path, medium_path, rating, edit)) = result {
-                        emit_thumbnail_generated(
-                            &app_clone,
-                            &path_to_process,
-                            &small_path,
-                            &medium_path,
-                            rating,
-                            edit,
-                        );
-                    }
+                            if let Some((small_path, medium_path, rating, edit)) = result {
+                                emit_thumbnail_generated(
+                                    &app_clone,
+                                    &path_to_process,
+                                    &small_path,
+                                    &medium_path,
+                                    rating,
+                                    edit,
+                                );
+                            }
+                            increment_thumbnail_progress(&state, &app_clone);
+                        }
+                    },
+                );
+                if !finished {
+                    // Counted here, as the panic came before the count.
                     increment_thumbnail_progress(&state, &app_clone);
                 }
-                manager_clone
-                    .processing_now
-                    .lock()
-                    .unwrap()
-                    .remove(&path_to_process);
             }
         });
     }

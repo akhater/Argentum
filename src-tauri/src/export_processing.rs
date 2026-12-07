@@ -2242,7 +2242,10 @@ pub async fn estimate_export_sizes(
             &loaded_image.path,
             &adjustments_clone,
         );
-        let cached_preview_lock = state.cached_preview.lock().unwrap();
+        let cached_preview_lock = state
+            .cached_preview
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let preview_dim = settings.editor_preview_resolution.unwrap_or(1920);
 
         let (preview_image, scale, unscaled_crop_offset) = if let Some(cached) =

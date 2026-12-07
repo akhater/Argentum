@@ -629,16 +629,22 @@ pub async fn clear_image_caches(app_handle: tauri::AppHandle) -> Result<(), Stri
 
     tokio::task::spawn_blocking(move || {
         let state = app_handle.state::<AppState>();
-        if let Ok(mut decoded_cache) = state.decoded_image_cache.lock() {
-            decoded_cache.clear();
-        }
+        // A render that panicked may have poisoned these: they are emptied all the same
+        // (mods/lock_recovery_scan.rs).
+        state
+            .decoded_image_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
         crate::mods::gl_turn::clear_image_cache(&state);
-        if let Ok(mut preview_cache) = state.cached_preview.lock() {
-            *preview_cache = None;
-        }
-        if let Ok(mut warped_cache) = state.full_warped_cache.lock() {
-            *warped_cache = None;
-        }
+        *state
+            .cached_preview
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        *state
+            .full_warped_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         clear_preview_stage_caches(&state);
     })
     .await
