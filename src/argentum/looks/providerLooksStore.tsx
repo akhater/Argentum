@@ -39,6 +39,7 @@ import type {
   ProviderLooks,
 } from '../ag.generated';
 import { type AgKey, agText } from '../locales';
+import { asOwnStep } from '../historyOnRelease';
 import {
   grainOf,
   LOOK_KEYS,
@@ -221,12 +222,19 @@ const openPhoto = () => useEditorStore.getState().selectedImage?.path ?? null;
 const unsavedWhiteBalance = (photo: string | null): Edit | null =>
   photo === openPhoto() ? whiteBalanceKeys(useEditorStore.getState().adjustments) : null;
 
-/** The change onto the open photo, as one step of its history. */
+/**
+ * The change onto the open photo, as a step of its history of its own: a
+ * slider change still waiting to become a step is recorded first, so Undo
+ * takes off the look and only the look.
+ */
 function changeOpenPhoto(change: (now: Adjustments) => Adjustments) {
-  const { adjustments, pushHistory, setEditor } = useEditorStore.getState();
-  const next = change(adjustments);
-  setEditor({ adjustments: next });
-  pushHistory(next);
+  // RapidRAW caeb9940: src/hooks/useEditorActions.ts (a whole action is its own step)
+  asOwnStep(() => {
+    const { adjustments, pushHistory, setEditor } = useEditorStore.getState();
+    const next = change(adjustments);
+    setEditor({ adjustments: next });
+    pushHistory(next);
+  });
 }
 
 /** The white balance the open photo's look was last asked for. */

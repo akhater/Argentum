@@ -1414,3 +1414,27 @@ describe('grain', () => {
     expect(namesCalled()).not.toContain('provider_look_grain');
   });
 });
+
+describe('a look put on the open photo', () => {
+  it('is a History step of its own, after a slider change still waiting to be one', async () => {
+    const { debouncedSetHistory } = await import('../historyOnRelease');
+    useEditorStore.getState().resetHistory(useEditorStore.getState().adjustments);
+    // A slider clicked just before: its step is still in the delay.
+    const slid = { ...useEditorStore.getState().adjustments, exposure: 1 } as never;
+    useEditorStore.setState({ adjustments: slid });
+    debouncedSetHistory(slid);
+
+    await useProviderLooks.getState().pick(OPEN, LOOK, 'cam1', {});
+    hear?.({ payload: progress(OPEN, 'done') });
+    await settled();
+    debouncedSetHistory.cancel();
+
+    const { history } = useEditorStore.getState();
+    expect(history).toHaveLength(3);
+    expect(history[1]).toBe(slid);
+    expect(history[2]).toMatchObject({ lutName: 'Invented Stock', exposure: 1 });
+    // One Undo takes the look off and keeps the slider change.
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().adjustments).toBe(slid);
+  });
+});
