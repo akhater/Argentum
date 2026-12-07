@@ -172,6 +172,8 @@ export const CREDITS: CreditGroup[] = [
           'rule, measured on Camera Raw: each channel pulled towards the mean of the other two. ' +
           'Shadows and Highlights in new edits are RAWmakase’s: a gain from a smooth, edge-aware ' +
           'base level, read off curves its small networks, fitted to Camera Raw, make for each photo. ' +
+          'Dehaze in new edits is RAWmakase’s haze model, fitted to Camera Raw: the photo’s airlight ' +
+          'and haze measured once, then removed or added for each pixel. ' +
           'The presets that come with Argentum (Color, Creative, B&W, ' +
           'Curve, Grain and Vignetting, 28 Lightroom XMP files) are RAWmakase’s, shipped ' +
           'unchanged. Lightroom 3 and 4 presets import as RAWmakase converts them, the way ' +

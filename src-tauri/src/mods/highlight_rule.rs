@@ -28,7 +28,9 @@
 //! (`rm_local_tone::Fit`). Edits made since the float rule leave a float
 //! RAW's highlights (an HDR or panorama merge saved as a float DNG) as they
 //! were merged (RapidRAW 3bb441705, `decode.rs`), where those before judge,
-//! rebuild and settle them as clipped. An edit keeps the look it was made with.
+//! rebuild and settle them as clipped. Edits made since the dehaze rule take
+//! Dehaze by RAWmakase's haze model (`dehaze.rs`), where those before take
+//! RapidRAW's. An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
@@ -117,12 +119,19 @@ pub enum Rule {
         rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats"
     )]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats,
+    /// All of the above, and Dehaze by RAWmakase's haze model (`dehaze.rs`,
+    /// a42d327a), where those before take RapidRAW's. It renders in the
+    /// shader, not in the decode.
+    #[serde(
+        rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze"
+    )]
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze,
 }
 
 impl Rule {
     /// The rule of a photo with no edit yet.
     pub const LATEST: Rule =
-        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats;
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -181,6 +190,11 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
     }
 
+    /// Dehaze is RAWmakase's haze model (`dehaze.rs`).
+    pub fn dehazes_by_rule(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze
+    }
+
     /// The part of the rule the decode reads: the rules from tone to skies
     /// render in the shader, the warp or the tone curve, so a photo under
     /// them decodes as under dark-green, and its decode keeps that cache key
@@ -221,6 +235,7 @@ impl Rule {
             "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats" => {
                 Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats)
             }
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze" => Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze),
             _ => None,
         }
     }
@@ -346,11 +361,11 @@ mod tests {
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze
         );
         assert_eq!(
             rule_for(None),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze
         );
         assert!(
             Rule::LATEST.pulls()
@@ -364,6 +379,13 @@ mod tests {
                 && Rule::LATEST.takes_new_baselines()
                 && Rule::LATEST.refits_skies()
                 && Rule::LATEST.keeps_float_highlights()
+                && Rule::LATEST.dehazes_by_rule()
+        );
+        assert!(
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
+                .keeps_float_highlights()
+                && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
+                    .dehazes_by_rule()
         );
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies.refits_skies()
@@ -372,7 +394,10 @@ mod tests {
         );
         // The float rule is the decode's: it has a decode key of its own,
         // while the shader's rules before it decode as dark-green.
-        assert_eq!(Rule::LATEST.decode(), Rule::LATEST);
+        assert_eq!(
+            Rule::LATEST.decode(),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
+        );
         assert_eq!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies.decode(),
             Rule::PullShadowsDemosaicProfilesLinearDarkGreen
@@ -574,14 +599,26 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze",
             "and it stays"
+        );
+
+        std::fs::write(
+            &own,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats"}"#,
+        )
+        .unwrap();
+        crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+        assert_eq!(
+            mark(&own),
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats",
+            "an edit made before the dehaze rule keeps RapidRAW's Dehaze"
         );
 
         std::fs::write(
@@ -917,6 +954,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze,
         ] {
             let word = serde_json::to_value(rule).unwrap();
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));

@@ -107,7 +107,9 @@ use std::path::{Path, PathBuf};
 ///     highlights as clipped again, as they did before RapidRAW 3bb441705 was
 ///     taken; photos with no edit yet keep them as merged
 ///     (`mods/decode.rs`, `mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 25;
+/// 26. Photos with no sidecar yet take Dehaze by RAWmakase's haze model
+///     (`mods/dehaze.rs`); edits saved before keep RapidRAW's.
+pub const PIPELINE: u32 = 26;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";

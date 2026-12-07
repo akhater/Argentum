@@ -54,6 +54,7 @@ pub mod curve_limit;
 pub mod dcp;
 pub mod decode;
 pub mod decode_limits;
+pub mod dehaze;
 #[cfg(test)]
 mod demosaic_measure;
 pub mod denoise_gpu;
@@ -191,6 +192,8 @@ pub mod rr_demosaic;
 pub mod rt_profiles;
 mod runtime_calls;
 pub mod salvage;
+#[cfg(test)]
+mod scene_tone_measure;
 pub mod selection;
 pub mod selection_again;
 pub mod selection_models;

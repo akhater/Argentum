@@ -794,9 +794,11 @@ pub struct GpuProcessor {
     ag_camera_look_buffer: wgpu::Buffer,
     ag_camera_look_held: std::sync::atomic::AtomicU32,
     // Argentum: the photo's Shadows and Highlights map and curves, and which it
-    // holds (0 none), written when a render needs others (mods/local_tone.rs).
+    // holds (0 none), written when a render needs others (mods/local_tone.rs);
+    // after them the photo's haze, and which (mods/dehaze.rs).
     ag_local_tone_buffer: wgpu::Buffer,
     ag_local_tone_held: std::sync::atomic::AtomicU64,
+    ag_haze_held: std::sync::atomic::AtomicU64,
     mask_cache: std::sync::Mutex<Option<MaskCache>>,
     lut_cache: std::sync::Mutex<Option<LutCache>>,
     ping_pong_view: wgpu::TextureView,
@@ -1112,6 +1114,7 @@ impl GpuProcessor {
             ag_camera_look_held: std::sync::atomic::AtomicU32::new(0),
             ag_local_tone_buffer,
             ag_local_tone_held: std::sync::atomic::AtomicU64::new(0),
+            ag_haze_held: std::sync::atomic::AtomicU64::new(0),
             mask_cache: std::sync::Mutex::new(None),
             lut_cache: std::sync::Mutex::new(None),
             ping_pong_view,
@@ -1523,32 +1526,45 @@ impl GpuProcessor {
     }
 
     /// Argentum: hands the shader the Shadows and Highlights map and curves of
-    /// `base_image` when `request` takes them by RAWmakase's rule, unless the buffer
-    /// holds them already; without them the render takes RapidRAW's. `picture` names
-    /// the picture as the GPU's image cache does, `None` for one that is not kept
-    /// (mods/local_tone.rs).
+    /// `base_image` when `request` takes them by RAWmakase's rule, and its haze when
+    /// it takes Dehaze by RAWmakase's model, unless the buffer holds them already;
+    /// without them the render takes RapidRAW's. `picture` names the picture as the
+    /// GPU's image cache does, `None` for one that is not kept (mods/local_tone.rs,
+    /// mods/dehaze.rs).
     pub(crate) fn hand_local_tone(
         &self,
         base_image: &DynamicImage,
         picture: Option<u64>,
         request: &mut RenderRequest,
     ) {
-        use std::sync::atomic::Ordering;
-        if request.adjustments.global.ag_local_tone.on == 0 {
-            return;
-        }
-        match crate::mods::local_tone::prepare(base_image, picture, &request.adjustments) {
-            Some(tone) => {
-                if self.ag_local_tone_held.load(Ordering::Relaxed) != tone.id {
-                    self.context.queue.write_buffer(
-                        &self.ag_local_tone_buffer,
-                        0,
-                        bytemuck::cast_slice(&tone.data),
-                    );
-                    self.ag_local_tone_held.store(tone.id, Ordering::Relaxed);
-                }
+        use std::sync::atomic::{AtomicU64, Ordering};
+        let write = |held: &AtomicU64, at: usize, prepared: &crate::mods::local_tone::Prepared| {
+            if held.load(Ordering::Relaxed) != prepared.id {
+                self.context.queue.write_buffer(
+                    &self.ag_local_tone_buffer,
+                    (at * std::mem::size_of::<f32>()) as u64,
+                    bytemuck::cast_slice(&prepared.data),
+                );
+                held.store(prepared.id, Ordering::Relaxed);
             }
-            None => request.adjustments.global.ag_local_tone.on = 0,
+        };
+        let adjustments = &request.adjustments;
+        if adjustments.global.ag_local_tone.on != 0 {
+            match crate::mods::local_tone::prepare(base_image, picture, adjustments) {
+                Some(tone) => write(&self.ag_local_tone_held, 0, &tone),
+                None => request.adjustments.global.ag_local_tone.on = 0,
+            }
+        }
+        let adjustments = &request.adjustments;
+        if adjustments.global.ag_local_tone.dehaze != 0 {
+            match crate::mods::dehaze::prepare(base_image, picture, adjustments) {
+                Some(haze) => write(
+                    &self.ag_haze_held,
+                    crate::mods::local_tone::HAZE_AT,
+                    &haze,
+                ),
+                None => request.adjustments.global.ag_local_tone.dehaze = 0,
+            }
         }
     }
 
@@ -1863,8 +1879,10 @@ impl GpuProcessor {
                         let hit = |v: f32| if positive { v > 0.0 } else { v != 0.0 };
                         hit(global) || active_masks.clone().any(|m| hit(pick(m)))
                     };
-                let any_neg_dehaze =
-                    adjustments.global.dehaze < 0.0 || active_masks.clone().any(|m| m.dehaze < 0.0);
+                // Dehaze by RAWmakase's model reads no blur (mods/dehaze.rs).
+                let any_neg_dehaze = adjustments.global.ag_local_tone.dehaze == 0
+                    && (adjustments.global.dehaze < 0.0
+                        || active_masks.clone().any(|m| m.dehaze < 0.0));
                 let need_sharpen = any_term(adjustments.global.sharpness, &|m| m.sharpness, false);
                 let need_halation = any_term(
                     adjustments.global.halation_amount,
