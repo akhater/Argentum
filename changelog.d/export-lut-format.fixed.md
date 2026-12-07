@@ -1,0 +1,1 @@
+- Looks > Save > As LUT file no longer leaves the Export panel on CUBE for the rest of the session when the LUT save is abandoned: the next visit opens on the format from before (`src/argentum/exportSession.ts`).
