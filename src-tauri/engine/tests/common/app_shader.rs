@@ -15,7 +15,8 @@
 //! - their `adjustments` uniform, zeroed but for the fields a test sets;
 //! - their `input_texture`, of which their functions read only the size;
 //! - `ag_test_tex` and `ag_test_tex2`, rgba32float textures of the test's own;
-//! - their `ag_local_tone`, the photo's Shadows and Highlights map and curves.
+//! - their `ag_local_tone`, the photo's Shadows and Highlights map and curves,
+//!   and its haze after them.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -46,7 +47,8 @@ pub struct Job<'a> {
     pub texture: Option<(u32, u32, &'a [[f32; 4]])>,
     /// `ag_test_tex2`, the same.
     pub texture2: Option<(u32, u32, &'a [[f32; 4]])>,
-    /// Their `ag_local_tone` (`rm_local_tone::LocalTone::gpu_data`).
+    /// Their `ag_local_tone` (`rm_local_tone::LocalTone::gpu_data`, then at
+    /// `rm_local_tone::layout::LEN` `rm_haze::Haze::gpu_data`).
     pub local_tone: &'a [f32],
 }
 

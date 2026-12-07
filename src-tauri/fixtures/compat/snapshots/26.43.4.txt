@@ -191,6 +191,7 @@ global.ag_black_white.mix[5] = -0.3
 global.ag_black_white.mix[6] = 0.15
 global.ag_black_white.mix[7] = 0.25
 global.ag_local_tone.on = 1
+global.ag_local_tone.dehaze = 1
 mask[0].exposure = 0.25
 mask[0].brightness = 0.25
 mask[0].contrast = 0.12
@@ -1308,6 +1309,7 @@ global.ag_black_white.mix[5] = -0.3
 global.ag_black_white.mix[6] = 0.15
 global.ag_black_white.mix[7] = 0.25
 global.ag_local_tone.on = 1
+global.ag_local_tone.dehaze = 1
 mask[0].exposure = 0.25
 mask[0].brightness = 0.25
 mask[0].contrast = 0.12
@@ -2673,6 +2675,7 @@ global.ag_sharpen.flags = 4
 global.ag_sharpen.usm_contrast = 25
 global.ag_grade.global = 1
 global.ag_local_tone.on = 1
+global.ag_local_tone.dehaze = 1
 mask_atlas_cols = 1
 
 [snapshot 0 "Colour, sharpening and lens on, no masks" / gpu, not raw]
@@ -2837,6 +2840,7 @@ global.ag_sharpen.flags = 4
 global.ag_sharpen.usm_contrast = 25
 global.ag_grade.global = 1
 global.ag_local_tone.on = 1
+global.ag_local_tone.dehaze = 1
 mask_atlas_cols = 1
 
 [snapshot 0 "Colour, sharpening and lens on, no masks" / geometry]

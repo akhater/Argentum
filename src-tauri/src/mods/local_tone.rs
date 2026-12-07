@@ -26,8 +26,11 @@ use image::DynamicImage;
 
 use crate::image_processing::AllAdjustments;
 
-/// What the shader reads in `ag_local_tone`, in `f32`s at most.
-pub const GPU_LEN: usize = layout::LEN;
+/// What the shader reads in `ag_local_tone`, in `f32`s at most: the map and curves,
+/// then from [`HAZE_AT`] the photo's haze (`mods/dehaze.rs`).
+pub const GPU_LEN: usize = HAZE_AT + argentum_engine::rm_haze::layout::LEN;
+/// Where the haze starts in `ag_local_tone` (`AG_DH_AT` in modules.wgsl).
+pub const HAZE_AT: usize = layout::LEN;
 
 /// Whether a render takes Shadows and Highlights by the rule, as `AgLocalTone` in
 /// modules.wgsl lays it out (16 bytes).
@@ -52,12 +55,15 @@ pub struct Params {
     /// refit; 0 for the latest, so a new edit's words are as before ([`Params::fit`]).
     /// Read by [`prepare`]; the shader never reads it.
     pub fit_v0_11: u32,
-    _pad: u32,
+    /// 1 when the render takes Dehaze by RAWmakase's haze model (`mods/dehaze.rs`):
+    /// the shader takes it from RapidRAW's and reads the haze at [`HAZE_AT`].
+    pub dehaze: u32,
 }
 
 impl Params {
     /// On for a photo whose rule takes the tones by RAWmakase's, when Shadows or
-    /// Highlights is set, globally or in one of the `masks`.
+    /// Highlights is set, globally or in one of the `masks`; `dehaze` for one whose
+    /// rule takes Dehaze by RAWmakase's, when Dehaze is set.
     pub fn of(
         rule: crate::mods::highlight_rule::Rule,
         global: &crate::image_processing::GlobalAdjustments,
@@ -69,9 +75,11 @@ impl Params {
                 .iter()
                 .any(|m| m.shadows != 0.0 || m.highlights != 0.0);
         let on = rule.tones_by_rule() && set;
+        let dehaze = global.dehaze != 0.0 || masks.iter().any(|m| m.dehaze != 0.0);
         Self {
             on: u32::from(on),
             fit_v0_11: u32::from(on && !rule.refits_skies()),
+            dehaze: u32::from(rule.dehazes_by_rule() && dehaze),
             ..Self::default()
         }
     }
@@ -95,11 +103,11 @@ pub struct Prepared {
 }
 
 /// The picture's copy: the mean linear RGB of each of its cells.
-struct Copy {
-    key: (u64, u32, u32, u32),
-    rgb: [Vec<f32>; 3],
-    width: usize,
-    height: usize,
+pub(super) struct Copy {
+    pub(super) key: (u64, u32, u32, u32),
+    pub(super) rgb: [Vec<f32>; 3],
+    pub(super) width: usize,
+    pub(super) height: usize,
 }
 
 /// A copy's map and curves, by what they were made from.
@@ -193,6 +201,14 @@ pub fn prepare(
 /// The shader's luminance (`get_luma`) of a pixel at the anchor, as weights on its
 /// linear RGB before Exposure: `ag_camera_profile`'s rows, then `apply_white_balance`.
 fn anchor_luminance(global: &crate::image_processing::GlobalAdjustments) -> [f32; 3] {
+    let luma = glam::Vec3::new(0.2126, 0.7152, 0.0722);
+    let weights = anchor(global).transpose() * luma;
+    weights.to_array()
+}
+
+/// A pixel at the anchor from its linear RGB before Exposure: `ag_camera_profile`'s
+/// rows, then `apply_white_balance`.
+pub(super) fn anchor(global: &crate::image_processing::GlobalAdjustments) -> glam::Mat3 {
     use glam::{Mat3, Vec3};
     let luma = Vec3::new(0.2126, 0.7152, 0.0722);
     let rows = [
@@ -224,13 +240,16 @@ fn anchor_luminance(global: &crate::image_processing::GlobalAdjustments) -> [f32
         let m = from_lms * gains * to_lms;
         m * (1.0 / luma.dot(m * Vec3::ONE))
     };
-    let weights = (balance * profile).transpose() * luma;
-    weights.to_array()
+    balance * profile
 }
 
 /// The copy of `image`, `key` (picture, width, height, rendered), made unless it is
 /// the one kept. One that is not to be `kept` is made and not kept.
-fn copy_of(image: &DynamicImage, key: (u64, u32, u32, u32), kept: bool) -> Option<Arc<Copy>> {
+pub(super) fn copy_of(
+    image: &DynamicImage,
+    key: (u64, u32, u32, u32),
+    kept: bool,
+) -> Option<Arc<Copy>> {
     let (width, height) = (key.1 as usize, key.2 as usize);
     let rendered = key.3 != 0;
     let lock = || {
@@ -426,6 +445,7 @@ mod tests {
         assert_eq!(constant("AG_LT_PIX_AT") as usize, layout::PIX_AT);
         assert_eq!(constant("AG_LT_PAIR_AT") as usize, layout::PAIR_AT);
         assert_eq!(constant("AG_LT_GRIDS_AT") as usize, layout::GRIDS_AT);
+        assert_eq!(constant("AG_DH_AT") as usize, HAZE_AT);
         assert_eq!(
             constant("AG_LT_FLOOR") as f32,
             argentum_engine::rm_local_tone::FLOOR

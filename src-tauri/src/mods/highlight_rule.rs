@@ -25,7 +25,9 @@
 //! offsets of the releases before (the tables' `before` lines). Edits made
 //! since the skies rule read Shadows and Highlights with RAWmakase v0.12.0's
 //! refit (01ba9a5d), where those before keep v0.11.0's weights
-//! (`rm_local_tone::Fit`). An edit keeps the look it was made with.
+//! (`rm_local_tone::Fit`). Edits made since the dehaze rule take Dehaze by
+//! RAWmakase's haze model (`dehaze.rs`), where those before take RapidRAW's.
+//! An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
@@ -100,11 +102,19 @@ pub enum Rule {
     /// shader, not in the decode.
     #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies")]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
+    /// All of the above, and Dehaze by RAWmakase's haze model (`dehaze.rs`,
+    /// a42d327a), where those before take RapidRAW's. It renders in the
+    /// shader, not in the decode.
+    #[serde(
+        rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-dehaze"
+    )]
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze,
 }
 
 impl Rule {
     /// The rule of a photo with no edit yet.
-    pub const LATEST: Rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies;
+    pub const LATEST: Rule =
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -158,6 +168,11 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
     }
 
+    /// Dehaze is RAWmakase's haze model (`dehaze.rs`).
+    pub fn dehazes_by_rule(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze
+    }
+
     /// The part of the rule the decode reads: the tone rule renders in the
     /// shader, so a photo decodes as it did before it, and its decode keeps
     /// the same cache key (`cache_utils::DecodeFingerprint`).
@@ -189,6 +204,9 @@ impl Rule {
             }
             "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies" => {
                 Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies)
+            }
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-dehaze" => {
+                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze)
             }
             _ => None,
         }
@@ -272,11 +290,11 @@ mod tests {
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze
         );
         assert_eq!(
             rule_for(None),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze
         );
         assert!(
             Rule::LATEST.pulls()
@@ -289,6 +307,12 @@ mod tests {
                 && Rule::LATEST.exact_lens_geometry()
                 && Rule::LATEST.takes_new_baselines()
                 && Rule::LATEST.refits_skies()
+                && Rule::LATEST.dehazes_by_rule()
+        );
+        assert!(
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies.refits_skies()
+                && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
+                    .dehazes_by_rule()
         );
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines.tones_by_rule()
@@ -484,14 +508,26 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-dehaze",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-dehaze",
             "and it stays"
+        );
+
+        std::fs::write(
+            &own,
+            r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies"}"#,
+        )
+        .unwrap();
+        crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+        assert_eq!(
+            mark(&own),
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies",
+            "an edit made before the dehaze rule keeps RapidRAW's Dehaze"
         );
 
         std::fs::write(
@@ -617,6 +653,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesDehaze,
         ] {
             let word = serde_json::to_value(rule).unwrap();
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));

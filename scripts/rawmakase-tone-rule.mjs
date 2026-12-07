@@ -1,5 +1,9 @@
 // RAWmakase's Shadows and Highlights rule, copied as data.
 //
+// Its warning also stands for RAWmakase's Dehaze (src-tauri/engine/src/rm_haze.rs),
+// ported from the same release: code and constants, no data files to copy, so a new
+// release means reading scene_tone/haze.rs again, not running this script for it.
+//
 // RAWmakase's Shadows and Highlights (src-tauri/engine/src/rm_local_tone.rs)
 // read a curve per photo from small networks fitted to Camera Raw 18.7: their
 // weights are Rust source in RAWmakase, generated there by
@@ -87,7 +91,7 @@ export async function ruleWarning(root) {
   const [newest, sha] = [...tags].at(-1) ?? [];
   if (!newest || sha === recorded.sha) return null;
   const at = recorded.tag ?? `commit ${recorded.sha.slice(0, 8)}, not a release`;
-  return `RAWmakase ${newest} is out and the Shadows and Highlights rule is at ${at} - node scripts/rawmakase-tone-rule.mjs ${newest}, with rm_local_tone's code from the same release`;
+  return `RAWmakase ${newest} is out and the Shadows and Highlights rule is at ${at} - node scripts/rawmakase-tone-rule.mjs ${newest}, with rm_local_tone's code from the same release, and rm_haze's (Dehaze, code only) read again at it`;
 }
 
 async function main(ref) {

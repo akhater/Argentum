@@ -180,7 +180,7 @@ struct AgLocalTone {
     on: u32,
     drag: u32,               // read by mods/local_tone.rs, not here
     fit_v0_11: u32,          // read by mods/local_tone.rs, not here
-    _pad: u32,
+    dehaze: u32,             // 1: Dehaze by the rule (mods/dehaze.rs), its haze at AG_DH_AT
 }
 
 /// The photo's map and curves, as rm_local_tone.rs `layout` lays them out.
@@ -288,27 +288,209 @@ fn rm_local_tone_log_gain(coord: vec2<f32>, size: vec2<f32>, lum: f32, s: f32, h
 }
 
 /// Local tone stage: Shadows and Highlights by the rule, for a render whose
-/// `on` is 1. Their Shadows and Highlights (a mask's added in) are taken from
-/// `shadows` and `highlights`, which it leaves at 0 for their functions.
+/// `on` is 1, then Dehaze by the rule, for one whose `dehaze` is 1, in the order
+/// of RAWmakase's scene stage. Their Shadows and Highlights (a mask's added in)
+/// are taken from `shadows` and `highlights`, which it leaves at 0 for their
+/// functions; their Dehaze was taken before their apply_dehaze (`ag_take_dehaze`)
+/// and arrives as `dehaze` (-1 to 1). `exposure` is the pixel's Exposure in stops
+/// (a mask's added in), which the photo's airlight follows.
 fn ag_stage_local_tone(
     color: vec3<f32>,
     coord: vec2<u32>,
     shadows: ptr<function, f32>,
     highlights: ptr<function, f32>,
+    exposure: f32,
+    dehaze: f32,
 ) -> vec3<f32> {
-    if (adjustments.global.ag_local_tone.on == 0u) {
-        return color;
-    }
-    let s = *shadows * AG_LT_SLIDER;
-    let h = *highlights * AG_LT_SLIDER;
-    *shadows = 0.0;
-    *highlights = 0.0;
-    if (s == 0.0 && h == 0.0) {
-        return color;
-    }
+    var c = color;
+    var log_gain = 0.0;
     let size = vec2<f32>(textureDimensions(input_texture));
-    let gain = rm_local_tone_log_gain(vec2<f32>(coord), size, get_luma(color), s, h);
-    return color * exp2(gain);
+    if (adjustments.global.ag_local_tone.on != 0u) {
+        let s = *shadows * AG_LT_SLIDER;
+        let h = *highlights * AG_LT_SLIDER;
+        *shadows = 0.0;
+        *highlights = 0.0;
+        if (s != 0.0 || h != 0.0) {
+            log_gain = rm_local_tone_log_gain(vec2<f32>(coord), size, get_luma(c), s, h);
+            c *= exp2(log_gain);
+        }
+    }
+    if (dehaze != 0.0) {
+        c = rm_dehaze(c, vec2<f32>(coord), size, dehaze, exp2(exposure + log_gain));
+    }
+    return c;
+}
+
+// ============================================================================
+// Dehaze by RAWmakase's rule (mods/dehaze.rs), in the local tone stage.
+//
+// For edits made since it (highlight_rule::Rule::dehazes_by_rule): one
+// dark-channel haze model for both signs, fitted to Camera Raw 18.7, from the
+// photo's airlight and haze density measured on a 512 px copy. Their
+// apply_dehaze, before the camera profile, gets Dehaze at 0 (`ag_take_dehaze`).
+//
+// The engine's rm_haze.rs `Dehazing::at` is its CPU twin, and `Haze::gpu_data`
+// lays out the haze, at AG_DH_AT in `ag_local_tone` (tests/parity_rm_haze.rs
+// holds them together).
+//
+// from RAWmakase crates/rawmakase-engine/src/develop/gpu/develop.wgsl @
+// 0170c9c9 (v0.12.0, MIT): `haze_omega`, `haze_omega_rendered`,
+// `haze_neg_strength`, `haze_neg_strength_rendered`, `haze_dark_weight`,
+// `haze_grid_sample`, `haze_density`, `dehaze_positive` and
+// `dehaze_negative` (a42d327a), on linear ProPhoto as theirs.
+// ============================================================================
+
+/// Where the haze starts in `ag_local_tone`: after the most the map and curves
+/// take (rm_local_tone.rs `layout::LEN`), laid out as rm_haze.rs `layout`.
+const AG_DH_AT = 1048996u;
+const AG_DH_AIR_AT = 4u;
+const AG_DH_DENSITY_AT = 8u;
+/// Their t_dehaze is the slider over SCALES' 750; the rule takes it over 100.
+const AG_DH_SLIDER = 7.5;
+/// rm_haze.rs `luminance`: linear ProPhoto's Y.
+const AG_DH_LW = vec3<f32>(0.2880402, 0.7118741, 0.0000857);
+
+/// Takes Dehaze (a mask's added in) from their apply_dehaze for a render that
+/// dehazes by the rule, leaving it at 0 for them; returns it over 100, or 0.
+fn ag_take_dehaze(dehaze: ptr<function, f32>) -> f32 {
+    if (adjustments.global.ag_local_tone.dehaze == 0u) {
+        return 0.0;
+    }
+    let s = *dehaze * AG_DH_SLIDER;
+    *dehaze = 0.0;
+    return s;
+}
+
+fn rm_haze_omega(s_in: f32) -> f32 {
+    let s = clamp(s_in, 0.0, 1.0);
+    if (s <= 0.2) {
+        return 1.15 * s;
+    }
+    if (s <= 0.5) {
+        return 0.23 + (0.46 - 0.23) * (s - 0.2) / 0.3;
+    }
+    return 0.46 + (0.88 - 0.46) * (s - 0.5) / 0.5;
+}
+
+fn rm_haze_omega_rendered(s_in: f32) -> f32 {
+    let s = clamp(s_in, 0.0, 1.0);
+    if (s <= 0.25) {
+        return 0.26 * s / 0.25;
+    }
+    if (s <= 0.50) {
+        return 0.26 + (0.50 - 0.26) * (s - 0.25) / 0.25;
+    }
+    if (s <= 0.75) {
+        return 0.50 + (0.72 - 0.50) * (s - 0.50) / 0.25;
+    }
+    return 0.72 + (0.88 - 0.72) * (s - 0.75) / 0.25;
+}
+
+fn rm_haze_neg_strength(mag_in: f32) -> f32 {
+    let s = clamp(mag_in, 0.0, 1.0);
+    if (s <= 0.25) {
+        return 0.50 * s / 0.25;
+    }
+    if (s <= 0.50) {
+        return 0.50 + (1.25 - 0.50) * (s - 0.25) / 0.25;
+    }
+    if (s <= 0.75) {
+        return 1.25 + (2.30 - 1.25) * (s - 0.50) / 0.25;
+    }
+    return 2.30 + (4.30 - 2.30) * (s - 0.75) / 0.25;
+}
+
+fn rm_haze_neg_strength_rendered(mag_in: f32) -> f32 {
+    let s = clamp(mag_in, 0.0, 1.0);
+    if (s <= 0.25) {
+        return 0.55 * s / 0.25;
+    }
+    if (s <= 0.50) {
+        return 0.55 + (1.45 - 0.55) * (s - 0.25) / 0.25;
+    }
+    if (s <= 0.75) {
+        return 1.45 + (3.00 - 1.45) * (s - 0.50) / 0.25;
+    }
+    return 3.00 + (6.50 - 3.00) * (s - 0.75) / 0.25;
+}
+
+fn rm_haze_dark_weight(y: f32) -> f32 {
+    let u = clamp((y - 0.0005) / (0.003 - 0.0005), 0.0, 1.0);
+    return u * u * (3.0 - 2.0 * u);
+}
+
+fn rm_haze_grid_sample(base: u32, w: u32, ix: u32, iy: u32, jx: u32, jy: u32, tx: f32, ty: f32) -> f32 {
+    let top = ag_local_tone[base + iy * w + ix] * (1.0 - tx) + ag_local_tone[base + iy * w + jx] * tx;
+    let bottom = ag_local_tone[base + jy * w + ix] * (1.0 - tx) + ag_local_tone[base + jy * w + jx] * tx;
+    return top * (1.0 - ty) + bottom * ty;
+}
+
+/// `Dehazing::density` at position `pos` of a picture `size` big.
+fn rm_haze_density(pos: vec2<f32>, size: vec2<f32>, y_rel: f32) -> f32 {
+    let w = u32(ag_local_tone[AG_DH_AT]);
+    let h = u32(ag_local_tone[AG_DH_AT + 1u]);
+    let fx = clamp((pos.x + 0.5) * (f32(w) / size.x) - 0.5, 0.0, f32(w - 1u));
+    let fy = clamp((pos.y + 0.5) * (f32(h) / size.y) - 0.5, 0.0, f32(h - 1u));
+    let ix = u32(fx);
+    let iy = u32(fy);
+    let jx = min(ix + 1u, w - 1u);
+    let jy = min(iy + 1u, h - 1u);
+    let tx = fx - f32(ix);
+    let ty = fy - f32(iy);
+    let base = AG_DH_AT + AG_DH_DENSITY_AT;
+    let first = rm_haze_grid_sample(base, w, ix, iy, jx, jy, tx, ty);
+    if (ag_local_tone[AG_DH_AT + 2u] != 0.0) {
+        let second = rm_haze_grid_sample(base + w * h, w, ix, iy, jx, jy, tx, ty);
+        return clamp(first * clamp(y_rel, 0.0, 2.0) + second, 0.0, 1.0);
+    }
+    return first;
+}
+
+/// `Dehazing::at`: Dehaze `s` (-1 to 1) on `color` (linear sRGB, taken to
+/// ProPhoto and back) at position `pos` of a picture `size` big; `gain` is
+/// what the airlight, measured at Exposure 0, has been multiplied by since:
+/// Exposure and the local tone gain.
+fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f32) -> vec3<f32> {
+    if (ag_local_tone[AG_DH_AT] < 1.0) {
+        return color;  // no haze handed over
+    }
+    let pro = AG_SRGB_TO_PROPHOTO * color;
+    let rendered = ag_local_tone[AG_DH_AT + 2u] != 0.0;
+    let air0 = vec3<f32>(
+        ag_local_tone[AG_DH_AT + AG_DH_AIR_AT],
+        ag_local_tone[AG_DH_AT + AG_DH_AIR_AT + 1u],
+        ag_local_tone[AG_DH_AT + AG_DH_AIR_AT + 2u],
+    );
+    let y = max(dot(pro, AG_DH_LW), 0.0);
+    var out: vec3<f32>;
+    if (s > 0.0) {
+        let air = max(air0 * gain, vec3<f32>(1e-9));
+        let y_rel = select(0.0, y / max(dot(air, AG_DH_LW), 1e-9), rendered);
+        let density = rm_haze_density(pos, size, y_rel);
+        let pixel_dc = max(min(min(pro.x / air.x, pro.y / air.y), pro.z / air.z), 0.0);
+        let d = min(density, pixel_dc) * rm_haze_dark_weight(y);
+        let omega = select(rm_haze_omega(s), rm_haze_omega_rendered(s), rendered);
+        let drop = min(omega * d, 1.0 - 0.28);
+        let t = 1.0 - drop;
+        let j = (pro - drop * air) / t;
+        // No channel below half the colour scaled by the luminance's change.
+        let ratio = max(dot(j, AG_DH_LW), 0.0) / max(y, 1e-9);
+        out = max(j, 0.5 * pro * ratio);
+    } else {
+        let air = air0 * gain;
+        let ya = max(dot(air, AG_DH_LW), 1e-9);
+        let y_rel = y / ya;
+        let density = rm_haze_density(pos, size, y_rel);
+        let d = min(density, y_rel) * rm_haze_dark_weight(y);
+        var t: f32;
+        if (rendered) {
+            t = 1.0 / (1.0 + rm_haze_neg_strength_rendered(-s) * d);
+        } else {
+            t = exp(-rm_haze_neg_strength(-s) * d);
+        }
+        out = t * pro + (1.0 - t) * air;
+    }
+    return AG_PROPHOTO_TO_SRGB * out;
 }
 
 

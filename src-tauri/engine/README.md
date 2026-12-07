@@ -17,7 +17,9 @@ The crate also holds modules the app calls directly, outside the registry:
 `flashraw` (the faster RAW decoder), `dng_gain_map` and `dng_opcodes`,
 `rm_black_white`, `rm_color_grade`, `rm_lens_builtin` (the cameras' own lens
 corrections), `rm_local_tone` (Shadows and Highlights for new edits: the CPU twin
-of the app's `ag_stage_local_tone`, `tests/parity_rm_local_tone.rs`) and `colour`
+of the app's `ag_stage_local_tone`, `tests/parity_rm_local_tone.rs`), `rm_haze`
+(Dehaze for new edits: the CPU twin of the app's `rm_dehaze`, `tests/parity_rm_haze.rs`)
+and `colour`
 (CIELAB and CIEDE2000, defined once).
 
 ```bash

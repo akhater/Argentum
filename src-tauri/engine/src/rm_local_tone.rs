@@ -50,6 +50,7 @@ mod rule;
 #[cfg(test)]
 mod theirs;
 
+pub(crate) use map::blur;
 pub use map::{FLOOR, LAPLACIAN_SIGMA, MAP_EDGE, level};
 pub use rule::{Curve, Fit, LEVELS, PAIR_OPPOSITE_RATE, PAIR_SAME_POWER, Pair, RuleCurve};
 

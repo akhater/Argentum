@@ -260,6 +260,14 @@ Highlights. The first ensemble's weights are v0.12.0's refit (`0170c9c9`, from
 than Camera Raw; edits made before it keep v0.11.0's weights
 (`data_first_v0_11.rs`, copied by the same script).
 
+**Dehaze** in new edits is RAWmakase's haze model (v0.12.0 @ `0170c9c9`;
+`crates/rawmakase-engine/src/develop/scene_tone/haze.rs` and `gpu/develop.wgsl`, from
+`a42d327a`): the photo's airlight and haze density measured once on a small copy by
+the dark channel, a joint bilateral filter and, for JPEGs, a guided filter, then
+removed or added per pixel with tables fitted to Camera Raw 18.7, ported with its
+tests into `src-tauri/engine/src/rm_haze.rs`. Edits saved before keep Argentum's
+earlier Dehaze.
+
 **The names Adobe profiles some cameras under** - the Lumix G97 and its twins as
 the DC-G99, the E-M10 Mark III S as the Mark III, and a few more - are RAWmakase's
 (`data/adobe-camera-names.toml`), each checked by its contributors against what

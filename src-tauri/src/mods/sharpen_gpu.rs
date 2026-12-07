@@ -2300,6 +2300,34 @@ pub(crate) mod tests {
                     "{name} {w}x{h}: local tone first {tone_first:.0} ms, Exposure moved {tone_moved:.0} ms, kept {tone_kept:.0} ms, Exposure dragged {tone_drag:.0} ms"
                 );
 
+                // Theirs with Dehaze by RAWmakase's model (dehaze.rs): a tick
+                // that measures the photo's haze from its picture, and a Dehaze
+                // tick that finds it kept.
+                let dehazed = |picture: u64, amount: f32| {
+                    let mut adjustments = adjustments();
+                    adjustments.global.dehaze = amount;
+                    adjustments.global.ag_local_tone.dehaze = 1;
+                    let mut request = crate::gpu_processing::RenderRequest {
+                        adjustments,
+                        mask_bitmaps: &[],
+                        lut: None,
+                        roi: None,
+                    };
+                    let started = Instant::now();
+                    processor.hand_local_tone(&base, Some(picture), &mut request);
+                    assert_eq!(request.adjustments.global.ag_local_tone.dehaze, 1);
+                    processor
+                        .run(&input, &gf, &dehaze, w, h, request, true)
+                        .expect("renders");
+                    gpu_ms(&ctx, started)
+                };
+                photo += 1;
+                let dehaze_first = dehazed(photo, 0.04);
+                let dehaze_tick = dehazed(photo, 0.05);
+                eprintln!(
+                    "{name} {w}x{h}: dehaze first {dehaze_first:.0} ms, tick {dehaze_tick:.0} ms"
+                );
+
                 let params = adjustments().global.ag_sharpen;
                 photo += 1;
                 let started = Instant::now();
@@ -2408,6 +2436,8 @@ pub(crate) mod tests {
                     tone_moved,
                     tone_kept,
                     tone_drag,
+                    dehaze_first,
+                    dehaze_tick,
                     // Noise Reduction's, measured below.
                     0.0,
                     0.0,

@@ -29,6 +29,7 @@ pub mod rm_black_white;
 pub mod rm_camera_look;
 pub mod rm_color_grade;
 pub mod rm_film_looks;
+pub mod rm_haze;
 pub mod rm_lens_builtin;
 pub mod rm_local_tone;
 pub mod rr_demosaic;

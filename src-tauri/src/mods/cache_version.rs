@@ -103,7 +103,9 @@ use std::path::{Path, PathBuf};
 /// 24. AI masks drawn below full size (thumbnails, the preview, a headless export
 ///     developed at its output size) average their edge pixels instead of taking
 ///     the nearest one (`mask_generation.rs`, RapidRAW b6365892b).
-pub const PIPELINE: u32 = 24;
+/// 25. Photos with no sidecar yet take Dehaze by RAWmakase's haze model
+///     (`mods/dehaze.rs`); edits saved before keep RapidRAW's.
+pub const PIPELINE: u32 = 25;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";
