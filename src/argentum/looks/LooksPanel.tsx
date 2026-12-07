@@ -78,6 +78,7 @@ import { type AgKey, useAgTranslation } from '../locales';
 import { leaveCommunity, openCommunity, useCommunity, useCommunityOverPhoto } from './community';
 import { LUT_OFF, lutKeys } from './filmLookInput';
 import { onListKey } from './listKeys';
+import { previewLater } from './previewLater';
 import {
   CAMERA_LOOK,
   CAMERA_LOOK_OFF,
@@ -288,11 +289,13 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
 
   useEffect(
     () => () => {
-      window.clearTimeout(hover.current);
       window.clearTimeout(noteTimer.current);
     },
     [],
   );
+
+  // A look pointed at on one photo is not shown after another opens.
+  useEffect(() => () => window.clearTimeout(hover.current), [photo?.path]);
 
   const showNote = (text: string) => {
     window.clearTimeout(noteTimer.current);
@@ -437,7 +440,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     // Under Community presets the photo is out of sight.
     if (!photo || overCommunity) return;
     window.clearTimeout(hover.current);
-    hover.current = window.setTimeout(() => {
+    hover.current = previewLater(() => {
       const now = useEditorStore.getState().adjustments;
       if (look.rendering) {
         setEditor({ previewOverride: { ...now, ...cameraLookOnto(now, look.rendering) } });
