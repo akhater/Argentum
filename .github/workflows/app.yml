@@ -115,9 +115,9 @@ jobs:
           # resources/, which the next build then sees as changed.
           bin=$(ls -t target/debug/deps/argentum_lib-* 2>/dev/null | grep -v '\.d$' | head -n 1)
           if [ -x "$bin" ]; then
-            "$bin" mods::look_check::golden_photos --ignored --exact --nocapture
+            node ../scripts/tests-ran.mjs "$bin" mods::look_check::golden_photos --ignored --exact --nocapture
           else
-            cargo test --lib mods::look_check::golden_photos -- --ignored --exact --nocapture
+            node ../scripts/tests-ran.mjs cargo test --lib mods::look_check::golden_photos -- --ignored --exact --nocapture
           fi
 
       # The RAW decoder setting: on every sample FlashRaw decodes, its image
@@ -131,9 +131,9 @@ jobs:
           export AG_LOOK_SAMPLES="$HOME/look-samples"
           bin=$(ls -t target/debug/deps/argentum_lib-* 2>/dev/null | grep -v '\.d$' | head -n 1)
           if [ -x "$bin" ]; then
-            "$bin" mods::raw_decoder::tests::flashraw_gives_rawlers_image --ignored --exact --nocapture
+            node ../scripts/tests-ran.mjs "$bin" mods::raw_decoder::tests::flashraw_gives_rawlers_image --ignored --exact --nocapture
           else
-            cargo test --lib mods::raw_decoder::tests::flashraw_gives_rawlers_image -- --ignored --exact --nocapture
+            node ../scripts/tests-ran.mjs cargo test --lib mods::raw_decoder::tests::flashraw_gives_rawlers_image -- --ignored --exact --nocapture
           fi
 
       # THE GPU-ONLY TESTS (src-tauri/src/mods/gpu_tests.rs): the #[ignore]d
@@ -156,9 +156,9 @@ jobs:
         run: |
           bin=$(ls -t target/debug/deps/argentum_lib-* 2>/dev/null | grep -v '\.d$' | head -n 1)
           if [ -x "$bin" ]; then
-            "$bin" --ignored ::gpu_ --test-threads=1
+            node ../scripts/tests-ran.mjs "$bin" --ignored ::gpu_ --test-threads=1
           else
-            cargo test --lib -- --ignored ::gpu_ --test-threads=1
+            node ../scripts/tests-ran.mjs cargo test --lib -- --ignored ::gpu_ --test-threads=1
           fi
 
       # THE LAUNCH CHECK (scripts/launch-check.mjs): the app started once, as a
