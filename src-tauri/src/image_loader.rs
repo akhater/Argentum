@@ -919,6 +919,46 @@ fn open_refusal(system: System, source_path: &Path) -> Option<String> {
     })
 }
 
+/// Reads and decodes `path` at full size, with its EXIF: what `load_image` does
+/// on a cache miss, and what the next-photo preload does ahead of it
+/// (mods/preload.rs). Gives up with "Load cancelled" once `cancel_token` moves on.
+pub(crate) fn decode_for_editor(
+    path: &str,
+    settings: &AppSettings,
+    cancel_token: Option<(Arc<AtomicUsize>, usize)>,
+) -> Result<(DynamicImage, HashMap<String, String>), String> {
+    let cancelled = || {
+        cancel_token
+            .as_ref()
+            .is_some_and(|(tracker, generation)| tracker.load(Ordering::SeqCst) != *generation)
+    };
+    if cancelled() {
+        return Err("Load cancelled".to_string());
+    }
+    let mapped = read_file_mapped(Path::new(path));
+    let read;
+    let bytes: &[u8] = match &mapped {
+        Ok(mmap) => mmap,
+        Err(e) => {
+            log::warn!(
+                "Failed to memory-map file '{}': {}. Falling back to standard read.",
+                path,
+                e
+            );
+            read = fs::read(path)
+                .map_err(|io_err| format!("Fallback read failed for {}: {}", path, io_err))?;
+            &read
+        }
+    };
+    if cancelled() {
+        return Err("Load cancelled".to_string());
+    }
+    let img = load_base_image_from_bytes(bytes, path, false, settings, cancel_token)
+        .map_err(|e| e.to_string())?;
+    let exif = exif_processing::read_exif_data(path, bytes);
+    Ok((img, exif))
+}
+
 #[tauri::command]
 pub async fn load_image(
     path: String,
@@ -926,8 +966,7 @@ pub async fn load_image(
     app_handle: tauri::AppHandle,
 ) -> Result<LoadImageResult, String> {
     let my_generation = state.load_image_generation.fetch_add(1, Ordering::SeqCst) + 1;
-    let generation_tracker = state.load_image_generation.clone();
-    let cancel_token = Some((generation_tracker.clone(), my_generation));
+    let cancel_token = Some((state.load_image_generation.clone(), my_generation));
 
     {
         *state
@@ -977,6 +1016,8 @@ pub async fn load_image(
 
     let (source_path, sidecar_path) = parse_virtual_path(&path);
     let source_path_str = source_path.to_string_lossy().to_string();
+    let preloader = &crate::mods::preload::PRELOADER;
+    preloader.cancel_unless(&source_path_str);
 
     let metadata: ImageMetadata = crate::exif_processing::load_sidecar(&sidecar_path);
 
@@ -987,6 +1028,8 @@ pub async fn load_image(
     // RapidRAW e11750e7: taken before the decode, so a setting changed while it
     // runs leaves an entry that no longer matches rather than old pixels.
     let fingerprint = DecodeFingerprint::for_file(&source_path, &settings);
+    // A preload of this photo under way ends in the cache, or makes way for a decode on all the cores.
+    preloader.finish_or_cancel(&source_path_str).await;
     let cached_data = fingerprint.as_ref().and_then(|fingerprint| {
         state
             .decoded_image_cache
@@ -1002,59 +1045,13 @@ pub async fn load_image(
             return Err(refusal);
         }
 
+        let decode_began = Instant::now();
         let (pristine_img, exif_data_loaded) = tokio::task::spawn_blocking(move || {
-            if generation_tracker.load(Ordering::SeqCst) != my_generation {
-                return Err("Load cancelled".to_string());
-            }
-
-            let result: Result<(DynamicImage, HashMap<String, String>), String> =
-                (|| match read_file_mapped(Path::new(&path_clone)) {
-                    Ok(mmap) => {
-                        if generation_tracker.load(Ordering::SeqCst) != my_generation {
-                            return Err("Load cancelled".to_string());
-                        }
-
-                        let img = load_base_image_from_bytes(
-                            &mmap,
-                            &path_clone,
-                            false,
-                            &settings,
-                            cancel_token.clone(),
-                        )
-                        .map_err(|e| e.to_string())?;
-                        let exif = exif_processing::read_exif_data(&path_clone, &mmap);
-                        Ok((img, exif))
-                    }
-                    Err(e) => {
-                        log::warn!(
-                            "Failed to memory-map file '{}': {}. Falling back to standard read.",
-                            path_clone,
-                            e
-                        );
-                        let bytes = fs::read(&path_clone).map_err(|io_err| {
-                            format!("Fallback read failed for {}: {}", path_clone, io_err)
-                        })?;
-
-                        if generation_tracker.load(Ordering::SeqCst) != my_generation {
-                            return Err("Load cancelled".to_string());
-                        }
-
-                        let img = load_base_image_from_bytes(
-                            &bytes,
-                            &path_clone,
-                            false,
-                            &settings,
-                            cancel_token.clone(),
-                        )
-                        .map_err(|e| e.to_string())?;
-                        let exif = exif_processing::read_exif_data(&path_clone, &bytes);
-                        Ok((img, exif))
-                    }
-                })();
-            result
+            decode_for_editor(&path_clone, &settings, cancel_token)
         })
         .await
         .map_err(|e| e.to_string())??;
+        preloader.note_full_speed_decode(decode_began.elapsed());
 
         let arc_img = Arc::new(pristine_img);
 
