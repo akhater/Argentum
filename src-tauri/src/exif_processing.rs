@@ -1238,9 +1238,10 @@ fn copy_full_exif_from_source(
             // RapidRAW 7d29a368: src-tauri/src/exif_processing.rs
             // `copy_full_exif_from_source`: a source's own pixel layout (a TIFF
             // carries all of it) would be wrong in the exported file, so it is
-            // skipped here instead of skipping TIFF sources whole.
+            // skipped here instead of skipping TIFF sources whole. So are the
+            // source's own profile, XMP, IPTC and Photoshop blocks (Argentum).
             if !tag.is_writable()
-                || crate::mods::export_metadata::is_structural_tag(tag.as_u16())
+                || crate::mods::export_metadata::is_never_copied(tag.as_u16())
             {
                 continue;
             }

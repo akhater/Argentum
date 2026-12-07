@@ -43,18 +43,26 @@ use little_exif::metadata::Metadata;
 /// describes an image nobody wrote. A resized export becomes unreadable.
 ///
 /// So these stay as our encoder wrote them, always.
+// RapidRAW v1.7.2: src-tauri/src/metadata/tiff_metadata.rs `is_structural_tag`
+// (NewSubfileType, SubfileType, Thresholding, FillOrder, ColorMap, Interop and
+// MakerNote). Its resolution tags stay ours to carry: see RESOLUTION.
 const STRUCTURAL: &[u16] = &[
+    0x00FE, // NewSubfileType
+    0x00FF, // SubfileType
     0x0100, // ImageWidth
     0x0101, // ImageLength
     0x0102, // BitsPerSample
     0x0103, // Compression
     0x0106, // PhotometricInterpretation
+    0x0107, // Thresholding
+    0x010A, // FillOrder
     0x0111, // StripOffsets — carries the pixel data itself
     0x0115, // SamplesPerPixel
     0x0116, // RowsPerStrip
     0x0117, // StripByteCounts
     0x011C, // PlanarConfiguration
     0x013D, // Predictor
+    0x0140, // ColorMap — a palette source's, over our RGB pixels
     0x0142, // TileWidth
     0x0143, // TileLength
     0x0144, // TileOffsets
@@ -66,12 +74,30 @@ const STRUCTURAL: &[u16] = &[
     0x0202, // JPEGInterchangeFormatLength
     0x8769, // ExifOffset — a pointer; `encode()` writes its own
     0x8825, // GPSInfo — likewise
+    0x927C, // MakerNote — its offsets point into the source file
+    0xA005, // InteropOffset — a pointer
 ];
 
-/// True for a tag that describes a file's own layout ([`STRUCTURAL`]): never
-/// copied from a source into an export.
-pub(crate) fn is_structural_tag(number: u16) -> bool {
-    STRUCTURAL.contains(&number)
+/// Blocks a source file carries about itself, which little_exif reads as plain
+/// writable tags.
+///
+/// Copied into an export, the source's colour profile describes pixels that
+/// are now sRGB: an Adobe RGB scan exported as TIFF opens oversaturated. And
+/// the XMP, IPTC and Photoshop blocks can hold the location, so Remove GPS,
+/// which drops only the GPS IFD, would leave it in. The export's XMP is built
+/// on its own (`embed_xmp` in `exif_processing.rs`), from the source's packet
+/// only when GPS is kept.
+const SOURCE_BLOCKS: &[u16] = &[
+    0x02BC, // XMP
+    0x83BB, // IPTC-NAA
+    0x8649, // Photoshop image resources
+    0x8773, // ICC profile
+];
+
+/// True for a tag never copied from a source into an export: the file's own
+/// layout ([`STRUCTURAL`]) or a block about the source file ([`SOURCE_BLOCKS`]).
+pub(crate) fn is_never_copied(number: u16) -> bool {
+    STRUCTURAL.contains(&number) || SOURCE_BLOCKS.contains(&number)
 }
 
 /// Resolution, which is the photograph's and not the file's.
@@ -155,7 +181,7 @@ fn merge_into_tiff(
 
     for tag in &carrier {
         let number = tag.as_u16();
-        if STRUCTURAL.contains(&number) || RESOLUTION.contains(&number) || !tag.is_writable() {
+        if is_never_copied(number) || RESOLUTION.contains(&number) || !tag.is_writable() {
             continue;
         }
         metadata.set_tag(tag.clone());
@@ -776,6 +802,231 @@ mod tests {
             field(&exif, exif::Tag::Software).as_deref(),
             Some("Argentum")
         );
+    }
+
+    /// A tag as it sits in the exported file's main IFD (or the Exif IFD for
+    /// MakerNote), whatever little_exif or the exif crate call it.
+    fn raw_tag(exif: &exif::Exif, number: u16) -> Option<Vec<u8>> {
+        let context = if number == 0x927C {
+            exif::Context::Exif
+        } else {
+            exif::Context::Tiff
+        };
+        exif.get_field(exif::Tag(context, number), exif::In::PRIMARY)
+            .map(|f| match &f.value {
+                exif::Value::Byte(v) | exif::Value::Undefined(v, _) => v.clone(),
+                other => format!("{other:?}").into_bytes(),
+            })
+    }
+
+    const NOT_SRGB: &[u8] = b"a profile that is not sRGB: Adobe RGB (1998), say";
+    const XMP_WITH_GPS: &str = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF \
+        xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description \
+        xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" exif:GPSLatitude=\"48,51.48N\" \
+        exif:GPSLongitude=\"2,21.07E\"/></rdf:RDF></x:xmpmeta>";
+
+    /// A Photoshop or scanner TIFF: the camera's tags, plus its own colour
+    /// profile, an XMP packet that knows where the photo was taken, and the
+    /// IPTC and Photoshop blocks such files carry.
+    fn source_tiff_with_blocks(name: &str) -> PathBuf {
+        let path = scratch(name);
+        let camera = source_jpeg(&format!("{name}.camera.jpg"), &[]);
+        let mut bytes = encode(&rgb8_image(40, 30));
+        write_export_metadata(
+            &mut bytes,
+            camera.to_str().unwrap(),
+            "tiff",
+            true,
+            false,
+            &no_xmp(),
+            None,
+        )
+        .unwrap();
+
+        let generic = little_exif::ifd::ExifTagGroup::GENERIC;
+        let mut metadata = Metadata::new_from_vec(&bytes, FileExtension::TIFF).unwrap();
+        metadata.set_tag(ExifTag::UnknownUNDEF(NOT_SRGB.to_vec(), 0x8773, generic));
+        metadata.set_tag(ExifTag::UnknownINT8U(
+            XMP_WITH_GPS.as_bytes().to_vec(),
+            0x02BC,
+            generic,
+        ));
+        metadata.set_tag(ExifTag::UnknownUNDEF(b"iptc".to_vec(), 0x83BB, generic));
+        metadata.set_tag(ExifTag::UnknownINT8U(b"8BIM".to_vec(), 0x8649, generic));
+        metadata
+            .write_to_vec(&mut bytes, FileExtension::TIFF)
+            .unwrap();
+
+        // The fixture is what it claims to be, or the test proves nothing.
+        assert_eq!(icc_profile(&bytes).as_deref(), Some(NOT_SRGB));
+        let exif = read_back(&bytes);
+        for number in [0x02BC, 0x83BB, 0x8649] {
+            assert!(
+                raw_tag(&exif, number).is_some(),
+                "fixture lacks {number:#06x}"
+            );
+        }
+
+        std::fs::write(&path, &bytes).unwrap();
+        path
+    }
+
+    /// A source's colour profile, XMP, IPTC and Photoshop blocks describe the
+    /// source file. Copied into an export they put an Adobe RGB profile over
+    /// sRGB pixels, and with Remove GPS on, the XMP still says where the photo
+    /// was taken.
+    #[test]
+    fn a_sources_embedded_blocks_never_reach_an_export() {
+        let source = source_tiff_with_blocks("source-blocks.tif");
+
+        for strip_gps in [true, false] {
+            let original = rgb8_image(24, 18);
+            let mut tiff = encode(&original);
+            write_export_metadata(
+                &mut tiff,
+                source.to_str().unwrap(),
+                "tiff",
+                true,
+                strip_gps,
+                &no_xmp(),
+                None,
+            )
+            .unwrap();
+            assert_image_unchanged(&original, &tiff, "TIFF from a profiled TIFF");
+            assert_eq!(
+                icc_profile(&tiff).as_deref(),
+                Some(crate::export_processing::SRGB_ICC_PROFILE),
+                "the source's profile replaced sRGB over sRGB pixels"
+            );
+            let exif = read_back(&tiff);
+            assert_eq!(field(&exif, exif::Tag::Model).as_deref(), Some("TC-1"));
+            for number in [0x02BC, 0x83BB, 0x8649] {
+                assert!(
+                    raw_tag(&exif, number).is_none(),
+                    "TIFF export (strip_gps {strip_gps}) carries the source's {number:#06x}"
+                );
+            }
+
+            let mut jpeg = Vec::new();
+            rgb8_image(16, 12)
+                .write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+                .unwrap();
+            write_export_metadata(
+                &mut jpeg,
+                source.to_str().unwrap(),
+                "jpg",
+                true,
+                strip_gps,
+                &no_xmp(),
+                None,
+            )
+            .unwrap();
+            let exif = read_back(&jpeg);
+            assert_eq!(field(&exif, exif::Tag::Model).as_deref(), Some("TC-1"));
+            for number in [0x8773, 0x02BC, 0x83BB, 0x8649] {
+                assert!(
+                    raw_tag(&exif, number).is_none(),
+                    "JPEG export (strip_gps {strip_gps}) carries the source's {number:#06x}"
+                );
+            }
+            if strip_gps {
+                assert!(
+                    !String::from_utf8_lossy(&jpeg).contains("GPSLatitude"),
+                    "Remove GPS left the source XMP's position in the JPEG"
+                );
+            }
+        }
+        assert!(
+            !String::from_utf8_lossy(&{
+                let mut tiff = encode(&rgb8_image(8, 8));
+                write_export_metadata(
+                    &mut tiff,
+                    source.to_str().unwrap(),
+                    "tiff",
+                    true,
+                    true,
+                    &no_xmp(),
+                    None,
+                )
+                .unwrap();
+                tiff
+            })
+            .contains("GPSLatitude"),
+            "Remove GPS left the source XMP's position in the TIFF"
+        );
+    }
+
+    // RapidRAW v1.7.2: src-tauri/src/metadata/tiff_metadata.rs `is_structural_tag`
+    /// A camera's MakerNote holds offsets into the file it came from: copied
+    /// into an export, they point at nothing.
+    #[test]
+    fn a_sources_maker_note_never_reaches_an_export() {
+        let source = source_jpeg(
+            "source-makernote.jpg",
+            &[ExifTag::MakerNote(
+                b"Nikon\0offsets-into-the-source".to_vec(),
+            )],
+        );
+        assert!(
+            raw_tag(&read_back(&std::fs::read(&source).unwrap()), 0x927C).is_some(),
+            "fixture lacks a MakerNote"
+        );
+
+        let mut jpeg = Vec::new();
+        rgb8_image(16, 12)
+            .write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        write_export_metadata(
+            &mut jpeg,
+            source.to_str().unwrap(),
+            "jpg",
+            true,
+            false,
+            &no_xmp(),
+            None,
+        )
+        .unwrap();
+        let mut tiff = encode(&rgb8_image(16, 12));
+        write_export_metadata(
+            &mut tiff,
+            source.to_str().unwrap(),
+            "tiff",
+            true,
+            false,
+            &no_xmp(),
+            None,
+        )
+        .unwrap();
+
+        for (label, bytes) in [("JPEG", &jpeg), ("TIFF", &tiff)] {
+            let exif = read_back(bytes);
+            assert_eq!(
+                field(&exif, exif::Tag::Make).as_deref(),
+                Some("TestCam Industries")
+            );
+            assert!(
+                raw_tag(&exif, 0x927C).is_none(),
+                "{label} export carries the source's MakerNote"
+            );
+        }
+    }
+
+    /// Upstream's structural list, all of it, plus the source's own blocks.
+    #[test]
+    fn every_layout_tag_upstream_skips_is_skipped_here() {
+        // RapidRAW v1.7.2: src-tauri/src/metadata/tiff_metadata.rs `is_structural_tag`
+        let upstream = [
+            0x00FE, 0x00FF, 0x0100, 0x0101, 0x0102, 0x0103, 0x0106, 0x0107, 0x010A, 0x0111, 0x0115,
+            0x0116, 0x0117, 0x011C, 0x013D, 0x0140, 0x0142, 0x0143, 0x0144, 0x0145, 0x014A, 0x0152,
+            0x0153, 0x0201, 0x0202, 0x8769, 0x8825, 0xA005, 0x927C,
+        ];
+        // Resolution (0x011A, 0x011B, 0x0128) is the photograph's: carried as a set.
+        for number in upstream.into_iter().chain([0x8773, 0x02BC, 0x83BB, 0x8649]) {
+            assert!(is_never_copied(number), "{number:#06x} would be copied");
+        }
+        for number in [0x010F, 0x0110, 0x011A, 0x8298] {
+            assert!(!is_never_copied(number), "{number:#06x} would be dropped");
+        }
     }
 
     /// Anything that is not a TIFF is upstream's, unchanged.
