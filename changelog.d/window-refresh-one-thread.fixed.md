@@ -1,0 +1,2 @@
+- Dragging or resizing the window no longer starts a thread for every move event: one thread refreshes the screen's colour conversion and redraws, with the window's latest position. On the OpenGL backend, where each refresh waits its turn at the GPU, a long drag during thumbnail generation or an export used to leave hundreds of threads queued.
+- The session log now records a clean exit only after the LUT provider has stopped, so a hang while quitting is reported on the next launch.

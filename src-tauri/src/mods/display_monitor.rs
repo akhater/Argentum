@@ -27,6 +27,8 @@
 //!
 //! See `mods/display_profile.rs` for what is done with the file once found.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 /// The profile Windows has for the monitor this window is on.
 ///
 /// `None` on any failure and on every other platform. A missing profile is not
@@ -565,47 +567,138 @@ fn monitor_key(_hwnd: isize) -> isize {
 /// The window's own move and resize events are the signal, and they are native:
 /// they happen whether or not anything on the page changed.
 pub fn refresh_after_window_change() {
+    static ONE: OneRefresh = OneRefresh::new();
     let Some(handle) = APP.get().cloned() else {
         return;
     };
-
     // Off the event thread: this can read a file and touch the GPU, and a
-    // window drag should not wait for either.
-    std::thread::spawn(move || {
-        use tauri::Manager;
+    // window drag should not wait for either. One thread for a whole drag.
+    if ONE.ask() {
+        std::thread::spawn(move || {
+            ONE.run(|| {
+                // A panic in one round must not leave the drag's thread marked running.
+                let round = std::panic::AssertUnwindSafe(|| refresh_display_matrix(&handle));
+                if std::panic::catch_unwind(round).is_err() {
+                    log::error!("Refreshing the display conversion panicked.");
+                }
+            })
+        });
+    }
+}
 
-        let Some(hwnd) = main_window() else { return };
-        let rows = shader_rows_for_window(hwnd);
+/// Reads the window's screen and, when its conversion changed, puts it on the
+/// viewer and redraws.
+fn refresh_display_matrix(handle: &tauri::AppHandle) {
+    use tauri::Manager;
 
-        let state = handle.state::<crate::AppState>();
-        let context = match state
-            .gpu_context
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-        {
-            Some(context) => context.clone(),
-            None => return,
-        };
+    let Some(hwnd) = main_window() else { return };
+    let rows = shader_rows_for_window(hwnd);
 
-        let _gl_turn = crate::mods::gl_turn::take(&context.device); // before the display (mods/gl_turn.rs)
-        let mut display_lock = context.display.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(display) = display_lock.as_mut() else {
-            return;
-        };
-        if display.latest_transform.ag_display_matrix == rows {
-            return;
+    let state = handle.state::<crate::AppState>();
+    let context = match state
+        .gpu_context
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+    {
+        Some(context) => context.clone(),
+        None => return,
+    };
+
+    let _gl_turn = crate::mods::gl_turn::take(&context.device); // before the display (mods/gl_turn.rs)
+    let mut display_lock = context.display.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(display) = display_lock.as_mut() else {
+        return;
+    };
+    if display.latest_transform.ag_display_matrix == rows {
+        return;
+    }
+    display.latest_transform.ag_display_matrix = rows;
+    context.queue.write_buffer(
+        &display.transform_buffer,
+        0,
+        bytemuck::bytes_of(&display.latest_transform),
+    );
+    // Redrawn here rather than left for the next frame: an idle photo has
+    // no next frame, and it would sit in the wrong colour until touched.
+    display.render(&context.device, &context.queue);
+}
+
+/// Window moves and resizes come many a second, and each refresh waits for the GPU turn. One
+/// thread refreshes at a time; events while it waits or works only ask for one more round,
+/// which reads the window as it is then. Like `viewer_surface`'s `WaitingFit`, which cannot be
+/// reused here: it reads the latest state under the display lock, and this reads the window
+/// from the UI thread, which no one may ask while holding the display (mods/ui_thread.rs).
+struct OneRefresh {
+    running: AtomicBool,
+    asked: AtomicBool,
+}
+
+impl OneRefresh {
+    const fn new() -> Self {
+        Self {
+            running: AtomicBool::new(false),
+            asked: AtomicBool::new(false),
         }
-        display.latest_transform.ag_display_matrix = rows;
-        context.queue.write_buffer(
-            &display.transform_buffer,
-            0,
-            bytemuck::bytes_of(&display.latest_transform),
-        );
-        // Redrawn here rather than left for the next frame: an idle photo has
-        // no next frame, and it would sit in the wrong colour until touched.
-        display.render(&context.device, &context.queue);
-    });
+    }
+
+    /// Asks for a refresh; true for the caller that must start the thread.
+    fn ask(&self) -> bool {
+        self.asked.store(true, Ordering::SeqCst);
+        !self.running.swap(true, Ordering::SeqCst)
+    }
+
+    /// Refreshes until no ask is left. Each round first takes the asks so far, so an ask that
+    /// comes during a round gets one round after it, however many come.
+    fn run(&self, mut refresh: impl FnMut()) {
+        loop {
+            while self.asked.swap(false, Ordering::SeqCst) {
+                refresh();
+            }
+            self.running.store(false, Ordering::SeqCst);
+            // An ask between the last round and here saw this thread running and started none.
+            if !self.asked.load(Ordering::SeqCst) || self.running.swap(true, Ordering::SeqCst) {
+                return;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod one_refresh_tests {
+    use super::OneRefresh;
+
+    #[test]
+    fn only_the_first_ask_starts_a_thread_until_it_is_done() {
+        let refresh = OneRefresh::new();
+        assert!(refresh.ask());
+        assert!(!refresh.ask());
+        assert!(!refresh.ask());
+        let mut rounds = 0;
+        refresh.run(|| rounds += 1);
+        assert_eq!(rounds, 1, "asks before the first round share it");
+        assert!(refresh.ask(), "a new thread once the last is done");
+    }
+
+    /// A window drag: many events while a round waits for the turn make one more round, not
+    /// one thread each.
+    #[test]
+    fn asks_during_a_round_make_one_more_round() {
+        let refresh = OneRefresh::new();
+        assert!(refresh.ask());
+        let mut rounds = 0;
+        let mut started_threads = 0;
+        refresh.run(|| {
+            rounds += 1;
+            if rounds == 1 {
+                for _ in 0..100 {
+                    started_threads += usize::from(refresh.ask());
+                }
+            }
+        });
+        assert_eq!(rounds, 2);
+        assert_eq!(started_threads, 0);
+    }
 }
 
 #[cfg(test)]

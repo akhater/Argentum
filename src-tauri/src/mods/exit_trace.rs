@@ -150,4 +150,31 @@ mod tests {
         assert!(text.ends_with("exited, code 0\n"), "{text}");
         assert_eq!(unfinished(&text), None);
     }
+
+    /// `exited` is the last line before the process ends: written after the LUT provider
+    /// stops, so a hang while it stops is not logged as a clean exit.
+    #[test]
+    fn exited_is_written_after_everything_that_could_hang() {
+        let lib = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs"),
+        )
+        .unwrap();
+        let code: String = lib.split_whitespace().collect();
+        let exits: Vec<usize> = code
+            .match_indices("mods::exit_trace::exited(")
+            .map(|(at, _)| at)
+            .collect();
+        assert!(exits.len() >= 2, "both exit paths write it");
+        for at in exits {
+            let rest = &code[at..];
+            let end = rest
+                .find("process::exit(")
+                .expect("the process ends after it");
+            assert!(
+                !rest[..end].contains("stop_all"),
+                "something that can hang runs after `exited`: {}",
+                &rest[..end]
+            );
+        }
+    }
 }
