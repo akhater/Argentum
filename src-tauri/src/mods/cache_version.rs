@@ -103,7 +103,11 @@ use std::path::{Path, PathBuf};
 /// 24. AI masks drawn below full size (thumbnails, the preview, a headless export
 ///     developed at its output size) average their edge pixels instead of taking
 ///     the nearest one (`mask_generation.rs`, RapidRAW b6365892b).
-pub const PIPELINE: u32 = 24;
+/// 25. Edits saved before the float rule judge, rebuild and settle a float RAW's
+///     highlights as clipped again, as they did before RapidRAW 3bb441705 was
+///     taken; photos with no edit yet keep them as merged
+///     (`mods/decode.rs`, `mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 25;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";

@@ -387,11 +387,13 @@ pub fn write_sidecar(
 
     // Argentum: the photo's highlight rule, from the sidecar this replaces
     // (mods/highlight_rule.rs). A virtual copy's sidecar carries none: the
-    // decode reads the photo's own.
+    // decode reads the photo's own. One that can't be read now fails the save.
     let own = sidecar_path == crate::file_management::sidecar_for(source_path, None);
-    let mark = own
-        .then(|| crate::mods::highlight_rule::stamped(sidecar_path))
-        .flatten();
+    let mark = if own {
+        crate::mods::highlight_rule::stamped(sidecar_path)?
+    } else {
+        None
+    };
     let stamped;
     let metadata = if metadata.ag_highlights == mark {
         metadata
@@ -2094,7 +2096,7 @@ pub(crate) fn save_primary_metadata(
     // Argentum: stamped as `write_sidecar` stamps: a sidecar this makes for a
     // new file (a denoised DNG, a panorama) marks it new (mods/highlight_rule.rs).
     let metadata = ImageMetadata {
-        ag_highlights: crate::mods::highlight_rule::stamped(&primary),
+        ag_highlights: crate::mods::highlight_rule::stamped(&primary)?,
         ..metadata.clone()
     };
     let json = serde_json::to_string_pretty(&metadata).map_err(std::io::Error::other)?;

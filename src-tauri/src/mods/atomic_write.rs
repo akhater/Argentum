@@ -133,11 +133,34 @@ fn replace(mut temp: tempfile::NamedTempFile, path: &Path) -> std::io::Result<()
             Err(e) if attempt < HELD_RETRIES && is_held(&e.error) => {
                 attempt += 1;
                 temp = e.file;
-                std::thread::sleep(Duration::from_millis(20 * u64::from(attempt)));
+                std::thread::sleep(held_pause(attempt));
             }
             Err(e) => return Err(e.error),
         }
     }
+}
+
+/// The text of `path`, read again while another process holds it for a
+/// moment, as a replace waits it out. A hold that outlasts the wait, or any
+/// other error, is the caller's: a save that must know what the file says
+/// fails rather than guess.
+pub fn read_to_string_waiting(path: &Path) -> std::io::Result<String> {
+    let mut attempt = 0;
+    loop {
+        match std::fs::read_to_string(path) {
+            Err(e) if attempt < HELD_RETRIES && is_held(&e) => {
+                attempt += 1;
+                std::thread::sleep(held_pause(attempt));
+            }
+            result => return result,
+        }
+    }
+}
+
+/// How long to wait before retry number `attempt` (from 1) at a held file:
+/// about a second over all `HELD_RETRIES`.
+fn held_pause(attempt: u32) -> Duration {
+    Duration::from_millis(20 * u64::from(attempt))
 }
 
 /// Windows' `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION`: another
@@ -145,7 +168,7 @@ fn replace(mut temp: tempfile::NamedTempFile, path: &Path) -> std::io::Result<()
 /// error kind for them.
 const BUSY_OS_ERRORS: [i32; 2] = [32, 33];
 
-/// Whether a rename failed because another process holds one of its files.
+/// Whether a rename or a read failed because another process holds the file.
 /// The codes npm's rename tries again for: graceful-fs 4.2.11, polyfills.js,
 /// `EACCES || EPERM || EBUSY`, where libuv turns a sharing or lock violation
 /// into `EBUSY`. A held target gives "access denied"; a held new file, busy.
