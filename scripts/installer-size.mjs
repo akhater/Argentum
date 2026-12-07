@@ -3,8 +3,9 @@
 // North star 7: installer size is the smoke alarm, and a release that grows it noticeably says
 // why. This is the alarm. It fails when any installer grew by more than GROWTH_LIMIT, unless the
 // release's notes carry a line starting `Installer size:` that explains it; then it passes and
-// still prints the table. release.yml runs it once every installer is attached. To clear a
-// failure, add the line to the notes and re-run the job.
+// still prints the table. release.yml runs it on the draft once every installer is attached,
+// against the latest published release, and publishes only when it passes. To clear a failure,
+// add the line to the draft's notes and re-run the failed jobs.
 //
 // Run:  node scripts/installer-size.mjs <tag>   (needs gh, GH_REPO or a checkout)
 // Test: node scripts/test-installer-size.mjs
@@ -41,6 +42,17 @@ export function sizeReport(previous, current, notes) {
   return { rows, failures: explained(notes) ? [] : over };
 }
 
+/**
+ * The release `tag` is measured against, among the published `releases` ([{ tagName,
+ * publishedAt }]): the latest one while `tag` is still a draft (`publishedAt` null), as
+ * release.yml runs it, or the one published before it once it is public.
+ */
+export function previousTag(releases, tag, publishedAt) {
+  return releases
+    .filter((r) => r.tagName !== tag && (!publishedAt || r.publishedAt < publishedAt))
+    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))[0]?.tagName;
+}
+
 const mb = (bytes) => (bytes / 1048576).toFixed(1);
 const pct = (fraction) => `${fraction >= 0 ? '+' : ''}${(fraction * 100).toFixed(1)}%`;
 
@@ -60,25 +72,23 @@ function gh(args) {
 function main(tag) {
   if (!tag) throw new Error('usage: node scripts/installer-size.mjs <tag>');
   const releases = gh(['release', 'list', '--exclude-drafts', '--limit', '50', '--json', 'tagName,publishedAt']);
-  const current = gh(['release', 'view', tag, '--json', 'assets,body,publishedAt']);
-  const previousTag = releases
-    .filter((r) => r.tagName !== tag && r.publishedAt < current.publishedAt)
-    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))[0]?.tagName;
-  if (!previousTag) {
+  const current = gh(['release', 'view', tag, '--json', 'assets,body,isDraft,publishedAt']);
+  const before = previousTag(releases, tag, current.isDraft ? null : current.publishedAt);
+  if (!before) {
     console.log(`  ${tag}: no earlier release to compare with`);
     return;
   }
-  const previous = gh(['release', 'view', previousTag, '--json', 'assets']);
+  const previous = gh(['release', 'view', before, '--json', 'assets']);
   const { rows, failures } = sizeReport(previous.assets, current.assets, current.body);
-  const report = `## Installer size, ${tag} against ${previousTag}\n\n${table(previousTag, rows)}\n`;
+  const report = `## Installer size, ${tag} against ${before}\n\n${table(before, rows)}\n`;
   console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
-  if (rows.length === 0) throw new Error(`${tag}: no installer matches one of ${previousTag}'s`);
+  if (rows.length === 0) throw new Error(`${tag}: no installer matches one of ${before}'s`);
   if (failures.length > 0) {
     throw new Error(
       `${failures.length} installer(s) grew by more than ${GROWTH_LIMIT * 100}%: ` +
         `${failures.map((r) => `${r.name} ${pct(r.growth)}`).join(', ')}. ` +
-        'Say why in the notes (a line starting "Installer size:") and re-run this job.',
+        'Say why in the notes (a line starting "Installer size:") and re-run the failed jobs.',
     );
   }
 }

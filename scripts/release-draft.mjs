@@ -8,6 +8,9 @@
 // failed. GitHub runs no workflow for a draft being created, so release.yml
 // is started by hand with the tag, and this script finds that draft: its id
 // (tauri-action uploads to it) and the commit it was created on (what is built).
+// The draft must target a full commit sha: on a branch, the build would take
+// the branch's commit at the start and publishing would tag the branch's head
+// an hour later, which may be a commit nothing built or checked.
 //
 // Run:  node scripts/release-draft.mjs <tag>   (needs gh, GH_REPO; writes id and sha to GITHUB_OUTPUT)
 // Test: node scripts/test-release-draft.mjs
@@ -17,8 +20,9 @@ import { pathToFileURL } from 'node:url';
 
 /**
  * The draft tagged `tag` among `releases` (GitHub's release objects), as
- * `{ id, target }`. Throws, saying what to do, when there is none or the
- * release with that tag is already published.
+ * `{ id, target }`. Throws, saying what to do, when there is none, the
+ * release with that tag is already published, or it targets anything but a
+ * full 40-character commit sha.
  */
 export function pickDraft(releases, tag) {
   const release = releases.find((r) => r.tag_name === tag);
@@ -32,7 +36,13 @@ export function pickDraft(releases, tag) {
       `${tag} is already published, so its installers would go out unchecked: create releases with --draft and let release.yml publish them`,
     );
   }
-  return { id: String(release.id), target: release.target_commitish };
+  const target = release.target_commitish;
+  if (!/^[0-9a-f]{40}$/.test(target ?? '')) {
+    throw new Error(
+      `${tag} targets ${target}, not a commit: recreate the draft with --target <merge sha>, the full 40-character sha (docs/RELEASING.md step 5)`,
+    );
+  }
+  return { id: String(release.id), target };
 }
 
 function gh(args) {
@@ -49,12 +59,10 @@ function main(tag) {
     .split('\n')
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line));
-  const { id, target } = pickDraft(releases, tag);
-  // The target may be a branch name: build the commit it points at now, the one the tag will get.
-  const sha = gh(['api', `repos/${repo}/commits/${target}`, '--jq', '.sha']).trim();
+  const { id, target: sha } = pickDraft(releases, tag);
   const out = process.env.GITHUB_OUTPUT;
   if (out) appendFileSync(out, `id=${id}\nsha=${sha}\n`);
-  console.log(`  ${tag}: draft release ${id}, building ${sha} (${target})`);
+  console.log(`  ${tag}: draft release ${id}, building ${sha}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

@@ -70,7 +70,9 @@ jobs:
             exit 1
           fi
           export AG_LOOK_SAMPLES="$HOME/look-samples"
-          cargo test --lib mods::look_check::golden_photos -- --ignored --exact --nocapture
+          # Fails when it ran no test (scripts/tests-ran.mjs): a renamed test
+          # would otherwise end in "Nothing to commit" and pass.
+          node ../scripts/tests-ran.mjs cargo test --lib mods::look_check::golden_photos -- --ignored --exact --nocapture
 
       - name: Commit the references
         env:

@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 
-import { GROWTH_LIMIT, explained, sizeKey, sizeReport, table } from './installer-size.mjs';
+import { GROWTH_LIMIT, explained, previousTag, sizeKey, sizeReport, table } from './installer-size.mjs';
 
 let ran = 0;
 let failed = 0;
@@ -71,6 +71,24 @@ test('only a line starting "Installer size:" explains', () => {
 test('the table shows each installer in MB with its change', () => {
   const { rows } = sizeReport(OLD, NEW, '');
   assert.equal(table('26.43.4', rows).split('\n')[2], '| 01_Argentum_v26.44.1_windows_x64.exe | 22.1 | 22.6 | +2.4% |');
+});
+
+const PUBLISHED = [
+  { tagName: '26.49.4', publishedAt: '2026-12-05T10:00:00Z' },
+  { tagName: '26.48.1', publishedAt: '2026-11-28T10:00:00Z' },
+  { tagName: '26.49.1', publishedAt: '2026-12-01T10:00:00Z' },
+];
+
+test('a draft, not published yet, is compared with the latest published release', () => {
+  assert.equal(previousTag(PUBLISHED, '26.50.1', null), '26.49.4');
+});
+
+test('a published release is compared with the one published before it, so a re-run later gives the same answer', () => {
+  assert.equal(previousTag(PUBLISHED, '26.49.4', '2026-12-05T10:00:00Z'), '26.49.1');
+});
+
+test('the first release has nothing to compare with', () => {
+  assert.equal(previousTag([], '26.50.1', null), undefined);
 });
 
 console.log('');

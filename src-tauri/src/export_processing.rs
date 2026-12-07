@@ -1725,8 +1725,12 @@ pub(crate) async fn export_images_impl(
                     };
 
                     let base_image = if let Some(loaded_image) = loaded_image {
-                        composite_patches_on_image(&loaded_image.image, &js_adjustments, crate::mods::highlight_rule::rule_for(Some(&source_path_str)))
-                            .map_err(|e| format!("Failed to composite AI patches: {}", e))?
+                        composite_patches_on_image(
+                            &loaded_image.image,
+                            &js_adjustments,
+                            crate::mods::highlight_rule::rule_for(Some(&source_path_str)),
+                        )
+                        .map_err(|e| format!("Failed to composite AI patches: {}", e))?
                     } else {
                         match read_file_mapped(Path::new(&source_path_str)) {
                             Ok(mmap) => load_and_composite(
