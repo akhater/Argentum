@@ -100,7 +100,10 @@ use std::path::{Path, PathBuf};
 /// 23. Photos with no edit yet read Shadows and Highlights with RAWmakase
 ///     v0.12.0's refit (`engine/src/rm_local_tone/data_first.rs`, 01ba9a5d);
 ///     edits saved before keep v0.11.0's weights (`mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 23;
+/// 24. AI masks drawn below full size (thumbnails, the preview, a headless export
+///     developed at its output size) average their edge pixels instead of taking
+///     the nearest one (`mask_generation.rs`, RapidRAW b6365892b).
+pub const PIPELINE: u32 = 24;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";

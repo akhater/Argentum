@@ -1924,6 +1924,8 @@ fn frontend_ready(
 
 /// Runs the app; a panic that ends it shows where its crash log is.
 pub fn run() {
+    // RapidRAW fd48c2dc: src-tauri/src/lib.rs. Before any thread starts: ONNX reads floats in the C locale.
+    mods::c_numeric_locale::force();
     mods::crash_log::run_catching(run_app);
 }
 
@@ -1934,7 +1936,11 @@ fn run_app() {
         .build_global();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let launch_req = parse_launch_args(&args);
+    // RapidRAW e6289a0c: src-tauri/src/lib.rs. A relative photo path opens from the caller's folder.
+    let launch_req = resolve_gui_launch_paths(
+        parse_launch_args(&args),
+        &std::env::current_dir().unwrap_or_default(),
+    );
     if let LaunchRequest::InvalidHeadless(error) = &launch_req {
         eprintln!("Headless export failed: {}", error);
         std::process::exit(2);
@@ -1953,7 +1959,7 @@ fn run_app() {
 
     {
         if !is_headless {
-            builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
                 log::info!(
                     "New instance launched with args: {:?}. Focusing main window.",
                     argv
@@ -1968,7 +1974,14 @@ fn run_app() {
                 }
 
                 let forwarded_args = argv.get(1..).unwrap_or(&[]);
-                emit_launch_request(app, parse_launch_args(forwarded_args));
+                // RapidRAW e6289a0c: src-tauri/src/lib.rs. Resolved against the second launch's folder.
+                emit_launch_request(
+                    app,
+                    resolve_gui_launch_paths(
+                        parse_launch_args(forwarded_args),
+                        std::path::Path::new(&cwd),
+                    ),
+                );
             }));
         }
     }
