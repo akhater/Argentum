@@ -1584,6 +1584,11 @@ pub(crate) async fn export_images_impl(
                 let is_current_edit =
                     export_batch::is_open_edit_in(&image_path_str, &adjustments_mode);
 
+                // Argentum: no file is written by a guessed rule (mods/highlight_rule.rs)
+                crate::mods::highlight_rule::kept_rule_for(&image_path_str).map_err(|e| {
+                    format!("The photo's edit file can't be read right now: {e}")
+                })?;
+
                 let sidecar = crate::exif_processing::load_sidecar(&sidecar_path);
                 let export_xmp = crate::exif_processing::ExportXmp::from_metadata(&sidecar);
 
