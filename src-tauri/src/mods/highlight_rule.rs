@@ -235,11 +235,28 @@ pub fn rule_for(photo: Option<&str>) -> Rule {
     let Some(photo) = photo else {
         return Rule::LATEST;
     };
+    rule_of_sidecar(&own_sidecar(photo))
+}
+
+/// `rule_for` for a result that is kept (an export, a thumbnail): an error
+/// when the sidecar cannot be read now, never a guess. Ask before anything
+/// renders: the rule read here is the one the renders after it get.
+pub fn kept_rule_for(photo: &str) -> std::io::Result<Rule> {
+    cached_rule(&own_sidecar(photo))
+}
+
+/// The sidecar that holds the mark of `photo`, a virtual copy's path or not.
+fn own_sidecar(photo: &str) -> std::path::PathBuf {
     let (source, _) = crate::file_management::split_virtual_path(photo);
-    rule_of_sidecar(&crate::file_management::sidecar_for(
-        Path::new(source),
-        None,
-    ))
+    crate::file_management::sidecar_for(Path::new(source), None)
+}
+
+/// The rule `sidecar` says, read once for as long as the file stays as it is.
+fn cached_rule(sidecar: &Path) -> std::io::Result<Rule> {
+    let read = || read_rule(sidecar).map_err(|e| e.to_string());
+    RULES
+        .get_or_read(sidecar, read)
+        .map_err(std::io::Error::other)
 }
 
 /// The rule a photo's own sidecar at `sidecar` says, for a render, which asks
@@ -248,8 +265,7 @@ pub fn rule_for(photo: Option<&str>) -> Rule {
 /// this render (a decode cannot wait for it), and said in the log; a save
 /// never takes this guess (`stamped`).
 pub fn rule_of_sidecar(sidecar: &Path) -> Rule {
-    let read = || read_rule(sidecar).map_err(|e| e.to_string());
-    RULES.get_or_read(sidecar, read).unwrap_or_else(|e| {
+    cached_rule(sidecar).unwrap_or_else(|e| {
         log::warn!(
             "the edit rule of {} can't be read now ({e}); rendering by the rebuild",
             sidecar.display()
@@ -817,6 +833,30 @@ mod tests {
         assert!(saved.is_err(), "the save fails");
         assert_eq!(std::fs::read_to_string(&own).unwrap(), before);
         assert_eq!(rule_of_sidecar(&own), Rule::PullShadows);
+    }
+
+    /// An export or a thumbnail keeps what it renders, so it gets no guess:
+    /// an error while the sidecar cannot be read, where a live render takes
+    /// the rebuild. Once read, the photo's renders have that rule, held or not.
+    #[test]
+    fn a_kept_result_gets_an_error_not_the_rebuild() {
+        let dir = scratch("kept-result");
+        let photo = dir.join("IMG_10.CR3");
+        let own = crate::file_management::sidecar_for(&photo, None);
+        let path = photo.to_string_lossy().to_string();
+        let copy = format!("{path}{}abc123", crate::file_management::VIRTUAL_COPY);
+        std::fs::write(&own, r#"{"version":1,"agHighlights":"pull-shadows"}"#).unwrap();
+        let Some(held) = Held::on(&own) else {
+            eprintln!("this user reads any file: nothing to hold");
+            return;
+        };
+        assert!(kept_rule_for(&path).is_err());
+        assert!(kept_rule_for(&copy).is_err());
+        assert_eq!(rule_for(Some(&path)), Rule::Rebuild, "a live render");
+        drop(held);
+        assert_eq!(kept_rule_for(&copy).unwrap(), Rule::PullShadows);
+        let Some(_held) = Held::on(&own) else { return };
+        assert_eq!(rule_for(Some(&path)), Rule::PullShadows);
     }
 
     /// A mark a newer release wrote survives this one's saves as it was, so

@@ -1220,7 +1220,7 @@ pub fn generate_thumbnail_data(
     let (source_path, sidecar_path) = parse_virtual_path(path_str);
     let source_path_str = source_path.to_string_lossy().to_string();
     let is_raw = is_raw_file(&source_path_str);
-    let rule = crate::mods::highlight_rule::rule_for(Some(path_str)); // Argentum: the rule of the photo's edit
+    let rule = crate::mods::highlight_rule::kept_rule_for(path_str)?; // Argentum: the rule of the photo's edit, never a guess: this is cached
 
     let metadata: Option<ImageMetadata> = if is_cloud_placeholder(&sidecar_path) {
         enqueue_metadata(
