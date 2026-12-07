@@ -15,8 +15,7 @@
  * TO ADD UI: write the component, give it an anchor here.
  */
 
-import { lazy, useEffect, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { lazy, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './historyOnRelease';
 import './history/historyKeeper';
@@ -39,10 +38,9 @@ import { useCompactSliders } from './compactSliders';
 import { useEditorLayout } from './layout/editorLayout';
 import { useModernLook } from './modern/look';
 import AiModels from './AiModels';
-import { registerArgentumTranslations, useAgTranslation } from './locales';
+import { registerArgentumTranslations } from './locales';
 import { useTruncatedTooltips } from './useTruncatedTooltips';
 import { useThresholdPreview } from './useThresholdPreview';
-import { THRESHOLD_SLIDERS } from './thresholdSliders';
 import { useAutoWhiteBalanceFollows } from './autoWhiteBalance';
 import { useLensBuiltinOnOpen } from './lensBuiltin';
 import { useNewPhotoDefaults } from './newPhotoDefaults';
@@ -84,12 +82,6 @@ interface ArgentumProps {
 }
 
 export default function Argentum({ onLibraryRefresh, onImageSelect }: ArgentumProps) {
-  // Their namespace, not ours: what is needed here is the label they already
-  // print on the tone sliders (thresholdSliders.ts), in whichever of the thirteen
-  // languages is showing.
-  const { t } = useTranslation();
-  const agT = useAgTranslation();
-
   // Our strings live in our own i18next namespace, so a new one costs nothing
   // in their thirteen locale files. Registered here rather than at module
   // scope: i18next is only ready for it after its own init has run.
@@ -132,9 +124,8 @@ export default function Argentum({ onLibraryRefresh, onImageSelect }: ArgentumPr
 
   // Ctrl (Cmd on macOS) while dragging a tone slider empties the picture and
   // shows only what is being blown or crushed, which is how a white and a black
-  // point are actually set. The inherited slider labels identify which slider.
-  const thresholdSliders = useMemo(() => THRESHOLD_SLIDERS.map((s) => ({ label: t(s.label), view: s.view })), [t]);
-  useThresholdPreview(thresholdSliders, agT('thresholdHint'));
+  // point are actually set. Each slider declares its view (thresholdSliders.ts).
+  useThresholdPreview();
 
   // The Camera Details heading in the metadata pane: an empty span of ours at
   // the end of it, because there was nothing stable to hang from and matching

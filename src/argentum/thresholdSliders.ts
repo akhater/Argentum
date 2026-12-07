@@ -1,6 +1,9 @@
 /**
  * Which held clipping view each tone slider shows. The one table: a slider
- * gets the view by a line here, and nothing else names a slider.
+ * gets the view by a line here, and the Basic panel hands it to the slider,
+ * which declares it on itself (Slider's `clippingView`). No slider is found by
+ * its label: the Parametric Curve's Highlights and Shadows and Negative
+ * Conversion's Exposure carry the same words.
  *
  * RAWmakase 3e92b2af (v0.12.0, #1515, MIT): src/app/develop/clipping.rs,
  * `threshold_side` - as in Lightroom, Exposure, Highlights and Whites show
@@ -17,28 +20,37 @@
  * judged in ProPhoto (`ag_look_entry` in modules.wgsl).
  */
 
-/** `mods/clipping.rs`: WHITE_POINT and BLACK_POINT. */
+import { BasicAdjustment } from '../utils/adjustments';
+
+/** `mods/clipping.rs`: WHITE_POINT and BLACK_POINT (a test holds them equal). */
 export const WHITE_POINT = 5;
 export const BLACK_POINT = 6;
 export type ThresholdView = typeof WHITE_POINT | typeof BLACK_POINT;
 
-/** A slider's label as the interface translates it, and the view it holds. */
-export interface ThresholdSlider {
-  readonly label: string;
-  readonly view: ThresholdView;
+/** The Basic tone sliders that hold a view, by their adjustment key. */
+export const THRESHOLD_SLIDERS: Readonly<Partial<Record<string, ThresholdView>>> = {
+  [BasicAdjustment.Exposure]: WHITE_POINT,
+  [BasicAdjustment.Highlights]: WHITE_POINT,
+  [BasicAdjustment.Whites]: WHITE_POINT,
+  [BasicAdjustment.Shadows]: BLACK_POINT,
+  [BasicAdjustment.Blacks]: BLACK_POINT,
+};
+
+/** The view the slider for adjustment `key` holds, or undefined for any other. */
+export const thresholdViewOf = (key: string): ThresholdView | undefined => THRESHOLD_SLIDERS[key];
+
+/** The attribute a slider declares its view with. */
+export const CLIPPING_VIEW_ATTR = 'data-clipping-view';
+
+/** The part of an element this reads: the nearest element around it with an attribute. */
+interface Nested {
+  closest(selector: string): { getAttribute(name: string): string | null } | null;
 }
 
-/** The sliders, by their inherited label key: translated, the label is how a slider is found. */
-export const THRESHOLD_SLIDERS = [
-  { label: 'adjustments.basic.exposure', view: WHITE_POINT },
-  { label: 'adjustments.basic.highlights', view: WHITE_POINT },
-  { label: 'adjustments.basic.whites', view: WHITE_POINT },
-  { label: 'adjustments.basic.shadows', view: BLACK_POINT },
-  { label: 'adjustments.basic.blacks', view: BLACK_POINT },
-] as const satisfies readonly ThresholdSlider[];
-
-/** The view a slider labelled `label` holds, or null for any other slider. */
-export function thresholdViewFor(label: string, sliders: readonly ThresholdSlider[]): ThresholdView | null {
-  const trimmed = label.trim();
-  return sliders.find((s) => s.label === trimmed)?.view ?? null;
+/** The view declared by the slider around `target`, or null when it is on no such slider. */
+export function viewDeclaredAt(target: unknown): ThresholdView | null {
+  const el = target as Nested | null;
+  if (!el || typeof el.closest !== 'function') return null;
+  const declared = Number(el.closest(`[${CLIPPING_VIEW_ATTR}]`)?.getAttribute(CLIPPING_VIEW_ATTR));
+  return declared === WHITE_POINT || declared === BLACK_POINT ? declared : null;
 }

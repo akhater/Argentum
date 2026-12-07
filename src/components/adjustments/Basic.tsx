@@ -9,6 +9,7 @@ import WhiteBalanceControls from './WhiteBalance';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useAgTranslation } from '../../argentum/locales';
 import { NO_EFFECT_IN_BLACK_WHITE, TreatmentSwitch, isBlackWhite } from '../../argentum/BlackWhite';
+import { thresholdViewOf } from '../../argentum/thresholdSliders';
 
 interface BasicAdjustmentsProps {
   adjustments: Adjustments;
@@ -183,6 +184,7 @@ export default function BasicAdjustments({
       step={range === 100 ? 1 : 0.01}
       value={(adjustments as any)[key] || 0}
       onDragStateChange={onDragStateChange}
+      clippingView={thresholdViewOf(key)}
     />
   );
 

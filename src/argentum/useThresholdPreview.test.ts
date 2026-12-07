@@ -24,7 +24,6 @@ const editor = () => useEditorStore.getState() as unknown as { adjustments: Edit
 
 /** The slider under the pointer, as the DOM lookup would find it. */
 let under: ThresholdView | null = null;
-const label = { hasAttribute: () => false, setAttribute: () => {}, removeAttribute: () => {} } as unknown as Element;
 
 function fire(win: EventTarget, type: string, keys: { ctrlKey?: boolean; metaKey?: boolean } = {}) {
   win.dispatchEvent(Object.assign(new Event(type), { ctrlKey: false, metaKey: false, ...keys }));
@@ -53,7 +52,7 @@ beforeEach(() => {
     if (!ours) written.push(Object.keys(s).filter((k) => s[k] !== prev[k]));
   });
   win = new EventTarget();
-  detach = attachThresholdPreview(win, () => (under === null ? null : { view: under, label }), 'hint');
+  detach = attachThresholdPreview(win, () => under);
 });
 
 afterEach(() => {
@@ -123,6 +122,25 @@ describe('holding the key while dragging a tone slider', () => {
     useEditorStore.setState({ previewOverride: theirs } as never);
     under = WHITE_POINT;
     fire(win, 'pointerdown', { ctrlKey: true });
+    fire(win, 'pointerup');
+    expect(editor().previewOverride).toBe(theirs);
+  });
+
+  it('a cancelled pointer (pen or touch) hides it, as letting go does', () => {
+    under = WHITE_POINT;
+    fire(win, 'pointerdown', { ctrlKey: true });
+    expect(editor().previewOverride?.showClipping).toBe(WHITE_POINT);
+    fire(win, 'pointercancel');
+    expect(editor().previewOverride).toBeNull();
+  });
+
+  it('keeps a before/after view set during the hold: neither the drag nor letting go clears it', () => {
+    under = WHITE_POINT;
+    fire(win, 'pointerdown', { ctrlKey: true });
+    const theirs = { mine: true };
+    useEditorStore.setState({ previewOverride: theirs } as never);
+    drag({ exposure: 2 });
+    expect(editor().previewOverride).toBe(theirs);
     fire(win, 'pointerup');
     expect(editor().previewOverride).toBe(theirs);
   });
