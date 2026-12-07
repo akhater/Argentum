@@ -31,6 +31,7 @@ import { isObjectSelection } from '../../argentum/selection/selection';
 import { useEditorActions } from '../../hooks/useEditorActions';
 import { screenDpr, shownImageSize, viewScaleLimits } from '../../argentum/zoomScale';
 import { paintsStrokes } from '../../argentum/brushTools';
+import { DOUBLE_CLICK_MS } from '../../argentum/cropFinish';
 
 const parseRgb = (rgbStr: string): [number, number, number, number] => {
   const match = rgbStr.match(/[\d.]+/g);
@@ -842,7 +843,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
         if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
         const now = Date.now();
-        if (now - lastCtrlClickTimeRef.current < 300) {
+        if (now - lastCtrlClickTimeRef.current < DOUBLE_CLICK_MS) {
           lastCtrlClickTimeRef.current = 0;
 
           setAdjustments((prev) => ({

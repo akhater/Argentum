@@ -12,7 +12,11 @@ export function applyCrop(): void {
   useUIStore.getState().setPanel(Panel.Adjustments);
 }
 
-/** The longest from one click to the next that still doubles it, in ms: Windows' default double-click time. */
+/**
+ * The longest from one click to the next that still doubles it, in ms: Windows'
+ * default double-click time. The one double-click time on the photo: the crop's
+ * double-click and the Ctrl double-click that resets it (Editor.tsx).
+ */
 export const DOUBLE_CLICK_MS = 500;
 
 /**
@@ -33,6 +37,24 @@ export interface CropPress {
   plain: boolean;
   /** Moved CLICK_SLOP_PX or more while held, even if it came back: a drag, not a click. */
   dragged: boolean;
+}
+
+/** The pointer fields a press on the crop reads. */
+type CropPointer = Pick<PointerEvent, 'clientX' | 'clientY' | 'button' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
+
+/**
+ * The press that begins on the crop. `inside`: on the crop away from its handles
+ * and sides (insideCrop); `rulerReady`: the Straighten ruler or guided lines take
+ * the photo, so no press counts as inside.
+ */
+export function cropPressOf(e: CropPointer, at: { inside: boolean; rulerReady: boolean }): CropPress {
+  return {
+    x: e.clientX,
+    y: e.clientY,
+    inside: !at.rulerReady && at.inside,
+    plain: e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey,
+    dragged: false,
+  };
 }
 
 /** Marks a held press as a drag once the pointer goes CLICK_SLOP_PX or more from where it began. */

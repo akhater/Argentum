@@ -1,0 +1,2 @@
+- In Crop, Enter on a focused dropdown (the lens maker or model) opens it or picks the option, and no longer applies the crop and leaves the tool (`src/components/ui/Dropdown.tsx`, `src/argentum/keyOwner.ts`).
+- The Ctrl double-click that resets the crop uses the same double-click time as the double-click that applies it (`src/argentum/cropFinish.ts`).
