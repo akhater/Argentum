@@ -315,7 +315,10 @@ fn ag_stage_local_tone(
             c *= exp2(log_gain);
         }
     }
-    if (dehaze != 0.0) {
+    // A haze handed over: its width is not 0. One exit per function on this
+    // path, no early return: FXC's code for one made the whole shader time out on
+    // DirectX 12's WARP.
+    if (dehaze != 0.0 && ag_local_tone[AG_DH_AT] >= 1.0) {
         c = rm_dehaze(c, vec2<f32>(coord), size, dehaze, exp2(exposure + log_gain));
     }
     return c;
@@ -353,65 +356,69 @@ const AG_DH_LW = vec3<f32>(0.2880402, 0.7118741, 0.0000857);
 /// Takes Dehaze (a mask's added in) from their apply_dehaze for a render that
 /// dehazes by the rule, leaving it at 0 for them; returns it over 100, or 0.
 fn ag_take_dehaze(dehaze: ptr<function, f32>) -> f32 {
-    if (adjustments.global.ag_local_tone.dehaze == 0u) {
-        return 0.0;
+    var s = 0.0;
+    if (adjustments.global.ag_local_tone.dehaze != 0u) {
+        s = *dehaze * AG_DH_SLIDER;
+        *dehaze = 0.0;
     }
-    let s = *dehaze * AG_DH_SLIDER;
-    *dehaze = 0.0;
     return s;
 }
 
 fn rm_haze_omega(s_in: f32) -> f32 {
     let s = clamp(s_in, 0.0, 1.0);
-    if (s <= 0.2) {
-        return 1.15 * s;
-    }
+    var v = 0.46 + (0.88 - 0.46) * (s - 0.5) / 0.5;
     if (s <= 0.5) {
-        return 0.23 + (0.46 - 0.23) * (s - 0.2) / 0.3;
+        v = 0.23 + (0.46 - 0.23) * (s - 0.2) / 0.3;
     }
-    return 0.46 + (0.88 - 0.46) * (s - 0.5) / 0.5;
+    if (s <= 0.2) {
+        v = 1.15 * s;
+    }
+    return v;
 }
 
 fn rm_haze_omega_rendered(s_in: f32) -> f32 {
     let s = clamp(s_in, 0.0, 1.0);
-    if (s <= 0.25) {
-        return 0.26 * s / 0.25;
+    var v = 0.72 + (0.88 - 0.72) * (s - 0.75) / 0.25;
+    if (s <= 0.75) {
+        v = 0.50 + (0.72 - 0.50) * (s - 0.50) / 0.25;
     }
     if (s <= 0.50) {
-        return 0.26 + (0.50 - 0.26) * (s - 0.25) / 0.25;
+        v = 0.26 + (0.50 - 0.26) * (s - 0.25) / 0.25;
     }
-    if (s <= 0.75) {
-        return 0.50 + (0.72 - 0.50) * (s - 0.50) / 0.25;
+    if (s <= 0.25) {
+        v = 0.26 * s / 0.25;
     }
-    return 0.72 + (0.88 - 0.72) * (s - 0.75) / 0.25;
+    return v;
 }
 
 fn rm_haze_neg_strength(mag_in: f32) -> f32 {
     let s = clamp(mag_in, 0.0, 1.0);
-    if (s <= 0.25) {
-        return 0.50 * s / 0.25;
+    var v = 2.30 + (4.30 - 2.30) * (s - 0.75) / 0.25;
+    if (s <= 0.75) {
+        v = 1.25 + (2.30 - 1.25) * (s - 0.50) / 0.25;
     }
     if (s <= 0.50) {
-        return 0.50 + (1.25 - 0.50) * (s - 0.25) / 0.25;
+        v = 0.50 + (1.25 - 0.50) * (s - 0.25) / 0.25;
     }
-    if (s <= 0.75) {
-        return 1.25 + (2.30 - 1.25) * (s - 0.50) / 0.25;
+    if (s <= 0.25) {
+        v = 0.50 * s / 0.25;
     }
-    return 2.30 + (4.30 - 2.30) * (s - 0.75) / 0.25;
+    return v;
 }
 
 fn rm_haze_neg_strength_rendered(mag_in: f32) -> f32 {
     let s = clamp(mag_in, 0.0, 1.0);
-    if (s <= 0.25) {
-        return 0.55 * s / 0.25;
+    var v = 3.00 + (6.50 - 3.00) * (s - 0.75) / 0.25;
+    if (s <= 0.75) {
+        v = 1.45 + (3.00 - 1.45) * (s - 0.50) / 0.25;
     }
     if (s <= 0.50) {
-        return 0.55 + (1.45 - 0.55) * (s - 0.25) / 0.25;
+        v = 0.55 + (1.45 - 0.55) * (s - 0.25) / 0.25;
     }
-    if (s <= 0.75) {
-        return 1.45 + (3.00 - 1.45) * (s - 0.50) / 0.25;
+    if (s <= 0.25) {
+        v = 0.55 * s / 0.25;
     }
-    return 3.00 + (6.50 - 3.00) * (s - 0.75) / 0.25;
+    return v;
 }
 
 fn rm_haze_dark_weight(y: f32) -> f32 {
@@ -438,12 +445,12 @@ fn rm_haze_density(pos: vec2<f32>, size: vec2<f32>, y_rel: f32) -> f32 {
     let tx = fx - f32(ix);
     let ty = fy - f32(iy);
     let base = AG_DH_AT + AG_DH_DENSITY_AT;
-    let first = rm_haze_grid_sample(base, w, ix, iy, jx, jy, tx, ty);
+    var density = rm_haze_grid_sample(base, w, ix, iy, jx, jy, tx, ty);
     if (ag_local_tone[AG_DH_AT + 2u] != 0.0) {
         let second = rm_haze_grid_sample(base + w * h, w, ix, iy, jx, jy, tx, ty);
-        return clamp(first * clamp(y_rel, 0.0, 2.0) + second, 0.0, 1.0);
+        density = clamp(density * clamp(y_rel, 0.0, 2.0) + second, 0.0, 1.0);
     }
-    return first;
+    return density;
 }
 
 /// `Dehazing::at`: Dehaze `s` (-1 to 1) on `color` (linear sRGB, taken to
@@ -451,24 +458,28 @@ fn rm_haze_density(pos: vec2<f32>, size: vec2<f32>, y_rel: f32) -> f32 {
 /// what the airlight, measured at Exposure 0, has been multiplied by since:
 /// Exposure and the local tone gain.
 fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f32) -> vec3<f32> {
-    if (ag_local_tone[AG_DH_AT] < 1.0) {
-        return color;  // no haze handed over
-    }
     let pro = AG_SRGB_TO_PROPHOTO * color;
     let rendered = ag_local_tone[AG_DH_AT + 2u] != 0.0;
+    let positive = s > 0.0;
     let air0 = vec3<f32>(
         ag_local_tone[AG_DH_AT + AG_DH_AIR_AT],
         ag_local_tone[AG_DH_AT + AG_DH_AIR_AT + 1u],
         ag_local_tone[AG_DH_AT + AG_DH_AIR_AT + 2u],
     );
+    // Positive Dehaze keeps the airlight above 1e-9 (`Dehazing::apply`), negative
+    // does not (`apply_negative`).
+    let air = select(air0 * gain, max(air0 * gain, vec3<f32>(1e-9)), positive);
     let y = max(dot(pro, AG_DH_LW), 0.0);
+    let y_rel = y / max(dot(air, AG_DH_LW), 1e-9);
+    // One density read for both signs (FXC's code for two made the shader time out
+    // on DirectX 12's WARP): positive Dehaze reads it at y_rel only for a rendered
+    // file.
+    let density = rm_haze_density(pos, size, select(y_rel, select(0.0, y_rel, rendered), positive));
+    let dark = rm_haze_dark_weight(y);
     var out: vec3<f32>;
-    if (s > 0.0) {
-        let air = max(air0 * gain, vec3<f32>(1e-9));
-        let y_rel = select(0.0, y / max(dot(air, AG_DH_LW), 1e-9), rendered);
-        let density = rm_haze_density(pos, size, y_rel);
+    if (positive) {
         let pixel_dc = max(min(min(pro.x / air.x, pro.y / air.y), pro.z / air.z), 0.0);
-        let d = min(density, pixel_dc) * rm_haze_dark_weight(y);
+        let d = min(density, pixel_dc) * dark;
         let omega = select(rm_haze_omega(s), rm_haze_omega_rendered(s), rendered);
         let drop = min(omega * d, 1.0 - 0.28);
         let t = 1.0 - drop;
@@ -477,17 +488,9 @@ fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f3
         let ratio = max(dot(j, AG_DH_LW), 0.0) / max(y, 1e-9);
         out = max(j, 0.5 * pro * ratio);
     } else {
-        let air = air0 * gain;
-        let ya = max(dot(air, AG_DH_LW), 1e-9);
-        let y_rel = y / ya;
-        let density = rm_haze_density(pos, size, y_rel);
-        let d = min(density, y_rel) * rm_haze_dark_weight(y);
-        var t: f32;
-        if (rendered) {
-            t = 1.0 / (1.0 + rm_haze_neg_strength_rendered(-s) * d);
-        } else {
-            t = exp(-rm_haze_neg_strength(-s) * d);
-        }
+        let d = min(density, y_rel) * dark;
+        let k = select(rm_haze_neg_strength(-s), rm_haze_neg_strength_rendered(-s), rendered);
+        let t = select(exp(-k * d), 1.0 / (1.0 + k * d), rendered);
         out = t * pro + (1.0 - t) * air;
     }
     return AG_PROPHOTO_TO_SRGB * out;
