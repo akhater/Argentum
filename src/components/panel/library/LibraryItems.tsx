@@ -12,6 +12,7 @@ import { useProcessStore } from '../../../store/useProcessStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { IconAperture, IconFocalLength, IconIso, IconShutter } from '../editor/ExifIcons';
+import { useCtrlClickMenuGuard } from '../../../hooks/useCtrlClickMenuGuard';
 import EditMark from '../../../argentum/looks/EditMark';
 import { fileNameOf, isVirtualCopyPath, physicalPathOf } from '../../../argentum/paths';
 
@@ -43,6 +44,21 @@ const ThumbnailComponent = ({
 }: any) => {
   const { t } = useTranslation();
   const data = useProcessStore((s) => s.thumbnails[path]);
+  // RapidRAW 4e17e94d6: src/components/panel/library/LibraryItems.tsx. On macOS ctrl+click selects
+  // instead of opening the context menu.
+  const handleClick = (e: React.MouseEvent) => {
+    if (selectionModeActive) {
+      const state = useLibraryStore.getState();
+      const newSet = new Set(state.multiSelectedPaths);
+      if (newSet.has(path)) newSet.delete(path);
+      else newSet.add(path);
+      const newArr = Array.from(newSet);
+      state.setLibrary({ multiSelectedPaths: newArr });
+    } else {
+      onImageClick(path, e);
+    }
+  };
+  const ctrlClickMenuGuard = useCtrlClickMenuGuard(handleClick);
   const exifOverlay = useSettingsStore((s) => s.appSettings?.exifOverlay || ExifOverlay.Off);
   const displayEditIcon = useSettingsStore((s) => s.appSettings?.displayEditIcon ?? true);
   const showEditIcon = isEdited && displayEditIcon;
@@ -167,18 +183,10 @@ const ThumbnailComponent = ({
         isDragging && 'opacity-50 ring-2 ring-accent z-50',
       )}
       data-bench-id="thumbnail"
+      {...ctrlClickMenuGuard}
       onClick={(e: any) => {
         e.stopPropagation();
-        if (selectionModeActive) {
-          const state = useLibraryStore.getState();
-          const newSet = new Set(state.multiSelectedPaths);
-          if (newSet.has(path)) newSet.delete(path);
-          else newSet.add(path);
-          const newArr = Array.from(newSet);
-          state.setLibrary({ multiSelectedPaths: newArr });
-        } else {
-          onImageClick(path, e);
-        }
+        handleClick(e);
       }}
       onContextMenu={(e: any) => onContextMenu(e, path)}
       onDoubleClick={() => onImageDoubleClick(path)}

@@ -11,6 +11,8 @@ import {
   GroupingMode,
 } from '../components/ui/AppProperties';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
+// RapidRAW 9d3f0d1e: src/hooks/useSortedLibrary.ts. IMG_2 before IMG_10.
+import { compareFileNames, fileNameOf } from '../argentum/fileNameSort';
 
 // RapidRAW 1c2f1d64: src/hooks/useSortedLibrary.ts, adapted. A field counts only when a colon, an
 // operator or a space follows it, so a tag such as "summer" is not read as s(hutter) "ummer".
@@ -259,18 +261,13 @@ function computeGroupedLibrary(libraryState: any, settingsState: any): GroupedLi
       case 'edited':
         comparison = a.is_edited === b.is_edited ? 0 : a.is_edited ? 1 : -1;
         break;
-      default: {
-        const nameA = a.path.split(/[\\/]/).pop() || a.path;
-        const nameB = b.path.split(/[\\/]/).pop() || b.path;
-        comparison = nameA.localeCompare(nameB);
+      default:
+        comparison = compareFileNames(fileNameOf(a.path), fileNameOf(b.path));
         break;
-      }
     }
 
     if (comparison === 0 && key !== 'name') {
-      const nameA = a.path.split(/[\\/]/).pop() || a.path;
-      const nameB = b.path.split(/[\\/]/).pop() || b.path;
-      return nameA.localeCompare(nameB);
+      return compareFileNames(fileNameOf(a.path), fileNameOf(b.path));
     }
 
     return order === SortDirection.Ascending ? comparison : -comparison;

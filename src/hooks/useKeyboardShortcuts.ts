@@ -664,7 +664,9 @@ export const useKeyboardShortcuts = ({
         return;
       }
 
-      if (typingInto(document.activeElement)) return;
+      // RapidRAW 44790ff32: src/hooks/useKeyboardShortcuts.ts. Ask the key's own target: a field that
+      // blurs itself on Enter (export sizes, slider numbers) has already left document.activeElement.
+      if (typingInto(event.target)) return;
 
       for (const builtin of builtinShortcuts) {
         if (builtin.match(event, state)) {
