@@ -2457,6 +2457,8 @@ fn update_sidecars_and_thumbnails(
 // every batch threads of its own; on the shared pool, batches running at once
 // (auto-sync fires on every pause of a slider) still never decode more photos
 // at a time than before. Never call it from rayon's pool with items that wait.
+// Its work waits for the GPU turn and the processor, so whoever holds those
+// hands no work to the global pool (mods/gpu_side_pool.rs).
 fn run_batch_workers<T: Send>(items: impl Iterator<Item = T>, work: impl Fn(T) + Sync) {
     let work = &work;
     rayon::in_place_scope(|scope| {

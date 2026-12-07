@@ -12,6 +12,8 @@
 //!
 //! So on OpenGL every GPU user takes this turn first and waits here, as long as it takes, never
 //! inside wgpu. On any other backend `take` returns at once and holds nothing.
+//! Whoever holds the turn hands no work to rayon's global pool: its workers may all be waiting
+//! for the turn (mods/gpu_side_pool.rs).
 //!
 //! THE ORDER
 //!
