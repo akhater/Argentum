@@ -25,6 +25,12 @@
 //! The thread holding the turn may take it again (it re-enters), so one GPU user calling
 //! another cannot block itself.
 //!
+//! One lock comes before the turn on purpose: `export_precision`'s `ONE_AT_A_TIME`, which keeps
+//! 16-bit exports to one at a time for their memory. Its holder gives the turn back after the
+//! readback and converts the pixels with the lock still held, and no thread holding the turn
+//! ever waits for it. Taken after the turn, the next export would hold the turn, and keep the
+//! preview waiting, through the last one's conversion.
+//!
 //! Freeing GPU resources is GPU use: dropping a texture destroys it at once, on the GL context.
 //! The image cache is emptied through `clear_image_cache` for that reason, and
 //! `mods/gl_turn_scan.rs` fails any function that touches the processor or its cache before

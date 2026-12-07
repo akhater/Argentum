@@ -508,6 +508,7 @@ pub fn render_high_precision(
     base_image: &DynamicImage,
     request: RenderRequest,
 ) -> Result<DynamicImage, String> {
+    // Before the turn, the one exception to its order (mods/gl_turn.rs).
     let _serialised = ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
