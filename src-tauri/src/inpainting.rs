@@ -10,7 +10,7 @@ use crate::app_settings::load_settings;
 use crate::app_state::AppState;
 use crate::image_loader::composite_patches_on_image;
 use crate::image_processing::apply_linear_to_srgb;
-use crate::mask_generation::{AiPatchDefinition, MaskDefinition, generate_mask_bitmap};
+use crate::mask_generation::{AiPatchDefinition, MaskDefinition, SubMask, generate_mask_bitmap};
 use crate::mods::highlight_rule::{Rule, rule_for};
 use crate::mods::{clone_source, touch_up};
 use crate::resolve_warped_image_for_masks;
@@ -77,9 +77,22 @@ fn raw_patch_mask(
     patch_definition: &AiPatchDefinition,
     current_adjustments: &Value,
     state: &tauri::State<'_, AppState>,
-    (trans_w, trans_h): (u32, u32),
+    displayed_size: (u32, u32),
 ) -> Result<image::GrayImage, String> {
-    let mask_def = MaskDefinition {
+    let mask_def = patch_mask_definition(patch_definition);
+    let warped_image =
+        resolve_warped_image_for_masks(state, current_adjustments, std::slice::from_ref(&mask_def));
+    mapped_back_mask(
+        &mask_def,
+        current_adjustments,
+        open_photo_rule(state),
+        displayed_size,
+        warped_image.as_deref(),
+    )
+}
+
+fn patch_mask_definition(patch_definition: &AiPatchDefinition) -> MaskDefinition {
+    MaskDefinition {
         id: patch_definition.id.clone(),
         name: patch_definition.name.clone(),
         visible: patch_definition.visible,
@@ -87,26 +100,54 @@ fn raw_patch_mask(
         opacity: 100.0,
         adjustments: Value::Null,
         sub_masks: patch_definition.sub_masks.clone(),
-    };
+    }
+}
 
-    let warped_image =
-        resolve_warped_image_for_masks(state, current_adjustments, std::slice::from_ref(&mask_def));
-
-    let mask_bitmap = generate_mask_bitmap(
-        &mask_def,
-        trans_w,
-        trans_h,
-        1.0,
-        (0.0, 0.0),
-        warped_image.as_deref(),
-    )
-    .ok_or("Failed to generate mask bitmap for this patch")?;
+/// [`raw_patch_mask`] without the app state: drawn at the displayed size and
+/// mapped back under `rule`.
+fn mapped_back_mask(
+    mask_def: &MaskDefinition,
+    current_adjustments: &Value,
+    rule: Rule,
+    (trans_w, trans_h): (u32, u32),
+    warped_image: Option<&DynamicImage>,
+) -> Result<image::GrayImage, String> {
+    let mask_bitmap =
+        generate_mask_bitmap(mask_def, trans_w, trans_h, 1.0, (0.0, 0.0), warped_image)
+            .ok_or("Failed to generate mask bitmap for this patch")?;
 
     Ok(crate::image_processing::inverse_transform_mask(
         mask_bitmap,
         current_adjustments,
-        open_photo_rule(state),
+        rule,
     ))
+}
+
+/// Where a Clone or Heal spot sits in the photo's own pixels and where it
+/// copies from: the bounds `(min_x, max_x, min_y, max_y)` of its mapped-back
+/// `raw_mask`, and the offset from the spot to `source_point` (displayed).
+fn manual_spot_geometry(
+    sub_masks: &[SubMask],
+    raw_mask: &image::GrayImage,
+    source_point: (f64, f64),
+    (trans_w, trans_h): (u32, u32),
+    current_adjustments: &Value,
+    rule: Rule,
+) -> Result<((usize, usize, usize, usize), (i32, i32)), String> {
+    let bounds = calculate_mask_bounds(raw_mask)?;
+
+    // RapidRAW 19427777f: src-tauri/src/inpainting.rs
+    // From the strokes' centre, where the editor draws the source line, not the mapped-back mask's.
+    let anchor =
+        clone_source::stroke_anchor(sub_masks).ok_or("No brush strokes found for this spot.")?;
+    let offset = clone_source::source_offset_px(
+        anchor,
+        source_point,
+        (trans_w as f64, trans_h as f64),
+        current_adjustments,
+        rule,
+    );
+    Ok((bounds, offset))
 }
 
 fn calculate_mask_bounds(
@@ -236,19 +277,14 @@ pub async fn generate_manual_cleanup_patch(
         (trans_w, trans_h),
     )?;
 
-    let (min_x, max_x, min_y, max_y) = calculate_mask_bounds(&mask_bitmap)?;
-
-    // RapidRAW 19427777f: src-tauri/src/inpainting.rs
-    // From the strokes' centre, where the editor draws the source line, not the mapped-back mask's.
-    let anchor = clone_source::stroke_anchor(&patch_definition.sub_masks)
-        .ok_or("No brush strokes found for this spot.")?;
-    let (offset_x, offset_y) = clone_source::source_offset_px(
-        anchor,
+    let ((min_x, max_x, min_y, max_y), (offset_x, offset_y)) = manual_spot_geometry(
+        &patch_definition.sub_masks,
+        &mask_bitmap,
         source_point,
-        (trans_w as f64, trans_h as f64),
+        (trans_w, trans_h),
         &current_adjustments,
         open_photo_rule(&state),
-    );
+    )?;
 
     let min_x_u32 = min_x as u32;
     let min_y_u32 = min_y as u32;
@@ -608,4 +644,83 @@ pub async fn generate_retouch_patch(
         100,
         false,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::image_processing::inverse_transform_point;
+    use serde_json::json;
+
+    /// On a rotated photo a spot copies from where the line drawn from its
+    /// strokes' centre points, through the code the Clone and Heal command runs.
+    /// 1.6.6 measured from the centre of the mapped-back mask instead, which
+    /// lands elsewhere for any stroke that is not symmetric: this one is an L.
+    #[test]
+    fn a_rotated_spot_copies_from_where_its_stroke_centre_points() {
+        let (w, h) = (800u32, 600u32);
+        let adjustments = json!({ "rotation": 12.0 });
+        let rule = Rule::LATEST;
+        let patch: AiPatchDefinition = serde_json::from_value(json!({
+            "id": "p1", "name": "Clone", "visible": true, "invert": false, "prompt": "",
+            "subMasks": [{
+                "id": "s1", "type": "clone", "visible": true, "mode": "additive",
+                "parameters": { "lines": [{
+                    "tool": "brush", "brushSize": 30.0, "feather": 0.0,
+                    "points": [
+                        { "x": 100.0, "y": 100.0 },
+                        { "x": 500.0, "y": 100.0 },
+                        { "x": 500.0, "y": 400.0 }
+                    ]
+                }] }
+            }]
+        }))
+        .unwrap();
+        // The strokes' box runs from (100, 100) to (500, 400), as displayed.
+        let stroke_centre = (300.0, 250.0);
+        let source = (620.0, 480.0);
+
+        let raw_mask = mapped_back_mask(
+            &patch_mask_definition(&patch),
+            &adjustments,
+            rule,
+            (w, h),
+            None,
+        )
+        .unwrap();
+        let (bounds, offset) = manual_spot_geometry(
+            &patch.sub_masks,
+            &raw_mask,
+            source,
+            (w, h),
+            &adjustments,
+            rule,
+        )
+        .unwrap();
+
+        let raw = |(x, y): (f64, f64)| {
+            inverse_transform_point(x, y, w as f64, h as f64, &adjustments, rule)
+        };
+        let (raw_centre, raw_source) = (raw(stroke_centre), raw(source));
+        let from = |anchor: (f64, f64)| {
+            (
+                (raw_source.0 - anchor.0).round() as i32,
+                (raw_source.1 - anchor.1).round() as i32,
+            )
+        };
+        assert_eq!(offset, from(raw_centre));
+
+        // The test tells the two apart: from the mask's centre the source would
+        // be several pixels off the line.
+        let mask_centre = (
+            (bounds.0 + bounds.1) as f64 / 2.0,
+            (bounds.2 + bounds.3) as f64 / 2.0,
+        );
+        let old = from(mask_centre);
+        let miss = (old.0 - offset.0).abs().max((old.1 - offset.1).abs());
+        assert!(
+            miss >= 5,
+            "mask centre {mask_centre:?} vs stroke centre {raw_centre:?}: only {miss} px apart"
+        );
+    }
 }
