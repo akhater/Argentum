@@ -123,6 +123,9 @@ fn mapped_back_mask(
     ))
 }
 
+/// `(min_x, max_x, min_y, max_y)` of a mask's set pixels.
+type MaskBounds = (usize, usize, usize, usize);
+
 /// Where a Clone or Heal spot sits in the photo's own pixels and where it
 /// copies from: the bounds `(min_x, max_x, min_y, max_y)` of its mapped-back
 /// `raw_mask`, and the offset from the spot to `source_point` (displayed).
@@ -133,7 +136,7 @@ fn manual_spot_geometry(
     (trans_w, trans_h): (u32, u32),
     current_adjustments: &Value,
     rule: Rule,
-) -> Result<((usize, usize, usize, usize), (i32, i32)), String> {
+) -> Result<(MaskBounds, (i32, i32)), String> {
     let bounds = calculate_mask_bounds(raw_mask)?;
 
     // RapidRAW 19427777f: src-tauri/src/inpainting.rs
