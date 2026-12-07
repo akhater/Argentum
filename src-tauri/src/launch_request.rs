@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI32, Ordering};
 use tauri::Emitter;
 
@@ -224,6 +224,33 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
     }
 }
 
+// RapidRAW e6289a0c: src-tauri/src/launch_request.rs, adapted. A photo given by a relative path opens
+// from the folder the command was typed in: for a first launch the process's own, for a second launch
+// the one the single-instance plugin forwards. Ours also resolves an external edit's output, which a
+// running instance would otherwise write next to its own working folder. Headless export runs in the
+// caller's process, so its relative paths already resolve.
+pub fn resolve_gui_launch_paths(request: LaunchRequest, cwd: &Path) -> LaunchRequest {
+    let resolve = |path: String| {
+        if path.is_empty() || Path::new(&path).is_absolute() || !cwd.is_absolute() {
+            return path;
+        }
+        let joined = cwd.join(&path);
+        std::path::absolute(&joined)
+            .unwrap_or(joined)
+            .to_string_lossy()
+            .into_owned()
+    };
+    match request {
+        LaunchRequest::OpenFile(path) => LaunchRequest::OpenFile(resolve(path)),
+        LaunchRequest::EditSession(mut session) => {
+            session.source = resolve(session.source);
+            session.output = resolve(session.output);
+            LaunchRequest::EditSession(session)
+        }
+        other => other,
+    }
+}
+
 fn handle_file_open(app_handle: &tauri::AppHandle, path: PathBuf) {
     if let Some(path_str) = path.to_str()
         && let Err(e) = app_handle.emit("open-with-file", path_str)
@@ -256,7 +283,8 @@ pub fn emit_launch_request(app_handle: &tauri::AppHandle, request: LaunchRequest
 
 #[cfg(test)]
 mod tests {
-    use super::{LaunchRequest, parse_launch_args};
+    use super::{LaunchRequest, parse_launch_args, resolve_gui_launch_paths};
+    use std::path::{Path, PathBuf};
     fn parse(args: &[&str]) -> LaunchRequest {
         parse_launch_args(
             &args
@@ -349,5 +377,69 @@ mod tests {
         ] {
             assert!(matches!(parse(args), LaunchRequest::InvalidHeadless(_)));
         }
+    }
+
+    fn resolved(args: &[&str], cwd: &Path) -> LaunchRequest {
+        resolve_gui_launch_paths(parse(args), cwd)
+    }
+
+    #[test]
+    fn a_relative_photo_opens_from_the_callers_folder() {
+        let cwd = std::env::temp_dir().join("argentum-launch");
+        let LaunchRequest::OpenFile(path) = resolved(&["photos/IMG_2.CR3"], &cwd) else {
+            panic!("expected an open request");
+        };
+        assert_eq!(PathBuf::from(path), cwd.join("photos").join("IMG_2.CR3"));
+    }
+
+    #[test]
+    fn dot_segments_are_dropped_and_an_absolute_photo_is_kept() {
+        let cwd = std::env::temp_dir().join("argentum-launch");
+        let LaunchRequest::OpenFile(path) = resolved(&["./IMG_2.CR3"], &cwd) else {
+            panic!("expected an open request");
+        };
+        assert_eq!(PathBuf::from(path), cwd.join("IMG_2.CR3"));
+
+        let absolute = std::env::temp_dir().join("elsewhere").join("IMG_10.CR3");
+        let absolute = absolute.to_string_lossy().into_owned();
+        let LaunchRequest::OpenFile(path) = resolved(&[&absolute], &cwd) else {
+            panic!("expected an open request");
+        };
+        assert_eq!(path, absolute);
+    }
+
+    #[test]
+    fn an_external_edit_resolves_its_source_and_output() {
+        let cwd = std::env::temp_dir().join("argentum-launch");
+        let LaunchRequest::EditSession(session) =
+            resolved(&["--edit", "in.cr3", "--output", "out/in.jpg"], &cwd)
+        else {
+            panic!("expected an edit session");
+        };
+        assert_eq!(PathBuf::from(session.source), cwd.join("in.cr3"));
+        assert_eq!(
+            PathBuf::from(session.output),
+            cwd.join("out").join("in.jpg")
+        );
+        assert_eq!(session.format, "jpg");
+    }
+
+    #[test]
+    fn without_a_known_folder_or_for_a_headless_export_nothing_changes() {
+        let LaunchRequest::OpenFile(path) = resolved(&["IMG_2.CR3"], Path::new("")) else {
+            panic!("expected an open request");
+        };
+        assert_eq!(path, "IMG_2.CR3");
+
+        let cwd = std::env::temp_dir();
+        let LaunchRequest::HeadlessExport(session) =
+            resolved(&["export", "photo.cr3", "--output", "out"], &cwd)
+        else {
+            panic!("expected a headless export");
+        };
+        assert_eq!(
+            (session.source.as_str(), session.output.as_str()),
+            ("photo.cr3", "out")
+        );
     }
 }

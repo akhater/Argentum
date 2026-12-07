@@ -787,12 +787,20 @@ pub struct TransformParams {
     pub crop_offset: (f32, f32),
 }
 
+// RapidRAW b6365892b: src-tauri/src/mask_generation.rs (`transform_full_mask`), adapted. Each output
+// pixel still takes the nearest source pixel; at a preview scale below 1, where one output pixel covers
+// several source pixels, the pixels on an edge average a grid of samples over their footprint, so AI
+// masks no longer look jagged in the preview. At scale 1 and above (export) the result is unchanged.
+// Their `clamp_edges` variant is for depth effects, which Argentum does not have.
 fn generate_ai_bitmap_from_full_mask(
     full_mask_image: &GrayImage,
     tf: &TransformParams,
 ) -> GrayImage {
     let (full_mask_w, full_mask_h) = full_mask_image.dimensions();
     let mut final_mask = GrayImage::new(tf.width, tf.height);
+    if full_mask_w == 0 || full_mask_h == 0 {
+        return final_mask;
+    }
 
     let angle_rad = tf.rotation.to_radians();
     let cos_a = angle_rad.cos();
@@ -809,50 +817,97 @@ fn generate_ai_bitmap_from_full_mask(
     let center_x = scaled_coarse_rotated_w / 2.0;
     let center_y = scaled_coarse_rotated_h / 2.0;
 
-    for y_out in 0..tf.height {
-        for x_out in 0..tf.width {
-            let x_uncrop = x_out as f32 + tf.crop_offset.0;
-            let y_uncrop = y_out as f32 + tf.crop_offset.1;
+    let to_source = |x_out: f32, y_out: f32| {
+        let x_uncrop = x_out + tf.crop_offset.0;
+        let y_uncrop = y_out + tf.crop_offset.1;
 
-            let x_centered = x_uncrop - center_x;
-            let y_centered = y_uncrop - center_y;
+        let x_centered = x_uncrop - center_x;
+        let y_centered = y_uncrop - center_y;
 
-            let x_unrotated = x_centered * cos_a + y_centered * sin_a + center_x;
-            let y_unrotated = -x_centered * sin_a + y_centered * cos_a + center_y;
+        let x_unrotated = x_centered * cos_a + y_centered * sin_a + center_x;
+        let y_unrotated = -x_centered * sin_a + y_centered * cos_a + center_y;
 
-            let x_unflipped = if tf.flip_horizontal {
-                scaled_coarse_rotated_w - x_unrotated
-            } else {
-                x_unrotated
-            };
-            let y_unflipped = if tf.flip_vertical {
-                scaled_coarse_rotated_h - y_unrotated
-            } else {
-                y_unrotated
-            };
+        let x_unflipped = if tf.flip_horizontal {
+            scaled_coarse_rotated_w - x_unrotated
+        } else {
+            x_unrotated
+        };
+        let y_unflipped = if tf.flip_vertical {
+            scaled_coarse_rotated_h - y_unrotated
+        } else {
+            y_unrotated
+        };
 
-            let (x_unrotated_coarse, y_unrotated_coarse) = match tf.orientation_steps {
-                0 => (x_unflipped, y_unflipped),
-                1 => (y_unflipped, scaled_coarse_rotated_w - x_unflipped),
-                2 => (
-                    scaled_coarse_rotated_w - x_unflipped,
-                    scaled_coarse_rotated_h - y_unflipped,
-                ),
-                3 => (scaled_coarse_rotated_h - y_unflipped, x_unflipped),
-                _ => (x_unflipped, y_unflipped),
-            };
+        let (x_unrotated_coarse, y_unrotated_coarse) = match tf.orientation_steps {
+            0 => (x_unflipped, y_unflipped),
+            1 => (y_unflipped, scaled_coarse_rotated_w - x_unflipped),
+            2 => (
+                scaled_coarse_rotated_w - x_unflipped,
+                scaled_coarse_rotated_h - y_unflipped,
+            ),
+            3 => (scaled_coarse_rotated_h - y_unflipped, x_unflipped),
+            _ => (x_unflipped, y_unflipped),
+        };
 
-            let x_src = x_unrotated_coarse / tf.scale;
-            let y_src = y_unrotated_coarse / tf.scale;
+        (x_unrotated_coarse / tf.scale, y_unrotated_coarse / tf.scale)
+    };
 
-            if x_src >= 0.0
-                && x_src < full_mask_w as f32
-                && y_src >= 0.0
-                && y_src < full_mask_h as f32
-            {
-                let pixel = full_mask_image.get_pixel(x_src as u32, y_src as u32);
-                final_mask.put_pixel(x_out, y_out, *pixel);
-            }
+    let raw = full_mask_image.as_raw();
+    let sample = |(x_src, y_src): (f32, f32)| -> u32 {
+        if x_src >= 0.0 && x_src < full_mask_w as f32 && y_src >= 0.0 && y_src < full_mask_h as f32
+        {
+            let x = (x_src as usize).min(full_mask_w as usize - 1);
+            let y = (y_src as usize).min(full_mask_h as usize - 1);
+            raw[y * full_mask_w as usize + x] as u32
+        } else {
+            0
+        }
+    };
+
+    for (x_out, y_out, pixel) in final_mask.enumerate_pixels_mut() {
+        pixel[0] = sample(to_source(x_out as f32, y_out as f32)) as u8;
+    }
+
+    let taps = (tf.scale.recip() - 1.0e-3).ceil().max(1.0) as u32;
+    if taps == 1 {
+        return final_mask;
+    }
+
+    let origin = to_source(0.0, 0.0);
+    let step_x = to_source(1.0, 0.0);
+    let step_y = to_source(0.0, 1.0);
+    let (step_x, step_y) = (
+        (step_x.0 - origin.0, step_x.1 - origin.1),
+        (step_y.0 - origin.0, step_y.1 - origin.1),
+    );
+    let offsets: Vec<(f32, f32)> = (0..taps * taps)
+        .map(|k| {
+            let u = ((k % taps) as f32 + 0.5) / taps as f32;
+            let v = ((k / taps) as f32 + 0.5) / taps as f32;
+            (u * step_x.0 + v * step_y.0, u * step_x.1 + v * step_y.1)
+        })
+        .collect();
+    let count = taps * taps;
+
+    let nearest = final_mask.clone();
+    let (width, height) = (tf.width as usize, tf.height as usize);
+    let near = nearest.as_raw();
+    let at = |nx: usize, ny: usize| near[ny * width + nx];
+    for (x_out, y_out, pixel) in final_mask.enumerate_pixels_mut() {
+        let (x, y) = (x_out as usize, y_out as usize);
+        let v = pixel[0];
+        let edge = (v != 0 && v != 255)
+            || (x > 0 && at(x - 1, y) != v)
+            || (x + 1 < width && at(x + 1, y) != v)
+            || (y > 0 && at(x, y - 1) != v)
+            || (y + 1 < height && at(x, y + 1) != v);
+        if edge {
+            let corner = to_source(x as f32, y as f32);
+            let sum: u32 = offsets
+                .iter()
+                .map(|&(dx, dy)| sample((corner.0 + dx, corner.1 + dy)))
+                .sum();
+            pixel[0] = ((sum + count / 2) / count) as u8;
         }
     }
 
@@ -1537,4 +1592,92 @@ pub fn get_cached_or_generate_mask(
             warped_image.as_deref(),
         )
     })
+}
+
+#[cfg(test)]
+mod preview_mask_edge_tests {
+    use super::{TransformParams, generate_ai_bitmap_from_full_mask};
+    use image::{GrayImage, Luma};
+
+    fn placement(width: u32, height: u32, scale: f32) -> TransformParams {
+        TransformParams {
+            rotation: 0.0,
+            flip_horizontal: false,
+            flip_vertical: false,
+            orientation_steps: 0,
+            width,
+            height,
+            scale,
+            crop_offset: (0.0, 0.0),
+        }
+    }
+
+    /// A white disc on black, hard-edged: what an AI subject mask looks like.
+    fn disc(size: u32) -> GrayImage {
+        let c = size as f32 / 2.0;
+        GrayImage::from_fn(size, size, |x, y| {
+            let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
+            Luma([if d < size as f32 * 0.3 { 255 } else { 0 }])
+        })
+    }
+
+    /// The nearest source pixel for each output pixel, as before the port.
+    fn nearest(mask: &GrayImage, tf: &TransformParams) -> GrayImage {
+        GrayImage::from_fn(tf.width, tf.height, |x, y| {
+            *mask.get_pixel(
+                ((x as f32 / tf.scale) as u32).min(mask.width() - 1),
+                ((y as f32 / tf.scale) as u32).min(mask.height() - 1),
+            )
+        })
+    }
+
+    #[test]
+    fn at_full_size_and_above_nothing_changes() {
+        let mask = disc(64);
+        for (size, scale) in [(64, 1.0), (128, 2.0)] {
+            let tf = placement(size, size, scale);
+            assert_eq!(
+                generate_ai_bitmap_from_full_mask(&mask, &tf),
+                nearest(&mask, &tf)
+            );
+        }
+    }
+
+    #[test]
+    fn a_preview_edge_is_the_share_of_the_pixel_inside_the_mask() {
+        let mask = disc(256);
+        let tf = placement(64, 64, 0.25);
+        let out = generate_ai_bitmap_from_full_mask(&mask, &tf);
+        let before = nearest(&mask, &tf);
+        let (mut error_now, mut error_before, mut softened) = (0i64, 0i64, 0);
+        for (x, y, p) in out.enumerate_pixels() {
+            let mut inside = 0u32;
+            for dy in 0..4 {
+                for dx in 0..4 {
+                    inside += mask.get_pixel(x * 4 + dx, y * 4 + dy)[0] as u32;
+                }
+            }
+            let coverage = ((inside + 8) / 16) as i64;
+            if p[0] != before.get_pixel(x, y)[0] {
+                // A softened pixel averages a 4 x 4 grid over its own footprint: the box average.
+                assert!((p[0] as i64 - coverage).abs() <= 1, "pixel {x},{y}");
+                softened += 1;
+            }
+            error_now += (p[0] as i64 - coverage).abs();
+            error_before += (before.get_pixel(x, y)[0] as i64 - coverage).abs();
+        }
+        assert!(softened > 20, "only {softened} edge pixels softened");
+        assert!(
+            error_now * 3 < error_before,
+            "error against the box average: {error_now} now, {error_before} nearest-only"
+        );
+    }
+
+    #[test]
+    fn inside_and_outside_stay_solid() {
+        let mask = disc(256);
+        let out = generate_ai_bitmap_from_full_mask(&mask, &placement(64, 64, 0.25));
+        assert_eq!(out.get_pixel(32, 32)[0], 255);
+        assert_eq!(out.get_pixel(1, 1)[0], 0);
+    }
 }
