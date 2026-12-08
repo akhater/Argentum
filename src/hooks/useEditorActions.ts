@@ -346,7 +346,8 @@ export function useEditorActions() {
 
       batchPaths.forEach((p) => globalImageCache.delete(p));
 
-      invoke('apply_auto_lens_correction_to_paths', { paths: batchPaths })
+      savedFirst(batchPaths)
+        .then(() => invoke('apply_auto_lens_correction_to_paths', { paths: batchPaths }))
         .then(() => reloadAdjustmentsForPaths(batchPaths))
         .catch((err) => toast.error(`Failed to apply auto lens correction: ${errorReason(err)}`));
     },
@@ -363,7 +364,8 @@ export function useEditorActions() {
       }
       if (batchPaths.length === 0) return;
       batchPaths.forEach((p) => globalImageCache.delete(p));
-      invoke(Invokes.ApplyAutoStraightenToPaths, { paths: batchPaths })
+      savedFirst(batchPaths)
+        .then(() => invoke(Invokes.ApplyAutoStraightenToPaths, { paths: batchPaths }))
         .then(() => reloadAdjustmentsForPaths(batchPaths))
         .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: errorReason(err) })));
     },

@@ -7,6 +7,7 @@ import { useAgTranslation } from './locales';
 import { useProcessStore } from '../store/useProcessStore';
 import { AG_EVENTS, type PreviewPayload } from './ag.generated';
 import { useModalGate } from './modalGate';
+import { savedFirst } from './savesInFlight';
 
 interface ProgressPayload {
   completed: number;
@@ -215,6 +216,7 @@ export default function SuperResolutionModal({
     setProgress(agT('superResolutionBatching'));
     setProgressPercent(null);
     try {
+      await savedFirst(paths);
       await ag('batch_super_resolution', { paths, scale, restore: restoreArg });
       await onLibraryRefresh();
       close();

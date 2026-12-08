@@ -21,6 +21,7 @@ import { VIRTUAL_COPY, isVirtualCopyPath, physicalPathOf } from '../argentum/pat
 import { askPermanentDelete, cannotRecycle } from '../argentum/permanentDelete';
 import { unlessRunning } from '../argentum/singleRun';
 import { errorReason } from '../utils/errors';
+import { savesWritten } from '../argentum/pendingSave';
 
 export function useFileOperations(
   refreshImageList: () => Promise<void>,
@@ -93,6 +94,7 @@ export function useFileOperations(
 
       try {
         const command = options.includeAssociated ? 'delete_files_with_associated' : 'delete_files_from_disk';
+        await savesWritten(); // Argentum: argentum/pendingSave.ts, as before each command below
         const outcome = await invoke(command, { paths: pathsToDelete });
         if (cannotRecycle(outcome)) {
           // The bin took some or none: nothing else was deleted. The selection stays
@@ -211,6 +213,7 @@ export function useFileOperations(
           const oldPath = folderActionTarget;
           const trimmedNewName = newName.trim();
 
+          await savesWritten();
           await invoke(Invokes.RenameFolder, { path: oldPath, newName: trimmedNewName });
 
           const parentDir = getParentDir(oldPath);
@@ -270,6 +273,7 @@ export function useFileOperations(
 
       if (renameTargetPaths.length > 0 && nameTemplate) {
         try {
+          await savesWritten();
           const newPaths: Array<string> = await invoke(Invokes.RenameFiles, {
             nameTemplate,
             paths: renameTargetPaths,
@@ -322,6 +326,7 @@ export function useFileOperations(
       if (copiedFilePaths.length === 0 || !currentFolderPath) return;
 
       try {
+        await savesWritten();
         if (mode === 'copy') {
           await invoke(Invokes.CopyFiles, { sourcePaths: copiedFilePaths, destinationFolder: currentFolderPath });
         } else {

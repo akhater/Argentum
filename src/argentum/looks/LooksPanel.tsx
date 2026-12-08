@@ -100,6 +100,7 @@ import { findMasksAgain } from '../selection/findAgain';
 import { type Light, MIN_PICKS, SHOWN, type Suggested, type Suggestion, useSuggested } from './suggestions';
 import { loggedReason } from '../../utils/errors';
 import { latestAsks, type LutSwatch, lutSwatchesAfterReload, withLutSwatches } from './lutSwatches';
+import { inSaveOrder, savedFirst } from '../savesInFlight';
 
 type Kind = 'preset' | 'lut' | 'camera';
 type Chip = 'all' | 'favourites' | 'presets' | 'luts';
@@ -543,6 +544,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         changes = preset;
         onto = (was) => lookOnto(was, preset);
       } else return;
+      await savedFirst(paths); // argentum/savesInFlight.ts: read, and kept for Undo, as saved
       const before = await Promise.all(
         paths.map(async (path) => {
           const meta = await invoke<{ adjustments?: Partial<Adjustments> | null }>('load_metadata', { path }).catch(
@@ -568,7 +570,11 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         if (group) group.paths.push(path);
         else same.set(key, { paths: [path], adjustments: own });
       }
-      await Promise.all([...same.values()].map((group) => invoke(Invokes.ApplyAdjustmentsToPaths, group)));
+      await Promise.all(
+        [...same.values()].map((group) =>
+          inSaveOrder(group.paths, () => invoke(Invokes.ApplyAdjustmentsToPaths, group)),
+        ),
+      );
       // Its AI masks find each photo's own subject, sky, words or faces.
       void findMasksAgain(paths, asks, setAdjustments);
       // A preset kept with Auto white balance: each photo measured for its own light.
@@ -581,7 +587,9 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
       const undo = async () => {
         for (const { path, values } of before) {
           globalImageCache.delete(path);
-          await invoke(Invokes.ApplyAdjustmentsToPaths, { paths: [path], adjustments: values });
+          await inSaveOrder([path], () =>
+            invoke(Invokes.ApplyAdjustmentsToPaths, { paths: [path], adjustments: values }),
+          );
         }
         toast.info(t('looksUndone'));
       };

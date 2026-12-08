@@ -5,6 +5,7 @@
 import { useEditorStore } from '../store/useEditorStore';
 import { debouncedSave } from '../hooks/useEditorActions';
 import type { Adjustments } from '../utils/adjustments';
+import { savesSettled } from './savesInFlight';
 
 /** What the timer last queued: the photo and the edit it was queued for. */
 export interface QueuedEdit {
@@ -30,4 +31,14 @@ export function flushPendingSave(queued: { current: QueuedEdit | null }): void {
     queued.current = { path: selectedImage.path, adjustments };
   }
   debouncedSave.flush();
+}
+
+/**
+ * Writes what is queued and waits for every save in flight. Await it before a command that copies,
+ * moves or deletes a photo's files, its virtual copies' included: a save landing afterwards would
+ * write a sidecar back where the photo no longer is.
+ */
+export function savesWritten(): Promise<void> {
+  debouncedSave.flush();
+  return savesSettled();
 }

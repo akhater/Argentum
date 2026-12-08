@@ -65,6 +65,8 @@ import { canUndo as canUndoNow } from '../argentum/historyOnRelease';
 import { isShownWithin } from '../argentum/fileOps';
 import { askPermanentDelete, cannotRecycle } from '../argentum/permanentDelete';
 import { errorReason } from '../utils/errors';
+import { savedFirst } from '../argentum/savesInFlight';
+import { savesWritten } from '../argentum/pendingSave';
 
 export interface UseAppContextMenusProps {
   handleImageSelect: (path: string) => void;
@@ -439,6 +441,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
 
       const handleCreateVirtualCopy = async (sourcePath: string) => {
         try {
+          await savedFirst([sourcePath]); // Argentum: argentum/savesInFlight.ts
           await invoke(Invokes.CreateVirtualCopy, { sourceVirtualPath: sourcePath });
           await props.refreshImageList();
         } catch (err) {
@@ -455,7 +458,8 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
         if (batchPaths.length === 0) return;
         batchPaths.forEach((p) => globalImageCache.delete(p));
 
-        invoke(Invokes.ApplyAutoAdjustmentsToPaths, { paths: batchPaths })
+        savedFirst(batchPaths)
+          .then(() => invoke(Invokes.ApplyAutoAdjustmentsToPaths, { paths: batchPaths }))
           .then(() => reloadAdjustmentsForPaths(batchPaths))
           .catch((err) => {
             console.error('Failed to apply auto adjustments to paths:', err);
@@ -625,6 +629,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
               disabled: !isSingleSelection,
               onClick: async () => {
                 try {
+                  await savedFirst([finalSelection[0]]);
                   await invoke(Invokes.DuplicateFile, { path: finalSelection[0] });
                   await props.refreshImageList();
                 } catch (err) {
@@ -867,6 +872,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
               label: copyPastedLabel,
               onClick: async () => {
                 try {
+                  await savesWritten();
                   await invoke(Invokes.CopyFiles, { sourcePaths: copiedFilePaths, destinationFolder: targetPath });
                   if (targetPath === currentFolderPath) props.handleLibraryRefresh();
                 } catch (err) {
@@ -878,6 +884,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
               label: movePastedLabel,
               onClick: async () => {
                 try {
+                  await savesWritten();
                   await invoke(Invokes.MoveFiles, { sourcePaths: copiedFilePaths, destinationFolder: targetPath });
                   setProcess({ copiedFilePaths: [] });
                   setLibrary({ multiSelectedPaths: [] });
@@ -945,6 +952,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
                   props.refreshAllFolderTrees();
                 };
                 try {
+                  await savesWritten();
                   const outcome = await invoke(Invokes.DeleteFolder, { path: targetPath });
                   if (cannotRecycle(outcome)) {
                     askPermanentDelete(t, outcome, [targetPath], afterDelete, failed);
@@ -985,6 +993,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
             label: copyPastedLabel,
             onClick: async () => {
               try {
+                await savesWritten();
                 await invoke(Invokes.CopyFiles, {
                   sourcePaths: copiedFilePaths,
                   destinationFolder: currentFolderPath,
@@ -999,6 +1008,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
             label: movePastedLabel,
             onClick: async () => {
               try {
+                await savesWritten();
                 await invoke(Invokes.MoveFiles, {
                   sourcePaths: copiedFilePaths,
                   destinationFolder: currentFolderPath,
