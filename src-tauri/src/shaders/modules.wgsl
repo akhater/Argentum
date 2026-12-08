@@ -181,6 +181,10 @@ struct AgLocalTone {
     drag: u32,               // read by mods/local_tone.rs, not here
     fit_v0_11: u32,          // read by mods/local_tone.rs, not here
     dehaze: u32,             // 1: Dehaze by the rule (mods/dehaze.rs), its haze at AG_DH_AT
+    blacks: u32,             // 1: negative Blacks by the rule (mods/blacks.rs), its gains at AG_BK_AT
+    _pad0: u32,
+    _pad1: u32,
+    _pad2: u32,
 }
 
 /// The photo's map and curves, as rm_local_tone.rs `layout` lays them out.
@@ -288,12 +292,15 @@ fn rm_local_tone_log_gain(coord: vec2<f32>, size: vec2<f32>, lum: f32, s: f32, h
 }
 
 /// Local tone stage: Shadows and Highlights by the rule, for a render whose
-/// `on` is 1, then Dehaze by the rule, for one whose `dehaze` is 1, in the order
-/// of RAWmakase's scene stage. Their Shadows and Highlights (a mask's added in)
+/// `on` is 1, then Dehaze by the rule, for one whose `dehaze` is 1, then
+/// negative Blacks by the rule, for one whose `blacks` is 1, in the order of
+/// RAWmakase's scene stage. Their Shadows and Highlights (a mask's added in)
 /// are taken from `shadows` and `highlights`, which it leaves at 0 for their
 /// functions; their Dehaze was taken before their apply_dehaze (`ag_take_dehaze`)
 /// and arrives as `dehaze` (-1 to 1). `exposure` is the pixel's Exposure in stops
-/// (a mask's added in), which the photo's airlight follows.
+/// (a mask's added in), which the photo's airlight follows. A negative Blacks was
+/// taken from their apply_tonal_adjustments (`ag_take_blacks`) and arrives as
+/// `blacks` (-1 to 0).
 fn ag_stage_local_tone(
     color: vec3<f32>,
     coord: vec2<u32>,
@@ -301,6 +308,7 @@ fn ag_stage_local_tone(
     highlights: ptr<function, f32>,
     exposure: f32,
     dehaze: f32,
+    blacks: f32,
 ) -> vec3<f32> {
     var c = color;
     var log_gain = 0.0;
@@ -320,6 +328,10 @@ fn ag_stage_local_tone(
     // DirectX 12's WARP.
     if (dehaze != 0.0 && ag_local_tone[AG_DH_AT] >= 1.0) {
         c = rm_dehaze(c, vec2<f32>(coord), size, dehaze, exp2(exposure + log_gain));
+    }
+    // Gains handed over: their Blacks 0 row is 1, not the buffer's 0.
+    if (blacks < 0.0 && ag_local_tone[AG_BK_AT + AG_BK_ZERO_AT] == 1.0) {
+        c = rm_blacks(c, blacks);
     }
     return c;
 }
@@ -496,6 +508,80 @@ fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f3
     return AG_PROPHOTO_TO_SRGB * out;
 }
 
+
+// ============================================================================
+// Negative Blacks by Camera Raw's response (mods/blacks.rs), in the local tone
+// stage, after Dehaze.
+//
+// For edits made since it (highlight_rule::Rule::blacks_by_rule): a gain per
+// channel in linear ProPhoto, read from the photo's gains (rm_blacks.rs
+// `Blacks::gpu_data`, at AG_BK_AT in `ag_local_tone`): a row of samples over
+// log2 values -16 to 0 for each Blacks from -1 to 0 in eighths. Values at or
+// above 1 keep theirs. Their apply_tonal_adjustments gets a negative Blacks at 0
+// (`ag_take_blacks`); a positive one stays theirs.
+//
+// The engine's rm_blacks.rs `Blacks::at` is its CPU twin
+// (tests/parity_rm_blacks.rs holds them together). The response is RAWmakase
+// v0.12.1's tables (dadf8d0b, MIT), `scene_tone/blacks.bin` and
+// `default_black.bin`, laid out per photo on the CPU.
+// ============================================================================
+
+/// Where the Blacks gains start in `ag_local_tone`: after the haze's most
+/// (rm_haze.rs `layout::LEN`), laid out as rm_blacks.rs `layout`.
+const AG_BK_AT = 1573292u;
+const AG_BK_SAMPLES = 129u;
+const AG_BK_FIRST = -16.0;
+const AG_BK_STEP = 0.125;
+/// The first gain of the Blacks 0 row, always 1.
+const AG_BK_ZERO_AT = 1032u;
+/// Their t_blacks is the slider over SCALES' 40; the rule takes it over 100.
+const AG_BK_SLIDER = 0.4;
+
+/// Takes a negative Blacks (a mask's added in) from their apply_tonal_adjustments
+/// for a render that takes it by the rule, leaving it at 0 for them; returns it
+/// over 100 (-1 to 0), or 0. A positive Blacks stays theirs.
+fn ag_take_blacks(blacks: ptr<function, f32>) -> f32 {
+    var s = 0.0;
+    if (adjustments.global.ag_local_tone.blacks != 0u && *blacks < 0.0) {
+        s = max(*blacks * AG_BK_SLIDER, -1.0);
+        *blacks = 0.0;
+    }
+    return s;
+}
+
+/// The gain of row `r` at sample `k` and `t` of the way to the next.
+fn rm_blacks_sample(r: u32, k: u32, t: f32) -> f32 {
+    let at = AG_BK_AT + r * AG_BK_SAMPLES + k;
+    return ag_local_tone[at] * (1.0 - t) + ag_local_tone[at + 1u] * t;
+}
+
+/// `Blacks::at`: Blacks `s` (-1 to 0) on `color` (linear sRGB, taken to
+/// ProPhoto and back). One exit, no branch around a read (WARP, engine README).
+fn rm_blacks(color: vec3<f32>, s: f32) -> vec3<f32> {
+    let pro = AG_SRGB_TO_PROPHOTO * color;
+    let fs = clamp((s + 1.0) * 8.0, 0.0, 8.0);
+    let r = min(u32(fs), 7u);
+    let ts = fs - f32(r);
+    let fy = clamp(
+        (log2(max(pro, vec3<f32>(1e-30))) - AG_BK_FIRST) / AG_BK_STEP,
+        vec3<f32>(0.0),
+        vec3<f32>(f32(AG_BK_SAMPLES - 1u)),
+    );
+    let k = min(vec3<u32>(fy), vec3<u32>(AG_BK_SAMPLES - 2u));
+    let ty = fy - vec3<f32>(k);
+    let lo = vec3<f32>(
+        rm_blacks_sample(r, k.x, ty.x),
+        rm_blacks_sample(r, k.y, ty.y),
+        rm_blacks_sample(r, k.z, ty.z),
+    );
+    let hi = vec3<f32>(
+        rm_blacks_sample(r + 1u, k.x, ty.x),
+        rm_blacks_sample(r + 1u, k.y, ty.y),
+        rm_blacks_sample(r + 1u, k.z, ty.z),
+    );
+    let gain = select(lo * (1.0 - ts) + hi * ts, vec3<f32>(1.0), pro >= vec3<f32>(1.0));
+    return AG_PROPHOTO_TO_SRGB * (pro * gain);
+}
 
 // ============================================================================
 // THE COLOUR ANCHOR

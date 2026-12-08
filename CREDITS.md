@@ -268,6 +268,14 @@ removed or added per pixel with tables fitted to Camera Raw 18.7, ported with it
 tests into `src-tauri/engine/src/rm_haze.rs`. Edits saved before keep Argentum's
 earlier Dehaze.
 
+**Negative Blacks** in new edits follows RAWmakase's measurement of Camera Raw 18.7
+(v0.12.1 @ `dadf8d0b`; `crates/rawmakase-engine/src/develop/scene_tone/blacks.bin`
+and `default_black.bin`, copied byte for byte into `src-tauri/engine/src/rm_blacks/`,
+with the layout and interpolation of `scene_tone/global.rs` and the photo's black and
+dark keys of `measures.rs` and `pipeline/tone.rs`): a black point that follows the
+photo's darkest level, applied as a gain per channel in `src-tauri/engine/src/rm_blacks.rs`.
+Edits saved before keep Argentum's earlier Blacks, and positive Blacks is unchanged.
+
 **The names Adobe profiles some cameras under** - the Lumix G97 and its twins as
 the DC-G99, the E-M10 Mark III S as the Mark III, and a few more - are RAWmakase's
 (`data/adobe-camera-names.toml`), each checked by its contributors against what

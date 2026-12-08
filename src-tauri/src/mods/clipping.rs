@@ -283,7 +283,9 @@ mod gpu {
         let patches = [
             [0.0, 0.0, 0.0],
             [0.004, 0.004, 0.004],
-            [0.18, 0.18, 0.18],
+            // Above the black point Blacks -100 sets at Exposure -2 on a photo with
+            // a true black in it (mods/blacks.rs), which clears mid-grey there.
+            [0.5, 0.5, 0.5],
             [0.6, 0.6, 0.6],
         ];
         for look in [Look::BuiltIn, Look::Imported] {
@@ -307,6 +309,40 @@ mod gpu {
                         "{look:?}: patch {i} lit though nothing crushed it: {b:?}"
                     );
                 }
+            }
+        }
+    }
+
+    /// Blacks −100 by the blacks rule (mods/blacks.rs) clears the deep shadows to
+    /// black on screen, where RapidRAW's curve barely moved them, and the held
+    /// black point view shows what it cleared and nothing else.
+    #[test]
+    #[ignore = "needs a GPU; run with --ignored"]
+    fn gpu_the_black_point_view_shows_what_blacks_clears() {
+        let ctx = device().expect("no wgpu adapter");
+        let patches = [
+            [0.003, 0.003, 0.003],
+            [0.012, 0.012, 0.012],
+            [0.18, 0.18, 0.18],
+            [0.6, 0.6, 0.6],
+        ];
+        let js = json!({
+            "rawToneRendering": "default",
+            "agSharpen": { "capture": false, "amount": 0 },
+            "blacks": -100.0,
+        });
+        let screen = render(&ctx, &patches, &js, OFF, None);
+        let black = render(&ctx, &patches, &js, BLACK_POINT, None);
+        for (i, (s, b)) in screen.iter().zip(&black).enumerate() {
+            if i < 2 {
+                assert!(
+                    s.iter().all(|&c| c < 0.002),
+                    "patch {i} not cleared on screen: {s:?}"
+                );
+                assert!(same(*b, LIT_BLACK), "patch {i}, cleared, not lit: {b:?}");
+            } else {
+                assert!(s.iter().all(|&c| c > 0.05), "patch {i} cleared: {s:?}");
+                assert!(same(*b, LIT_WHITE), "patch {i} lit though kept: {b:?}");
             }
         }
     }

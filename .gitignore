@@ -32,6 +32,8 @@ build/
 *.bin
 # Not a model: the Fuji-ish looks' tables (scripts/rawmakase-film-looks.mjs).
 !src-tauri/engine/src/rm_film_looks.bin
+# Not models: Camera Raw's Blacks tables, copied from RAWmakase (rm_blacks.rs).
+!src-tauri/engine/src/rm_blacks/*.bin
 ai-models/
 
 # ── Local runtime data ───────────────────────────────────────────────────

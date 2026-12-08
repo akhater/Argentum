@@ -20,6 +20,7 @@ pub mod atomic_write;
 pub mod auto_wb;
 pub mod auto_wb_photo;
 pub mod black_white;
+pub mod blacks;
 // build.rs includes it; here only so its tests run.
 #[cfg(test)]
 #[allow(dead_code)]

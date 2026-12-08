@@ -2328,6 +2328,34 @@ pub(crate) mod tests {
                     "{name} {w}x{h}: dehaze first {dehaze_first:.0} ms, tick {dehaze_tick:.0} ms"
                 );
 
+                // Theirs with negative Blacks by Camera Raw's response (blacks.rs):
+                // a tick that measures the photo's keys from its picture, and a
+                // Blacks tick that finds them kept.
+                let blackened = |picture: u64, amount: f32| {
+                    let mut adjustments = adjustments();
+                    adjustments.global.blacks = amount;
+                    adjustments.global.ag_local_tone.blacks = 1;
+                    let mut request = crate::gpu_processing::RenderRequest {
+                        adjustments,
+                        mask_bitmaps: &[],
+                        lut: None,
+                        roi: None,
+                    };
+                    let started = Instant::now();
+                    processor.hand_local_tone(&base, Some(picture), &mut request);
+                    assert_eq!(request.adjustments.global.ag_local_tone.blacks, 1);
+                    processor
+                        .run(&input, &gf, &dehaze, w, h, request, true)
+                        .expect("renders");
+                    gpu_ms(&ctx, started)
+                };
+                photo += 1;
+                let blacks_first = blackened(photo, -1.0);
+                let blacks_tick = blackened(photo, -1.25);
+                eprintln!(
+                    "{name} {w}x{h}: blacks first {blacks_first:.0} ms, tick {blacks_tick:.0} ms"
+                );
+
                 let params = adjustments().global.ag_sharpen;
                 photo += 1;
                 let started = Instant::now();

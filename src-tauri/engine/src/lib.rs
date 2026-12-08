@@ -26,6 +26,7 @@ pub mod pipeline;
 mod pixels;
 pub mod registry;
 pub mod rm_black_white;
+pub mod rm_blacks;
 pub mod rm_camera_look;
 pub mod rm_color_grade;
 pub mod rm_film_looks;
