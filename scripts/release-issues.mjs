@@ -16,6 +16,8 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
+import { REPO } from './release-downloads.mjs';
+
 export const LABEL = 'fixed: next release';
 const LABEL_COLOR = '0e8a16';
 const LABEL_DESCRIPTION = 'Fixed on main; closes when a release includes it';
@@ -51,9 +53,9 @@ export function releasedComment(tag, repo) {
 }
 
 const gh = (args) => execFileSync('gh', args, { encoding: 'utf8' });
-const graphql = (query, fields) =>
+const graphql = (query, fields, run = gh) =>
   JSON.parse(
-    gh(['api', 'graphql', '-f', `query=${query}`, ...Object.entries(fields).flatMap(([k, v]) => ['-F', `${k}=${v}`])]),
+    run(['api', 'graphql', '-f', `query=${query}`, ...Object.entries(fields).flatMap(([k, v]) => ['-F', `${k}=${v}`])]),
   ).data.repository;
 
 function ensureLabel(repo) {
@@ -82,27 +84,37 @@ async function merged(repo, prNumber) {
   }
 }
 
-function released(repo, tag) {
+/** `run` is gh, or a stand-in for it in the tests. */
+export function released(repo, tag, run = gh) {
   const [owner, name] = repo.split('/');
-  const release = JSON.parse(gh(['release', 'view', tag, '--repo', repo, '--json', 'isDraft,isPrerelease']));
+  const release = JSON.parse(run(['release', 'view', tag, '--repo', repo, '--json', 'isDraft,isPrerelease']));
   if (!closesIssues(release)) return console.log(`${tag} is a draft or a pre-release: no issue closes`);
   const open = JSON.parse(
-    gh(['issue', 'list', '--repo', repo, '--label', LABEL, '--state', 'open', '--limit', '200', '--json', 'number']),
+    run(['issue', 'list', '--repo', repo, '--label', LABEL, '--state', 'open', '--limit', '200', '--json', 'number']),
   );
+  if (open.length === 200) console.warn('200 open issues, the page limit: the list may be cut; run this again');
   for (const { number } of open) {
     const timeline = graphql(
       'query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i){timelineItems(itemTypes:[CLOSED_EVENT],last:20){nodes{... on ClosedEvent{closer{__typename ... on PullRequest{mergeCommit{oid}} ... on Commit{oid}}}}}}}}',
       { o: owner, n: name, i: number },
+      run,
     ).issue.timelineItems.nodes;
     const fixes = fixCommits(timeline);
-    const shipped = fixes.some((sha) =>
-      tagContains(gh(['api', `repos/${repo}/compare/${sha}...${tag}`, '-q', '.status']).trim()),
-    );
+    let shipped;
+    try {
+      shipped = fixes.some((sha) =>
+        tagContains(run(['api', `repos/${repo}/compare/${sha}...${tag}`, '-q', '.status']).trim()),
+      );
+    } catch (error) {
+      console.error(`#${number}: could not compare its fix with ${tag}, left open (${error.message})`);
+      process.exitCode = 1;
+      continue;
+    }
     if (!shipped) {
       console.log(`#${number}: fix ${fixes.join(', ') || '(none found)'} not in ${tag}, left open`);
       continue;
     }
-    gh([
+    run([
       'issue',
       'close',
       String(number),
@@ -113,14 +125,14 @@ function released(repo, tag) {
       '--comment',
       releasedComment(tag, repo),
     ]);
-    gh(['issue', 'edit', String(number), '--repo', repo, '--remove-label', LABEL]);
+    run(['issue', 'edit', String(number), '--repo', repo, '--remove-label', LABEL]);
     console.log(`#${number}: closed, released in ${tag}`);
   }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, arg] = process.argv.slice(2);
-  const repo = process.env.GH_REPO || 'akhater/Argentum';
+  const repo = process.env.GH_REPO || REPO;
   if (mode === 'merged' && /^\d+$/.test(arg ?? '')) await merged(repo, Number(arg));
   else if (mode === 'released' && arg) released(repo, arg);
   else {

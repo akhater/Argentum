@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import { FOLDER_FILES, cargoVersion, problems } from './check-compat-corpus.mjs';
 
@@ -35,6 +37,16 @@ test('a version with no folder is named, folder and snapshot', () => {
   assert.equal(found.length, FOLDER_FILES.length + 1);
   assert.match(found.join('\n'), /compat\/99\.99\.9\/settings\.json is missing/);
   assert.match(found.join('\n'), /snapshots\/99\.99\.9\.txt is missing/);
+});
+
+test("the script reads the [package] version, not another table's", () => {
+  const root = mkdtempSync(join(tmpdir(), 'compat-'));
+  mkdirSync(join(root, 'src-tauri'));
+  const toml = '[workspace.package]\nversion = "1.0.0"\n\n[package]\nversion = "2.0.0"\n';
+  writeFileSync(join(root, 'src-tauri', 'Cargo.toml'), toml);
+  const script = fileURLToPath(new URL('./check-compat-corpus.mjs', import.meta.url));
+  const run = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8' });
+  assert.match(run.stderr, /not ready for 2\.0\.0/);
 });
 
 test('a complete folder passes', () => {

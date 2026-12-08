@@ -11,11 +11,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { cargoVersion } from './changelog.mjs';
+
 /** The files every folder of today holds. */
 export const FOLDER_FILES = ['settings.json', 'photo.agdata', 'argentum-processing.json'];
 
-/** The version in a Cargo.toml's text. */
-export const cargoVersion = (toml) => /^version\s*=\s*"([^"]+)"/m.exec(toml)?.[1];
+export { cargoVersion };
 
 /** What stands between `version` and a release, one line each; none when it is ready. */
 export function problems(version, tag, compat) {
