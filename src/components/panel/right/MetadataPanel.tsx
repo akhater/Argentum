@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { Check, ChevronDown, ChevronRight, Plus, Star, Tag, X, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
+import { loggedReason } from '../../../utils/errors';
 import clsx from 'clsx';
 import { Invokes, type SelectedImage } from '../../ui/AppProperties';
 import FlagToggles from '../../ui/FlagToggles';
@@ -375,7 +377,7 @@ export default function MetadataPanel({ photo }: { photo?: ShownPhoto | null } =
         handleTagsChanged(targetPaths, newTags);
         setTagInputValue('');
       } catch (err) {
-        console.error(`Failed to add tag: ${err}`);
+        toast.error(`Failed to add tag: ${loggedReason('Failed to add tag', err)}`);
       }
     }
   };
@@ -389,7 +391,7 @@ export default function MetadataPanel({ photo }: { photo?: ShownPhoto | null } =
       const newTags = currentTags.filter((t) => t.tag !== tagToRemove.tag);
       handleTagsChanged(targetPaths, newTags);
     } catch (err) {
-      console.error(`Failed to remove tag: ${err}`);
+      toast.error(`Failed to remove tag: ${loggedReason('Failed to remove tag', err)}`);
     }
   };
 

@@ -157,6 +157,7 @@ pub mod mask_feather;
 pub mod mem_probe;
 pub mod memory;
 pub mod merge_results;
+pub mod metadata_save;
 pub mod mirror;
 pub mod model_catalog;
 pub mod model_download;

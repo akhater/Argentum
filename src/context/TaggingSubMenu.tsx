@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { X, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
+import { loggedReason } from '../utils/errors';
 import { Invokes } from '../components/ui/AppProperties';
 import Text from '../components/ui/Text';
 import { TextVariants } from '../types/typography';
@@ -59,7 +61,7 @@ export default function TaggingSubMenu({
         onTagsChanged(paths, newTags);
         setInputValue('');
       } catch (err) {
-        console.error(`Failed to add tag: ${err}`);
+        toast.error(`Failed to add tag: ${loggedReason('Failed to add tag', err)}`);
       }
     }
   };
@@ -73,7 +75,7 @@ export default function TaggingSubMenu({
       setTags(newTags);
       onTagsChanged(paths, newTags);
     } catch (err) {
-      console.error(`Failed to remove tag: ${err}`);
+      toast.error(`Failed to remove tag: ${loggedReason('Failed to remove tag', err)}`);
     }
   };
 
