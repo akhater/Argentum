@@ -12,13 +12,8 @@
  */
 
 import type { LookFile } from '../ag.generated';
+import { latestAsks, type LutSwatch } from './lutSwatches';
 import type { MadeFile } from './providerLooksStore';
-
-/** What generate_lut_previews answers, by file. */
-export interface FileSwatch {
-  path: string;
-  thumb: string | null;
-}
 
 export interface FileSwatches {
   /** The open photo and the files to draw on it now: none while it cannot draw. */
@@ -33,29 +28,26 @@ export interface FileSwatches {
  * is dropped.
  */
 export function fileSwatches(
-  ask: (paths: string[]) => Promise<FileSwatch[]>,
+  ask: (paths: string[]) => Promise<LutSwatch[]>,
   changed: (swatches: Readonly<Record<string, string>>) => void,
 ): FileSwatches {
   let photo: string | null = null;
   let files: readonly LookFile[] = [];
   let swatches: Record<string, string> = {};
-  /** By path, the request that asked for it last. */
-  let asked = new Map<string, number>();
-  let requests = 0;
+  let asked = latestAsks();
   /** The photo's `asked` while its call runs. */
-  let running: Map<string, number> | null = null;
+  let running: typeof asked | null = null;
 
   function request() {
     if (!photo || running === asked) return;
     const paths = [...new Set(files.map((f) => f.path))].filter((path) => !asked.has(path));
     if (paths.length === 0) return;
-    const mine = ++requests;
     const round = asked;
     running = round;
-    paths.forEach((path) => round.set(path, mine));
+    const latest = round.ask(paths);
     ask(paths)
       .then((results) => {
-        const fresh = results.filter((r) => r.thumb && round === asked && asked.get(r.path) === mine);
+        const fresh = round === asked ? latest(results).filter((r) => r.thumb) : [];
         if (fresh.length === 0) return;
         swatches = { ...swatches, ...Object.fromEntries(fresh.map((r) => [r.path, r.thumb as string])) };
         changed(swatches);
@@ -72,7 +64,7 @@ export function fileSwatches(
     show: (next, nextFiles) => {
       if (next !== photo) {
         photo = next;
-        asked = new Map();
+        asked = latestAsks();
         if (Object.keys(swatches).length > 0) {
           swatches = {};
           changed(swatches);
@@ -83,7 +75,7 @@ export function fileSwatches(
     },
     remade: (made) => {
       if (made.photo !== photo) return;
-      files.filter((f) => f.camera === made.camera && f.look === made.look).forEach((f) => asked.delete(f.path));
+      files.filter((f) => f.camera === made.camera && f.look === made.look).forEach((f) => asked.forget(f.path));
       request();
     },
   };

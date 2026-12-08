@@ -30,10 +30,11 @@ import { useUIStore } from '../../store/useUIStore';
 import { ag } from '../ag';
 import type { LookFile, OfferedLook } from '../ag.generated';
 import { useAgTranslation } from '../locales';
-import { type FileSwatch, fileSwatches } from './fileSwatches';
+import { fileSwatches } from './fileSwatches';
 import GrainRow from './GrainRow';
 import LookGroup, { groupFolded, groupsOf } from './LookGroup';
 import { onListKey } from './listKeys';
+import type { LutSwatch } from './lutSwatches';
 import {
   grainOf,
   grainShown,
@@ -59,7 +60,7 @@ const FOLDED = 'providerLooksFolded';
 
 /** Draws these look files' swatches on the open photo, in one call (fileSwatches.ts). */
 const askSwatches = (paths: string[]) =>
-  invoke<FileSwatch[]>('generate_lut_previews', {
+  invoke<LutSwatch[]>('generate_lut_previews', {
     luts: paths.map((path) => ({ path, isBuiltIn: false, linear: true })),
     size: SWATCH_PX,
   });

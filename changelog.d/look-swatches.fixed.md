@@ -1,0 +1,1 @@
+- A LUT swatch in the Looks panel is no longer replaced by an older file's, one preset swatch that fails no longer stops the others, and preset swatches are freed when the panel closes.
