@@ -182,7 +182,8 @@ jobs:
           fi
           git fetch --no-tags --depth=1 origin "$BASE"
           if git diff --quiet "$BASE" HEAD -- src-tauri src index.html package.json package-lock.json \
-              vite.config.mjs .nvmrc scripts/launch-check.mjs .github/workflows/app.yml; then
+              vite.config.mjs tsconfig.json i18next.config.mjs .nvmrc scripts/launch-check.mjs \
+              .github/workflows/app.yml .github/actions/app-system-deps; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "## Launch check: SKIPPED - nothing that goes into the app changed" >> "$GITHUB_STEP_SUMMARY"
             exit 0
