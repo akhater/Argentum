@@ -174,6 +174,8 @@ export const CREDITS: CreditGroup[] = [
           'base level, read off curves its small networks, fitted to Camera Raw, make for each photo. ' +
           'Dehaze in new edits is RAWmakase’s haze model, fitted to Camera Raw: the photo’s airlight ' +
           'and haze measured once, then removed or added for each pixel. ' +
+          'Negative Blacks in new edits follows RAWmakase’s measurement of Camera Raw: a black point ' +
+          'that follows the photo’s darkest level. ' +
           'The presets that come with Argentum (Color, Creative, B&W, ' +
           'Curve, Grain and Vignetting, 28 Lightroom XMP files) are RAWmakase’s, shipped ' +
           'unchanged. Lightroom 3 and 4 presets import as RAWmakase converts them, the way ' +

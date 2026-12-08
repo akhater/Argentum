@@ -1,27 +1,33 @@
-//! What a scene tone slider ported from RAWmakase for new edits changes, run by hand:
-//! it reads local RAWs and RAWmakase's Camera Raw references.
+//! What a scene tone slider ported from Camera Raw's measurements for new edits changes,
+//! run by hand: it reads local RAWs and RAWmakase's Camera Raw references.
 //!
-//! `AG_SLIDER` names the slider (`dehaze`). Two measurements:
+//! `AG_SLIDER` names the slider (`dehaze`, `blacks`). Two measurements:
 //!
 //! - `against_todays_render`: `AG_RAWS` (`;`-separated), rendered as the app exports
 //!   them at `AG_WIDTH` (1600 by default) at each of the slider's states, once as an
-//!   edit made before the rule (RapidRAW's) and once as a new edit (RAWmakase's),
-//!   compared pixel by pixel in CIEDE2000.
+//!   edit made before the rule (RapidRAW's) and once as a new edit, compared pixel by
+//!   pixel in CIEDE2000, with the share of pixels each render takes below L* 2.
+//!   `AG_PRESET=<file.rrpreset>|<preset name>` renders that preset's edit (its LUT
+//!   too) instead of the slider's states, old against new; `AG_PRESET=auto` each
+//!   photo's Auto Adjust edit.
 //! - `against_camera_raw`: `AG_PROBES`, a folder holding RAWmakase's `tests/corpus`
-//!   (`camera-raw/scene-probes.json`, Camera Raw 18.7's renders of its probe scenes, and
+//!   (`camera-raw/scene-probes.json`, Camera Raw 18.7's renders of its probes, and
 //!   `scene-probes/scene*.dng`). Each case of the slider is rendered both ways and
 //!   scored as RAWmakase's `tests/color/scene_probes.rs` scores it: the mean error, in
-//!   stops, of the setting's effect, `log2(case / default)` of each block's
-//!   luminance, against Camera Raw's. Camera Raw's numbers are its scene stage, before
-//!   the profile's tone curve, so the app's render is read back through the inverse of
-//!   its plain tone mapper (no profile curve), checked on a ramp first.
+//!   stops, of the setting's effect, `log2(case / default)` of each block's (scene
+//!   probes) or patch's (ramps) value, against Camera Raw's. Camera Raw's numbers are
+//!   its scene stage, before the profile's tone curve, so the app's render is read back
+//!   through the inverse of its plain tone mapper (no profile curve). Dehaze reads the
+//!   scene probes; Blacks the two black ramps, rebuilt as linear pictures of neutral
+//!   patches as their `scene_probes_do_not_regress` builds them.
 //!
 //! ```bash
 //! AG_SLIDER=dehaze AG_RAWS="a.CR3;b.CR2" cargo test --lib scene_tone_measure -- --ignored --nocapture
-//! AG_SLIDER=dehaze AG_PROBES=<rawmakase>/tests/corpus cargo test --lib scene_tone_measure -- --ignored --nocapture
+//! AG_SLIDER=blacks AG_PROBES=<rawmakase>/tests/corpus cargo test --lib scene_tone_measure -- --ignored --nocapture
 //! ```
 
 use std::path::Path;
+use std::sync::Arc;
 
 use argentum_engine::colour::{delta_e2000, lab, srgb_decode};
 use image::DynamicImage;
@@ -30,17 +36,19 @@ use serde_json::{Value, json};
 use super::render_check::{device, open};
 use crate::image_processing::AllAdjustments;
 
-/// A slider whose new edits take RAWmakase's rule.
+/// A slider whose new edits take a rule fitted to Camera Raw.
 #[derive(Clone, Copy, Debug)]
 enum Slider {
     Dehaze,
+    Blacks,
 }
 
 impl Slider {
     fn from_env() -> Self {
         match std::env::var("AG_SLIDER").as_deref() {
             Ok("dehaze") | Err(_) => Slider::Dehaze,
-            Ok(other) => panic!("AG_SLIDER={other}: one of dehaze"),
+            Ok("blacks") => Slider::Blacks,
+            Ok(other) => panic!("AG_SLIDER={other}: one of dehaze, blacks"),
         }
     }
 
@@ -48,6 +56,7 @@ impl Slider {
     fn key(self) -> &'static str {
         match self {
             Slider::Dehaze => "dehaze",
+            Slider::Blacks => "blacks",
         }
     }
 
@@ -55,6 +64,15 @@ impl Slider {
     fn camera_raw(self) -> &'static str {
         match self {
             Slider::Dehaze => "Dehaze",
+            Slider::Blacks => "Blacks2012",
+        }
+    }
+
+    /// The probes Camera Raw's cases of it were rendered on.
+    fn probes(self) -> &'static [&'static str] {
+        match self {
+            Slider::Dehaze => &["scene1", "scene3", "scene4"],
+            Slider::Blacks => &["black-8", "black-4"],
         }
     }
 
@@ -62,6 +80,7 @@ impl Slider {
     fn states(self) -> &'static [i32] {
         match self {
             Slider::Dehaze => &[-100, -50, -25, 25, 50, 100],
+            Slider::Blacks => &[-100, -50, -25, -15, 25, 50],
         }
     }
 
@@ -75,30 +94,40 @@ impl Slider {
         let (w, h) = (picture.width() as usize, picture.height() as usize);
         let pro =
             |x: usize, y: usize| mul(SRGB_TO_PROPHOTO, picture.get_pixel(x as u32, y as u32).0);
+        let channel = |k: usize| LocalTone::reduce(w, h, |x, y| pro(x, y)[k]);
+        let ((r, cw, chh), (g, ..), (b, ..)) = (channel(0), channel(1), channel(2));
+        let copy: Vec<[f32; 3]> = (0..cw * chh).map(|i| [r[i], g[i], b[i]]).collect();
+        let s = value as f32 / 100.0;
+        let each = |f: &dyn Fn([f32; 3], u32, u32) -> [f32; 3]| {
+            image::ImageBuffer::from_fn(picture.width(), picture.height(), |x, y| {
+                image::Rgb(mul(PROPHOTO_TO_SRGB, f(pro(x as usize, y as usize), x, y)))
+            })
+        };
         match self {
             Slider::Dehaze => {
-                let channel = |k: usize| LocalTone::reduce(w, h, |x, y| pro(x, y)[k]);
-                let ((r, cw, chh), (g, ..), (b, ..)) = (channel(0), channel(1), channel(2));
-                let copy: Vec<[f32; 3]> = (0..cw * chh).map(|i| [r[i], g[i], b[i]]).collect();
                 let haze = Haze::new(&copy, cw, chh, false);
                 let dehazing = Dehazing::new(&haze, [w, h], 0.0);
-                image::ImageBuffer::from_fn(picture.width(), picture.height(), |x, y| {
-                    let p = pro(x as usize, y as usize);
-                    let out = dehazing.at(p, value as f32 / 100.0, [x as f32, y as f32], 1.0);
-                    image::Rgb(mul(PROPHOTO_TO_SRGB, out))
-                })
+                each(&|p, x, y| dehazing.at(p, s, [x as f32, y as f32], 1.0))
+            }
+            Slider::Blacks => {
+                use argentum_engine::rm_blacks::{Blacks, Keys};
+                let blacks = Blacks::new(Keys::of(&copy), 0.0);
+                each(&|p, _, _| if s < 0.0 { blacks.at(p, s) } else { p })
             }
         }
     }
 
-    /// Renders `adjustments` by RAWmakase's rule (`true`) or RapidRAW's.
+    /// Renders `adjustments` by the rule (`true`) or RapidRAW's.
     fn by_rule(self, adjustments: &mut AllAdjustments, rule: bool) {
-        match self {
-            Slider::Dehaze => {
-                assert_eq!(adjustments.global.ag_local_tone.dehaze, 1, "a new edit's");
-                adjustments.global.ag_local_tone.dehaze = u32::from(rule);
-            }
+        let flag = match self {
+            Slider::Dehaze => &mut adjustments.global.ag_local_tone.dehaze,
+            Slider::Blacks => &mut adjustments.global.ag_local_tone.blacks,
+        };
+        // A new edit's flag is on, but for positive Blacks, which stays RapidRAW's.
+        if rule && matches!(self, Slider::Dehaze) {
+            assert_eq!(*flag, 1, "a new edit's");
         }
+        *flag = u32::from(rule && *flag != 0);
     }
 }
 
@@ -125,13 +154,17 @@ fn render(
         adjustments.global.tonemapper_mode = 0;
     }
     pick(&mut adjustments);
+    let lut = js["lutPath"]
+        .as_str()
+        .filter(|p| !p.is_empty())
+        .map(|p| Arc::new(crate::lut_processing::parse_lut_file(p).expect("the edit's LUT reads")));
     crate::mods::export_precision::render_high_precision(
         ctx,
         image,
         crate::gpu_processing::RenderRequest {
             adjustments,
             mask_bitmaps: &[],
-            lut: None,
+            lut,
             roi: None,
         },
     )
@@ -143,6 +176,29 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
     sorted[((sorted.len() - 1) as f64 * p) as usize]
 }
 
+/// The edit `AG_PRESET` names (`<file.rrpreset>|<preset name>`), if it is set.
+fn preset_from_env() -> Option<(String, Value)> {
+    let spec = std::env::var("AG_PRESET").ok().filter(|s| s != "auto")?;
+    let (file, name) = spec.split_once('|').expect("AG_PRESET=<file>|<name>");
+    let all: Value =
+        serde_json::from_slice(&std::fs::read(file).expect("the preset file")).expect("json");
+    fn find(node: &Value, name: &str) -> Option<Value> {
+        if !node.is_object() {
+            return None;
+        }
+        if node["name"] == name && node["adjustments"].is_object() {
+            return Some(node["adjustments"].clone());
+        }
+        let children = ["presets", "children"]
+            .iter()
+            .flat_map(|k| node[*k].as_array().into_iter().flatten());
+        let wrapped = ["folder", "preset"].iter().map(|k| &node[*k]);
+        children.chain(wrapped).find_map(|child| find(child, name))
+    }
+    let edit = find(&all, name).unwrap_or_else(|| panic!("no preset {name} in {file}"));
+    Some((name.to_string(), edit))
+}
+
 #[test]
 #[ignore = "reads RAW files; run by hand"]
 fn against_todays_render() {
@@ -152,9 +208,11 @@ fn against_todays_render() {
         .ok()
         .and_then(|w| w.parse().ok())
         .unwrap_or(1600);
+    let preset = preset_from_env();
+    let auto = std::env::var("AG_PRESET").is_ok_and(|s| s == "auto");
     let ctx = device();
     println!(
-        "photo | {} | mean | p95 | p99 | max | share > 2",
+        "photo | {} | mean | p95 | p99 | max | share > 2 | L*<2 today | L*<2 rule",
         slider.key()
     );
     for path in raws.split(';').map(str::trim).filter(|p| !p.is_empty()) {
@@ -170,13 +228,29 @@ fn against_todays_render() {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        for &value in slider.states() {
-            let js = json!({ slider.key(): value });
+        let edits: Vec<(String, Value)> = match &preset {
+            Some((name, edit)) => vec![(name.clone(), edit.clone())],
+            None if auto => {
+                let edit = crate::image_processing::auto_results_to_json(
+                    &crate::image_processing::perform_auto_analysis(&photo.full),
+                );
+                vec![(
+                    format!("auto {:+.1}", edit["blacks"].as_f64().unwrap_or(0.0)),
+                    edit,
+                )]
+            }
+            None => slider
+                .states()
+                .iter()
+                .map(|v| (format!("{v:+}"), json!({ slider.key(): v })))
+                .collect(),
+        };
+        for (label, js) in &edits {
             let today = labs(render(
                 &ctx,
                 &image,
                 photo.shot,
-                &js,
+                js,
                 |a| slider.by_rule(a, false),
                 false,
             ));
@@ -184,7 +258,7 @@ fn against_todays_render() {
                 &ctx,
                 &image,
                 photo.shot,
-                &js,
+                js,
                 |a| slider.by_rule(a, true),
                 false,
             ));
@@ -194,10 +268,14 @@ fn against_todays_render() {
                 .map(|(a, b)| delta_e2000(*a, *b))
                 .collect();
             let over = de.iter().filter(|d| **d > 2.0).count() as f64 / de.len() as f64;
+            let crushed = |labs: &[[f64; 3]]| {
+                100.0 * labs.iter().filter(|l| l[0] < 2.0).count() as f64 / labs.len() as f64
+            };
+            let (crushed_today, crushed_rule) = (crushed(&today), crushed(&rule));
             let mean = de.iter().sum::<f64>() / de.len() as f64;
             de.sort_by(f64::total_cmp);
             println!(
-                "{name} | {value:+} | {mean:.2} | {:.2} | {:.2} | {:.2} | {:.1}%",
+                "{name} | {label} | {mean:.2} | {:.2} | {:.2} | {:.2} | {:.1}% | {crushed_today:.2}% | {crushed_rule:.2}%",
                 percentile(&de, 0.95),
                 percentile(&de, 0.99),
                 de[de.len() - 1],
@@ -225,12 +303,127 @@ fn plain_untone(out: f32) -> f32 {
     srgb_decode((0.5 * (lo + hi)).powf(1.1))
 }
 
-/// Mean linear luminance of each of `blocks` (across, down) of a plain render.
-fn block_luminance(render: &image::Rgb32FImage, blocks: [u32; 2]) -> Vec<f64> {
-    let linear = image::ImageBuffer::from_fn(render.width(), render.height(), |x, y| {
-        image::Rgb(render.get_pixel(x, y).0.map(plain_untone))
-    });
-    block_luminance_linear(&linear, blocks)
+/// How a probe is laid out, and so measured.
+enum Probe {
+    /// A committed probe DNG, measured as blocks (across, down) of luminance.
+    Scene { blocks: [u32; 2] },
+    /// Neutral patches on a background (their scene-tone-tables.py `Grid`), each
+    /// measured as the mean of its channels inside an inset.
+    Ramp {
+        values: Vec<f32>,
+        cols: u32,
+        patch: u32,
+        gap: u32,
+        margin: u32,
+        inset: u32,
+    },
+}
+
+impl Probe {
+    fn of(json: &Value) -> Self {
+        if let Some(blocks) = json["blocks"].as_array() {
+            return Probe::Scene {
+                blocks: [
+                    blocks[0].as_u64().unwrap() as u32,
+                    blocks[1].as_u64().unwrap() as u32,
+                ],
+            };
+        }
+        let grid = &json["grid"];
+        let at = |k: &str| grid[k].as_u64().unwrap() as u32;
+        Probe::Ramp {
+            values: json["values"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_f64().unwrap() as f32)
+                .collect(),
+            cols: at("cols"),
+            patch: at("patch"),
+            gap: at("gap"),
+            margin: at("margin"),
+            inset: at("inset"),
+        }
+    }
+
+    /// Where patch `i` starts (their `Grid::position`).
+    fn position(&self, i: usize) -> (u32, u32) {
+        let Probe::Ramp {
+            cols,
+            patch,
+            gap,
+            margin,
+            ..
+        } = self
+        else {
+            unreachable!()
+        };
+        let (r, c) = (i as u32 / cols, i as u32 % cols);
+        (margin + c * (patch + gap), margin + r * (patch + gap))
+    }
+
+    /// A ramp as a linear picture (their `scene_probes_do_not_regress`).
+    fn picture(&self, background: f32) -> image::Rgb32FImage {
+        let Probe::Ramp {
+            values,
+            cols,
+            patch,
+            gap,
+            margin,
+            ..
+        } = self
+        else {
+            unreachable!()
+        };
+        let rows = (values.len() as u32).div_ceil(*cols);
+        let w = 2 * margin + cols * patch + (cols - 1) * gap;
+        let h = 2 * margin + rows * patch + (rows - 1) * gap;
+        let mut out =
+            image::ImageBuffer::from_pixel(w + w % 2, h + h % 2, image::Rgb([background; 3]));
+        for (i, v) in values.iter().enumerate() {
+            let (x0, y0) = self.position(i);
+            for y in y0..y0 + patch {
+                for x in x0..x0 + patch {
+                    out.put_pixel(x, y, image::Rgb([*v; 3]));
+                }
+            }
+        }
+        out
+    }
+
+    /// The probe's values in a linear picture.
+    fn measure(&self, picture: &image::Rgb32FImage) -> Vec<f64> {
+        match self {
+            Probe::Scene { blocks } => block_luminance_linear(picture, *blocks),
+            Probe::Ramp {
+                values,
+                patch,
+                inset,
+                ..
+            } => (0..values.len())
+                .map(|i| {
+                    let (x0, y0) = self.position(i);
+                    let side = patch - 2 * inset;
+                    let mut sum = 0f64;
+                    for y in y0 + inset..y0 + inset + side {
+                        for x in x0 + inset..x0 + inset + side {
+                            let p = picture.get_pixel(x, y).0;
+                            sum += f64::from(p[0] + p[1] + p[2]) / 3.0;
+                        }
+                    }
+                    sum / f64::from(side * side)
+                })
+                .collect(),
+        }
+    }
+
+    /// The probe's values in a render through the plain tone mapper.
+    fn measure_plain(&self, render: &image::Rgb32FImage) -> Vec<f64> {
+        let linear = image::ImageBuffer::from_fn(render.width(), render.height(), |x, y| {
+            image::Rgb(render.get_pixel(x, y).0.map(plain_untone))
+        });
+        self.measure(&linear)
+    }
 }
 
 /// Mean luminance of each of `blocks` of a linear picture.
@@ -286,21 +479,30 @@ fn against_camera_raw() {
     // which a block's effect (a ratio) mostly cancels. The rule's CPU twin, which
     // stops at the scene stage, says how much is left: its column and the rule's
     // read-back must agree.
-    println!(
-        "case | settings | RapidRAW (today) | RAWmakase's rule (new edits) | rule's CPU twin | EV"
-    );
+    println!("case | settings | RapidRAW (today) | the rule (new edits) | rule's CPU twin | EV");
     let (mut sum_today, mut sum_rule, mut n) = (0.0, 0.0, 0);
     let mut worst_read_back = 0f64;
-    for scene in ["scene1", "scene3", "scene4"] {
-        let probe = &refs["probes"][scene];
-        let file = corpus.join(probe["file"].as_str().unwrap());
-        let blocks = [
-            probe["blocks"][0].as_u64().unwrap() as u32,
-            probe["blocks"][1].as_u64().unwrap() as u32,
-        ];
-        let photo = open(&file.to_string_lossy());
-        let decoded = photo.full.to_rgb32f();
-        let twin0 = block_luminance_linear(&decoded, blocks);
+    for &name in slider.probes() {
+        let json = &refs["probes"][name];
+        let probe = Probe::of(json);
+        let (full, shot) = match &probe {
+            Probe::Scene { .. } => {
+                let photo = open(
+                    &corpus
+                        .join(json["file"].as_str().unwrap())
+                        .to_string_lossy(),
+                );
+                (photo.full, photo.shot)
+            }
+            Probe::Ramp { .. } => (
+                DynamicImage::ImageRgb32F(
+                    probe.picture(json["background"].as_f64().unwrap() as f32),
+                ),
+                crate::as_shot::AsShot::reference(),
+            ),
+        };
+        let decoded = full.to_rgb32f();
+        let twin0 = probe.measure(&decoded);
         let cr_values = |case: &Value| -> Vec<f64> {
             case["camera_raw"]
                 .as_array()
@@ -309,54 +511,43 @@ fn against_camera_raw() {
                 .map(|v| v.as_f64().unwrap())
                 .collect()
         };
-        let cr0 = cr_values(&cases[&format!("{scene}/default")]);
-        let plain0 = block_luminance(
-            &render(&ctx, &photo.full, photo.shot, &json!({}), |_| {}, true),
-            blocks,
-        );
-        for (name, case) in cases
+        let cr0 = cr_values(&cases[&format!("{name}/default")]);
+        let plain0 = probe.measure_plain(&render(&ctx, &full, shot, &json!({}), |_| {}, true));
+        for (case_name, case) in cases
             .iter()
-            .filter(|(k, _)| k.starts_with(&format!("{scene}/")))
+            .filter(|(k, _)| k.starts_with(&format!("{name}/")))
         {
             let settings = case["settings"].as_object().unwrap();
             let Some(value) = settings.get(slider.camera_raw()) else {
                 continue;
             };
-            assert_eq!(settings.len(), 1, "{name}: one slider");
+            assert_eq!(settings.len(), 1, "{case_name}: one slider");
             let value: f64 = value.as_str().unwrap().parse().unwrap();
             let js = json!({ slider.key(): value });
-            let today = block_luminance(
-                &render(
+            let at = |rule: bool| {
+                probe.measure_plain(&render(
                     &ctx,
-                    &photo.full,
-                    photo.shot,
+                    &full,
+                    shot,
                     &js,
-                    |a| slider.by_rule(a, false),
+                    |a| slider.by_rule(a, rule),
                     true,
-                ),
-                blocks,
-            );
-            let rule = block_luminance(
-                &render(
-                    &ctx,
-                    &photo.full,
-                    photo.shot,
-                    &js,
-                    |a| slider.by_rule(a, true),
-                    true,
-                ),
-                blocks,
-            );
-            let twin = block_luminance_linear(&slider.twin(&decoded, value), blocks);
+                ))
+            };
+            let (today, rule) = (at(false), at(true));
+            let twin = probe.measure(&slider.twin(&decoded, value));
             let cr = cr_values(case);
             let (t, r, c) = (
                 effect_error(&today, &plain0, &cr, &cr0),
                 effect_error(&rule, &plain0, &cr, &cr0),
                 effect_error(&twin, &twin0, &cr, &cr0),
             );
-            worst_read_back = worst_read_back.max((r - c).abs());
+            // Positive Blacks stays RapidRAW's: the twin has nothing to say there.
+            if !(matches!(slider, Slider::Blacks) && value > 0.0) {
+                worst_read_back = worst_read_back.max((r - c).abs());
+            }
             println!(
-                "{name} | {} {value:+} | {t:.4} | {r:.4} | {c:.4}",
+                "{case_name} | {} {value:+} | {t:.4} | {r:.4} | {c:.4}",
                 slider.camera_raw()
             );
             sum_today += t;
