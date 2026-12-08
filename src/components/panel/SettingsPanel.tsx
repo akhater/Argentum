@@ -52,6 +52,7 @@ import {
   DECODED_PHOTO_CACHE_STEP_MB,
   TYPICAL_PHOTO_MB,
 } from '../../argentum/photoCacheLimits';
+import { savesWritten } from '../../argentum/pendingSave';
 
 interface ConfirmModalState {
   confirmText: string;
@@ -669,6 +670,7 @@ export default function SettingsPanel({
     setIsClearing(true);
     setClearMessage(t('settings.data.statuses.deleting'));
     try {
+      await savesWritten();
       const count: number = await invoke(Invokes.ClearAllSidecars, { rootPath: openFolder });
       setClearMessage(t('settings.data.statuses.sidecarSuccess', { count }));
       onLibraryRefresh();

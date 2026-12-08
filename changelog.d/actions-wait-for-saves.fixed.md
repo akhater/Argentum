@@ -1,0 +1,1 @@
+Exporting, renaming, moving, copying, deleting or batch-editing photos right after changing them now waits for the change to be saved, so the action no longer uses the older edit or leaves a stray edit file behind.
