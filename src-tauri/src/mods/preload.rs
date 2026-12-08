@@ -18,9 +18,10 @@
 //! photo's first frame and a quiet moment. Settings > Processing > Decoded
 //! Image Cache governs it: no setting of its own.
 
-use crate::app_settings::{AppSettings, load_settings};
+use crate::app_settings::load_settings;
 use crate::app_state::AppState;
 use crate::cache_utils::{DecodeFingerprint, DecodedImageCache};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -157,7 +158,8 @@ impl Preloader {
     }
 
     /// Decodes the claimed photo and hands it to `keep`, then frees the slot
-    /// and wakes whoever waits. A cancelled decode keeps nothing.
+    /// and wakes whoever waits. A cancelled decode keeps nothing, and so does
+    /// one that panics: uncaught, a panic in `POOL.spawn` ends the app.
     fn run<T>(
         &self,
         claim: Claim,
@@ -165,7 +167,7 @@ impl Preloader {
         keep: impl FnOnce(T),
     ) {
         let cancelled = || self.generation.load(Ordering::SeqCst) != claim.generation;
-        {
+        let finished = catch_unwind(AssertUnwindSafe(|| {
             let _one_at_a_time = self.running.lock().unwrap_or_else(|e| e.into_inner());
             claim.started.get_or_init(Instant::now);
             if !cancelled()
@@ -174,6 +176,9 @@ impl Preloader {
             {
                 keep(photo);
             }
+        }));
+        if finished.is_err() {
+            log::error!("Preloading '{}' panicked; skipped", claim.path);
         }
         self.release(claim);
     }
@@ -226,7 +231,11 @@ pub fn preload_next(state: &AppState, app: &tauri::AppHandle, path: &str) {
     if crate::file_management::is_cloud_placeholder(&source_path) {
         return;
     }
-    let settings: AppSettings = load_settings(app.clone()).unwrap_or_default();
+    let Ok(settings) = load_settings(app.clone())
+        .inspect_err(|e| log::warn!("Not preloading, settings unreadable: {e}"))
+    else {
+        return;
+    };
     let Some(fingerprint) = DecodeFingerprint::for_file(&source_path, &settings) else {
         return;
     };
@@ -274,6 +283,7 @@ pub fn preload_next(state: &AppState, app: &tauri::AppHandle, path: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_settings::AppSettings;
     use crate::cache_utils::DecodedImageCache;
     use image::DynamicImage;
     use std::collections::HashMap;
@@ -421,6 +431,29 @@ mod tests {
             "the preload stops"
         );
         assert!(preloader.claim("next").is_some(), "and leaves the slot");
+    }
+
+    /// A rayon `spawn` that panics ends the process, so a corrupt neighbour
+    /// must not get that far: the slot comes free and the photo opens as usual.
+    #[tokio::test]
+    async fn a_decode_that_panics_leaves_the_app_running() {
+        let preloader = leaked();
+        let claim = preloader.claim("next").unwrap();
+        let (over, ended) = std::sync::mpsc::channel();
+        POOL.spawn(move || {
+            preloader.run(claim, |_| -> Option<()> { panic!("corrupt file") }, |_| {});
+            over.send(()).unwrap();
+        });
+        ended
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the job returns");
+        assert!(preloader.flight.lock().unwrap().is_none(), "slot released");
+        preloader.finish_or_cancel("next").await; // load_image: returns at once
+
+        let mut kept = false;
+        let claim = preloader.claim("next").unwrap();
+        preloader.run(claim, |_| Some(()), |_| kept = true);
+        assert!(kept, "the next decode of it is kept");
     }
 
     /// North star 5: what a preload holds at once is the one photo it
