@@ -41,12 +41,16 @@
 //! beside its rating, not in its adjustments: copy settings, presets, sync and
 //! Reset never carry it to another photo, and the decode reads it from the
 //! file it is decoding. A photo with no sidecar has no edit to keep, and takes
-//! the latest rule.
+//! the latest rule; so does one whose sidecar holds only its rating, flag,
+//! colour label or tags (`ImageMetadata::holds_no_edit`), whatever mark it
+//! carries: there is no look to keep, and it renders like an untouched photo.
 //!
 //! Every write of a photo's own sidecar stamps it from what the sidecar on
 //! disk said before (`stamped`), so a photo never changes rule while its
-//! sidecar exists. One that is written back to nothing at all (no edit, no
-//! rating, no tags) loses its sidecar, as before, and starts again as new.
+//! sidecar holds an edit. One that holds no edit yet is stamped with the
+//! latest rule, the one it was shown by. One that is written back to nothing
+//! at all (no edit, no rating, no tags) loses its sidecar, as before, and
+//! starts again as new.
 
 use std::path::Path;
 
@@ -55,9 +59,30 @@ use serde_json::Value;
 
 use crate::mods::stamped_cache::{PHOTO_FACTS_KEPT, StampedCache};
 
-/// The rules read for renders, by sidecar as it is now. A save never takes one
+/// The sidecars read for renders, as they are now. A save never takes one
 /// from here (`stamped`).
-static RULES: StampedCache<Rule> = StampedCache::new(PHOTO_FACTS_KEPT);
+static RULES: StampedCache<Reading> = StampedCache::new(PHOTO_FACTS_KEPT);
+
+/// What a photo's own sidecar says for its renders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// No sidecar: a new photo.
+    New,
+    /// A sidecar holding no edit (`ImageMetadata::holds_no_edit`): no look
+    /// to keep, whatever its mark says.
+    Unedited,
+    /// An edit, rendered by the rule its mark names.
+    Edited(Rule),
+}
+
+impl Reading {
+    fn rule(self) -> Rule {
+        match self {
+            Reading::Edited(rule) => rule,
+            Reading::New | Reading::Unedited => Rule::LATEST,
+        }
+    }
+}
 
 /// The rule an edit renders its clipped highlights and its deep shadows with.
 /// In the order they came: each does everything the ones before it do.
@@ -257,7 +282,22 @@ pub fn rule_for(photo: Option<&str>) -> Rule {
 /// when the sidecar cannot be read now, never a guess. Ask before anything
 /// renders: the rule read here is the one the renders after it get.
 pub fn kept_rule_for(photo: &str) -> std::io::Result<Rule> {
-    cached_rule(&own_sidecar(photo))
+    cached_reading(&own_sidecar(photo)).map(Reading::rule)
+}
+
+/// What a thumbnail's cache key carries of the rule of `photo`
+/// (`file_management::compute_thumbnail_cache_hash`): the latest rule's mark
+/// when its own sidecar holds no edit, nothing otherwise. Such a photo's rule
+/// moves with each release's latest while its sidecar's bytes stay, so its
+/// thumbnail is drawn again once when that happens, then kept. An edit's rule
+/// never moves while its sidecar stands, and a photo with no sidecar is drawn
+/// again by `cache_version::PIPELINE`, so their keys stay as they were. An
+/// error when the sidecar cannot be read now, as `kept_rule_for`.
+pub fn thumbnail_key(photo: &str) -> std::io::Result<String> {
+    Ok(match cached_reading(&own_sidecar(photo))? {
+        Reading::Unedited => format!("rule:{:?}", Rule::LATEST),
+        Reading::New | Reading::Edited(_) => String::new(),
+    })
 }
 
 /// The sidecar that holds the mark of `photo`, a virtual copy's path or not.
@@ -266,9 +306,9 @@ fn own_sidecar(photo: &str) -> std::path::PathBuf {
     crate::file_management::sidecar_for(Path::new(source), None)
 }
 
-/// The rule `sidecar` says, read once for as long as the file stays as it is.
-fn cached_rule(sidecar: &Path) -> std::io::Result<Rule> {
-    let read = || read_rule(sidecar).map_err(|e| e.to_string());
+/// What `sidecar` says, read once for as long as the file stays as it is.
+fn cached_reading(sidecar: &Path) -> std::io::Result<Reading> {
+    let read = || read_sidecar(sidecar).map_err(|e| e.to_string());
     RULES
         .get_or_read(sidecar, read)
         .map_err(std::io::Error::other)
@@ -280,32 +320,48 @@ fn cached_rule(sidecar: &Path) -> std::io::Result<Rule> {
 /// this render (a decode cannot wait for it), and said in the log; a save
 /// never takes this guess (`stamped`).
 pub fn rule_of_sidecar(sidecar: &Path) -> Rule {
-    cached_rule(sidecar).unwrap_or_else(|e| {
-        log::warn!(
-            "the edit rule of {} can't be read now ({e}); rendering by the rebuild",
-            sidecar.display()
-        );
-        Rule::Rebuild
-    })
+    cached_reading(sidecar)
+        .map(Reading::rule)
+        .unwrap_or_else(|e| {
+            log::warn!(
+                "the edit rule of {} can't be read now ({e}); rendering by the rebuild",
+                sidecar.display()
+            );
+            Rule::Rebuild
+        })
 }
 
 /// The rule a photo's own sidecar at `sidecar` says: the latest when there is
-/// none. A sidecar that reads but does not parse (or names a rule this
-/// version does not know) was still an edit, saved before or by something
-/// else, and keeps the rebuild. One that cannot be read now, held by another
-/// process past the wait (`atomic_write::read_to_string_waiting`) or not
-/// readable at all, is an error: what it says is not known.
+/// none, or when it holds no edit. A sidecar that reads but does not parse (or
+/// names a rule this version does not know) was still an edit, saved before or
+/// by something else, and keeps the rebuild. One that cannot be read now, held
+/// by another process past the wait (`atomic_write::read_to_string_waiting`)
+/// or not readable at all, is an error: what it says is not known.
+#[cfg(test)]
 pub fn read_rule(sidecar: &Path) -> std::io::Result<Rule> {
+    read_sidecar(sidecar).map(Reading::rule)
+}
+
+/// What a photo's own sidecar at `sidecar` says (`read_rule`).
+fn read_sidecar(sidecar: &Path) -> std::io::Result<Reading> {
     #[cfg(test)]
     tests::READS.set(tests::READS.get() + 1);
-    let text = match crate::mods::atomic_write::read_to_string_waiting(sidecar) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Rule::LATEST),
+    match crate::mods::atomic_write::read_to_string_waiting(sidecar) {
+        Ok(text) => Ok(reading_of_text(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Reading::New),
         // Not UTF-8: read, and not an edit this version can parse.
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => return Ok(Rule::Rebuild),
-        Err(e) => return Err(e),
-    };
-    Ok(rule_of_text(&text))
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Ok(Reading::Edited(Rule::Rebuild)),
+        Err(e) => Err(e),
+    }
+}
+
+/// What a sidecar's text says: no edit, or an edit and its rule. Only a
+/// sidecar that parses whole can be known to hold no edit.
+fn reading_of_text(text: &str) -> Reading {
+    match serde_json::from_str::<crate::image_processing::ImageMetadata>(text) {
+        Ok(sidecar) if sidecar.holds_no_edit() => Reading::Unedited,
+        _ => Reading::Edited(rule_of_text(text)),
+    }
 }
 
 /// The rule a sidecar's text says.
@@ -336,15 +392,20 @@ fn mark_of_text(text: &str) -> Option<Value> {
 /// The mark a write of a photo's own sidecar at `sidecar` carries, whatever
 /// the edit being written came with: the one the sidecar there now holds, as it
 /// is (a newer release's survives a save here), the latest rule's when there is
-/// no sidecar, and none when it holds none (the rebuild). A sidecar that cannot
-/// be read now is an error, and the save with it: written without its mark, the
-/// edit would take the rebuild for good.
+/// no sidecar or it holds no edit (the rule it was shown by), and none when it
+/// holds none (the rebuild). A sidecar that cannot be read now is an error, and
+/// the save with it: written without its mark, the edit would take the rebuild
+/// for good.
 pub fn stamped(sidecar: &Path) -> std::io::Result<Option<Value>> {
-    match crate::mods::atomic_write::read_to_string_waiting(sidecar) {
-        Ok(text) => Ok(mark_of_text(&text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::to_value(Rule::LATEST)
+    let latest = || {
+        serde_json::to_value(Rule::LATEST)
             .map(Some)
-            .map_err(std::io::Error::other),
+            .map_err(std::io::Error::other)
+    };
+    match crate::mods::atomic_write::read_to_string_waiting(sidecar) {
+        Ok(text) if reading_of_text(&text) == Reading::Unedited => latest(),
+        Ok(text) => Ok(mark_of_text(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => latest(),
         Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Ok(None),
         Err(e) => Err(e),
     }
@@ -914,7 +975,9 @@ mod tests {
         ] {
             std::fs::write(
                 &own,
-                format!(r#"{{"version":1,"rating":1,"{KEY}":{newer}}}"#),
+                format!(
+                    r#"{{"version":1,"rating":1,"adjustments":{{"exposure":1}},"{KEY}":{newer}}}"#
+                ),
             )
             .unwrap();
             let mut edit = crate::exif_processing::load_sidecar(&own);
@@ -945,6 +1008,7 @@ mod tests {
 
         let edit = crate::image_processing::ImageMetadata {
             rating: 3,
+            adjustments: serde_json::json!({ "exposure": 1 }),
             ..Default::default()
         };
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
@@ -1008,5 +1072,123 @@ mod tests {
             serde_json::to_value(Rule::PullShadowsDemosaic).unwrap(),
             "pull-shadows-demosaic"
         );
+    }
+
+    /// A sidecar holding only a rating, flag, colour label or tags: with no
+    /// adjustments, with the editor's starting values, marked by an old rule
+    /// or by none.
+    fn rated_only() -> Vec<String> {
+        let colour = crate::tagging::COLOR_TAG_PREFIX;
+        vec![
+            r#"{"version":1,"rating":3,"adjustments":null,"agHighlights":"pull"}"#.to_string(),
+            r#"{"version":1,"rating":0,"flag":"pick","adjustments":null}"#.to_string(),
+            format!(
+                r#"{{"version":1,"rating":0,"adjustments":{{"baselineExposure":true}},"tags":["{colour}red","trip"],"agHighlights":"pull-shadows-demosaic"}}"#
+            ),
+        ]
+    }
+
+    /// DEC-45: a photo that is only rated, flagged, labelled or tagged has no
+    /// look to keep and renders like an untouched one, by the latest rule,
+    /// whatever mark its sidecar carries; and so do its virtual copies.
+    #[test]
+    fn a_rated_only_photo_takes_the_latest_rule() {
+        let dir = scratch("rated-only");
+        let photo = dir.join("IMG_10.CR3");
+        let own = crate::file_management::sidecar_for(&photo, None);
+        let path = photo.to_string_lossy().to_string();
+        let copy = format!("{path}{}abc123", crate::file_management::VIRTUAL_COPY);
+        for text in rated_only() {
+            std::fs::write(&own, &text).unwrap();
+            assert_eq!(rule_for(Some(&path)), Rule::LATEST, "{text}");
+            assert_eq!(rule_for(Some(&copy)), Rule::LATEST, "{text}");
+            assert_eq!(kept_rule_for(&path).unwrap(), Rule::LATEST, "{text}");
+            assert_eq!(read_rule(&own).unwrap(), Rule::LATEST, "{text}");
+            // An edit made on it now is made, and kept, by the rule it was shown by.
+            assert_eq!(stamped(&own).unwrap(), word(Rule::LATEST), "{text}");
+        }
+    }
+
+    /// A real edit keeps the rule it was stored with, however small: one
+    /// slider, a crop, a mask, a look, a snapshot, or a key a newer release wrote.
+    #[test]
+    fn a_real_edit_keeps_its_rule() {
+        let dir = scratch("real-edit");
+        let photo = dir.join("IMG_11.CR3");
+        let own = crate::file_management::sidecar_for(&photo, None);
+        let path = photo.to_string_lossy().to_string();
+        let base = r#""version":1,"rating":3,"agHighlights":"pull""#;
+        let starting = r#""adjustments":{"baselineExposure":true}"#;
+        for text in [
+            format!(r#"{{{base},"adjustments":{{"baselineExposure":true,"exposure":0.5}}}}"#),
+            format!(
+                r#"{{{base},"adjustments":{{"baselineExposure":true,"crop":{{"x":0,"y":0,"width":10,"height":10}}}}}}"#
+            ),
+            format!(
+                r#"{{{base},"adjustments":{{"baselineExposure":true,"masks":[{{"id":"m1"}}]}}}}"#
+            ),
+            format!(
+                r#"{{{base},"adjustments":{{"baselineExposure":true,"lutPath":"film.cube"}}}}"#
+            ),
+            format!(
+                r#"{{{base},{starting},"agSnapshots":[{{"id":"s1","name":"A","at":1,"adjustments":{{"exposure":1}}}}]}}"#
+            ),
+            format!(r#"{{{base},{starting},"agNewer":{{"look":1}}}}"#),
+            // Saved before the starting values carried baselineExposure: an edit.
+            format!(r#"{{{base},"adjustments":{{}}}}"#),
+        ] {
+            std::fs::write(&own, &text).unwrap();
+            assert_eq!(rule_for(Some(&path)), Rule::Pull, "{text}");
+            assert_eq!(stamped(&own).unwrap(), word(Rule::Pull), "{text}");
+            assert_eq!(thumbnail_key(&path).unwrap(), "", "{text}");
+        }
+    }
+
+    /// Only a rated-only photo's thumbnail key carries the rule, so its
+    /// thumbnail (cached under a key of its edit's bytes, which did not
+    /// change) is drawn again once by the latest rule, and kept after: the
+    /// key is the same every time it is asked. An edited photo's and a new
+    /// one's keys are as they were.
+    #[test]
+    fn only_a_rated_only_thumbnail_is_drawn_again_and_once() {
+        let dir = scratch("thumb-key");
+        let photo = dir.join("IMG_12.CR3");
+        let own = crate::file_management::sidecar_for(&photo, None);
+        let path = photo.to_string_lossy().to_string();
+        assert_eq!(thumbnail_key(&path).unwrap(), "", "no sidecar");
+        for text in rated_only() {
+            std::fs::write(&own, &text).unwrap();
+            let key = thumbnail_key(&path).unwrap();
+            assert!(key.contains(&format!("{:?}", Rule::LATEST)), "{text}");
+            assert_eq!(thumbnail_key(&path).unwrap(), key, "kept: {text}");
+        }
+        std::fs::write(
+            &own,
+            r#"{"version":1,"rating":3,"adjustments":{"exposure":1},"agHighlights":"pull"}"#,
+        )
+        .unwrap();
+        assert_eq!(thumbnail_key(&path).unwrap(), "", "an edit");
+    }
+
+    /// The first edit on a rated-only photo is saved with the latest rule,
+    /// so the look does not change as it is edited; it keeps that rule after.
+    #[test]
+    fn editing_a_rated_only_photo_keeps_the_look_it_was_shown_with() {
+        let dir = scratch("rated-then-edited");
+        let photo = dir.join("IMG_13.CR3");
+        let own = crate::file_management::sidecar_for(&photo, None);
+        let path = photo.to_string_lossy().to_string();
+        std::fs::write(
+            &own,
+            r#"{"version":1,"rating":3,"adjustments":null,"agHighlights":"pull"}"#,
+        )
+        .unwrap();
+        let mut edit = crate::exif_processing::load_sidecar(&own);
+        edit.adjustments = serde_json::json!({ "baselineExposure": true, "exposure": 0.5 });
+        crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
+        assert_eq!(rule_for(Some(&path)), Rule::LATEST);
+        let text = std::fs::read_to_string(&own).unwrap();
+        assert_eq!(mark_of_text(&text), word(Rule::LATEST));
+        assert_eq!(thumbnail_key(&path).unwrap(), "", "an edit now");
     }
 }

@@ -81,6 +81,9 @@ fn compute_thumbnail_cache_hash(
     hasher.update(&img_mod_time.to_le_bytes());
     hasher.update(adjustments_bytes);
     hasher.update(render_key.as_bytes());
+    // Argentum: the rule of a photo whose sidecar holds no edit (mods/highlight_rule.rs).
+    let rule_key = crate::mods::highlight_rule::thumbnail_key(path_str).ok()?;
+    hasher.update(rule_key.as_bytes());
     Some(hasher.finalize().to_hex().to_string())
 }
 
