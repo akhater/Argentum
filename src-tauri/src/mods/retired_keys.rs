@@ -149,7 +149,7 @@ pub const DROPPED: &[Dropped] = &[
         file: SETTINGS,
         path: "/taggingShortcuts",
         reason: "the settings page that edited the quick tags is gone; tags are typed by hand",
-        pr: "#620",
+        pr: "#621",
     },
 ];
 
