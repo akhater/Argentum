@@ -169,9 +169,8 @@ mod tests {
             uncropped_base_key(7, Rule::LATEST, 1920)
         );
 
-        let dir = std::env::temp_dir().join("argentum-cache-key-rule");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
         let photo = dir.join("IMG_1.CR3");
         let path = photo.to_string_lossy().to_string();
         let edit = json!({ "rotation": 1.5 });

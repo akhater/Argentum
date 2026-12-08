@@ -441,16 +441,14 @@ mod tests {
         serde_json::to_value(rule).ok()
     }
 
-    fn scratch(label: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("argentum-hl-rule-{label}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("scratch");
-        dir
+    fn scratch() -> tempfile::TempDir {
+        tempfile::tempdir().expect("scratch")
     }
 
     #[test]
     fn a_photo_with_no_sidecar_takes_the_latest_rule() {
-        let dir = scratch("none");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
@@ -542,7 +540,8 @@ mod tests {
 
     #[test]
     fn a_sidecar_saved_before_keeps_the_rebuild() {
-        let dir = scratch("old");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_2.CR3");
         let sidecar = crate::file_management::sidecar_for(&photo, None);
         std::fs::write(
@@ -559,7 +558,8 @@ mod tests {
 
     #[test]
     fn a_marked_sidecar_takes_the_pull_and_its_virtual_copies_follow_the_photo() {
-        let dir = scratch("marked");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_3.CR3");
         let sidecar = crate::file_management::sidecar_for(&photo, None);
         std::fs::write(
@@ -681,7 +681,8 @@ mod tests {
     #[test]
     fn a_save_stamps_from_the_sidecar_it_replaces() {
         use crate::image_processing::ImageMetadata;
-        let dir = scratch("save");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_4.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let edit = ImageMetadata {
@@ -903,7 +904,8 @@ mod tests {
     #[test]
     fn a_sidecar_held_for_a_moment_keeps_its_mark() {
         use crate::image_processing::ImageMetadata;
-        let dir = scratch("held-moment");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_5.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         std::fs::write(&own, r#"{"version":1,"rating":1,"agHighlights":"pull"}"#).unwrap();
@@ -930,7 +932,8 @@ mod tests {
     #[test]
     fn a_sidecar_that_cannot_be_read_fails_the_save_and_stays() {
         use crate::image_processing::ImageMetadata;
-        let dir = scratch("held-long");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_6.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let before = r#"{"version":1,"rating":1,"agHighlights":"pull-shadows"}"#;
@@ -959,7 +962,8 @@ mod tests {
     /// the rebuild. Once read, the photo's renders have that rule, held or not.
     #[test]
     fn a_kept_result_gets_an_error_not_the_rebuild() {
-        let dir = scratch("kept-result");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_10.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -983,7 +987,8 @@ mod tests {
     /// the rebuild.
     #[test]
     fn a_save_keeps_a_mark_this_version_does_not_know() {
-        let dir = scratch("newer");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_8.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let written = || {
@@ -1016,7 +1021,8 @@ mod tests {
     /// once for as long as it stays as it is, and again once it is saved.
     #[test]
     fn a_sidecar_is_read_once_until_it_is_saved() {
-        let dir = scratch("kept");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_9.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -1050,7 +1056,8 @@ mod tests {
     /// or by something else: the rebuild, and the save goes ahead.
     #[test]
     fn an_unparseable_sidecar_is_the_rebuild_not_an_error() {
-        let dir = scratch("unparseable");
+        let tmp = scratch();
+        let dir = tmp.path();
         let sidecar = dir.join("IMG_7.CR3.agdata");
         std::fs::write(&sidecar, "{ not json agHighlights").unwrap();
         assert_eq!(read_rule(&sidecar).unwrap(), Rule::Rebuild);
@@ -1115,7 +1122,8 @@ mod tests {
     /// whatever mark its sidecar carries; and so do its virtual copies.
     #[test]
     fn a_rated_only_photo_takes_the_latest_rule() {
-        let dir = scratch("rated-only");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_10.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -1135,7 +1143,8 @@ mod tests {
     /// slider, a crop, a mask, a look, a snapshot, or a key a newer release wrote.
     #[test]
     fn a_real_edit_keeps_its_rule() {
-        let dir = scratch("real-edit");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_11.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -1173,7 +1182,8 @@ mod tests {
     /// one's keys are as they were.
     #[test]
     fn only_a_rated_only_thumbnail_is_drawn_again_and_once() {
-        let dir = scratch("thumb-key");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_12.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -1196,7 +1206,8 @@ mod tests {
     /// so the look does not change as it is edited; it keeps that rule after.
     #[test]
     fn editing_a_rated_only_photo_keeps_the_look_it_was_shown_with() {
-        let dir = scratch("rated-then-edited");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_13.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
