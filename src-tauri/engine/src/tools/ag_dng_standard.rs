@@ -358,6 +358,8 @@ fn rows() -> &'static [Row] {
 fn parse_rows(text: &str) -> Vec<Row> {
     text.lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+        // An older edit's offset (the app's `with_before_lines`), not a body.
+        .filter(|line| !line.starts_with("before	"))
         .filter_map(|line| {
             let fields: Vec<&str> = line.split('\t').collect();
             let [make, names, ev, _lowest_iso, levels] = fields[..] else {
@@ -520,6 +522,19 @@ fn ag_dng_standard(c: vec3<f32>, px: Px) -> vec3<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A `before` line is never a body, however many columns it has; every
+    /// other line of the app's table is one.
+    #[test]
+    fn before_lines_are_not_bodies() {
+        assert!(parse_rows("before	Nikon	5	0.3	
+").is_empty());
+        let bodies = include_str!("../../../src/mods/dng_baseline.tsv")
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#') && !l.starts_with("before	"))
+            .count();
+        assert_eq!(rows().len(), bodies);
+    }
 
     #[test]
     fn the_curve_is_adobes() {

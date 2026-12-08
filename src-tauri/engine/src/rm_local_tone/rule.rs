@@ -36,8 +36,9 @@ pub struct Curve {
 
 impl Curve {
     pub fn eval(&self, base: f32) -> f32 {
-        let f = ((base - self.lo) / (self.hi - self.lo) * 48. - 0.5).clamp(0., 47.);
-        let i = (f as usize).min(46);
+        let f = ((base - self.lo) / (self.hi - self.lo) * LEVELS as f32 - 0.5)
+            .clamp(0., (LEVELS - 1) as f32);
+        let i = (f as usize).min(LEVELS - 2);
         self.table[i] + (self.table[i + 1] - self.table[i]) * (f - i as f32)
     }
 }
@@ -146,6 +147,10 @@ impl RuleCurve {
         Self::ShadowsDown,
         Self::HighlightsUp,
     ];
+    /// Its place in [`Self::ALL`], which orders every table of the four curves.
+    fn index(self) -> usize {
+        self as usize
+    }
     /// Whether the curve is one of Shadows' (else of Highlights').
     fn shadows(self) -> bool {
         matches!(self, Self::ShadowsUp | Self::ShadowsDown)
@@ -475,7 +480,7 @@ impl RuleStats {
     pub(crate) fn curve(&self, kind: RuleCurve) -> Curve {
         let (lo, hi) = (self.lo, self.hi);
         let step = (hi - lo) / LEVELS as f32;
-        let k = RuleCurve::ALL.iter().position(|c| *c == kind).unwrap_or(0);
+        let k = kind.index();
         let mut table: [f32; LEVELS] = std::array::from_fn(|i| self.gains[i][k]);
         if self.rendered {
             for (i, g) in table.iter_mut().enumerate() {
@@ -507,7 +512,7 @@ impl RuleStats {
     /// `[bot, top]`, held flat outside, projected so both `l + G_pix(l)` and
     /// `l + G_base(l) + G_pix(l)` stay nondecreasing.
     pub(crate) fn curve_pix(&self, kind: RuleCurve, base: &Curve) -> Curve {
-        let k = RuleCurve::ALL.iter().position(|c| *c == kind).unwrap_or(0);
+        let k = kind.index();
         let (lo, hi) = (self.pix_lo, self.pix_hi);
         let step = (hi - lo) / LEVELS as f32;
         let mut table: [f32; LEVELS] = std::array::from_fn(|i| self.pix_gains[i][k]);
@@ -552,7 +557,7 @@ impl RuleStats {
         let mut fractions = [[0f32; 2]; 4];
         let mut shifts = [0f32; 4];
         for c in 0..4 {
-            let [s, h] = Pair::KINDS[c].map(|kind| kind as usize);
+            let [s, h] = Pair::KINDS[c].map(RuleCurve::index);
             let size = |k: usize| extremes[k].abs();
             let x = [
                 reach[s],
@@ -657,7 +662,7 @@ impl Pair {
         let (s, h) = (shadows.abs().min(1.), highlights.abs().min(1.));
         let lo = s.min(h);
         let hi = s.max(h);
-        let extreme = |slider: usize| self.extremes[Self::KINDS[c][slider] as usize];
+        let extreme = |slider: usize| self.extremes[Self::KINDS[c][slider].index()];
         Some((
             [
                 [self.fractions[c][0] * ramp(h / s, same), extreme(0)],
@@ -798,6 +803,31 @@ mod tests {
         monotone(&mut dip, step);
         for i in 1..LEVELS {
             assert!(dip[i] + i as f32 * step >= dip[i - 1] + (i - 1) as f32 * step - 1e-5);
+        }
+    }
+
+    /// `Curve::eval` against its formula with the numbers written out.
+    #[test]
+    fn a_curve_reads_its_48_samples() {
+        let curve = Curve {
+            lo: -9.,
+            hi: 3.,
+            table: std::array::from_fn(|i| ((i * i) % 17) as f32 * 0.3 - 1.),
+        };
+        for step in -1100..=500 {
+            let base = step as f32 * 0.01;
+            let f = ((base - curve.lo) / (curve.hi - curve.lo) * 48. - 0.5).clamp(0., 47.);
+            let i = (f as usize).min(46);
+            let old = curve.table[i] + (curve.table[i + 1] - curve.table[i]) * (f - i as f32);
+            assert_eq!(curve.eval(base).to_bits(), old.to_bits());
+        }
+    }
+
+    /// A curve's index is its place in `ALL`.
+    #[test]
+    fn a_curves_index_is_its_place_in_all() {
+        for (place, kind) in RuleCurve::ALL.into_iter().enumerate() {
+            assert_eq!(kind.index(), place);
         }
     }
 
