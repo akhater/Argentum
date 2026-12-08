@@ -1,3 +1,0 @@
-- Holding Ctrl (Cmd on macOS) while dragging the Parametric Curve's Highlights or Shadows slider, or Negative Conversion's Exposure, no longer blanks the picture to the clipping view: each Basic tone slider now declares its view instead of being found by its label (`src/argentum/thresholdSliders.ts`, `src/components/ui/Slider.tsx`).
-- A cut-off tone-slider label keeps its full-text tooltip: the hold-key hint is on the label's box and no longer replaces or removes it (`src/argentum/useThresholdPreview.ts`).
-- The clipping view no longer stays up after a pen or touch drag the system cancels, and letting go no longer turns off a before/after view switched on during the hold (`src/argentum/useThresholdPreview.ts`).

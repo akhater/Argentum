@@ -1,1 +1,0 @@
-- With the Super Resolution window open, the rating, flag, arrow, Delete and Escape shortcuts no longer act on the photos behind it (`src/argentum/SuperResolutionModal.tsx`).

@@ -4,6 +4,60 @@ Newest first.
 
 **Forked from RapidRAW `1.6.6` @ `52138689`**; later releases are harvested by hand, read up to `v1.7.2`.
 
+## 26.50.1 — 2026-12-08
+
+### Added
+
+- `sessions.log`, beside `app.log`, records when the editor starts and each step on the way out: close requested, window destroyed, exit requested, exited. When the window disappears without a word, the next launch says in `app.log` that the last session never exited, and the previous session's log is kept as `app.previous.log` instead of being emptied.
+- The next photo, in the direction you are going, is decoded while you look at the open one, so the arrow key opens it straight from memory. One photo only, on half the cores, and only when it fits the Decoded Image Cache beside what it holds and free memory covers the decode: it never pushes out a photo you opened. Adapted from RapidRAW `9aae4523` (`src-tauri/src/image_preload.rs`, `src/hooks/useImagePreloader.ts`).
+
+### Changed
+
+- Moving an edit slider no longer re-renders the app's top-level component on every step.
+- **Dehaze** in new edits is RAWmakase's haze model (v0.12.0 @ `0170c9c9`, MIT; `crates/rawmakase-engine/src/develop/scene_tone/haze.rs` and `gpu/develop.wgsl`, from `a42d327a`): the photo's airlight and haze density are measured once by the dark channel on a 512 px copy, then removed (positive) or added (negative) per pixel with tables fitted to Camera Raw 18.7, after Shadows and Highlights as Camera Raw orders them. On RAWmakase's Camera Raw 18.7 probe scenes, the mean error of Dehaze ±40's effect falls from 0.25 EV to 0.04 EV. Edits saved before keep the earlier Dehaze exactly; the photo's sidecar records which it renders with. The shader matches its CPU twin (`src-tauri/engine/src/rm_haze.rs`) to under 0.0001 ΔE00 (99th percentile) on five test RAWs, and RAWmakase's own haze tests pass on the twin.
+
+### Fixed
+
+- Holding Ctrl (Cmd on macOS) while dragging the Parametric Curve's Highlights or Shadows slider, or Negative Conversion's Exposure, no longer blanks the picture to the clipping view: each Basic tone slider now declares its view instead of being found by its label (`src/argentum/thresholdSliders.ts`, `src/components/ui/Slider.tsx`).
+- A cut-off tone-slider label keeps its full-text tooltip: the hold-key hint is on the label's box and no longer replaces or removes it (`src/argentum/useThresholdPreview.ts`).
+- The clipping view no longer stays up after a pen or touch drag the system cancels, and letting go no longer turns off a before/after view switched on during the hold (`src/argentum/useThresholdPreview.ts`).
+- The compatibility test that holds stored edits to their render now renders each stored edit by the rule its sidecar names, as the app does, and records that rule's Shadows and Highlights fit and DNG Standard exposure offset. Before, every stored edit was checked under today's rule, so a change to how an older edit renders could pass unnoticed. The fixtures of 26.48.1 to 26.49.4 now carry the rule mark those releases wrote (`src-tauri/src/mods/compat_snapshot.rs`).
+- In Crop, Enter on a focused dropdown (the lens maker or model) opens it or picks the option, and no longer applies the crop and leaves the tool (`src/components/ui/Dropdown.tsx`, `src/argentum/keyOwner.ts`).
+- The Ctrl double-click that resets the crop uses the same double-click time as the double-click that applies it (`src/argentum/cropFinish.ts`).
+- Dragging an AI depth mask's range, or redrawing a soft AI sky mask, at preview size is fast again: the edge smoothing added for AI masks covered nearly every pixel of such a mask on one thread, and now runs its rows in parallel (`src-tauri/src/mask_generation.rs`).
+- While a slider moves, the editor no longer reads the photo's sidecar from disk several times for every preview, and a virus scanner or a sync client holding that file for a moment no longer stalls the preview. The file is read again once it changes (`src-tauri/src/mods/highlight_rule.rs`).
+- Saving an edit while a virus scanner or a sync client held its sidecar for a moment could drop the mark that keeps the edit's look, so the photo went back to the oldest highlight, Shadows and Highlights and exposure rules for good. The save now waits the hold out, as writing the file already did, and fails rather than write the edit without its mark (`src-tauri/src/mods/highlight_rule.rs`).
+- A float RAW (an HDR or panorama merge saved as a float DNG) edited before 26.49.3 renders again as it did when it was edited: leaving a float RAW's highlights as merged (RapidRAW `3bb441705`) now applies only to photos with no edit yet and to edits made from this release on. A float RAW edited in 26.49.3 or 26.49.4 takes the older look too, since its edit carries no mark that tells it apart. Thumbnails are made again once (`src-tauri/src/mods/decode.rs`).
+- Looks > Save > As LUT file no longer leaves the Export panel on CUBE for the rest of the session when the LUT save is abandoned: the next visit opens on the format from before (`src/argentum/exportSession.ts`).
+- An export no longer copies the source file's own colour profile, XMP, IPTC or Photoshop blocks out of its EXIF. A TIFF exported from an Adobe RGB TIFF carries the sRGB profile its pixels are in, and with Remove GPS on, the location in a source TIFF's XMP is no longer written (`src-tauri/src/mods/export_metadata.rs`).
+- A camera's MakerNote, whose offsets point into the original file, and the TIFF layout tags RapidRAW skips (subfile type, fill order, thresholding, colour map, interoperability pointer) are no longer copied into exports (`src-tauri/src/mods/export_metadata.rs`).
+- When a rating, flag, colour label or tag cannot be saved to a photo, Argentum now says so and how many photos were affected, instead of acting as if it was saved.
+- The preview, thumbnails and export could freeze until a restart after pasting or resetting edits on more photos than the computer has cores, then opening a photo or exporting: the thumbnail jobs filled every worker of the shared thread pool while waiting for the GPU, and the render holding the GPU handed its own CPU work (the upload conversion, the Shadows and Highlights fit, the Capture sharpening measure) to that same pool. That work now runs on a pool of its own that never waits for the GPU.
+- When a photo's edit file can't be read for a moment, exports and thumbnails no longer render it with an older look: the export reports the photo as failed and the thumbnail is made later.
+- A photo whose lens name matches another maker's lens exactly now gets its own maker's lens profile for distortion and vignetting correction.
+- Switching to another photo right after pointing at a look no longer leaves the new photo showing the previous photo's edit.
+- A film LUT or Camera Look put on within half a second of a slider change is its own Undo step: one Undo takes off the look and keeps the slider change (`src/argentum/looks/LooksPanel.tsx`; RapidRAW `caeb9940`).
+- Removing a LUT and importing another file of the same name shows the new file's swatch, not the old one's (`src/argentum/looks/lutSwatches.ts`; RapidRAW `34781a58b`).
+- Rating, flagging, labelling, tagging and saving an edit no longer freeze the window while a slow or unresponsive drive is writing.
+- Opening a photo edited in a newer version of Argentum and saving it in an older one (a new rating is enough) no longer removes the mark that keeps the edit's look, so back in the newer version the photo renders as it was edited. The older version still shows it with its oldest rules (`src-tauri/src/mods/highlight_rule.rs`).
+- On the OpenGL processing backend, a GPU job that held the graphics context for more than a second (the first shader compile after launch, a long render's wait) made any other thread that wanted it panic: wgpu gives up after 1 s on Windows and 6 s on Linux. A thumbnail or histogram then stopped working, and the crash log recorded "Could not lock adapter context". Every GPU user now takes its turn on OpenGL and waits for as long as it takes; Vulkan, DirectX 12 and Metal are unchanged.
+- On the OpenGL processing backend, switching photo, re-decoding a RAW or clearing the image caches while an export or a histogram read the GPU could still crash with "Could not lock adapter context": freeing the preview's GPU image skipped the turn every other GPU user takes. It now waits for its turn too, and a 16-bit export gives the turn back as soon as its pixels are read back, so the preview no longer waits out the conversion. Vulkan, DirectX 12 and Metal are unchanged.
+- A damaged photo next to the open one can no longer close the app while it is being loaded ahead of time.
+- A photo given by a relative path on the command line, or to a second launch while Argentum is open, opens from the folder the command was typed in; an external edit's output path is resolved the same way (RapidRAW `e6289a0c`, `src-tauri/src/launch_request.rs`).
+- On Linux with a decimal-comma locale (German, French and others), the AI sky, subject, face and text masks no longer break: numbers are read in the C locale while the rest of the language settings stay (RapidRAW `fd48c2dc`, `src-tauri/src/lib.rs`).
+- AI masks no longer look jagged in the preview: at a preview size, a mask's edge pixels average the area they cover. Export from the dialog is unchanged; thumbnails are made again once (RapidRAW `b6365892b`, `src-tauri/src/mask_generation.rs`).
+- Sorting by file name reads the digits in a name as numbers, so IMG_2 comes before IMG_10 (RapidRAW `9d3f0d1e`, `src/hooks/useSortedLibrary.ts`).
+- Pressing Enter in a field that leaves itself on Enter, such as an export size or a slider's number, no longer also opens the selected photo (RapidRAW `44790ff32`, `src/hooks/useKeyboardShortcuts.ts`).
+- On macOS a Ctrl+click on the photo, a library thumbnail, the filmstrip or a colour wheel no longer opens the right-click menu: it pans, selects or drags as on other systems (RapidRAW `5a7836cc3` and `4e17e94d6`, `src/hooks/useCtrlClickMenuGuard.ts`).
+- A dropdown's list is no longer cut off by the scrolling panel it sits in, and opens upwards when there is no room below (RapidRAW `b6365892b`, `src/components/ui/Dropdown.tsx`).
+- A virtual copy of a RAW now gets a new thumbnail when "Always decode RAW thumbnails" or the RAW tone mapper changes, as its photo does, and no longer when the non-RAW tone mapper changes (RapidRAW `49beb4314`, `src-tauri/src/file_management.rs`).
+- When an open photo's edit rule changed during a session (its edit reset to nothing, then edited again), AI masks, the Crop view and the preview could keep using the picture warped under the old rule. The rule is now part of those caches' keys (`src-tauri/src/mods/cache_key.rs`).
+- Choosing Camera Look again after resetting an older edit no longer reuses the look fitted over the older exposure offset for the twelve cameras RAWmakase 0.12.0 moved (`src-tauri/src/mods/camera_look.rs`).
+- With the Super Resolution window open, the rating, flag, arrow, Delete and Escape shortcuts no longer act on the photos behind it (`src/argentum/SuperResolutionModal.tsx`).
+- A thumbnail that failed with an internal error no longer stops its thumbnail worker for the rest of the session, and that photo can get its thumbnail again without a restart. After an internal error in the preview, the export size estimate keeps working and Clear Image Caches still empties the preview cache.
+- Dragging or resizing the window no longer starts a thread for every move event: one thread refreshes the screen's colour conversion and redraws, with the window's latest position. On the OpenGL backend, where each refresh waits its turn at the GPU, a long drag during thumbnail generation or an export used to leave hundreds of threads queued.
+- The session log now records a clean exit only after every background helper has stopped, so a hang while quitting is reported on the next launch.
+
 ## 26.49.4 — 2026-12-06
 
 ### Added

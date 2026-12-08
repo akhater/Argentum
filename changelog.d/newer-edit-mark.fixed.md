@@ -1,1 +1,0 @@
-- Opening a photo edited in a newer version of Argentum and saving it in an older one (a new rating is enough) no longer removes the mark that keeps the edit's look, so back in the newer version the photo renders as it was edited. The older version still shows it with its oldest rules (`src-tauri/src/mods/highlight_rule.rs`).

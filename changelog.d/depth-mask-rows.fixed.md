@@ -1,1 +1,0 @@
-- Dragging an AI depth mask's range, or redrawing a soft AI sky mask, at preview size is fast again: the edge smoothing added for AI masks covered nearly every pixel of such a mask on one thread, and now runs its rows in parallel (`src-tauri/src/mask_generation.rs`).

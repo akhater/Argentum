@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "Argentum"
-version = "26.49.5"
+version = "26.50.1"
 dependencies = [
  "anyhow",
  "argentum-engine",

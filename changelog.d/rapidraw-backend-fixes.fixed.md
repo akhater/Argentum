@@ -1,3 +1,0 @@
-- A photo given by a relative path on the command line, or to a second launch while Argentum is open, opens from the folder the command was typed in; an external edit's output path is resolved the same way (RapidRAW `e6289a0c`, `src-tauri/src/launch_request.rs`).
-- On Linux with a decimal-comma locale (German, French and others), the AI sky, subject, face and text masks no longer break: numbers are read in the C locale while the rest of the language settings stay (RapidRAW `fd48c2dc`, `src-tauri/src/lib.rs`).
-- AI masks no longer look jagged in the preview: at a preview size, a mask's edge pixels average the area they cover. Export from the dialog is unchanged; thumbnails are made again once (RapidRAW `b6365892b`, `src-tauri/src/mask_generation.rs`).

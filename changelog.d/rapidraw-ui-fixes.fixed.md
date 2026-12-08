@@ -1,4 +1,0 @@
-- Sorting by file name reads the digits in a name as numbers, so IMG_2 comes before IMG_10 (RapidRAW `9d3f0d1e`, `src/hooks/useSortedLibrary.ts`).
-- Pressing Enter in a field that leaves itself on Enter, such as an export size or a slider's number, no longer also opens the selected photo (RapidRAW `44790ff32`, `src/hooks/useKeyboardShortcuts.ts`).
-- On macOS a Ctrl+click on the photo, a library thumbnail, the filmstrip or a colour wheel no longer opens the right-click menu: it pans, selects or drags as on other systems (RapidRAW `5a7836cc3` and `4e17e94d6`, `src/hooks/useCtrlClickMenuGuard.ts`).
-- A dropdown's list is no longer cut off by the scrolling panel it sits in, and opens upwards when there is no room below (RapidRAW `b6365892b`, `src/components/ui/Dropdown.tsx`).

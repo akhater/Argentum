@@ -32,6 +32,19 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.50.1',
+    date: '2026-12-08',
+    notes: [
+      'The next photo is loaded while you look at the open one, so the arrow key opens it at once.',
+      "Dehaze in new edits follows Camera Raw's much more closely. Existing edits keep their look.",
+      'When a rating, flag, colour label or tag cannot be saved, Argentum now says so, and saving no longer freezes the window on a slow drive.',
+      'An edit keeps its look more reliably: a busy edit file or an older version of Argentum can no longer reset it to older rendering rules.',
+      'Fixed freezes and crashes on the OpenGL backend, and a freeze after pasting or resetting edits on many photos.',
+      "Exports no longer carry over the source file's own colour profile or hidden metadata, and Remove GPS also covers a source TIFF's XMP.",
+      "Smaller fixes: file names sort by number (IMG_2 before IMG_10), lens correction picks the right maker's lens, a damaged neighbouring photo cannot close the app, and dropdowns are no longer cut off.",
+    ],
+  },
+  {
     version: '26.49.4',
     date: '2026-12-06',
     notes: [

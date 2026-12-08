@@ -1,1 +1,0 @@
-- Switching to another photo right after pointing at a look no longer leaves the new photo showing the previous photo's edit.
