@@ -46,8 +46,8 @@ use crate::mods::{
     provider_look::lut_of_edit,
 };
 use crate::{
-    apply_all_transformations, generate_transformed_preview, get_cached_or_generate_mask,
-    hydrate_adjustments, load_settings,
+    DEFAULT_EDITOR_PREVIEW_PX, apply_all_transformations, generate_transformed_preview,
+    get_cached_or_generate_mask, hydrate_adjustments, load_settings,
 };
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -2251,7 +2251,9 @@ pub async fn estimate_export_sizes(
             .cached_preview
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let preview_dim = settings.editor_preview_resolution.unwrap_or(1920);
+        let preview_dim = settings
+            .editor_preview_resolution
+            .unwrap_or(DEFAULT_EDITOR_PREVIEW_PX);
 
         let (preview_image, scale, unscaled_crop_offset) = if let Some(cached) =
             &*cached_preview_lock

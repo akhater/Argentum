@@ -420,6 +420,8 @@ pub struct WorkspaceState {
 pub const DEFAULT_LEFT_PANEL_WIDTH_PX: u32 = 268;
 /// Starting width of the right panel, the same way as `DEFAULT_LEFT_PANEL_WIDTH_PX`.
 pub const DEFAULT_RIGHT_PANEL_WIDTH_PX: u32 = 330;
+/// Long side of the editor preview when the setting holds none.
+pub const DEFAULT_EDITOR_PREVIEW_PX: u32 = 1920;
 
 impl Default for WorkspaceState {
     fn default() -> Self {
@@ -627,7 +629,7 @@ impl Default for AppSettings {
             pinned_folders: Vec::new(),
             small_thumbnail_resolution: Some(480),
             medium_thumbnail_resolution: Some(1280),
-            editor_preview_resolution: Some(1920),
+            editor_preview_resolution: Some(DEFAULT_EDITOR_PREVIEW_PX),
             enable_zoom_hifi: Some(true),
             use_full_dpi_rendering: Some(false),
             enable_live_previews: Some(true),
@@ -871,6 +873,11 @@ mod cloud_provider_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_editor_preview_is_1920_px_by_default() {
+        assert_eq!(AppSettings::default().editor_preview_resolution, Some(1920));
+    }
 
     /// A settings file with one export preset, as the panel writes it, with `extra` keys inside it.
     fn settings_text_with_preset(extra: &str) -> String {
