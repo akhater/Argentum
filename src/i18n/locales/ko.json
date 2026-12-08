@@ -275,15 +275,12 @@
       "couldNotShowExplorer": "탐색기에서 파일을 표시할 수 없습니다: {{err}}",
       "couldNotShowFolder": "폴더를 표시할 수 없습니다: {{err}}",
       "failedApplyAuto": "자동 조정을 적용하지 못했습니다: {{err}}",
-      "failedChangeIcon": "아이콘을 변경하지 못했습니다: {{err}}",
       "failedCopy": "파일을 복사하지 못했습니다: {{err}}",
       "failedCreateVirtualCopy": "가상 복사본을 만들지 못했습니다: {{err}}",
       "failedDelete": "삭제하지 못했습니다: {{err}}",
       "failedDeleteFolder": "폴더를 삭제하지 못했습니다: {{err}}",
       "failedDuplicate": "파일을 복제하지 못했습니다: {{err}}",
-      "failedMove": "파일을 이동하지 못했습니다: {{err}}",
-      "failedMoveError": "이동하지 못했습니다: {{err}}",
-      "failedMoveInvalid": "이동하지 못했습니다: 대상 그룹을 찾을 수 없거나 유효하지 않습니다."
+      "failedMove": "파일을 이동하지 못했습니다: {{err}}"
     },
     "folderIcons": {
       "automotive": "자동차",

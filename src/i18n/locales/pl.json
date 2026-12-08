@@ -303,15 +303,12 @@
       "couldNotShowExplorer": "Nie można pokazać pliku w eksploratorze: {{err}}",
       "couldNotShowFolder": "Nie można pokazać folderu: {{err}}",
       "failedApplyAuto": "Nie udało się zastosować auto-korekty: {{err}}",
-      "failedChangeIcon": "Nie udało się zmienić ikony: {{err}}",
       "failedCopy": "Nie udało się skopiować plików: {{err}}",
       "failedCreateVirtualCopy": "Nie udało się utworzyć wirtualnej kopii: {{err}}",
       "failedDelete": "Nie udało się usunąć: {{err}}",
       "failedDeleteFolder": "Nie udało się usunąć folderu: {{err}}",
       "failedDuplicate": "Nie udało się zduplikować pliku: {{err}}",
-      "failedMove": "Nie udało się przenieść plików: {{err}}",
-      "failedMoveError": "Nie udało się przenieść: {{err}}",
-      "failedMoveInvalid": "Nie udało się przenieść: Grupa docelowa nie znaleziona lub nieprawidłowa."
+      "failedMove": "Nie udało się przenieść plików: {{err}}"
     },
     "folderIcons": {
       "automotive": "Motoryzacja",
