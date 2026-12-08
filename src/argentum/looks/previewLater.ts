@@ -1,4 +1,4 @@
-/** A look's preview after the pointer's rest (LooksPanel.tsx). Ours. */
+/** A look's preview after the pointer's rest (both look lists). Ours. */
 
 import { useEditorStore } from '../../store/useEditorStore';
 

@@ -884,3 +884,40 @@ describe('the arrow keys, as in the list below', () => {
     }
   });
 });
+
+describe('the preview waiting for the pointer’s rest', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** The first element of the tree with `data-look`, as React was given it. */
+  const row = (node: unknown): { onMouseEnter: () => void } | undefined => {
+    if (Array.isArray(node)) return node.map(row).find(Boolean);
+    const props = (node as ReactElement<Record<string, unknown>> | null)?.props;
+    if (!props) return undefined;
+    return props['data-look'] ? (props as never) : row(props.children);
+  };
+
+  it('shows nothing once another photo is open', () => {
+    offered({
+      offer: { ...OFFER, photo: { ...OFFER.photo!, files: [{ camera: 'cam1', look: 'look1', path: 'D:/l.cube' }] } },
+    });
+    useEditorStore.setState({ selectedImage: { path: OPEN }, previewOverride: null } as never);
+    let tree: unknown;
+    function Probe() {
+      tree = ProviderLooks({ photo: OPEN, ready: true, onTakeOff: () => {} });
+      return null;
+    }
+    renderToStaticMarkup(<Probe />);
+
+    row(tree)!.onMouseEnter();
+    useEditorStore.setState({ selectedImage: { path: 'D:/photos/other.cr3' } } as never);
+    vi.advanceTimersByTime(1000);
+    expect(useEditorStore.getState().previewOverride).toBeNull();
+  });
+});
