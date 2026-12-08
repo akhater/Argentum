@@ -303,15 +303,12 @@
       "couldNotShowExplorer": "Не удалось показать файл в проводнике: {{err}}",
       "couldNotShowFolder": "Не удалось показать папку: {{err}}",
       "failedApplyAuto": "Не удалось применить автонастройки: {{err}}",
-      "failedChangeIcon": "Не удалось изменить значок: {{err}}",
       "failedCopy": "Не удалось скопировать файлы: {{err}}",
       "failedCreateVirtualCopy": "Не удалось создать виртуальную копию: {{err}}",
       "failedDelete": "Не удалось удалить: {{err}}",
       "failedDeleteFolder": "Не удалось удалить папку: {{err}}",
       "failedDuplicate": "Не удалось дублировать файл: {{err}}",
-      "failedMove": "Не удалось переместить файлы: {{err}}",
-      "failedMoveError": "Не удалось переместить: {{err}}",
-      "failedMoveInvalid": "Не удалось переместить: целевая группа не найдена или недействительна."
+      "failedMove": "Не удалось переместить файлы: {{err}}"
     },
     "folderIcons": {
       "automotive": "Автомобили",

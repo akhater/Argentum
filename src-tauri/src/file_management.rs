@@ -3337,7 +3337,6 @@ pub fn rename_files(paths: Vec<String>, name_template: String) -> Result<Vec<Str
 
 /// Argentum: `rename_files`' work, which tests run: the new paths, and each
 /// renamed photo's old path and new one.
-/// Returns the paths for the selection and each renamed file's old and new path.
 pub(crate) fn rename_files_on_disk(
     paths: &[String],
     name_template: &str,

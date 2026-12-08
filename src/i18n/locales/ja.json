@@ -275,15 +275,12 @@
       "couldNotShowExplorer": "エクスプローラーでファイルを表示できませんでした: {{err}}",
       "couldNotShowFolder": "フォルダを表示できませんでした: {{err}}",
       "failedApplyAuto": "自動補正の適用に失敗しました: {{err}}",
-      "failedChangeIcon": "アイコンの変更に失敗しました: {{err}}",
       "failedCopy": "ファイルのコピーに失敗しました: {{err}}",
       "failedCreateVirtualCopy": "仮想コピーの作成に失敗しました: {{err}}",
       "failedDelete": "削除に失敗しました: {{err}}",
       "failedDeleteFolder": "フォルダの削除に失敗しました: {{err}}",
       "failedDuplicate": "ファイルの複製に失敗しました: {{err}}",
-      "failedMove": "ファイルの移動に失敗しました: {{err}}",
-      "failedMoveError": "移動に失敗しました: {{err}}",
-      "failedMoveInvalid": "移動に失敗しました: 対象グループが見つからないか無効です。"
+      "failedMove": "ファイルの移動に失敗しました: {{err}}"
     },
     "folderIcons": {
       "automotive": "自動車",
