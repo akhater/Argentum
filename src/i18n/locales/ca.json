@@ -234,8 +234,7 @@
       "addTagTooltip": "Afegir etiqueta",
       "noTags": "No s'han afegit etiquetes",
       "placeholder": "Afegir una etiqueta...",
-      "removeTooltip": "Eliminar etiqueta \"{{tag}}\"",
-      "shortcutsHeading": "DRECERES"
+      "removeTooltip": "Eliminar etiqueta \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_one": "Ajustament automàtic de la imatge",
@@ -1155,8 +1154,7 @@
       "addTagTooltip": "Afegir etiqueta",
       "noTags": "No s'han afegit etiquetes",
       "placeholder": "Afegir una etiqueta...",
-      "removeTooltip": "Eliminar etiqueta \"{{tag}}\"",
-      "shortcutsHeading": "DRECERES"
+      "removeTooltip": "Eliminar etiqueta \"{{tag}}\""
     }
   },
   "modals": {

@@ -237,8 +237,7 @@
       "addTagTooltip": "Aggiungi tag",
       "noTags": "Nessun tag aggiunto",
       "placeholder": "Aggiungi un tag...",
-      "removeTooltip": "Rimuovi tag \"{{tag}}\"",
-      "shortcutsHeading": "SCORCIATOIE"
+      "removeTooltip": "Rimuovi tag \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_many": "Regolazione Automatica Immagini",
@@ -1178,8 +1177,7 @@
       "addTagTooltip": "Aggiungi tag",
       "noTags": "Nessun tag aggiunto",
       "placeholder": "Aggiungi un tag...",
-      "removeTooltip": "Rimuovi tag \"{{tag}}\"",
-      "shortcutsHeading": "SCORCIATOIE"
+      "removeTooltip": "Rimuovi tag \"{{tag}}\""
     }
   },
   "modals": {

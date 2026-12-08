@@ -234,8 +234,7 @@
       "addTagTooltip": "新增標籤",
       "noTags": "未新增標籤",
       "placeholder": "新增標籤...",
-      "removeTooltip": "移除標籤 \"{{tag}}\"",
-      "shortcutsHeading": "快捷方式"
+      "removeTooltip": "移除標籤 \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_one": "自動調整影像",
@@ -1146,8 +1145,7 @@
       "addTagTooltip": "新增標籤",
       "noTags": "未新增標籤",
       "placeholder": "新增標籤...",
-      "removeTooltip": "移除標籤 \"{{tag}}\"",
-      "shortcutsHeading": "快捷方式"
+      "removeTooltip": "移除標籤 \"{{tag}}\""
     }
   },
   "modals": {

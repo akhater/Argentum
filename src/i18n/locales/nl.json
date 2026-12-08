@@ -228,8 +228,7 @@
       "addTagTooltip": "Tag toevoegen",
       "noTags": "Geen tags toegevoegd",
       "placeholder": "Tag toevoegen...",
-      "removeTooltip": "Tag \"{{tag}}\" verwijderen",
-      "shortcutsHeading": "SNELKOPPELINGEN"
+      "removeTooltip": "Tag \"{{tag}}\" verwijderen"
     },
     "thumbnail": {
       "autoAdjust_one": "Autom. aanpassen",
@@ -1128,8 +1127,7 @@
       "addTagTooltip": "Tag toevoegen",
       "noTags": "Geen tags toegevoegd",
       "placeholder": "Tag toevoegen...",
-      "removeTooltip": "Tag \"{{tag}}\" verwijderen",
-      "shortcutsHeading": "SNELKOPPELINGEN"
+      "removeTooltip": "Tag \"{{tag}}\" verwijderen"
     }
   },
   "modals": {

@@ -458,20 +458,6 @@ pub fn default_linear_raw_mode() -> String {
     "auto".to_string()
 }
 
-pub fn default_tagging_shortcuts_option() -> Option<Vec<String>> {
-    Some(vec![
-        "portrait".to_string(),
-        "landscape".to_string(),
-        "architecture".to_string(),
-        "travel".to_string(),
-        "street".to_string(),
-        "family".to_string(),
-        "nature".to_string(),
-        "food".to_string(),
-        "event".to_string(),
-    ])
-}
-
 pub fn default_open_tree_sections() -> Vec<String> {
     vec!["current".to_string()]
 }
@@ -509,8 +495,6 @@ pub struct AppSettings {
     pub ai_connector_address: Option<String>,
     pub last_folder_state: Option<LastFolderState>,
     pub ui_visibility: Option<Value>,
-    #[serde(default = "default_tagging_shortcuts_option")]
-    pub tagging_shortcuts: Option<Vec<String>>,
     pub thumbnail_size: Option<String>,
     pub thumbnail_aspect_ratio: Option<String>,
     pub ai_provider: Option<String>,
@@ -642,7 +626,6 @@ impl Default for AppSettings {
             ai_connector_address: None,
             last_folder_state: None,
             ui_visibility: None,
-            tagging_shortcuts: default_tagging_shortcuts_option(),
             thumbnail_size: Some("medium".to_string()),
             thumbnail_aspect_ratio: Some("contain".to_string()),
             ai_provider: Some("cpu".to_string()),

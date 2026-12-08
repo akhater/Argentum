@@ -234,8 +234,7 @@
       "addTagTooltip": "Tag hinzufügen",
       "noTags": "Keine Tags hinzugefügt",
       "placeholder": "Tag hinzufügen...",
-      "removeTooltip": "Tag \"{{tag}}\" entfernen",
-      "shortcutsHeading": "TASTENKÜRZEL"
+      "removeTooltip": "Tag \"{{tag}}\" entfernen"
     },
     "thumbnail": {
       "autoAdjust_one": "Bild autom. anpassen",
@@ -1150,8 +1149,7 @@
       "addTagTooltip": "Tag hinzufügen",
       "noTags": "Keine Tags hinzugefügt",
       "placeholder": "Tag hinzufügen...",
-      "removeTooltip": "Tag \"{{tag}}\" entfernen",
-      "shortcutsHeading": "TASTENKÜRZEL"
+      "removeTooltip": "Tag \"{{tag}}\" entfernen"
     }
   },
   "modals": {

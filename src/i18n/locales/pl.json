@@ -240,8 +240,7 @@
       "addTagTooltip": "Dodaj tag",
       "noTags": "Brak dodanych tagów",
       "placeholder": "Dodaj tag...",
-      "removeTooltip": "Usuń tag \"{{tag}}\"",
-      "shortcutsHeading": "SKRÓTY"
+      "removeTooltip": "Usuń tag \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_few": "Auto-korekta obrazów",
@@ -1202,8 +1201,7 @@
       "addTagTooltip": "Dodaj tag",
       "noTags": "Brak dodanych tagów",
       "placeholder": "Dodaj tag...",
-      "removeTooltip": "Usuń tag \"{{tag}}\"",
-      "shortcutsHeading": "SKRÓTY"
+      "removeTooltip": "Usuń tag \"{{tag}}\""
     }
   },
   "modals": {

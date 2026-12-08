@@ -145,6 +145,12 @@ pub const DROPPED: &[Dropped] = &[
         reason: "AI tagging is retired: nothing in the interface could switch it on",
         pr: "#508",
     },
+    Dropped {
+        file: SETTINGS,
+        path: "/taggingShortcuts",
+        reason: "the settings page that edited the quick tags is gone; tags are typed by hand",
+        pr: "#620",
+    },
 ];
 
 /// Removes from `extra`, the unknown top-level keys of `file` (`SETTINGS` or
@@ -194,6 +200,19 @@ mod tests {
                 .expect("an old settings file");
             assert!(strip(&mut settings.extra, SETTINGS));
             assert!(settings.extra.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_stored_quick_tags_are_not_written_back() {
+        let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
+            "rootFolders": [], "taggingShortcuts": ["portrait", "mine"]
+        }))
+        .expect("an old settings file");
+        assert!(strip(&mut settings.extra, SETTINGS));
+        for saved in [settings, AppSettings::default()] {
+            let json = serde_json::to_value(&saved).expect("settings serialize");
+            assert_eq!(json.get("taggingShortcuts"), None);
         }
     }
 

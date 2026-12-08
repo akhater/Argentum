@@ -94,8 +94,6 @@ export default function TaggingSubMenu({
     }
   };
 
-  const shortcuts = appSettings?.taggingShortcuts || [];
-
   return (
     <div
       className="bg-surface/95 p-2 w-64 text-text-primary rounded-lg"
@@ -142,7 +140,7 @@ export default function TaggingSubMenu({
         </div>
       </div>
 
-      <div className="relative mb-2">
+      <div className="relative">
         <input
           ref={inputRef}
           type="text"
@@ -160,23 +158,6 @@ export default function TaggingSubMenu({
           <Plus size={16} />
         </button>
       </div>
-
-      {shortcuts.length > 0 && (
-        <div>
-          <p className="text-xs font-semibold text-text-primary px-1 py-1">{t('menus.tagging.shortcutsHeading')}</p>
-          <div className="flex flex-wrap gap-1">
-            {shortcuts.map((shortcut: string) => (
-              <button
-                key={shortcut}
-                onClick={() => handleAddTag(shortcut)}
-                className="bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary text-xs font-medium px-2 py-1 rounded-sm"
-              >
-                {shortcut}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
