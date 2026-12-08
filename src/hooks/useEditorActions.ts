@@ -340,7 +340,7 @@ export function useEditorActions() {
       const editing = useUIStore.getState().activeView === 'editor' ? selectedImage : null;
       const batchPaths = pathsToUpdate.filter((path) => path !== editing?.path);
       if (editing && batchPaths.length < pathsToUpdate.length) {
-        void applyAutoLensToOpenPhoto(editing, setAdjustments);
+        void applyAutoLensToOpenPhoto(editing, (update) => setAdjustments(update, true));
       }
       if (batchPaths.length === 0) return;
 
