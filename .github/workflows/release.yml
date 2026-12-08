@@ -119,13 +119,15 @@ jobs:
   # with the Download table (scripts/release-downloads.mjs). A failed build or launch check skips
   # this and everything after it, so the release stays a draft.
   downloads:
-    needs: release
+    needs: [draft, release]
     if: inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.draft.outputs.sha }}
       - name: Download table
         run: node scripts/release-downloads.mjs "$TAG"
         env:
@@ -138,7 +140,7 @@ jobs:
   # a line starting "Installer size:"; then re-run the failed jobs (scripts/installer-size.mjs).
   # North star 7: installer size is the smoke alarm.
   installer-size:
-    needs: downloads
+    needs: [draft, downloads]
     if: inputs.tag != ''
     runs-on: ubuntu-latest
     # GitHub shows a draft release only to a token that can write contents.
@@ -146,6 +148,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.draft.outputs.sha }}
       - name: Installer size against the last release
         run: node scripts/installer-size.mjs "$TAG"
         env:
@@ -174,7 +178,7 @@ jobs:
   # release contains is closed with a link to it (scripts/release-issues.mjs). A pre-release
   # closes nothing; issues.yml's Run workflow closes the ones a release missed.
   issues:
-    needs: publish
+    needs: [draft, publish]
     if: inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
@@ -182,6 +186,8 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.draft.outputs.sha }}
       - name: Close the issues this release fixed
         run: node scripts/release-issues.mjs released "$TAG"
         env:
