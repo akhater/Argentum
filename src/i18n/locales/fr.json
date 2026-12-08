@@ -237,8 +237,7 @@
       "addTagTooltip": "Ajouter une étiquette",
       "noTags": "Aucune étiquette ajoutée",
       "placeholder": "Ajouter une étiquette...",
-      "removeTooltip": "Supprimer l'étiquette \"{{tag}}\"",
-      "shortcutsHeading": "RACCOURCIS"
+      "removeTooltip": "Supprimer l'étiquette \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_many": "Ajustement auto des images",
@@ -1176,8 +1175,7 @@
       "addTagTooltip": "Ajouter une étiquette",
       "noTags": "Aucune étiquette ajoutée",
       "placeholder": "Ajouter une étiquette...",
-      "removeTooltip": "Supprimer l'étiquette \"{{tag}}\"",
-      "shortcutsHeading": "RACCOURCIS"
+      "removeTooltip": "Supprimer l'étiquette \"{{tag}}\""
     }
   },
   "modals": {

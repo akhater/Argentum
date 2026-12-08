@@ -234,8 +234,7 @@
       "addTagTooltip": "タグを追加",
       "noTags": "タグが追加されていません",
       "placeholder": "タグを追加...",
-      "removeTooltip": "タグ「{{tag}}」を削除",
-      "shortcutsHeading": "ショートカット"
+      "removeTooltip": "タグ「{{tag}}」を削除"
     },
     "thumbnail": {
       "autoAdjust_one": "画像を自動補正",
@@ -1146,8 +1145,7 @@
       "addTagTooltip": "タグを追加",
       "noTags": "タグが追加されていません",
       "placeholder": "タグを追加...",
-      "removeTooltip": "タグ「{{tag}}」を削除",
-      "shortcutsHeading": "ショートカット"
+      "removeTooltip": "タグ「{{tag}}」を削除"
     }
   },
   "modals": {

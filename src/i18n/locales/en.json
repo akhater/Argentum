@@ -235,8 +235,7 @@
       "addTagTooltip": "Add tag",
       "noTags": "No tags added",
       "placeholder": "Add a tag...",
-      "removeTooltip": "Remove tag \"{{tag}}\"",
-      "shortcutsHeading": "SHORTCUTS"
+      "removeTooltip": "Remove tag \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_one": "Auto Adjust Image",
@@ -1151,8 +1150,7 @@
       "addTagTooltip": "Add tag",
       "noTags": "No tags added",
       "placeholder": "Add a tag...",
-      "removeTooltip": "Remove tag \"{{tag}}\"",
-      "shortcutsHeading": "SHORTCUTS"
+      "removeTooltip": "Remove tag \"{{tag}}\""
     }
   },
   "modals": {

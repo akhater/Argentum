@@ -237,8 +237,7 @@
       "addTagTooltip": "Añadir etiqueta",
       "noTags": "No se añadieron etiquetas",
       "placeholder": "Añadir una etiqueta...",
-      "removeTooltip": "Eliminar etiqueta \"{{tag}}\"",
-      "shortcutsHeading": "ATAJOS"
+      "removeTooltip": "Eliminar etiqueta \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_many": "Ajuste automático de imágenes",
@@ -1176,8 +1175,7 @@
       "addTagTooltip": "Añadir etiqueta",
       "noTags": "No se añadieron etiquetas",
       "placeholder": "Añadir una etiqueta...",
-      "removeTooltip": "Eliminar etiqueta \"{{tag}}\"",
-      "shortcutsHeading": "ATAJOS"
+      "removeTooltip": "Eliminar etiqueta \"{{tag}}\""
     }
   },
   "modals": {

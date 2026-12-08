@@ -233,8 +233,7 @@
       "addTagTooltip": "Přidat značku",
       "noTags": "Nebyly přidány žádné značky",
       "placeholder": "Přidat značku...",
-      "removeTooltip": "Odebrat značku \"{{tag}}\"",
-      "shortcutsHeading": "ZKRATKY"
+      "removeTooltip": "Odebrat značku \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_one": "Automaticky upravit",
@@ -1155,8 +1154,7 @@
       "addTagTooltip": "Přidat značku",
       "noTags": "Nebyly přidány žádné značky",
       "placeholder": "Přidat značku...",
-      "removeTooltip": "Odebrat značku \"{{tag}}\"",
-      "shortcutsHeading": "ZKRATKY"
+      "removeTooltip": "Odebrat značku \"{{tag}}\""
     }
   },
   "modals": {

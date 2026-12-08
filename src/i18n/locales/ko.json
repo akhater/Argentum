@@ -234,8 +234,7 @@
       "addTagTooltip": "태그 추가",
       "noTags": "추가된 태그 없음",
       "placeholder": "태그 추가...",
-      "removeTooltip": "\"{{tag}}\" 태그 제거",
-      "shortcutsHeading": "단축키"
+      "removeTooltip": "\"{{tag}}\" 태그 제거"
     },
     "thumbnail": {
       "autoAdjust_one": "이미지 자동 조정",
@@ -1146,8 +1145,7 @@
       "addTagTooltip": "태그 추가",
       "noTags": "추가된 태그 없음",
       "placeholder": "태그 추가...",
-      "removeTooltip": "\"{{tag}}\" 태그 제거",
-      "shortcutsHeading": "단축키"
+      "removeTooltip": "\"{{tag}}\" 태그 제거"
     }
   },
   "modals": {

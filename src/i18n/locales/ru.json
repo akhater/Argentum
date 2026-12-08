@@ -240,8 +240,7 @@
       "addTagTooltip": "Добавить тег",
       "noTags": "Теги не добавлены",
       "placeholder": "Добавить тег...",
-      "removeTooltip": "Удалить тег \"{{tag}}\"",
-      "shortcutsHeading": "БЫСТРЫЕ КЛАВИШИ"
+      "removeTooltip": "Удалить тег \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_few": "Автонастройка изображений",
@@ -1202,8 +1201,7 @@
       "addTagTooltip": "Добавить тег",
       "noTags": "Теги не добавлены",
       "placeholder": "Добавить тег...",
-      "removeTooltip": "Удалить тег \"{{tag}}\"",
-      "shortcutsHeading": "ГОРЯЧИЕ КЛАВИШИ"
+      "removeTooltip": "Удалить тег \"{{tag}}\""
     }
   },
   "modals": {
