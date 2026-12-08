@@ -3,8 +3,8 @@
 // 26.48.1 crashed at every start: the first call from the interface,
 // `frontend_ready`, panicked on the main thread. Every check was green, because
 // none of them started the app. This one does, in CI: in app.yml on the debug
-// build the unit test job already compiles, and in build.yml on each Windows
-// release build, before the release notes go out.
+// build the unit test job already compiles, and in build.yml on each Windows and
+// macOS release build, before the release notes go out.
 //
 // It passes when the app logs `READY` (the end of `frontend_ready`, so the
 // window is shown and the interface has called in) and is still running
@@ -19,14 +19,16 @@
 // Windows the app finds its folders through the shell, not HOME, so it runs on
 // the machine's profile, which must not hold the app's folders yet: on a CI
 // runner it is new. On Linux run it under a display and a session bus:
-// `dbus-run-session -- xvfb-run -a node scripts/launch-check.mjs <app>`.
+// `dbus-run-session -- xvfb-run -a node scripts/launch-check.mjs <app>`. A macOS
+// `.app` is started by the executable inside it, not with `open`, so its exit
+// and output are seen.
 //
 // Run:  node scripts/launch-check.mjs <built app> [--release]
 // Test: node scripts/test-launch-check.mjs
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** The line `frontend_ready` logs once the window is shown (src-tauri/src/lib.rs). */
@@ -49,6 +51,11 @@ const STAY_UP_MS = 5_000;
 
 /** How long `vite preview` gets to serve the interface. */
 const SERVE_MS = 30_000;
+
+/** The file to run for the built app at `app`: inside a macOS bundle, the one named like it. */
+export function executable(app) {
+  return app.endsWith('.app') ? join(app, 'Contents', 'MacOS', basename(app, '.app')) : app;
+}
 
 /**
  * The folder holding `app.log` and `crash.log`: Tauri's `app_log_dir` for
@@ -111,7 +118,7 @@ async function stop(child) {
 /** Starts `app` with `env` and watches it; resolves to the verdict's inputs. */
 async function watch(app, env, logs) {
   const started = Date.now();
-  const child = spawn(resolve(app), [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(resolve(executable(app)), [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let readyMs = null;
   const panics = new Set();
   let exit = null;
@@ -158,7 +165,7 @@ async function watch(app, env, logs) {
 }
 
 async function main([app, mode]) {
-  if (!app || !existsSync(app))
+  if (!app || !existsSync(executable(app)))
     throw new Error(`usage: node scripts/launch-check.mjs <built app> [--release], not found: ${app}`);
   const release = mode === '--release';
   const { identifier, build } = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));

@@ -3,7 +3,7 @@ name: 'Release: Build & Package App'
 # The only definition of the eight desktop builds.
 #
 # A release is created as a draft (docs/RELEASING.md step 5), then this workflow is run with its
-# tag: it builds every installer into the draft, launches the Windows build
+# tag: it builds every installer into the draft, launches the Windows and macOS builds
 # (scripts/launch-check.mjs), writes the Download table, checks installer sizes
 # (scripts/installer-size.mjs) and only then publishes the release. A build that fails, crashes at
 # start or grew unexplained leaves the release a draft that no one can download.
@@ -115,7 +115,7 @@ jobs:
     permissions:
       contents: write
 
-  # Once every installer is attached and the Windows build has started, the draft's notes open
+  # Once every installer is attached and the Windows and macOS builds have started, the draft's notes open
   # with the Download table (scripts/release-downloads.mjs). A failed build or launch check skips
   # this and everything after it, so the release stays a draft.
   downloads:

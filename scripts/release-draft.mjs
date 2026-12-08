@@ -1,7 +1,7 @@
 // The draft release release.yml builds into, found by its tag. Ours.
 //
 // A release is created as a draft and stays one until every installer is
-// built and the Windows build has passed the launch check
+// built and the Windows and macOS builds have passed the launch check
 // (scripts/launch-check.mjs); release.yml then publishes it. Before, the
 // release was published first and the installers attached to it as they were
 // built, so a build that crashed at start stayed downloadable while its check
