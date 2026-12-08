@@ -130,16 +130,24 @@ struct Data {
 fn data() -> &'static Data {
     static DATA: OnceLock<Data> = OnceLock::new();
     DATA.get_or_init(|| {
-        parse(
+        loaded(parse(
             include_str!("rm_film_looks.tsv"),
             include_bytes!("rm_film_looks.bin"),
-        )
-        .unwrap_or(Data {
+        ))
+    })
+}
+
+/// The table as parsed, or an empty one with the error logged, so a bad table
+/// loses its film looks without a silent failure.
+fn loaded(parsed: Result<Data, String>) -> Data {
+    parsed.unwrap_or_else(|err| {
+        eprintln!("rm_film_looks: the film look table did not parse, no film looks load: {err}");
+        Data {
             looks: Vec::new(),
             exposure: Vec::new(),
             before: Vec::new(),
             matrix: Vec::new(),
-        })
+        }
     })
 }
 
@@ -543,5 +551,18 @@ mod tests {
         assert!(parse("", bin).is_err());
         assert!(decode_tables(&bin[..bin.len() - 1]).is_err());
         assert!(decode_tables(b"AgFL\x02\x00\x40\x00\x00\x10").is_err());
+    }
+
+    /// A table that does not parse loads no film looks, and does not panic.
+    #[test]
+    fn a_malformed_table_loads_no_looks() {
+        let bin = include_bytes!("rm_film_looks.bin");
+        let parsed = parse("look\tnot a row", &bin[..bin.len() - 1]);
+        assert!(parsed.is_err());
+        let empty = loaded(parsed);
+        assert!(empty.looks.is_empty());
+        assert!(empty.exposure.is_empty());
+        assert!(empty.before.is_empty());
+        assert!(empty.matrix.is_empty());
     }
 }

@@ -26,6 +26,7 @@ import Switch from '../ui/Switch';
 import Input from '../ui/Input';
 import Slider from '../ui/Slider';
 import { useTranslation } from 'react-i18next';
+import { loggedReason } from '../../utils/errors';
 import { Invokes } from '../ui/AppProperties';
 import {
   formatKeyCode,
@@ -672,8 +673,7 @@ export default function SettingsPanel({
       setClearMessage(t('settings.data.statuses.sidecarSuccess', { count }));
       onLibraryRefresh();
     } catch (err: any) {
-      console.error('Failed to clear sidecars:', err);
-      setClearMessage(`Error: ${err}`);
+      setClearMessage(`Error: ${loggedReason('Failed to clear sidecars', err)}`);
       // Some may have gone to the bin before one was refused.
       onLibraryRefresh();
     } finally {
@@ -698,8 +698,7 @@ export default function SettingsPanel({
 
       setLayoutResetMessage(t('settings.data.statuses.layoutResetSuccess'));
     } catch (err: any) {
-      console.error('Failed to reset workspace layout:', err);
-      setLayoutResetMessage(`Error: ${err}`);
+      setLayoutResetMessage(`Error: ${loggedReason('Failed to reset workspace layout', err)}`);
     } finally {
       setTimeout(() => {
         setIsResettingLayout(false);
@@ -738,8 +737,7 @@ export default function SettingsPanel({
       setCacheClearMessage(t('settings.data.statuses.cacheSuccess'));
       onLibraryRefresh();
     } catch (err: any) {
-      console.error('Failed to clear thumbnail cache:', err);
-      setCacheClearMessage(`Error: ${err}`);
+      setCacheClearMessage(`Error: ${loggedReason('Failed to clear thumbnail cache', err)}`);
     } finally {
       setTimeout(() => {
         setIsClearingCache(false);
