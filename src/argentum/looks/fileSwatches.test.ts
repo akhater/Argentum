@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LookFile } from '../ag.generated';
-import { type FileSwatch, fileSwatches } from './fileSwatches';
+import { fileSwatches } from './fileSwatches';
+import type { LutSwatch } from './lutSwatches';
 
 const PHOTO = 'D:/photos/open.cr3';
 const OTHER = 'D:/photos/other.cr3';
@@ -14,7 +15,7 @@ function book() {
   const shown: Readonly<Record<string, string>>[] = [];
   const swatches = fileSwatches(
     (paths) =>
-      new Promise<FileSwatch[]>((resolve) => {
+      new Promise<LutSwatch[]>((resolve) => {
         calls.push({
           paths,
           answer: async (thumbs = {}) => {

@@ -17,7 +17,25 @@ export function lutSwatchesAfterReload(
   return { askAgain: asked.filter((path) => listed.has(path)), drop: asked.filter((path) => !listed.has(path)) };
 }
 
-/** What generate_lut_previews answers, by LUT. */
+/**
+ * Which ask for each path is the latest, so that a late answer cannot go over a
+ * newer one. For the swatches of both look lists.
+ */
+export function latestAsks() {
+  const asked = new Map<string, symbol>();
+  return {
+    has: (path: string) => asked.has(path),
+    forget: (path: string) => void asked.delete(path),
+    /** Marks these as asked now; returns what keeps, of the answers, those not asked again or forgotten since. */
+    ask: (paths: readonly string[]) => {
+      const mine = Symbol();
+      paths.forEach((path) => asked.set(path, mine));
+      return (results: readonly LutSwatch[]) => results.filter((r) => asked.get(r.path) === mine);
+    },
+  };
+}
+
+/** What generate_lut_previews answers, by LUT file. */
 export interface LutSwatch {
   path: string;
   thumb: string | null;

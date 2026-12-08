@@ -99,7 +99,7 @@ import { asksOf, withOutlines, withoutOutlines } from '../selection/foundAgain';
 import { findMasksAgain } from '../selection/findAgain';
 import { type Light, MIN_PICKS, SHOWN, type Suggested, type Suggestion, useSuggested } from './suggestions';
 import { loggedReason } from '../../utils/errors';
-import { lutSwatchesAfterReload, withLutSwatches } from './lutSwatches';
+import { latestAsks, type LutSwatch, lutSwatchesAfterReload, withLutSwatches } from './lutSwatches';
 
 type Kind = 'preset' | 'lut' | 'camera';
 type Chip = 'all' | 'favourites' | 'presets' | 'luts';
@@ -1483,18 +1483,24 @@ function inChip(look: Look, chip: Chip): boolean {
 const swatchEdit = (look: Look): Partial<Adjustments> | null =>
   look.rendering ? cameraLookOnto({}, look.rendering) : (look.preset ?? null);
 
+const revokeSwatches = (swatches: Record<string, string>) =>
+  Object.values(swatches).forEach((url) => url.startsWith('blob:') && URL.revokeObjectURL(url));
+
 /**
  * Swatches for the looks in open groups, on the open photo: LUTs through their
  * generate_lut_previews in one call, presets and camera looks one at a time
  * through their generate_preset_preview, as today's presets panel does, on the
  * app's defaults. Kept for the photo until another one opens.
  */
-function useSwatches(looks: Look[], photoPath: string | null, ready: boolean, lutList: readonly LutEntry[]) {
+export function useSwatches(looks: Look[], photoPath: string | null, ready: boolean, lutList: readonly LutEntry[]) {
   const [swatches, setSwatches] = useState<Record<string, string>>({});
   const forPhoto = useRef<string | null>(null);
   const asked = useRef<Set<string>>(new Set());
   // The imported LUTs asked for: a file can change under the same path (lutSwatches.ts).
   const askedLuts = useRef<Set<string>>(new Set());
+  const lutAsks = useRef(latestAsks());
+  const shown = useRef(swatches);
+  shown.current = swatches;
   const lutsRead = useRef(lutList);
   const key = looks.map((l) => l.id).join('|');
 
@@ -1503,12 +1509,22 @@ function useSwatches(looks: Look[], photoPath: string | null, ready: boolean, lu
       forPhoto.current = photoPath;
       asked.current = new Set();
       askedLuts.current = new Set();
+      lutAsks.current = latestAsks();
       setSwatches((was) => {
-        Object.values(was).forEach((url) => url.startsWith('blob:') && URL.revokeObjectURL(url));
+        revokeSwatches(was);
         return {};
       });
     }
   }, [photoPath]);
+
+  // The panel gone: free what is shown, and no answer on its way makes more.
+  useEffect(
+    () => () => {
+      forPhoto.current = null;
+      revokeSwatches(shown.current);
+    },
+    [],
+  );
 
   // The list read again (`lutList` is a new array each time): before the asking below, which runs after it.
   useEffect(() => {
@@ -1518,6 +1534,7 @@ function useSwatches(looks: Look[], photoPath: string | null, ready: boolean, lu
     for (const path of [...askAgain, ...drop]) {
       asked.current.delete(path);
       askedLuts.current.delete(path);
+      lutAsks.current.forget(path);
     }
     if (drop.length)
       setSwatches((was) =>
@@ -1538,13 +1555,15 @@ function useSwatches(looks: Look[], photoPath: string | null, ready: boolean, lu
       if (!l.lut?.isBuiltIn) askedLuts.current.add(l.id);
     });
     if (luts.length) {
-      invoke<{ path: string; thumb: string | null }[]>('generate_lut_previews', {
+      const latest = lutAsks.current.ask(luts.map((l) => l.id));
+      invoke<LutSwatch[]>('generate_lut_previews', {
         luts: luts.map((l) => ({ path: l.lut?.path, isBuiltIn: l.lut?.isBuiltIn })),
         size: SWATCH_PX,
       })
         .then((results) => {
           if (forPhoto.current !== path) return;
-          setSwatches((was) => withLutSwatches(was, results));
+          const fresh = latest(results);
+          setSwatches((was) => withLutSwatches(was, fresh));
         })
         .catch((err) => console.warn('Looks: LUT swatches:', err));
     }
@@ -1560,9 +1579,10 @@ function useSwatches(looks: Look[], photoPath: string | null, ready: boolean, lu
           if (forPhoto.current !== path) return;
           const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }));
           setSwatches((was) => ({ ...was, [look.id]: url }));
-        } catch {
+        } catch (err) {
+          loggedReason('Looks: preset swatch', err);
           asked.current.delete(look.id);
-          return;
+          continue;
         }
       }
     })();
