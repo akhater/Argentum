@@ -133,12 +133,14 @@ jobs:
 
       # The packages the app crate builds with (.github/actions/app-system-deps).
       - name: Install system dependencies
+        timeout-minutes: 10
         if: runner.os == 'Linux'
         uses: ./.github/actions/app-system-deps
 
       # Mesa's software drivers: lavapipe (Vulkan) and llvmpipe (OpenGL ES
       # through EGL).
       - name: Install Mesa
+        timeout-minutes: 10
         if: runner.os == 'Linux'
         run: sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libegl1 libgles2 libgl1-mesa-dri
 

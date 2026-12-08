@@ -63,6 +63,7 @@ jobs:
           cache: 'npm'
 
       - name: Install additional system dependencies (Linux)
+        timeout-minutes: 10
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update

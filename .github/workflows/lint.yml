@@ -90,6 +90,7 @@ jobs:
           rust-src-dir: src-tauri
 
       - name: Install system dependencies
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y \
