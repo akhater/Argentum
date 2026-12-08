@@ -3,6 +3,7 @@
 // Run:  npm run test:checks   (or node scripts/test-release-draft.mjs)
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { pickDraft } from './release-draft.mjs';
 
@@ -48,6 +49,16 @@ test('a short sha is refused too: only the full 40-character sha names one commi
 
 test('a tag with no release says how to create the draft', () => {
   assert.throws(() => pickDraft(RELEASES, '26.50.1'), /gh release create 26\.50\.1 --draft --target/);
+});
+
+// The jobs after the builds must run the scripts of the released commit, not of the run's branch.
+test('every job after the draft checks out the commit being released', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  for (const job of ['corpus', 'downloads', 'installer-size', 'issues']) {
+    const body = workflow.split(new RegExp(`^  ${job}:`, 'm'))[1].split(/^  [a-z]/m)[0];
+    assert.ok(body.includes('ref: ${{ needs.draft.outputs.sha }}'), `${job} checks out another commit`);
+    assert.ok(/needs: (draft$|\[draft,)/m.test(body), `${job} does not need draft`);
+  }
 });
 
 console.log('');
