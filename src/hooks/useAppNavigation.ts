@@ -16,6 +16,7 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { revokeBlobUrlLater } from '../argentum/objectUrl';
 import { debouncedSetHistory } from './useEditorActions';
 import { flushPendingSave } from '../argentum/pendingSave';
+import { savedFirst } from '../argentum/savesInFlight';
 import { clearLibrarySelection } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
 import { errorReason } from '../utils/errors';
@@ -275,7 +276,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
             currentResRef.current = 0;
           });
 
-        invoke(Invokes.LoadMetadata, { path })
+        savedFirst([path])
+          .then(() => invoke(Invokes.LoadMetadata, { path }))
           .then((metadata: any) => {
             if (selectedImagePathRef.current !== path) return;
             let freshAdjustments: any;

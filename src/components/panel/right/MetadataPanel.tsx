@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { loggedReason } from '../../../utils/errors';
+import { inSaveOrder } from '../../../argentum/savesInFlight';
 import clsx from 'clsx';
 import { Invokes, type SelectedImage } from '../../ui/AppProperties';
 import FlagToggles from '../../ui/FlagToggles';
@@ -371,7 +372,9 @@ export default function MetadataPanel({ photo }: { photo?: ShownPhoto | null } =
       try {
         const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
         const pathsToUpdate = getPathsToUpdate();
-        await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+        await inSaveOrder(pathsToUpdate, () =>
+          invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag }),
+        );
 
         const newTags = [...currentTags, { tag: newTagValue, isUser: true }];
         handleTagsChanged(targetPaths, newTags);
@@ -386,7 +389,9 @@ export default function MetadataPanel({ photo }: { photo?: ShownPhoto | null } =
     try {
       const prefixedTag = tagToRemove.isUser ? `${USER_TAG_PREFIX}${tagToRemove.tag}` : tagToRemove.tag;
       const pathsToUpdate = getPathsToUpdate();
-      await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+      await inSaveOrder(pathsToUpdate, () =>
+        invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag }),
+      );
 
       const newTags = currentTags.filter((t) => t.tag !== tagToRemove.tag);
       handleTagsChanged(targetPaths, newTags);

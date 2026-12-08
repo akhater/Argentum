@@ -7,6 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: (command: string, args?: { path?: string; adjustments?: unknown }) => {
     calls.push({ command, args });
     if (command === 'is_image_cached') return Promise.resolve(true);
+    if (command === 'save_metadata_and_update_thumbnail') return Promise.resolve();
     return new Promise(() => {});
   },
 }));

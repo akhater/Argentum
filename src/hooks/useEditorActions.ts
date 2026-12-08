@@ -24,7 +24,7 @@ import { Invokes, SelectedImage } from '../components/ui/AppProperties';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { asOwnStep, debouncedSetHistory } from '../argentum/historyOnRelease';
 import { EDIT_SAVE_AFTER_MS } from '../argentum/editTimings';
-import { trackSave } from '../argentum/savesInFlight';
+import { inSaveOrder, savedFirst } from '../argentum/savesInFlight';
 import { builtinKeys } from '../argentum/lensBuiltin';
 import { lookOnto, providerLookOff } from '../argentum/looks/providerLook';
 import { takeFromPaste } from '../argentum/looks/providerLooksStore';
@@ -40,12 +40,12 @@ import { errorReason } from '../utils/errors';
 export { debouncedSetHistory };
 
 export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
-  trackSave(
-    invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }).catch((err) => {
-      console.error('Auto-save failed:', err);
-      toast.error(`Failed to save changes: ${errorReason(err)}`);
-    }),
-  );
+  inSaveOrder([path], () =>
+    invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }),
+  ).catch((err) => {
+    console.error('Auto-save failed:', err);
+    toast.error(`Failed to save changes: ${errorReason(err)}`);
+  });
 }, EDIT_SAVE_AFTER_MS);
 
 const waitForImageReady = (path: string) =>
@@ -306,7 +306,7 @@ export function useEditorActions() {
       pathsToReset.forEach((p) => globalImageCache.delete(p));
       debouncedSetHistory.cancel();
 
-      invoke(Invokes.ResetAdjustmentsForPaths, { paths: pathsToReset })
+      inSaveOrder(pathsToReset, () => invoke(Invokes.ResetAdjustmentsForPaths, { paths: pathsToReset }))
         .then(() => {
           if (libraryActivePath && pathsToReset.includes(libraryActivePath))
             setLibrary({ libraryActiveAdjustments: { ...INITIAL_ADJUSTMENTS } });
@@ -388,6 +388,7 @@ export function useEditorActions() {
       sourceAdjustments = adjustments;
     } else if (pathToCopyFrom) {
       try {
+        await savedFirst([pathToCopyFrom]);
         const meta: any = await invoke(Invokes.LoadMetadata, { path: pathToCopyFrom });
         if (meta?.adjustments && !meta.adjustments.is_null) {
           sourceAdjustments = normalizeLoadedAdjustments(meta.adjustments);
@@ -463,7 +464,9 @@ export function useEditorActions() {
         setAdjustments({ ...adjustments, ...lookOnto(adjustments, pasted) }, true);
       }
 
-      invoke(Invokes.ApplyAdjustmentsToPaths, { paths: pathsToUpdate, adjustments: pasted })
+      inSaveOrder(pathsToUpdate, () =>
+        invoke(Invokes.ApplyAdjustmentsToPaths, { paths: pathsToUpdate, adjustments: pasted }),
+      )
         .then(() => {
           void findMasksAgain(pathsToUpdate, asks, setAdjustments);
           if (selectedImage && pathsToUpdate.includes(selectedImage.path)) {
