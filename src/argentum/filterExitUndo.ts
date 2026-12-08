@@ -15,6 +15,7 @@ import { Invokes, ImageFile, ImageFlag } from '../components/ui/AppProperties';
 import FilterExitToast from './FilterExitToast';
 import { fileNameOf, physicalPathOf } from './paths';
 import { loggedReason } from '../utils/errors';
+import { inSaveOrder } from './savesInFlight';
 
 // RapidRAW 4eb6b2da: src/hooks/useLibraryActions.ts
 export interface MetadataSnapshot {
@@ -86,10 +87,11 @@ export const restoreMetadata = (snapshot: Map<string, MetadataSnapshot>) => {
   };
   void (async () => {
     for (const [rating, paths] of ratingGroups)
-      await invoke(Invokes.SetRatingForPaths, { paths, rating }).catch(failed);
-    for (const [flag, paths] of flagGroups) await invoke(Invokes.SetFlagForPaths, { paths, flag }).catch(failed);
+      await inSaveOrder(paths, () => invoke(Invokes.SetRatingForPaths, { paths, rating })).catch(failed);
+    for (const [flag, paths] of flagGroups)
+      await inSaveOrder(paths, () => invoke(Invokes.SetFlagForPaths, { paths, flag })).catch(failed);
     for (const [color, paths] of colorGroups)
-      await invoke(Invokes.SetColorLabelForPaths, { paths, color }).catch(failed);
+      await inSaveOrder(paths, () => invoke(Invokes.SetColorLabelForPaths, { paths, color })).catch(failed);
   })();
 };
 

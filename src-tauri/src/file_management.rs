@@ -47,6 +47,7 @@ use crate::mods::edit_status::EditStatus;
 use crate::mods::file_ops::{self, Destinations};
 use crate::mods::folder_walk::{self, Look, System, THIS_SYSTEM};
 use crate::mods::recycle::{self, DeleteOutcome};
+use crate::mods::worker_thread::on_worker_thread;
 use crate::preset_converter;
 use crate::tagging::COLOR_TAG_PREFIX;
 
@@ -2254,12 +2255,20 @@ pub(crate) fn save_edit(
 }
 
 #[tauri::command]
-pub fn save_metadata_and_update_thumbnail(
+pub async fn save_metadata_and_update_thumbnail(
     path: String,
     adjustments: Value,
     app_handle: AppHandle,
-    state: tauri::State<AppState>,
 ) -> Result<(), String> {
+    on_worker_thread(move || save_edit_and_redraw_thumbnail(path, adjustments, app_handle)).await
+}
+
+fn save_edit_and_redraw_thumbnail(
+    path: String,
+    adjustments: Value,
+    app_handle: AppHandle,
+) -> Result<(), String> {
+    let state = app_handle.state::<AppState>();
     let (source_path, sidecar_path) = parse_virtual_path(&path);
 
     let lens_db = Some(state.lens_db.get());
@@ -2782,50 +2791,59 @@ pub(crate) fn update_metadata_for_paths(
 }
 
 #[tauri::command]
-pub fn set_color_label_for_paths(
+pub async fn set_color_label_for_paths(
     paths: Vec<String>,
     color: Option<String>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    update_metadata_for_paths(&paths, &app_handle, |metadata| {
-        let mut tags = metadata.tags.take().unwrap_or_default();
-        tags.retain(|tag| !tag.starts_with(COLOR_TAG_PREFIX));
+    on_worker_thread(move || {
+        update_metadata_for_paths(&paths, &app_handle, |metadata| {
+            let mut tags = metadata.tags.take().unwrap_or_default();
+            tags.retain(|tag| !tag.starts_with(COLOR_TAG_PREFIX));
 
-        if let Some(c) = &color
-            && !c.is_empty()
-        {
-            tags.push(format!("{}{}", COLOR_TAG_PREFIX, c));
-        }
+            if let Some(c) = &color
+                && !c.is_empty()
+            {
+                tags.push(format!("{}{}", COLOR_TAG_PREFIX, c));
+            }
 
-        if !tags.is_empty() {
-            metadata.tags = Some(tags);
-        }
+            if !tags.is_empty() {
+                metadata.tags = Some(tags);
+            }
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn set_rating_for_paths(
+pub async fn set_rating_for_paths(
     paths: Vec<String>,
     rating: u8,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    update_metadata_for_paths(&paths, &app_handle, |metadata| {
-        metadata.rating = rating;
-        if rating > 0 && metadata.flag == Some(ImageFlag::Reject) {
-            metadata.flag = None;
-        }
+    on_worker_thread(move || {
+        update_metadata_for_paths(&paths, &app_handle, |metadata| {
+            metadata.rating = rating;
+            if rating > 0 && metadata.flag == Some(ImageFlag::Reject) {
+                metadata.flag = None;
+            }
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn set_flag_for_paths(
+pub async fn set_flag_for_paths(
     paths: Vec<String>,
     flag: Option<ImageFlag>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    update_metadata_for_paths(&paths, &app_handle, |metadata| {
-        metadata.flag = flag;
+    on_worker_thread(move || {
+        update_metadata_for_paths(&paths, &app_handle, |metadata| {
+            metadata.flag = flag;
+        })
     })
+    .await
 }
 
 // RapidRAW 707a78d67: src-tauri/src/file_management.rs `load_metadata` (async: a

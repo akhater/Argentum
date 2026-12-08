@@ -31,6 +31,7 @@
 
 import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { inSaveOrder } from './savesInFlight';
 import { ag } from './ag';
 import type { OldWhiteBalanceEdit } from './ag.generated';
 import { useEditorStore } from '../store/useEditorStore';
@@ -74,7 +75,7 @@ const withConvertedWhiteBalance = (open: Adjustments, converted: Adjustments): A
 });
 
 const save = (path: string, adjustments: Adjustments) =>
-  invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments }).catch((err) =>
+  inSaveOrder([path], () => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments })).catch((err) =>
     console.error('White balance conversion could not be saved:', path, err),
   );
 

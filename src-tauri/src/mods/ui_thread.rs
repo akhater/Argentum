@@ -149,21 +149,27 @@ fn no_command_on_the_ui_thread_touches_a_render() {
     assert!(caught.is_empty(), "{caught:#?}");
 }
 
-/// The commands that read a drive: a folder's photos, a photo's edit. A drive
-/// that stopped answering keeps them waiting, so they wait off the UI thread
-/// (`worker_thread.rs`).
-const READ_A_DRIVE: [&str; 3] = [
+/// The commands that read or write a drive: a folder's photos, a photo's edit,
+/// its rating, flag, label and tags. A drive that stopped answering keeps them
+/// waiting, so they wait off the UI thread (`worker_thread.rs`).
+const WAIT_FOR_A_DRIVE: [&str; 9] = [
     "list_images_in_dir",
     "list_images_recursive",
     "load_metadata",
+    "set_rating_for_paths",
+    "set_flag_for_paths",
+    "set_color_label_for_paths",
+    "add_tag_for_paths",
+    "remove_tag_for_paths",
+    "save_metadata_and_update_thumbnail",
 ];
 
 #[test]
-fn no_drive_is_read_on_the_ui_thread() {
+fn no_drive_is_waited_for_on_the_ui_thread() {
     let mut caught = Vec::new();
     for (path, source) in sources() {
         for (name, _) in synchronous_commands(&source) {
-            if READ_A_DRIVE.contains(&name) {
+            if WAIT_FOR_A_DRIVE.contains(&name) {
                 caught.push(format!("{} in {}", name, path.display()));
             }
         }

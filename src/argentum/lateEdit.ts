@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { debouncedSave } from '../hooks/useEditorActions';
 import { Invokes } from '../components/ui/AppProperties';
 import { normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
-import { savesSettled, trackSave } from './savesInFlight';
+import { inSaveOrder, savesSettled } from './savesInFlight';
 import { stillOpen } from './stillOpen';
 
 /**
@@ -25,7 +25,7 @@ export async function applyToPhoto(
     if (stillOpen(path)) return setAdjustments(update);
     if (!meta?.adjustments) return;
     const adjustments = update(normalizeLoadedAdjustments(meta.adjustments));
-    await trackSave(invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments }));
+    await inSaveOrder([path], () => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments }));
   } catch (error) {
     console.error('Could not save the late result for', path, error);
   }

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { loggedReason } from '../utils/errors';
+import { inSaveOrder } from '../argentum/savesInFlight';
 import { Invokes } from '../components/ui/AppProperties';
 import Text from '../components/ui/Text';
 import { TextVariants } from '../types/typography';
@@ -55,7 +56,9 @@ export default function TaggingSubMenu({
       try {
         const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
         const pathsToUpdate = getPathsToUpdate();
-        await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+        await inSaveOrder(pathsToUpdate, () =>
+          invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag }),
+        );
         const newTags = [...tags, { tag: newTagValue, isUser: true }].sort((a, b) => a.tag.localeCompare(b.tag));
         setTags(newTags);
         onTagsChanged(paths, newTags);
@@ -70,7 +73,9 @@ export default function TaggingSubMenu({
     try {
       const prefixedTag = tagToRemove.isUser ? `${USER_TAG_PREFIX}${tagToRemove.tag}` : tagToRemove.tag;
       const pathsToUpdate = getPathsToUpdate();
-      await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+      await inSaveOrder(pathsToUpdate, () =>
+        invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag }),
+      );
       const newTags = tags.filter((t) => t.tag !== tagToRemove.tag);
       setTags(newTags);
       onTagsChanged(paths, newTags);

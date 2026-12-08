@@ -1,0 +1,1 @@
+- Rating, flagging, labelling, tagging and saving an edit no longer freeze the window while a slow or unresponsive drive is writing.

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { savedFirst } from '../argentum/savesInFlight';
 import { toast } from 'react-toastify';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -20,6 +21,7 @@ export async function loadEditOnOpen(path: string, isActive: () => boolean): Pro
     // RapidRAW 8e84c0aa3: src/utils/backendPayload.ts - no render under way marks its patches as held.
     await resettingSentPatches<void>('clear_session_caches').catch((e) => console.warn('Cache clear failed:', e));
 
+    await savedFirst([path]);
     const metadata: any = await invoke(Invokes.LoadMetadata, { path });
     if (!isActive()) return false;
 

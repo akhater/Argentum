@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { inSaveOrder } from '../argentum/savesInFlight';
 import { toast } from 'react-toastify';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
@@ -136,7 +137,9 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       }),
     );
 
-    invoke(Invokes.SetRatingForPaths, { paths: pathsToRate, rating: finalRating }).catch((err) => {
+    inSaveOrder(pathsToRate, () =>
+      invoke(Invokes.SetRatingForPaths, { paths: pathsToRate, rating: finalRating }),
+    ).catch((err) => {
       console.error(err);
       toast.error(`Failed to apply rating: ${errorReason(err)}`);
     });
@@ -152,7 +155,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       })),
     );
 
-    invoke(Invokes.SetFlagForPaths, { paths: expandedPaths, flag }).catch((err) => {
+    inSaveOrder(expandedPaths, () => invoke(Invokes.SetFlagForPaths, { paths: expandedPaths, flag })).catch((err) => {
       console.error(err);
       toast.error(`Failed to update flag: ${errorReason(err)}`);
     });
@@ -187,7 +190,9 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const finalColor = color !== null && color === currentColor ? null : color;
 
     try {
-      await invoke(Invokes.SetColorLabelForPaths, { paths: pathsToUpdate, color: finalColor });
+      await inSaveOrder(pathsToUpdate, () =>
+        invoke(Invokes.SetColorLabelForPaths, { paths: pathsToUpdate, color: finalColor }),
+      );
       applyWithAutoAdvance(pathsToUpdate, true, () =>
         setLibrary((state) => ({
           imageList: state.imageList.map((image: ImageFile) => {
