@@ -324,8 +324,19 @@ mod tests {
         );
         drop(save);
 
-        load_sidecar(&sidecar);
-        assert!(std::fs::read(&sidecar).unwrap().len() < written.len());
+        // The heal gives way to any pass holding this sidecar's lock stripe,
+        // and the stripes are shared by every sidecar in the process, so a
+        // test running alongside can hold it. The next read heals it.
+        let mut healed = false;
+        for _ in 0..200 {
+            load_sidecar(&sidecar);
+            if std::fs::read(&sidecar).unwrap().len() < written.len() {
+                healed = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(healed, "the bloated sidecar was not healed");
     }
 
     /// The editor's save holds the sidecar's lock and reads the photo's EXIF:
