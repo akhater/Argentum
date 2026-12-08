@@ -44,6 +44,7 @@ import {
   optionIsOn,
   sameOptions,
 } from './providerLook';
+import { previewLater } from './previewLater';
 import { previewsFor, restoreLook, useProviderLooks } from './providerLooksStore';
 
 /** How long the pointer rests on a look before the photo shows it, as in the lists below. */
@@ -144,12 +145,8 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
     load(subject, JSON.parse(optionsKey));
   }, [subject, available, load, optionsKey]);
 
-  useEffect(
-    () => () => {
-      window.clearTimeout(hover.current);
-    },
-    [],
-  );
+  // A look pointed at on one photo is not shown after another opens.
+  useEffect(() => () => window.clearTimeout(hover.current), [photo]);
 
   // Opening a photo whose look has no file.
   useEffect(() => {
@@ -197,7 +194,7 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
       return;
     }
     window.clearTimeout(hover.current);
-    hover.current = window.setTimeout(() => {
+    hover.current = previewLater(() => {
       const now = useEditorStore.getState().adjustments;
       const keys = lookKeys(camera, look.id, look.name, options, offer.photo?.ownWb);
       setEditor({ previewOverride: hoverEdit(now, keys, preview) });
