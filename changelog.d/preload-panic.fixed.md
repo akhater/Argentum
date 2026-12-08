@@ -1,1 +1,0 @@
-- A damaged photo next to the open one can no longer close the app while it is being loaded ahead of time.

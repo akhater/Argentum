@@ -1,1 +1,0 @@
-- When a photo's edit file can't be read for a moment, exports and thumbnails no longer render it with an older look: the export reports the photo as failed and the thumbnail is made later.

@@ -1,1 +1,0 @@
-- A photo whose lens name matches another maker's lens exactly now gets its own maker's lens profile for distortion and vignetting correction.

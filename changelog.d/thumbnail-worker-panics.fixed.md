@@ -1,1 +1,0 @@
-- A thumbnail that failed with an internal error no longer stops its thumbnail worker for the rest of the session, and that photo can get its thumbnail again without a restart. After an internal error in the preview, the export size estimate keeps working and Clear Image Caches still empties the preview cache.
