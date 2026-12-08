@@ -3,7 +3,7 @@
 // Run:  npm run test:checks   (or node scripts/test-check-compat-corpus.mjs)
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -52,6 +52,13 @@ test('a tag that is not the Cargo.toml version fails', () => {
 
 test('the version is read from Cargo.toml', () => {
   assert.equal(cargoVersion('[package]\nname = "x"\nversion = "26.47.4"\n'), '26.47.4');
+});
+
+// A run with no tag builds the development version, which has no folder yet.
+test('release.yml checks the corpus only when the run has a tag', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const guarded = /- name: Corpus folder for this version\r?\n\s+if: inputs\.tag != ''\r?\n/;
+  assert.match(workflow, guarded);
 });
 
 process.exit(failed ? 1 : 0);

@@ -12,7 +12,8 @@ name: 'Release: Build & Package App'
 #   gh workflow run release.yml -f tag=<version>
 #
 # Run with no tag, it builds them all without a release (each build's files are kept as an
-# artifact for 7 days). Fast checks run on every push in lint.yml, app.yml and engine.yml.
+# artifact for 7 days). Fast checks run on every push in lint.yml, app.yml, engine.yml and
+# shaders.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -52,7 +53,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
 
   # The compatibility corpus has this version's folder and snapshot (docs/RELEASING.md step 2).
-  # Nothing is built without them: a forgotten step stops here, before any installer.
+  # Nothing is built without them: a forgotten step stops here, before any installer. A run with
+  # no tag is not a release and checks nothing: the development version has no folder yet.
   corpus:
     needs: draft
     runs-on: ubuntu-latest
@@ -61,6 +63,7 @@ jobs:
         with:
           ref: ${{ needs.draft.outputs.sha }}
       - name: Corpus folder for this version
+        if: inputs.tag != ''
         run: node scripts/check-compat-corpus.mjs "$TAG"
         env:
           TAG: ${{ inputs.tag }}
