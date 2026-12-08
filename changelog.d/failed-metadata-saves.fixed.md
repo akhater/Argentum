@@ -1,0 +1,1 @@
+- When a rating, flag, colour label or tag cannot be saved to a photo, Argentum now says so and how many photos were affected, instead of acting as if it was saved.

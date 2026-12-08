@@ -2764,26 +2764,21 @@ pub async fn apply_auto_straighten_to_paths(
     )
     .await
 }
-fn update_metadata_for_paths(
+pub(crate) fn update_metadata_for_paths(
     paths: &[String],
     app_handle: &AppHandle,
     update: impl Fn(&mut ImageMetadata) + Sync,
-) {
+) -> Result<(), String> {
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
     let create_xmp_if_missing = settings.create_xmp_if_missing.unwrap_or(false);
 
-    paths.par_iter().for_each(|path| {
-        let (source_path, sidecar_path) = parse_virtual_path(path);
-
-        let Ok(metadata) = crate::mods::write_locks::update_sidecar(&sidecar_path, &source_path, &update) else {
-            return;
-        };
-
-        if enable_xmp_sync {
-            sync_metadata_to_xmp(&source_path, &sidecar_path, &metadata, create_xmp_if_missing);
-        }
-    });
+    crate::mods::metadata_save::save_each(
+        paths,
+        enable_xmp_sync.then_some(create_xmp_if_missing),
+        update,
+    )
+    .map_err(|unsaved| unsaved.to_string())
 }
 
 #[tauri::command]
@@ -2805,9 +2800,7 @@ pub fn set_color_label_for_paths(
         if !tags.is_empty() {
             metadata.tags = Some(tags);
         }
-    });
-
-    Ok(())
+    })
 }
 
 #[tauri::command]
@@ -2821,9 +2814,7 @@ pub fn set_rating_for_paths(
         if rating > 0 && metadata.flag == Some(ImageFlag::Reject) {
             metadata.flag = None;
         }
-    });
-
-    Ok(())
+    })
 }
 
 #[tauri::command]
@@ -2834,9 +2825,7 @@ pub fn set_flag_for_paths(
 ) -> Result<(), String> {
     update_metadata_for_paths(&paths, &app_handle, |metadata| {
         metadata.flag = flag;
-    });
-
-    Ok(())
+    })
 }
 
 // RapidRAW 707a78d67: src-tauri/src/file_management.rs `load_metadata` (async: a

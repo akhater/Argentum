@@ -3,13 +3,13 @@
 // RapidRAW 4eb6b2da and 18ebf030.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const backend = vi.hoisted(() => ({ calls: [] as [string, unknown][] }));
+const backend = vi.hoisted(() => ({ calls: [] as [string, unknown][], refused: new Set<string>() }));
 const popup = vi.hoisted(() => ({ shown: [] as { props: { fileName: string; count: number; onUndo: () => void } }[] }));
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: (command: string, args?: unknown) => {
     backend.calls.push([command, args]);
-    return Promise.resolve();
+    return backend.refused.has(command) ? Promise.reject(`Could not save 1 of 1 photo: b.CR2`) : Promise.resolve();
   },
 }));
 
@@ -47,6 +47,7 @@ const showOnly = (filter: { rating?: number; flagStatus?: FlagStatus }) =>
 describe('undo when a photo leaves the filter', () => {
   beforeEach(() => {
     backend.calls.length = 0;
+    backend.refused.clear();
     popup.shown.length = 0;
     useUIStore.setState({ activeView: 'library', imageSelectHandler: null });
     useEditorStore.setState({ selectedImage: null });
@@ -160,5 +161,21 @@ describe('undo when a photo leaves the filter', () => {
       [Invokes.SetRatingForPaths, { paths: ['/p/b.CR2'], rating: 3 }],
       [Invokes.SetFlagForPaths, { paths: ['/p/b.CR2'], flag: ImageFlag.Reject }],
     ]);
+  });
+
+  it('goes on restoring after a photo that cannot be saved', async () => {
+    useLibraryStore.setState({
+      imageList: [photo('/p/a.CR2'), photo('/p/b.CR2', ImageFlag.Reject), photo('/p/c.CR2')],
+    });
+    showOnly({ rating: 3 });
+
+    actions().handleRate(0);
+    await settled();
+    backend.calls.length = 0;
+    backend.refused.add(Invokes.SetRatingForPaths);
+    popup.shown[0].props.onUndo();
+    await settled();
+
+    expect(backend.calls.map(([command]) => command)).toEqual([Invokes.SetRatingForPaths, Invokes.SetFlagForPaths]);
   });
 });

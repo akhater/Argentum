@@ -14,7 +14,7 @@ import { useUIStore } from '../store/useUIStore';
 import { Invokes, ImageFile, ImageFlag } from '../components/ui/AppProperties';
 import FilterExitToast from './FilterExitToast';
 import { fileNameOf, physicalPathOf } from './paths';
-import { errorReason } from '../utils/errors';
+import { loggedReason } from '../utils/errors';
 
 // RapidRAW 4eb6b2da: src/hooks/useLibraryActions.ts
 export interface MetadataSnapshot {
@@ -80,14 +80,17 @@ export const restoreMetadata = (snapshot: Map<string, MetadataSnapshot>) => {
     };
   });
 
-  (async () => {
-    for (const [rating, paths] of ratingGroups) await invoke(Invokes.SetRatingForPaths, { paths, rating });
-    for (const [flag, paths] of flagGroups) await invoke(Invokes.SetFlagForPaths, { paths, flag });
-    for (const [color, paths] of colorGroups) await invoke(Invokes.SetColorLabelForPaths, { paths, color });
-  })().catch((err) => {
-    console.error(err);
-    toast.error(`Failed to undo: ${errorReason(err)}`);
-  });
+  // One at a time and in this order. A photo that cannot be saved must not keep the rest from being restored.
+  const failed = (err: unknown) => {
+    toast.error(`Failed to undo: ${loggedReason('Failed to undo', err)}`);
+  };
+  void (async () => {
+    for (const [rating, paths] of ratingGroups)
+      await invoke(Invokes.SetRatingForPaths, { paths, rating }).catch(failed);
+    for (const [flag, paths] of flagGroups) await invoke(Invokes.SetFlagForPaths, { paths, flag }).catch(failed);
+    for (const [color, paths] of colorGroups)
+      await invoke(Invokes.SetColorLabelForPaths, { paths, color }).catch(failed);
+  })();
 };
 
 export const showFilterExitToast = (
