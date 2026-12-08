@@ -10,14 +10,28 @@ name: HEIC on macOS
 # It runs only when the HEIC code, its fixtures or this file change, or by
 # hand from the Actions tab, and it is NOT a required check: a macOS runner is
 # slow and costly to build the app crate on, and making it required would
-# block every pull request that never touches HEIC. A pull request that does
-# touch it waits for this job to pass before it merges.
+# block every pull request that never touches HEIC. Because the job is not
+# required, auto-merge does not wait for it: a pull request that touches HEIC
+# should have this job's result checked by hand before it merges.
+#
+# The paths below also cover src-tauri/Cargo.lock, so a dependency update that
+# changes the HEIC decoding crates runs it, and a push to main is checked too.
 on:
   pull_request:
     paths:
       - 'src-tauri/src/mods/heic*'
       - 'src-tauri/src/mods/heic/**'
       - 'src-tauri/fixtures/heic/**'
+      - 'src-tauri/Cargo.lock'
+      - '.github/workflows/heic-macos.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'src-tauri/src/mods/heic*'
+      - 'src-tauri/src/mods/heic/**'
+      - 'src-tauri/fixtures/heic/**'
+      - 'src-tauri/Cargo.lock'
       - '.github/workflows/heic-macos.yml'
   workflow_dispatch:
 
@@ -46,4 +60,4 @@ jobs:
         working-directory: src-tauri
         env:
           AG_REQUIRE_HEIC: '1'
-        run: cargo test --lib mods::heic
+        run: node ../scripts/tests-ran.mjs cargo test --lib mods::heic
