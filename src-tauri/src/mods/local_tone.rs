@@ -28,12 +28,15 @@ use crate::image_processing::AllAdjustments;
 
 /// What the shader reads in `ag_local_tone`, in `f32`s at most: the map and curves,
 /// then from [`HAZE_AT`] the photo's haze (`mods/dehaze.rs`), then from
-/// [`BLACKS_AT`] its Blacks gains (`mods/blacks.rs`).
-pub const GPU_LEN: usize = BLACKS_AT + argentum_engine::rm_blacks::layout::LEN;
+/// [`BLACKS_AT`] its Blacks gains (`mods/blacks.rs`), then from [`WHITES_AT`] its
+/// Whites gains (`mods/whites.rs`).
+pub const GPU_LEN: usize = WHITES_AT + argentum_engine::rm_whites::layout::LEN;
 /// Where the haze starts in `ag_local_tone` (`AG_DH_AT` in modules.wgsl).
 pub const HAZE_AT: usize = layout::LEN;
 /// Where the Blacks gains start in `ag_local_tone` (`AG_BK_AT` in modules.wgsl).
 pub const BLACKS_AT: usize = HAZE_AT + argentum_engine::rm_haze::layout::LEN;
+/// Where the Whites gains start in `ag_local_tone` (`AG_WH_AT` in modules.wgsl).
+pub const WHITES_AT: usize = BLACKS_AT + argentum_engine::rm_blacks::layout::LEN;
 
 /// Whether a render takes Shadows and Highlights by the rule, as `AgLocalTone` in
 /// modules.wgsl lays it out (32 bytes).
@@ -65,8 +68,16 @@ pub struct Params {
     /// (`mods/blacks.rs`): the shader takes a pixel's negative Blacks from RapidRAW's
     /// and reads the gains at [`BLACKS_AT`].
     pub blacks: u32,
+    /// 1 when the render takes positive Whites by Camera Raw's response
+    /// (`mods/whites.rs`): the shader takes a pixel's positive Whites from RapidRAW's
+    /// and reads the gains at [`WHITES_AT`].
+    pub whites: u32,
+    /// The sensor's white for a neutral at the anchor, log2 at Exposure 0, which
+    /// positive Whites follows (`mods/whites.rs`); 0 when `whites` is off. The shader
+    /// never reads it.
+    pub sensor_white: f32,
     /// The uniform's struct members start 16 bytes apart.
-    pub _pad: [u32; 3],
+    pub _pad: u32,
 }
 
 impl Params {
@@ -88,11 +99,15 @@ impl Params {
         // A pixel's Blacks is the global one with its masks' added in: any negative
         // one may make it negative.
         let blacks = global.blacks < 0.0 || masks.iter().any(|m| m.blacks < 0.0);
+        // And Whites the same, above 0; a rendered file keeps RapidRAW's.
+        let whites = global.whites > 0.0 || masks.iter().any(|m| m.whites > 0.0);
+        let raw = global.is_raw_image != 0;
         Self {
             on: u32::from(on),
             fit_v0_11: u32::from(on && !rule.refits_skies()),
             dehaze: u32::from(rule.dehazes_by_rule() && dehaze),
             blacks: u32::from(rule.blacks_by_rule() && blacks),
+            whites: u32::from(rule.whites_by_rule() && whites && raw),
             ..Self::default()
         }
     }
@@ -457,6 +472,7 @@ mod tests {
         assert_eq!(constant("AG_LT_GRIDS_AT") as usize, layout::GRIDS_AT);
         assert_eq!(constant("AG_DH_AT") as usize, HAZE_AT);
         assert_eq!(constant("AG_BK_AT") as usize, BLACKS_AT);
+        assert_eq!(constant("AG_WH_AT") as usize, WHITES_AT);
         assert_eq!(
             constant("AG_LT_FLOOR") as f32,
             argentum_engine::rm_local_tone::FLOOR

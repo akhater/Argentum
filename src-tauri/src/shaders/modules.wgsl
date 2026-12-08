@@ -182,9 +182,9 @@ struct AgLocalTone {
     fit_v0_11: u32,          // read by mods/local_tone.rs, not here
     dehaze: u32,             // 1: Dehaze by the rule (mods/dehaze.rs), its haze at AG_DH_AT
     blacks: u32,             // 1: negative Blacks by the rule (mods/blacks.rs), its gains at AG_BK_AT
+    whites: u32,             // 1: positive Whites by the rule (mods/whites.rs), its gains at AG_WH_AT
+    sensor_white: f32,       // read by mods/whites.rs, not here
     _pad0: u32,
-    _pad1: u32,
-    _pad2: u32,
 }
 
 /// The photo's map and curves, as rm_local_tone.rs `layout` lays them out.
@@ -293,14 +293,16 @@ fn rm_local_tone_log_gain(coord: vec2<f32>, size: vec2<f32>, lum: f32, s: f32, h
 
 /// Local tone stage: Shadows and Highlights by the rule, for a render whose
 /// `on` is 1, then Dehaze by the rule, for one whose `dehaze` is 1, then
-/// negative Blacks by the rule, for one whose `blacks` is 1, in the order of
-/// RAWmakase's scene stage. Their Shadows and Highlights (a mask's added in)
+/// positive Whites by the rule, for one whose `whites` is 1, then negative Blacks
+/// by the rule, for one whose `blacks` is 1, in the order of RAWmakase's scene
+/// stage. Their Shadows and Highlights (a mask's added in)
 /// are taken from `shadows` and `highlights`, which it leaves at 0 for their
 /// functions; their Dehaze was taken before their apply_dehaze (`ag_take_dehaze`)
 /// and arrives as `dehaze` (-1 to 1). `exposure` is the pixel's Exposure in stops
 /// (a mask's added in), which the photo's airlight follows. A negative Blacks was
 /// taken from their apply_tonal_adjustments (`ag_take_blacks`) and arrives as
-/// `blacks` (-1 to 0).
+/// `blacks` (-1 to 0); a positive Whites likewise (`ag_take_whites`), as `whites`
+/// (0 to 1).
 fn ag_stage_local_tone(
     color: vec3<f32>,
     coord: vec2<u32>,
@@ -308,6 +310,7 @@ fn ag_stage_local_tone(
     highlights: ptr<function, f32>,
     exposure: f32,
     dehaze: f32,
+    whites: f32,
     blacks: f32,
 ) -> vec3<f32> {
     var c = color;
@@ -328,6 +331,10 @@ fn ag_stage_local_tone(
     // DirectX 12's WARP.
     if (dehaze != 0.0 && ag_local_tone[AG_DH_AT] >= 1.0) {
         c = rm_dehaze(c, vec2<f32>(coord), size, dehaze, exp2(exposure + log_gain));
+    }
+    // Gains handed over: their Whites 0 row is 1, not the buffer's 0.
+    if (whites > 0.0 && ag_local_tone[AG_WH_AT] == 1.0) {
+        c = rm_whites(c, whites);
     }
     // Gains handed over: their Blacks 0 row is 1, not the buffer's 0.
     if (blacks < 0.0 && ag_local_tone[AG_BK_AT + AG_BK_ZERO_AT] == 1.0) {
@@ -581,6 +588,79 @@ fn rm_blacks(color: vec3<f32>, s: f32) -> vec3<f32> {
     );
     let gain = select(lo * (1.0 - ts) + hi * ts, vec3<f32>(1.0), pro >= vec3<f32>(1.0));
     return AG_PROPHOTO_TO_SRGB * (pro * gain);
+}
+
+// ============================================================================
+// Positive Whites by Camera Raw's response (mods/whites.rs), in the local tone
+// stage, after Dehaze and before Blacks.
+//
+// For edits made since it (highlight_rule::Rule::whites_by_rule), on RAW files: a
+// gain read from the photo's gains (rm_whites.rs `Whites::gpu_data`, at AG_WH_AT in
+// `ag_local_tone`): a row of samples over log2 values -10 to 8 for each Whites from
+// 0 to 1 in eighths, applied DNG RGBTone fashion in linear ProPhoto. Their
+// apply_tonal_adjustments gets a positive Whites at 0 (`ag_take_whites`); a
+// negative one stays theirs.
+//
+// The engine's rm_whites.rs `Whites::at` is its CPU twin
+// (tests/parity_rm_whites.rs holds them together). The response is RAWmakase
+// v0.12.1's tables (dadf8d0b, MIT), `scene_tone/white3.bin` and `white.bin`,
+// laid out per photo on the CPU.
+// ============================================================================
+
+/// Where the Whites gains start in `ag_local_tone`: after the Blacks gains
+/// (rm_blacks.rs `layout::LEN`), laid out as rm_whites.rs `layout`.
+const AG_WH_AT = 1574453u;
+const AG_WH_SAMPLES = 289u;
+const AG_WH_FIRST = -10.0;
+const AG_WH_STEP = 0.0625;
+/// Their t_whites is the slider over SCALES' 40; the rule takes it over 100.
+const AG_WH_SLIDER = 0.4;
+
+/// Takes a positive Whites (a mask's added in) from their apply_tonal_adjustments
+/// for a render that takes it by the rule, leaving it at 0 for them; returns it
+/// over 100 (0 to 1), or 0. A negative Whites stays theirs.
+fn ag_take_whites(whites: ptr<function, f32>) -> f32 {
+    var s = 0.0;
+    if (adjustments.global.ag_local_tone.whites != 0u && *whites > 0.0) {
+        s = min(*whites * AG_WH_SLIDER, 1.0);
+        *whites = 0.0;
+    }
+    return s;
+}
+
+/// What `Whites::gain` adds to `v`, `v` * (gain - 1), between rows `r` and `r` + 1
+/// at `ts` of the way.
+fn rm_whites_added(v: f32, r: u32, ts: f32) -> f32 {
+    let fy = clamp(
+        (log2(max(v, 1e-30)) - AG_WH_FIRST) / AG_WH_STEP,
+        0.0,
+        f32(AG_WH_SAMPLES - 1u),
+    );
+    let k = min(u32(fy), AG_WH_SAMPLES - 2u);
+    let ty = fy - f32(k);
+    let lo = AG_WH_AT + r * AG_WH_SAMPLES + k;
+    let hi = lo + AG_WH_SAMPLES;
+    let a = ag_local_tone[lo] * (1.0 - ty) + ag_local_tone[lo + 1u] * ty;
+    let b = ag_local_tone[hi] * (1.0 - ty) + ag_local_tone[hi + 1u] * ty;
+    return v * (a * (1.0 - ts) + b * ts - 1.0);
+}
+
+/// `Whites::at`: Whites `s` (0 to 1) on `color` (linear sRGB, taken to ProPhoto
+/// and back), RGBTone: the darkest and brightest channel take the curve, the middle
+/// one keeps its place between them. One exit, no branch around a read (WARP,
+/// engine README).
+fn rm_whites(color: vec3<f32>, s: f32) -> vec3<f32> {
+    let pro = AG_SRGB_TO_PROPHOTO * color;
+    let fs = clamp(s * 8.0, 0.0, 8.0);
+    let r = min(u32(fs), 7u);
+    let ts = fs - f32(r);
+    let lo = min(pro.x, min(pro.y, pro.z));
+    let hi = max(pro.x, max(pro.y, pro.z));
+    let a = rm_whites_added(lo, r, ts);
+    let b = rm_whites_added(hi, r, ts);
+    let span = hi - lo;
+    let t = select(vec3<f32>(1.0), (pro - vec3<f32>(lo)) / max(span, 1e-30), span > 1e-12);
+    return AG_PROPHOTO_TO_SRGB * (pro + vec3<f32>(a) + vec3<f32>(b - a) * t);
 }
 
 // ============================================================================

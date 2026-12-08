@@ -109,7 +109,10 @@ use std::path::{Path, PathBuf};
 ///     (`mods/decode.rs`, `mods/highlight_rule.rs`).
 /// 26. Photos with no sidecar yet take Dehaze by RAWmakase's haze model
 ///     (`mods/dehaze.rs`); edits saved before keep RapidRAW's.
-pub const PIPELINE: u32 = 26;
+/// 27. Photos with no sidecar yet take positive Whites by Camera Raw's response
+///     (`mods/whites.rs`, RAWmakase v0.12.1's tables); edits saved before keep
+///     RapidRAW's.
+pub const PIPELINE: u32 = 27;
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";

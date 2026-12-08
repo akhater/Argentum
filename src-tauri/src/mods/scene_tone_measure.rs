@@ -1,12 +1,13 @@
 //! What a scene tone slider ported from Camera Raw's measurements for new edits changes,
 //! run by hand: it reads local RAWs and RAWmakase's Camera Raw references.
 //!
-//! `AG_SLIDER` names the slider (`dehaze`, `blacks`). Two measurements:
+//! `AG_SLIDER` names the slider (`dehaze`, `blacks`, `whites`). Two measurements:
 //!
 //! - `against_todays_render`: `AG_RAWS` (`;`-separated), rendered as the app exports
 //!   them at `AG_WIDTH` (1600 by default) at each of the slider's states, once as an
 //!   edit made before the rule (RapidRAW's) and once as a new edit, compared pixel by
-//!   pixel in CIEDE2000, with the share of pixels each render takes below L* 2.
+//!   pixel in CIEDE2000, with the share of pixels each render takes below L* 2 and
+//!   above L* 98.
 //!   `AG_PRESET=<file.rrpreset>|<preset name>` renders that preset's edit (its LUT
 //!   too) instead of the slider's states, old against new; `AG_PRESET=auto` each
 //!   photo's Auto Adjust edit.
@@ -18,8 +19,12 @@
 //!   probes) or patch's (ramps) value, against Camera Raw's. Camera Raw's numbers are
 //!   its scene stage, before the profile's tone curve, so the app's render is read back
 //!   through the inverse of its plain tone mapper (no profile curve). Dehaze reads the
-//!   scene probes; Blacks the two black ramps, rebuilt as linear pictures of neutral
-//!   patches as their `scene_probes_do_not_regress` builds them.
+//!   scene probes; Blacks the two black ramps and Whites the three white ramps,
+//!   rebuilt as linear pictures of neutral patches as their
+//!   `scene_probes_do_not_regress` builds them, at the sensor white their baseline
+//!   exposure gives. A ramp patch the app renders at display white cannot be read back,
+//!   so the read-back columns leave out patches at 0.95 or brighter in either render
+//!   (the twin's column keeps them).
 //!
 //! ```bash
 //! AG_SLIDER=dehaze AG_RAWS="a.CR3;b.CR2" cargo test --lib scene_tone_measure -- --ignored --nocapture
@@ -41,6 +46,7 @@ use crate::image_processing::AllAdjustments;
 enum Slider {
     Dehaze,
     Blacks,
+    Whites,
 }
 
 impl Slider {
@@ -48,7 +54,8 @@ impl Slider {
         match std::env::var("AG_SLIDER").as_deref() {
             Ok("dehaze") | Err(_) => Slider::Dehaze,
             Ok("blacks") => Slider::Blacks,
-            Ok(other) => panic!("AG_SLIDER={other}: one of dehaze, blacks"),
+            Ok("whites") => Slider::Whites,
+            Ok(other) => panic!("AG_SLIDER={other}: one of dehaze, blacks, whites"),
         }
     }
 
@@ -57,6 +64,7 @@ impl Slider {
         match self {
             Slider::Dehaze => "dehaze",
             Slider::Blacks => "blacks",
+            Slider::Whites => "whites",
         }
     }
 
@@ -65,6 +73,7 @@ impl Slider {
         match self {
             Slider::Dehaze => "Dehaze",
             Slider::Blacks => "Blacks2012",
+            Slider::Whites => "Whites2012",
         }
     }
 
@@ -73,6 +82,7 @@ impl Slider {
         match self {
             Slider::Dehaze => &["scene1", "scene3", "scene4"],
             Slider::Blacks => &["black-8", "black-4"],
+            Slider::Whites => &["white+0", "white+2", "white+4"],
         }
     }
 
@@ -81,13 +91,14 @@ impl Slider {
         match self {
             Slider::Dehaze => &[-100, -50, -25, 25, 50, 100],
             Slider::Blacks => &[-100, -50, -25, -15, 25, 50],
+            Slider::Whites => &[-50, -15, 15, 30, 50, 100],
         }
     }
 
     /// The rule's scene stage on `picture` (linear, as decoded) at `value`, by its CPU
     /// twin: what the app's shader hands on from its local tone anchor for an edit
-    /// with no profile, white balance or Exposure.
-    fn twin(self, picture: &image::Rgb32FImage, value: f64) -> image::Rgb32FImage {
+    /// with no profile, white balance or Exposure, at sensor white `sensor` (log2).
+    fn twin(self, picture: &image::Rgb32FImage, value: f64, sensor: f32) -> image::Rgb32FImage {
         use argentum_engine::colour::{PROPHOTO_TO_SRGB, SRGB_TO_PROPHOTO, mul};
         use argentum_engine::rm_haze::{Dehazing, Haze};
         use argentum_engine::rm_local_tone::LocalTone;
@@ -114,6 +125,12 @@ impl Slider {
                 let blacks = Blacks::new(Keys::of(&copy), 0.0);
                 each(&|p, _, _| if s < 0.0 { blacks.at(p, s) } else { p })
             }
+            Slider::Whites => {
+                use argentum_engine::rm_whites::{Measures, Whites, luminance};
+                let lum: Vec<f32> = copy.iter().map(|p| luminance(*p)).collect();
+                let whites = Whites::new(Measures::of(&copy, &lum, cw, chh, sensor), 0.0);
+                each(&|p, _, _| if s > 0.0 { whites.at(p, s) } else { p })
+            }
         }
     }
 
@@ -122,8 +139,10 @@ impl Slider {
         let flag = match self {
             Slider::Dehaze => &mut adjustments.global.ag_local_tone.dehaze,
             Slider::Blacks => &mut adjustments.global.ag_local_tone.blacks,
+            Slider::Whites => &mut adjustments.global.ag_local_tone.whites,
         };
-        // A new edit's flag is on, but for positive Blacks, which stays RapidRAW's.
+        // A new edit's flag is on, but for positive Blacks and negative Whites, which
+        // stay RapidRAW's.
         if rule && matches!(self, Slider::Dehaze) {
             assert_eq!(*flag, 1, "a new edit's");
         }
@@ -212,12 +231,15 @@ fn against_todays_render() {
     let auto = std::env::var("AG_PRESET").is_ok_and(|s| s == "auto");
     let ctx = device();
     println!(
-        "photo | {} | mean | p95 | p99 | max | share > 2 | L*<2 today | L*<2 rule",
+        "photo | {} | mean | p95 | p99 | max | share > 2 | L*<2 today | L*<2 rule | L*>98 today | L*>98 rule",
         slider.key()
     );
     for path in raws.split(';').map(str::trim).filter(|p| !p.is_empty()) {
         let photo = open(path);
         let image = crate::image_processing::downscale_f32_image(&photo.full, long, long);
+        if matches!(slider, Slider::Whites) {
+            whites_across_sizes(&photo, path);
+        }
         let labs = |rendered: image::Rgb32FImage| -> Vec<[f64; 3]> {
             rendered
                 .pixels()
@@ -272,10 +294,14 @@ fn against_todays_render() {
                 100.0 * labs.iter().filter(|l| l[0] < 2.0).count() as f64 / labs.len() as f64
             };
             let (crushed_today, crushed_rule) = (crushed(&today), crushed(&rule));
+            let clipped = |labs: &[[f64; 3]]| {
+                100.0 * labs.iter().filter(|l| l[0] > 98.0).count() as f64 / labs.len() as f64
+            };
+            let (clipped_today, clipped_rule) = (clipped(&today), clipped(&rule));
             let mean = de.iter().sum::<f64>() / de.len() as f64;
             de.sort_by(f64::total_cmp);
             println!(
-                "{name} | {label} | {mean:.2} | {:.2} | {:.2} | {:.2} | {:.1}% | {crushed_today:.2}% | {crushed_rule:.2}%",
+                "{name} | {label} | {mean:.2} | {:.2} | {:.2} | {:.2} | {:.1}% | {crushed_today:.2}% | {crushed_rule:.2}% | {clipped_today:.2}% | {clipped_rule:.2}%",
                 percentile(&de, 0.95),
                 percentile(&de, 0.99),
                 de[de.len() - 1],
@@ -283,6 +309,44 @@ fn against_todays_render() {
             );
         }
     }
+}
+
+/// The Whites +100 gains a thumbnail (720 px), the preview (1600 px) and an export
+/// (full size) of a photo read: each measures its own copy, so they differ by the
+/// resampling. The worst difference, in stops.
+fn whites_across_sizes(photo: &super::render_check::Photo, path: &str) {
+    let all = crate::image_processing::get_all_adjustments_from_json(
+        &json!({ "whites": 100 }),
+        true,
+        photo.shot,
+        Default::default(),
+        None,
+    );
+    let gains = |long: u32| {
+        let image = if long == 0 {
+            photo.full.clone()
+        } else {
+            crate::image_processing::downscale_f32_image(&photo.full, long, long)
+        };
+        crate::mods::whites::prepare(&image, None, &all)
+            .expect("gains")
+            .data
+            .clone()
+    };
+    let export = gains(0);
+    let worst = [720, 1600]
+        .iter()
+        .map(|&long| {
+            gains(long)
+                .iter()
+                .zip(&export)
+                .map(|(a, b)| f64::from((a / b).log2().abs()))
+                .fold(0f64, f64::max)
+        })
+        .fold(0f64, f64::max);
+    println!(
+        "{path}: Whites +100 gains, thumbnail and preview against the export: within {worst:.4} EV"
+    );
 }
 
 /// Linear from a display value of the plain tone mapper (shader.wgsl's chain for a
@@ -447,19 +511,28 @@ fn block_luminance_linear(picture: &image::Rgb32FImage, blocks: [u32; 2]) -> Vec
 }
 
 /// RAWmakase's `errors(..).effect`: blocks darker than 1/4096 in any render, or
-/// that Camera Raw renders at 0.9 or brighter, are left out.
-fn effect_error(ours: &[f64], ours0: &[f64], cr: &[f64], cr0: &[f64]) -> f64 {
+/// that Camera Raw renders at 0.9 or brighter, are left out; with `read`, the two
+/// renders read back through the display, also those either renders at 0.95 or
+/// brighter (display white, which no read-back undoes). The mean, and over how many.
+fn effect_error(
+    ours: &[f64],
+    ours0: &[f64],
+    cr: &[f64],
+    cr0: &[f64],
+    read: Option<(&[f64], &[f64])>,
+) -> (f64, usize) {
     let e: Vec<f64> = (0..ours.len())
         .filter(|&i| {
             [ours[i], cr[i], ours0[i], cr0[i]]
                 .iter()
                 .all(|&v| v > 1.0 / 4096.0)
                 && cr[i].max(cr0[i]) < 0.9
+                && read.is_none_or(|(a, b)| a[i].max(b[i]) < 0.95)
         })
         .map(|i| ((ours[i] / ours0[i]).log2() - (cr[i] / cr0[i]).log2()).abs())
         .collect();
     assert!(!e.is_empty(), "no blocks to compare");
-    e.iter().sum::<f64>() / e.len() as f64
+    (e.iter().sum::<f64>() / e.len() as f64, e.len())
 }
 
 #[test]
@@ -479,12 +552,16 @@ fn against_camera_raw() {
     // which a block's effect (a ratio) mostly cancels. The rule's CPU twin, which
     // stops at the scene stage, says how much is left: its column and the rule's
     // read-back must agree.
-    println!("case | settings | RapidRAW (today) | the rule (new edits) | rule's CPU twin | EV");
+    println!(
+        "case | settings | RapidRAW (today) | the rule (new edits) | rule's CPU twin | twin on the rule's patches | EV (patches)"
+    );
     let (mut sum_today, mut sum_rule, mut n) = (0.0, 0.0, 0);
     let mut worst_read_back = 0f64;
     for &name in slider.probes() {
         let json = &refs["probes"][name];
         let probe = Probe::of(json);
+        // The sensor's white Whites follows: a ramp's is its baseline exposure.
+        let mut sensor = json["baseline_exposure"].as_f64().unwrap_or(0.0) as f32;
         let (full, shot) = match &probe {
             Probe::Scene { .. } => {
                 let photo = open(
@@ -492,6 +569,7 @@ fn against_camera_raw() {
                         .join(json["file"].as_str().unwrap())
                         .to_string_lossy(),
                 );
+                sensor = crate::mods::whites::sensor_white(&photo.shot);
                 (photo.full, photo.shot)
             }
             Probe::Ramp { .. } => (
@@ -523,31 +601,42 @@ fn against_camera_raw() {
             };
             assert_eq!(settings.len(), 1, "{case_name}: one slider");
             let value: f64 = value.as_str().unwrap().parse().unwrap();
+            // Negative Whites stays RapidRAW's: nothing of this rule to measure.
+            if matches!(slider, Slider::Whites) && value < 0.0 {
+                continue;
+            }
             let js = json!({ slider.key(): value });
+            let ramp = matches!(probe, Probe::Ramp { .. });
             let at = |rule: bool| {
                 probe.measure_plain(&render(
                     &ctx,
                     &full,
                     shot,
                     &js,
-                    |a| slider.by_rule(a, rule),
+                    |a| {
+                        slider.by_rule(a, rule);
+                        if ramp {
+                            a.global.ag_local_tone.sensor_white = sensor;
+                        }
+                    },
                     true,
                 ))
             };
             let (today, rule) = (at(false), at(true));
-            let twin = probe.measure(&slider.twin(&decoded, value));
+            let twin = probe.measure(&slider.twin(&decoded, value, sensor));
             let cr = cr_values(case);
-            let (t, r, c) = (
-                effect_error(&today, &plain0, &cr, &cr0),
-                effect_error(&rule, &plain0, &cr, &cr0),
-                effect_error(&twin, &twin0, &cr, &cr0),
+            let ((t, tn), (r, rn), (c, cn), (cr_, _)) = (
+                effect_error(&today, &plain0, &cr, &cr0, Some((&today, &plain0))),
+                effect_error(&rule, &plain0, &cr, &cr0, Some((&rule, &plain0))),
+                effect_error(&twin, &twin0, &cr, &cr0, None),
+                effect_error(&twin, &twin0, &cr, &cr0, Some((&rule, &plain0))),
             );
             // Positive Blacks stays RapidRAW's: the twin has nothing to say there.
             if !(matches!(slider, Slider::Blacks) && value > 0.0) {
-                worst_read_back = worst_read_back.max((r - c).abs());
+                worst_read_back = worst_read_back.max((r - cr_).abs());
             }
             println!(
-                "{case_name} | {} {value:+} | {t:.4} | {r:.4} | {c:.4}",
+                "{case_name} | {} {value:+} | {t:.4} ({tn}) | {r:.4} ({rn}) | {c:.4} ({cn}) | {cr_:.4}",
                 slider.camera_raw()
             );
             sum_today += t;

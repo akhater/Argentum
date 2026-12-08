@@ -2801,6 +2801,10 @@ pub fn get_all_adjustments_from_json(
         &global,
         &mask_adjustments[..mask_count as usize],
     );
+    // Argentum: positive Whites by the rule follows the sensor's white (mods/whites.rs).
+    if global.ag_local_tone.whites != 0 {
+        global.ag_local_tone.sensor_white = crate::mods::whites::sensor_white(&as_shot);
+    }
 
     AllAdjustments {
         global,

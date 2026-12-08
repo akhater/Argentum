@@ -176,6 +176,8 @@ export const CREDITS: CreditGroup[] = [
           'and haze measured once, then removed or added for each pixel. ' +
           'Negative Blacks in new edits follows RAWmakase’s measurement of Camera Raw: a black point ' +
           'that follows the photo’s darkest level. ' +
+          'Positive Whites in new edits follows RAWmakase’s measurement of Camera Raw: a stretch ' +
+          'toward the photo’s brightest level. ' +
           'The presets that come with Argentum (Color, Creative, B&W, ' +
           'Curve, Grain and Vignetting, 28 Lightroom XMP files) are RAWmakase’s, shipped ' +
           'unchanged. Lightroom 3 and 4 presets import as RAWmakase converts them, the way ' +
