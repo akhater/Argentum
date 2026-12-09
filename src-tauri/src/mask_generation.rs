@@ -1768,3 +1768,76 @@ mod preview_mask_edge_tests {
         }
     }
 }
+
+/// A mask's parts combine first and its Invert applies after (inherited), so
+/// a saved edit renders as it always did. A part added to an inverted mask is
+/// stored translated instead (RAWmakase 5d0dbd4f4, `src/argentum/maskPartAsShown.ts`):
+/// these hold the renderer's half of that.
+#[cfg(test)]
+mod inverted_mask_tests {
+    use super::{MaskDefinition, generate_mask_bitmap};
+    use image::GrayImage;
+    use serde_json::json;
+
+    const SIZE: u32 = 48;
+
+    /// A soft disc centred at `x`, as a stored part (the shape is a radial mask).
+    fn disc(id: &str, x: f64, mode: &str, invert: bool) -> serde_json::Value {
+        json!({
+            "id": id, "type": "radial", "visible": true, "invert": invert,
+            "opacity": 100.0, "mode": mode,
+            "parameters": { "centerX": x, "centerY": 24.0, "radiusX": 14.0,
+                            "radiusY": 14.0, "rotation": 0.0, "feather": 0.6 }
+        })
+    }
+
+    fn render(invert: bool, parts: Vec<serde_json::Value>) -> GrayImage {
+        let def: MaskDefinition = serde_json::from_value(json!({
+            "id": "m", "name": "m", "visible": true, "invert": invert,
+            "opacity": 100.0, "adjustments": {}, "subMasks": parts
+        }))
+        .unwrap();
+        generate_mask_bitmap(&def, SIZE, SIZE, 1.0, (0.0, 0.0), None).unwrap()
+    }
+
+    /// A saved inverted mask of two Add parts renders as before the port:
+    /// both parts combined, then the whole inverted.
+    #[test]
+    fn an_inverted_mask_saved_before_renders_as_it_did() {
+        let a = render(false, vec![disc("a", 16.0, "additive", false)]);
+        let b = render(false, vec![disc("b", 32.0, "additive", false)]);
+        let saved = render(
+            true,
+            vec![
+                disc("a", 16.0, "additive", false),
+                disc("b", 32.0, "additive", false),
+            ],
+        );
+        for (x, y, p) in saved.enumerate_pixels() {
+            let combined = a.get_pixel(x, y)[0].max(b.get_pixel(x, y)[0]);
+            assert_eq!(p[0], 255 - combined, "pixel {x},{y}");
+        }
+    }
+
+    /// The part the interface stores for Add on an inverted mask (Intersect,
+    /// inverted) adds to the mask as shown, soft edges included.
+    #[test]
+    fn an_inverted_mask_shows_a_part_added_to_it() {
+        let shown = render(true, vec![disc("a", 16.0, "additive", false)]);
+        let part = render(false, vec![disc("p", 24.0, "additive", false)]);
+        let added = render(
+            true,
+            vec![
+                disc("a", 16.0, "additive", false),
+                disc("p", 24.0, "intersect", true),
+            ],
+        );
+        let mut grew = 0;
+        for (x, y, p) in added.enumerate_pixels() {
+            let want = shown.get_pixel(x, y)[0].max(part.get_pixel(x, y)[0]);
+            assert_eq!(p[0], want, "pixel {x},{y}");
+            grew += usize::from(p[0] > shown.get_pixel(x, y)[0]);
+        }
+        assert!(grew > 100, "the part showed on only {grew} pixels");
+    }
+}
