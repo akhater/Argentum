@@ -66,15 +66,16 @@ pub struct Params {
     pub dehaze: u32,
     /// 1 when the render takes negative Blacks by Camera Raw's response
     /// (`mods/blacks.rs`): the shader takes a pixel's negative Blacks from RapidRAW's
-    /// and reads the gains at [`BLACKS_AT`].
+    /// and reads the gains at [`BLACKS_AT`]; 2 when it also reads its input through
+    /// Camera Raw's default white curve, which gives values at and above 1 a gain too.
     pub blacks: u32,
     /// 1 when the render takes positive Whites by Camera Raw's response
     /// (`mods/whites.rs`): the shader takes a pixel's positive Whites from RapidRAW's
     /// and reads the gains at [`WHITES_AT`].
     pub whites: u32,
     /// The sensor's white for a neutral at the anchor, log2 at Exposure 0, which
-    /// positive Whites follows (`mods/whites.rs`); 0 when `whites` is off. The shader
-    /// never reads it.
+    /// positive Whites and Camera Raw's default white curve follow (`mods/whites.rs`);
+    /// 0 when neither `whites` nor `blacks` 2 reads it. The shader never reads it.
     pub sensor_white: f32,
     /// The uniform's struct members start 16 bytes apart.
     pub _pad: u32,
@@ -106,7 +107,11 @@ impl Params {
             on: u32::from(on),
             fit_v0_11: u32::from(on && !rule.refits_skies()),
             dehaze: u32::from(rule.dehazes_by_rule() && dehaze),
-            blacks: u32::from(rule.blacks_by_rule() && blacks),
+            blacks: match (rule.blacks_by_rule() && blacks, rule.rolls_blacks()) {
+                (false, _) => 0,
+                (true, false) => 1,
+                (true, true) => 2,
+            },
             whites: u32::from(rule.whites_by_rule() && whites && raw),
             ..Self::default()
         }

@@ -10,6 +10,8 @@
 //!   above L* 98.
 //!   `AG_PRESET=<file.rrpreset>|<preset name>` or `AG_PRESET=<file.xmp>` renders that
 //!   preset's edit (its LUT too) instead of the slider's states, old against new;
+//!   `AG_BEFORE=blacks` takes the blacks rule for "today" (Blacks against the white
+//!   roll rule);
 //!   `AG_PRESET=auto` each photo's Auto Adjust edit. With `AG_REVALUE=0,4,8` the new
 //!   render also takes the preset with its slider at each of those values, against
 //!   today's render of the preset as it is: what to re-value it to.
@@ -133,7 +135,11 @@ impl Slider {
             }
             Slider::Blacks => {
                 use argentum_engine::rm_blacks::{Blacks, Keys};
-                let blacks = Blacks::new(Keys::of(&copy), 0.0);
+                use argentum_engine::rm_whites::{DefaultWhite, Measures, luminance};
+                let lum: Vec<f32> = copy.iter().map(|p| luminance(*p)).collect();
+                let measures = Measures::of(&copy, &lum, cw, chh, sensor);
+                let white = DefaultWhite::new(measures, 0.0, 0.0);
+                let blacks = Blacks::rolled(Keys::of(&copy), 0.0, 0.0, &white);
                 each(&|p, _, _| if s < 0.0 { blacks.at(p, s) } else { p })
             }
             Slider::Whites => {
@@ -158,7 +164,15 @@ impl Slider {
         if rule && matches!(self, Slider::Dehaze) {
             assert_eq!(*flag, 1, "a new edit's");
         }
-        *flag = u32::from(rule && *flag != 0);
+        // With `AG_BEFORE=blacks`, today is the blacks rule (its default black alone)
+        // and the rule is the white roll rule's.
+        let before = std::env::var("AG_BEFORE").is_ok_and(|b| b == "blacks");
+        *flag = match (rule, *flag, self) {
+            (true, flag, _) => flag,
+            (false, 0, _) => 0,
+            (false, _, Slider::Blacks) if before => 1,
+            (false, _, _) => 0,
+        };
     }
 }
 

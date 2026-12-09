@@ -522,6 +522,45 @@ fn whites_levels(lum: &[f32], flat: &[f32], width: usize, height: usize) -> (f32
 /// An empty copy's 1st percentile: as dark as the levels go.
 const FALLBACK_P01: f32 = 0.;
 
+/// Camera Raw's default white curve for a photo (Whites 0), for what reads Camera Raw's
+/// default render as its input: negative Blacks (`rm_blacks`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DefaultWhite {
+    curves: Curves,
+    offset: f32,
+}
+
+impl DefaultWhite {
+    /// For a photo with `measures` (at Exposure 0, in the app's scene values) rendered
+    /// at `exposure` stops, for an app whose values sit `offset` stops below Camera
+    /// Raw's ([`Whites::new`]).
+    pub fn new(measures: Measures, exposure: f32, offset: f32) -> Self {
+        let e = exposure + offset;
+        Self {
+            curves: Curves::new([
+                measures.sensor_white + e,
+                measures.max + e,
+                measures.whites_top(e),
+                measures.white_point(e),
+            ]),
+            offset,
+        }
+    }
+
+    /// Camera Raw's default white curve's output for the app's value `v`: its scene
+    /// value rolled off toward its white, with the black response of its calibration
+    /// ([`Self::calibration_key`]) still in it.
+    pub fn at(&self, v: f32) -> f32 {
+        self.curves.white_at(0, v * self.offset.exp2())
+    }
+
+    /// log2 of the dark key whose default black the white tables carry: their darkest
+    /// patch, 14 stops below the photo's maximum (RAWmakase's `top − 14`).
+    pub fn calibration_key(&self) -> f32 {
+        self.curves.top + U_FIRST
+    }
+}
+
 /// Camera Raw's default output at which its highlights start to roll off toward white:
 /// below it Whites follows Camera Raw's lift in stops.
 pub const SHOULDER: f32 = 0.5;

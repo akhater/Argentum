@@ -277,7 +277,10 @@ and `default_black.bin`, copied byte for byte into `src-tauri/engine/src/rm_blac
 with the layout and interpolation of `scene_tone/global.rs` and the photo's black and
 dark keys of `measures.rs` and `pipeline/tone.rs`): a black point that follows the
 photo's darkest level, applied as a gain per channel in `src-tauri/engine/src/rm_blacks.rs`.
-Edits saved before keep Argentum's earlier Blacks, and positive Blacks is unchanged.
+Edits saved before keep Argentum's earlier Blacks, and positive Blacks is unchanged. New edits
+also place Blacks' input through Camera Raw's default white curve, from the Whites tables
+below and RAWmakase's `black_correction` (`scene_tone/global.rs`), as Camera Raw's default
+render does before its Blacks reads it.
 
 **Positive Whites** in new edits on RAW files follows RAWmakase's measurement of Camera
 Raw 18.7 (v0.12.1 @ `dadf8d0b`; `crates/rawmakase-engine/src/develop/scene_tone/white3.bin`
