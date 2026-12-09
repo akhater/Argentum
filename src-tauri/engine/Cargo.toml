@@ -20,9 +20,10 @@ rawler = { git = "https://github.com/akhater/RapidRAW-DngLab.git", rev = "4b9df7
 # faster (src/flashraw.rs). Pinned: a new version is measured again first
 # (npm run check:sources warns when one is out).
 # Its sensor output only: no colour management, no JPEG XL, no GPU.
-# Taken from its "Release 0.1.1" commit, kept in our fork (tag pinned-ee9d8b5):
-# crates.io no longer has 0.1.1, and FlashRaw's own history no longer holds it.
-flashraw = { git = "https://github.com/akhater/flashraw", rev = "ee9d8b5e250a9d39bb2c0028b62998095778fbd2", version = "=0.1.1", default-features = false, features = ["rayon", "simd"] }
+# Taken from its v0.7.0 release commit, kept unchanged in our fork (tag
+# pinned-b589404): FlashRaw has rewritten its history and removed published
+# versions from crates.io before, so the commit we build stays in our fork.
+flashraw = { git = "https://github.com/akhater/flashraw", rev = "b589404090c992b051dc314d5cbe638a2c177187", version = "=0.7.0", default-features = false, features = ["rayon", "simd"] }
 wgpu = "29.0"
 pollster = "1.0"
 bytemuck = { version = "1.25", features = ["derive"] }
