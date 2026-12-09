@@ -1,44 +1,65 @@
 //! Positive Whites as Camera Raw renders it, for edits made since the whites rule.
 //!
 //! The engine's `rm_whites` holds the response: a stretch toward the photo's brightest
-//! level, from RAWmakase's tables measured on Camera Raw 18.7. This module measures the
-//! photo on local tone's copy of the picture (`local_tone::copy_of`), in the values the
-//! shader has at its local tone anchor (the camera profile and white balance) taken to
-//! linear ProPhoto, at Exposure 0, and hands the shader the gains for the render's
-//! Exposure after the Blacks gains in `ag_local_tone` (`local_tone::WHITES_AT`).
+//! level, from RAWmakase's tables measured on Camera Raw 18.7, taken as the share of
+//! each value's room to white that Camera Raw's Whites takes of its own. This module
+//! measures the photo on one copy of its picture, in the values the shader has at its
+//! local tone anchor (the camera profile and white balance) taken to linear ProPhoto, at
+//! Exposure 0, and hands the shader the shares for the render's Exposure after the
+//! Blacks gains in `ag_local_tone` (`local_tone::WHITES_AT`).
 //!
-//! The sensor's white, which the response follows, is where a neutral's last channel
-//! clips: the decode keeps each channel white-balanced, so that is the as-shot white
-//! balance's largest coefficient over its smallest ([`sensor_white`]), carried to the
-//! anchor through its matrix.
+//! WHAT IT READS
+//!
+//! - The sensor's white, which the response follows: where a neutral's last channel
+//!   clips. The decode keeps each channel white-balanced, so that is the as-shot white
+//!   balance's largest coefficient over its smallest ([`sensor_white`]), carried to the
+//!   anchor through its matrix.
+//! - The rendering's white ([`rendering_white`]): the value at the anchor the photo's
+//!   tone rendering (DNG Standard and the other RAW curves, or RapidRAW's tone mapper)
+//!   takes to the top 8-bit step. Exposure is applied before the anchor, so it does not
+//!   move it. A value never passes it.
+//! - The rendering's exposure offset ([`rendering_offset`]): DNG Standard's and
+//!   Linear's camera offset, applied after the anchor in their curve, where Camera Raw's
+//!   scene values already carry it; the response is read at the value raised by it.
+//!
+//! ONE COPY PER PICTURE
+//!
+//! The levels are read on a copy of 512 px in boxes of whole pixels, as RAWmakase's
+//! measurement copy is made (`local_tone::copy_of`). The
+//! editor's preview is a smaller copy of the full picture the input stage keeps
+//! (`input_stage::full_picture_under`), which is what an export renders, so the preview
+//! measures on the full picture and reads the export's shares. The measures are kept
+//! per picture, whatever size it renders at.
 //!
 //! Only Whites above 0, and only on RAW files: the shader takes a pixel's Whites (a
 //! mask's added in) from RapidRAW's curve when it is positive and leaves a negative one
 //! to it (`ag_take_whites`). Edits made before the rule keep RapidRAW's Whites at every
 //! value: the photo's mark says which (`highlight_rule::Rule::whites_by_rule`).
-//!
-//! The measures are taken once per picture, profile and white balance, the last few
-//! kept; an Exposure tick only lays the gains out again.
 
 use std::sync::{Arc, Mutex};
 
-use argentum_engine::colour::{SRGB_TO_PROPHOTO, mul};
+use argentum_engine::colour::{SRGB_TO_PROPHOTO, mul, srgb_encode};
 use argentum_engine::rm_whites::{Measures, Whites, luminance};
 use image::DynamicImage;
 
 use super::local_tone::{Prepared, anchor, copy_of};
-use crate::image_processing::AllAdjustments;
+use crate::image_processing::{AllAdjustments, GlobalAdjustments};
 
-/// A copy's measures, by what they were measured from: the copy's key, the anchor's
+/// A picture's measures, by what they were measured from: the picture, the anchor's
 /// matrix and the sensor's white.
-type KeptMeasures = Vec<((u64, u32, u32, u32), [u32; 10], Measures)>;
-/// The gains laid out, by the measures and the Exposure they were laid out for.
-type KeptGains = Vec<(([u32; 4], u32), Arc<Prepared>)>;
+type KeptMeasures = Vec<(u64, [u32; 10], Measures)>;
+/// The shares laid out, by the measures, the Exposure, the offset and the white.
+type KeptShares = Vec<(([u32; 4], [u32; 3]), Arc<Prepared>)>;
 
 static MEASURES: Mutex<KeptMeasures> = Mutex::new(Vec::new());
-static GAINS: Mutex<KeptGains> = Mutex::new(Vec::new());
+static SHARES: Mutex<KeptShares> = Mutex::new(Vec::new());
 /// How many are kept: a white balance's or an Exposure's few last positions.
 const KEEP: usize = 4;
+/// A display value at the top 8-bit step.
+const DISPLAY_WHITE: f32 = 1.0 - 0.5 / 255.0;
+/// AgX's white: its log encoding stops 5 stops over middle grey (shader.wgsl
+/// `AGX_MAX_EV`).
+const AGX_WHITE: f32 = 0.18 * 32.0;
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -60,6 +81,74 @@ pub fn sensor_white(shot: &crate::as_shot::AsShot) -> f32 {
     (hi / lo).log2()
 }
 
+/// The photo's tone curve, as the shader reads it: on sRGB-encoded values, 0-255.
+fn tone_points(global: &GlobalAdjustments) -> Vec<(f32, f32)> {
+    let count = (global.raw_tone_curve_count as usize).min(global.raw_tone_curve.len());
+    global.raw_tone_curve[..count]
+        .iter()
+        .map(crate::image_processing::Point::xy)
+        .collect()
+}
+
+/// The neutral value at the anchor a RAW's rendering takes to white, linear: where
+/// `ag_stage_tone` (modules.wgsl) reaches the top 8-bit step. The RAW tone curves
+/// read the value sRGB-encoded and capped at 1; with none, RapidRAW's tone mapper
+/// renders (its plain chain: sRGB, a 1.1 gamma, 75% of a smoothstep; or AgX).
+pub fn rendering_white(global: &GlobalAdjustments) -> f32 {
+    let points = tone_points(global);
+    let plain = global.raw_tone_mode == 0 || points.len() < 2;
+    if plain && global.tonemapper_mode == 1 {
+        return AGX_WHITE;
+    }
+    let display = |v: f32| {
+        let e = srgb_encode(v.clamp(0.0, 1.0));
+        if plain {
+            let s = e.powf(1.0 / 1.1);
+            s + (s * s * (3.0 - 2.0 * s) - s) * 0.75
+        } else {
+            super::super_resolution::apply_curve(e, &points)
+        }
+    };
+    if display(1.0) < DISPLAY_WHITE {
+        return 1.0;
+    }
+    let (mut lo, mut hi) = (0f32, 1f32);
+    for _ in 0..40 {
+        let mid = 0.5 * (lo + hi);
+        if display(mid) < DISPLAY_WHITE {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    hi
+}
+
+/// The camera's exposure offset a RAW's rendering applies after the anchor, in EV:
+/// DNG Standard's and Linear's, read back from their curve (`film_lut::rendering_ev`
+/// reads the same from the edit); 0 for the others.
+pub fn rendering_offset(global: &GlobalAdjustments) -> f32 {
+    use super::raw_tone;
+    let mode = global.raw_tone_mode;
+    let points: Vec<raw_tone::ToneCurvePoint> = tone_points(global)
+        .into_iter()
+        .map(|(x, y)| raw_tone::ToneCurvePoint { x, y })
+        .collect();
+    if !raw_tone::is_camera_raw_style(mode) || points.len() < 2 {
+        return 0.0;
+    }
+    let linear = mode == raw_tone::mode_index(super::dng_standard::LINEAR_MODE);
+    super::dng_standard::offset_of(&points, linear).unwrap_or(0.0)
+}
+
+/// The picture to measure `image` on: the full picture the editor's preview is a copy
+/// of, when `picture` is the preview's and the kept one has its shape, else itself.
+fn source_of(image: &DynamicImage, picture: Option<u64>) -> Option<Arc<DynamicImage>> {
+    let full = super::input_stage::full_picture_under(picture?)?;
+    let aspect = |i: &DynamicImage| i.width() as f32 / i.height().max(1) as f32;
+    ((aspect(&full) / aspect(image) - 1.0).abs() < 0.01).then_some(full)
+}
+
 /// The measures of `image` at the anchor of `adjustments`, at Exposure 0. `picture`
 /// names the picture as the GPU's image cache does; one with none (an export's) is
 /// measured fresh and not kept.
@@ -69,11 +158,9 @@ fn measures(
     adjustments: &AllAdjustments,
 ) -> Option<Measures> {
     let global = &adjustments.global;
-    let (width, height) = (image.width(), image.height());
-    if width == 0 || height == 0 {
+    if image.width() == 0 || image.height() == 0 {
         return None;
     }
-    let key = (picture.unwrap_or(0), width, height, 0);
     let to_anchor = anchor(global);
     // The sensor's white is the decode's neutral at it, carried to the anchor.
     let white = mul(SRGB_TO_PROPHOTO, (to_anchor * glam::Vec3::ONE).to_array());
@@ -81,15 +168,18 @@ fn measures(
     let mut setting = [0u32; 10];
     setting[..9].copy_from_slice(&to_anchor.to_cols_array().map(f32::to_bits));
     setting[9] = sensor.to_bits();
-    let kept = picture.is_some();
-    if kept
+    if let Some(key) = picture
         && let Some((_, _, m)) = lock(&MEASURES)
             .iter()
             .find(|(k, s, _)| *k == key && *s == setting)
     {
         return Some(*m);
     }
-    let copy = copy_of(image, key, kept)?;
+    let source = source_of(image, picture);
+    let source = source.as_deref().unwrap_or(image);
+    // RAWmakase's measurement copy: boxes of whole pixels, 512 px on the long edge.
+    let key = (picture.unwrap_or(0), source.width(), source.height(), 0);
+    let copy = copy_of(source, key, false)?;
     let n = copy.width * copy.height;
     let rgb = |i: usize| glam::Vec3::new(copy.rgb[0][i], copy.rgb[1][i], copy.rgb[2][i]);
     let scene: Vec<[f32; 3]> = (0..n)
@@ -100,27 +190,49 @@ fn measures(
         .map(|i| luminance(mul(SRGB_TO_PROPHOTO, rgb(i).to_array())))
         .collect();
     let measures = Measures::of(&scene, &flat, copy.width, copy.height, sensor);
-    if kept {
+    if let Some(key) = picture {
         let mut all = lock(&MEASURES);
-        all.retain(|(k, s, _)| !(*k == copy.key && *s == setting));
-        all.insert(0, (copy.key, setting, measures));
+        all.retain(|(k, s, _)| !(*k == key && *s == setting));
+        all.insert(0, (key, setting, measures));
         all.truncate(KEEP);
     }
     Some(measures)
 }
 
-/// The gains a render of `image` with `adjustments` reads, when its
+/// The response a render of `image` with `adjustments` takes, when its
+/// `ag_local_tone.whites` is on: for what it measures (`scene_tone_measure`).
+#[cfg(test)]
+pub(crate) fn response(
+    image: &DynamicImage,
+    picture: Option<u64>,
+    adjustments: &AllAdjustments,
+) -> Option<Whites> {
+    let global = &adjustments.global;
+    Some(Whites::new(
+        measures(image, picture, adjustments)?,
+        global.exposure,
+        rendering_offset(global),
+        rendering_white(global),
+    ))
+}
+
+/// The shares a render of `image` with `adjustments` reads, when its
 /// `ag_local_tone.whites` is on.
 pub fn prepare(
     image: &DynamicImage,
     picture: Option<u64>,
     adjustments: &AllAdjustments,
 ) -> Option<Arc<Prepared>> {
-    if adjustments.global.ag_local_tone.whites == 0 {
+    let global = &adjustments.global;
+    if global.ag_local_tone.whites == 0 {
         return None;
     }
     let measures = measures(image, picture, adjustments)?;
-    let exposure = adjustments.global.exposure;
+    let (exposure, offset, white) = (
+        global.exposure,
+        rendering_offset(global),
+        rendering_white(global),
+    );
     let id = (
         [
             measures.sensor_white,
@@ -129,17 +241,19 @@ pub fn prepare(
             measures.whites_p01,
         ]
         .map(f32::to_bits),
-        exposure.to_bits(),
+        [exposure, offset, white].map(f32::to_bits),
     );
-    if let Some((_, p)) = lock(&GAINS).iter().find(|(k, _)| *k == id) {
+    if let Some((_, p)) = lock(&SHARES).iter().find(|(k, _)| *k == id) {
         return Some(p.clone());
     }
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let prepared = Arc::new(Prepared {
         id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-        data: Whites::new(measures, exposure).gpu_data().to_vec(),
+        data: Whites::new(measures, exposure, offset, white)
+            .gpu_data()
+            .to_vec(),
     });
-    let mut all = lock(&GAINS);
+    let mut all = lock(&SHARES);
     all.retain(|(k, _)| *k != id);
     all.insert(0, (id, prepared.clone()));
     all.truncate(KEEP);
@@ -147,7 +261,7 @@ pub fn prepare(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::mods::highlight_rule::Rule;
     use crate::mods::local_tone::Params;
@@ -216,11 +330,11 @@ mod tests {
         assert_eq!(of(&all, Rule::LATEST).whites, 0);
     }
 
-    /// The measures are taken once per picture and profile; an Exposure tick lays the
-    /// gains out again from the kept measures, and the same Exposure reads the same
-    /// gains.
+    /// The measures are taken once per picture and profile, whatever size it renders
+    /// at; an Exposure tick lays the shares out again from the kept measures, and the
+    /// same Exposure reads the same shares.
     #[test]
-    fn the_measures_are_kept_and_the_gains_follow_exposure() {
+    fn the_measures_are_kept_and_the_shares_follow_exposure() {
         let image = picture(1);
         let id = Some(0x5EED_3417);
         let at = |exposure: f32| {
@@ -230,6 +344,8 @@ mod tests {
         };
         let rest = prepare(&image, id, &at(0.0)).unwrap();
         assert_eq!(prepare(&image, id, &at(0.0)).unwrap().id, rest.id);
+        // Kept by picture: the same picture at another size reads them.
+        assert_eq!(prepare(&picture(2), id, &at(0.0)).unwrap().id, rest.id);
         let brighter = prepare(&image, id, &at(1.0)).unwrap();
         assert_ne!(brighter.id, rest.id);
         assert_eq!(rest.data.len(), argentum_engine::rm_whites::layout::LEN);
@@ -239,10 +355,10 @@ mod tests {
         assert!(prepare(&image, id, &old).is_none());
     }
 
-    /// The shader reads the gains as the engine lays them out, and takes the slider
+    /// The shader reads the shares as the engine lays them out, and takes the slider
     /// over 100.
     #[test]
-    fn the_shader_reads_the_gains_where_they_are_laid_out() {
+    fn the_shader_reads_the_shares_where_they_are_laid_out() {
         use argentum_engine::rm_whites::layout;
         let wgsl = include_str!("../shaders/modules.wgsl");
         let constant = |name: &str| -> f64 {
@@ -259,10 +375,11 @@ mod tests {
                 .trim_end_matches('u');
             value.parse().unwrap()
         };
+        assert_eq!(constant("AG_WH_ROWS_AT") as usize, layout::HEADER);
         assert_eq!(constant("AG_WH_SAMPLES") as usize, layout::SAMPLES);
         assert_eq!(constant("AG_WH_FIRST") as f32, layout::FIRST);
         assert_eq!(constant("AG_WH_STEP") as f32, layout::STEP);
-        // Eight rows from 0 to 1, the first all 1.
+        // Eight rows from 0 to 1, the first all 0.
         assert_eq!(layout::ROWS, 9);
         let all = adjustments(serde_json::json!({ "whites": 50 }));
         let slider = constant("AG_WH_SLIDER") as f32;
@@ -331,27 +448,155 @@ mod tests {
         assert!(worst(&new_plus, &old_plus) > 0.02);
     }
 
-    /// A thumbnail, the preview and an export render the same picture at different
-    /// sizes, all larger than the 128 px the levels are read at: each measures on a
-    /// copy of 512 px at most, so all three read the same gains, within a hundredth
-    /// of a stop (`scene_tone_measure` measures it on photos).
-    #[test]
-    fn thumbnail_preview_and_export_read_the_same_gains() {
-        let all = adjustments(serde_json::json!({ "whites": 80 }));
-        let gains: Vec<Vec<f32>> = [6, 12, 36]
-            .iter()
-            .map(|&scale| prepare(&picture(scale), None, &all).unwrap().data.clone())
-            .collect();
-        // The gains run up to about 4: compared in stops. Each size's copy is
-        // resampled from its own picture, which moves the brightest 128 px box by a
-        // few thousandths of a stop (0.006 here, where the picture peaks at its edge).
-        for g in &gains[1..] {
-            let worst = g
+    /// The edit's rendering and the white it reaches: DNG Standard at three camera
+    /// offsets, Linear, and RapidRAW's tone mapper (plain and AgX).
+    fn rendered_by(rendering: &str, ev: f32) -> AllAdjustments {
+        let points = match rendering {
+            "linear" => crate::mods::dng_standard::linear_points(ev),
+            _ => crate::mods::dng_standard::curve_points(ev),
+        };
+        adjustments(serde_json::json!({
+            "rawToneRendering": rendering,
+            "rawToneCurveMode": rendering,
+            "rawToneCurve": points
                 .iter()
-                .zip(&gains[0])
-                .map(|(a, b)| (a / b).log2().abs())
-                .fold(0f32, f32::max);
-            assert!(worst < 0.01, "{worst} EV");
+                .map(|p| serde_json::json!({ "x": p.x, "y": p.y }))
+                .collect::<Vec<_>>(),
+        }))
+    }
+
+    /// The white is the least value the rendering takes to the top 8-bit step, and the
+    /// offset is the one the curve was made with. A larger offset brightens the
+    /// rendering, so it reaches white sooner; DNG Standard rolls the offset into its
+    /// highlights, so only by a little (0.98, 0.94, 0.88 at 0, 0.5 and 1 EV).
+    #[test]
+    fn the_rendering_white_and_offset_are_the_curves() {
+        let top = |all: &AllAdjustments, v: f32| {
+            let points = tone_points(&all.global);
+            super::super::super_resolution::apply_curve(srgb_encode(v.min(1.0)), &points)
+        };
+        let mut whites = Vec::new();
+        for ev in [0.0f32, 0.5, 1.0] {
+            let all = rendered_by("dngStandard", ev);
+            let white = rendering_white(&all.global);
+            assert!(top(&all, white) >= DISPLAY_WHITE, "{ev}: {white}");
+            assert!(top(&all, white * 0.999) < DISPLAY_WHITE, "{ev}: {white}");
+            assert!((rendering_offset(&all.global) - ev).abs() < 0.01, "{ev}");
+            whites.push(white);
         }
+        assert!(
+            whites[0] > whites[1] && whites[1] > whites[2] && whites[2] > 0.8,
+            "{whites:?}"
+        );
+        let linear = rendered_by("linear", 0.5);
+        assert!((rendering_offset(&linear.global) - 0.5).abs() < 0.01);
+        let white = rendering_white(&linear.global);
+        assert!(white > 0.5 && white <= 1.0, "{white}");
+        // RapidRAW's plain tone mapper reaches the top just under 1; AgX at 5 stops
+        // over middle grey; neither carries an offset.
+        let mut plain = rendered_by("dngStandard", 0.0);
+        plain.global.raw_tone_mode = 0;
+        let white = rendering_white(&plain.global);
+        assert!(white > 0.9 && white <= 1.0, "{white}");
+        assert_eq!(rendering_offset(&plain.global), 0.0);
+        plain.global.tonemapper_mode = 1;
+        assert_eq!(rendering_white(&plain.global), AGX_WHITE);
+    }
+
+    /// The white really is where the app's render reaches the top: a flat grey just
+    /// under it renders below the top 8-bit step, one at it on it. DNG Standard at an
+    /// offset, and RapidRAW's plain tone mapper.
+    #[test]
+    #[ignore = "needs a GPU; run with --ignored"]
+    fn gpu_the_rendering_white_is_where_the_render_reaches_the_top() {
+        let ctx = super::super::render_check::device();
+        for plain in [false, true] {
+            let mut all = rendered_by("dngStandard", 0.4);
+            if plain {
+                all.global.raw_tone_mode = 0;
+                all.global.raw_tone_curve_count = 0;
+            }
+            let white = rendering_white(&all.global);
+            let render = |v: f32| {
+                let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_pixel(
+                    16,
+                    16,
+                    image::Rgb([v; 3]),
+                ));
+                crate::mods::export_precision::render_high_precision(
+                    &ctx,
+                    &image,
+                    crate::gpu_processing::RenderRequest {
+                        adjustments: all,
+                        mask_bitmaps: &[],
+                        lut: None,
+                        roi: None,
+                    },
+                )
+                .expect("renders")
+                .to_rgb32f()
+                .get_pixel(8, 8)
+                .0[1]
+            };
+            let (under, at) = (render(white * 0.97), render(white));
+            assert!(under < DISPLAY_WHITE, "plain {plain}: {white} -> {under}");
+            assert!(at >= DISPLAY_WHITE - 1e-3, "plain {plain}: {white} -> {at}");
+        }
+    }
+
+    /// The preview is a smaller copy of the full picture the input stage keeps, which
+    /// an export renders: the preview measures on that picture, so the two read the
+    /// same shares exactly.
+    #[test]
+    fn the_preview_reads_the_exports_shares() {
+        let all = adjustments(serde_json::json!({ "whites": 80 }));
+        let full = picture(24);
+        let hash = 0x5EED_0F0F_u64;
+        super::super::input_stage::keep_full_picture("whites-parity.CR3", hash, || {
+            Arc::new(full.clone())
+        });
+        let preview = crate::image_processing::downscale_f32_image(&full, 600, 600);
+        let export = prepare(&full, None, &all).unwrap();
+        let shown = prepare(&preview, Some(hash), &all).unwrap();
+        assert_eq!(shown.data, export.data);
+    }
+
+    /// A thumbnail renders its own smaller picture: its copy is reduced by area from
+    /// it, as the export's is from the full picture, so the two land within a
+    /// thousandth of a stop of each other on every value (`scene_tone_measure`
+    /// measures it on photos).
+    #[test]
+    fn a_thumbnail_reads_the_exports_shares() {
+        use argentum_engine::rm_whites::layout;
+        let all = adjustments(serde_json::json!({ "whites": 100 }));
+        let full = picture(24);
+        let thumbnail = crate::image_processing::downscale_f32_image(&full, 720, 720);
+        let (t, e) = (
+            prepare(&thumbnail, None, &all).unwrap(),
+            prepare(&full, None, &all).unwrap(),
+        );
+        let worst = worst_stops(&t.data, &e.data);
+        assert!(worst < 1e-3, "{worst} EV");
+        assert_eq!(t.data.len(), layout::LEN);
+    }
+
+    /// The most two layouts of shares move a value apart, in stops, over the samples
+    /// below the white.
+    pub(crate) fn worst_stops(a: &[f32], b: &[f32]) -> f32 {
+        use argentum_engine::rm_whites::layout;
+        let white = a[1];
+        let mut worst = 0f32;
+        for row in 0..layout::ROWS {
+            for k in 0..layout::SAMPLES {
+                let x = (layout::FIRST + k as f32 * layout::STEP).exp2();
+                if x >= white {
+                    continue;
+                }
+                let i = layout::HEADER + row * layout::SAMPLES + k;
+                let out = |d: &[f32]| x + (d[1] - x) * d[i];
+                worst = worst.max((out(a) / out(b)).log2().abs());
+            }
+        }
+        worst
     }
 }

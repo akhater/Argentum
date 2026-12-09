@@ -24,7 +24,7 @@ const APP_WHITES: &str = r#"
 const SETTINGS: [f32; 6] = [0.125, 0.25, 0.4, 0.5, 0.77, 1.0];
 
 /// The data the shader reads: the local tone's, the haze's and the Blacks' room
-/// left empty, then the gains.
+/// left empty, then the white and the shares.
 fn gpu_data(whites: &Whites) -> Vec<f32> {
     let mut v = vec![0f32; tone::LEN + haze::LEN + blacks::LEN];
     v.extend(whites.gpu_data());
@@ -93,7 +93,7 @@ fn whites_is_the_apps_on_a_picture() {
     let shader = AppShader::new(gpu, APP_WHITES);
     let rgb = scene(400, 60);
     for exposure in [0.0, 1.5] {
-        let whites = Whites::new(measures_of(&rgb, 1.0), exposure);
+        let whites = Whites::new(measures_of(&rgb, 1.0), exposure, 0.3, 0.9);
         for s in SETTINGS {
             let (mean, p99, effect) = compare(&rgb, &whites, &shader, s);
             eprintln!(
@@ -126,7 +126,7 @@ fn whites_is_the_apps_on_real_photos() {
             rgb.height,
             rgb.pixels.iter().map(|p| common::half_exact(*p)).collect(),
         );
-        let whites = Whites::new(measures_of(&rgb, 1.0), 0.0);
+        let whites = Whites::new(measures_of(&rgb, 1.0), 0.0, 0.0, 1.0);
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         for s in SETTINGS {
             let (mean, p99, effect) = compare(&rgb, &whites, &shader, s);

@@ -1472,6 +1472,13 @@ pub struct Point {
     _pad2: f32,
 }
 
+impl Point {
+    /// Argentum: the point on the 0-255 scale the shader's curves read (mods/whites.rs).
+    pub fn xy(&self) -> (f32, f32) {
+        (self.x, self.y)
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
 #[repr(C)]
 pub struct HslColor {

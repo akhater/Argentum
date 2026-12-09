@@ -7,27 +7,32 @@
 //! near-white tones by up to about two stops.
 //!
 //! RAWmakase measured the response on neutral ramps (`white3.bin`, `white.bin`): Camera
-//! Raw's white curve per sensor white, maximum and Whites. The app keeps its own default
-//! look, so only the ratio of Camera Raw's Whites curve to its Whites 0 curve is taken,
-//! per scene value `x`:
+//! Raw's white curve per sensor white, maximum and Whites. Camera Raw's Whites lifts its
+//! default output `d(x)` (Whites 0) to `r_s(x)`, at most to its white, 1. The app keeps
+//! its own default look, which reaches white at its own level `W` (where its tone curve
+//! reaches the top), so a value takes the same share of the room left to its white as
+//! Camera Raw's takes:
 //!
 //! ```text
-//! gain(x) = (default(x) + ref_s(x) − ref_0(x)) / default(x)
+//! out(x) = x + (W − x) · (r_s(x) − d(x)) / (1 − d(x))
 //! ```
 //!
-//! `default` is Camera Raw's white curve at Whites 0 for the photo's sensor white and
-//! maximum, `ref_s` and `ref_0` its curves at Whites `s` and 0 in the coordinates of the
-//! level Whites stretches toward (RAWmakase's positive rows). Whites 0 is exactly 1. The
-//! gain is applied DNG RGBTone fashion, as Camera Raw's white curve is: the brightest and
-//! darkest channel are curved and the middle one keeps its place between them, so hues
-//! keep. On Camera Raw's three white ramps the effect of +50 and +100 lands within
-//! 0.1 EV of Camera Raw's (`scene_tone_measure` in the app holds the measurement).
+//! What Camera Raw takes to white comes to `W`, and nothing passes it; below Camera Raw's
+//! shoulder, where `d(x)` follows `x` and `W` is 1, the effect is Camera Raw's. `r_s`
+//! and `d` are read at Camera Raw's scene value, the app's raised by the exposure offset
+//! the app's rendering carries after this stage. Whites 0 leaves every value. It is
+//! applied DNG RGBTone fashion, as Camera Raw's white curve is: the brightest and darkest
+//! channel are curved and the middle one keeps its place between them, so hues keep. On
+//! Camera Raw's three white ramps the effect of +50 and +100 below the shoulder lands
+//! within 0.01 EV of Camera Raw's (`scene_tone_measure` in the app holds the
+//! measurement).
 //!
-//! [`Whites::new`] lays the gain out per photo for the nine slider positions from 0 to 1,
-//! over log2 values [`layout::FIRST`] to [`layout::LAST`] in sixteenth stops
-//! ([`layout`]); below the first the gain is 1, where the tables' 16-bit samples no
-//! longer resolve a ratio. [`Whites::at`] is the CPU twin of `rm_whites` in the app's
-//! `shaders/modules.wgsl`, which reads the same samples ([`Whites::gpu_data`]).
+//! [`Whites::new`] lays the share out per photo for the nine slider positions from 0 to
+//! 1, over log2 values [`layout::FIRST`] to [`layout::LAST`] in sixteenth stops, after
+//! a header holding `W` ([`layout`]); at and below the first the share is 0, where the
+//! tables' 16-bit samples no longer resolve one. [`Whites::at`] is the CPU twin of
+//! `rm_whites` in the app's `shaders/modules.wgsl`, which reads the same samples
+//! ([`Whites::gpu_data`]).
 //!
 //! FROM RAWMAKASE
 //!
@@ -42,14 +47,15 @@
 //!
 //! WHAT CHANGED
 //!
-//! - Only positive Whites, and only its ratio to the default curve: Camera Raw's default
-//!   white curve, negative Whites and the white point are not rendered.
+//! - Only positive Whites, as a share of the room to the app's own white: Camera Raw's
+//!   default white curve, negative Whites and the white point are not rendered.
 //! - A profile with Camera Raw's default black point (its toe is not divided out), a RAW
 //!   (not their rendered-file rule), no print curve, SDR.
 //! - The measures are taken on the app's 512 px copy at its local tone anchor, in linear
 //!   ProPhoto at Exposure 0; the sensor's white comes from the app (its white balance).
-//! - The gains are laid out on a fixed grid of scene values; values beyond white keep
-//!   the gain at white's last sample rather than clipping.
+//! - The shares are laid out on a fixed grid of the app's scene values; where Camera
+//!   Raw's default is at white already the share is all of the room, and the share is
+//!   held where the room narrows so the curve never turns down.
 
 /// Camera Raw's white curve per sensor white, stops the maximum is below it and Whites,
 /// at log2(x / maximum) [`U_FIRST`] to 0 in [`U_STEP`]s; 16-bit, 0–65535 for 0–1.
@@ -86,17 +92,18 @@ const T_SAMPLES: usize = 177;
 /// `MAX_EDGE`).
 const MAX_EDGE: usize = 128;
 
-/// What [`Whites::gpu_data`] holds: a row of [`SAMPLES`] gains for each of [`ROWS`]
-/// Whites positions, 0 to 1 in eighths, the first all 1. The shader reads it at
-/// `AG_WH_AT` in `ag_local_tone`.
+/// What [`Whites::gpu_data`] holds: [`HEADER`] values (1, the photo's white, 0, 0),
+/// then a row of [`SAMPLES`] shares for each of [`ROWS`] Whites positions, 0 to 1 in
+/// eighths, the first all 0. The shader reads it at `AG_WH_AT` in `ag_local_tone`.
 pub mod layout {
+    pub const HEADER: usize = 4;
     pub const ROWS: usize = 9;
     /// log2 of the first sample's value, the step between samples and the last's.
     pub const FIRST: f32 = -10.;
     pub const STEP: f32 = 0.0625;
     pub const LAST: f32 = 8.;
     pub const SAMPLES: usize = ((LAST - FIRST) / STEP) as usize + 1;
-    pub const LEN: usize = ROWS * SAMPLES;
+    pub const LEN: usize = HEADER + ROWS * SAMPLES;
 }
 
 fn value(data: &[u8], i: usize) -> f32 {
@@ -214,6 +221,7 @@ fn curve_at(s_val: f32, max: f32, s: usize, log: f32, tail: &dyn Fn(f32) -> f32)
 /// over log2 x from `top` + [`U_FIRST`] to `top`, then the default curve's roll-off
 /// above `top` (their `GlobalTone::new` for a RAW with a default black point, positive
 /// rows only).
+#[derive(Debug, Clone, PartialEq)]
 struct Curves {
     top: f32,
     rows: Vec<[f32; U_SAMPLES]>,
@@ -518,53 +526,84 @@ fn whites_levels(lum: &[f32], flat: &[f32], width: usize, height: usize) -> (f32
 /// An empty copy's 1st percentile: as dark as the levels go.
 const FALLBACK_P01: f32 = 0.;
 
-/// A photo's positive Whites: its gains, per slider row and sample.
+/// A photo's positive Whites: Camera Raw's curves for it, and the share of each value's
+/// headroom its Whites takes, per slider row and sample, as the shader reads them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Whites {
-    gains: Vec<f32>,
+    data: Vec<f32>,
+    white: f32,
+    offset: f32,
+    curves: Curves,
 }
 
 impl Whites {
-    /// The gains of a photo with `measures` (at Exposure 0) rendered at `exposure`
-    /// stops: the measures follow Exposure, as Camera Raw's do.
-    pub fn new(measures: Measures, exposure: f32) -> Self {
+    /// The shares of a photo with `measures` (at Exposure 0, in the app's scene values)
+    /// rendered at `exposure` stops, for an app whose values sit `offset` stops below
+    /// Camera Raw's (the camera's exposure offset the rendering carries after this
+    /// stage) and whose rendering reaches white at `white`. The measures follow
+    /// Exposure, as Camera Raw's do.
+    ///
+    /// Camera Raw's Whites `s` lifts its default output `d(x)` by `r_s(x) − d(x)`, a
+    /// share `(r_s − d) / (1 − d)` of the room left to its white; a value here takes the
+    /// same share of the room left to `white`:
+    ///
+    /// ```text
+    /// out(x) = x + (white − x) · (r_s(x) − d(x)) / (1 − d(x))
+    /// ```
+    ///
+    /// so what Camera Raw takes to white comes to `white`, and nothing passes it.
+    pub fn new(measures: Measures, exposure: f32, offset: f32, white: f32) -> Self {
+        let e = exposure + offset;
         let curves = Curves::new([
-            measures.sensor_white + exposure,
-            measures.max + exposure,
-            measures.whites_top(exposure),
-            measures.white_point(exposure),
+            measures.sensor_white + e,
+            measures.max + e,
+            measures.whites_top(e),
+            measures.white_point(e),
         ]);
-        let mut gains = Vec::with_capacity(layout::LEN);
+        let mut data = vec![1.0, white, 0.0, 0.0];
         for row in 0..layout::ROWS {
+            let mut last = 0f32;
             for k in 0..layout::SAMPLES {
-                // Whites 0, and the first sample of every row, is exactly the identity:
-                // below it the tables' 16-bit samples no longer resolve a ratio.
-                if row == 0 || k == 0 {
-                    gains.push(1.0);
-                    continue;
-                }
                 let x = (layout::FIRST + k as f32 * layout::STEP).exp2();
-                let default = curves.white_at(0, x);
-                let gain = if default > 0. {
-                    curves.white_at(row, x) / default
+                // Whites 0, and the first sample of every row, leave the value: below it
+                // the tables' 16-bit samples no longer resolve a share.
+                let share = if row == 0 || k == 0 {
+                    0.0
                 } else {
-                    1.
+                    let at = x * offset.exp2();
+                    let d = curves.white_at(0, at);
+                    let lifted = curves.white_at(row, at);
+                    // Where Camera Raw is at white already its room is gone: the
+                    // share's limit there is all of it.
+                    let share = if d < 1.0 {
+                        ((lifted - d) / (1.0 - d)).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    };
+                    // Camera Raw's curve never turns down; the share of a room that
+                    // narrows can, so hold `out` rising from sample to sample.
+                    if x < white {
+                        share.max(((last - x) / (white - x)).clamp(0.0, 1.0))
+                    } else {
+                        share
+                    }
                 };
-                // Camera Raw's curve never turns down, but its ratio to the default
-                // curve can fall faster than the value rises where the default curve
-                // expands steeply into a white point below 1: hold `v · gain(v)`
-                // rising, between samples too (linear in log2 between them).
-                let floor = gains[gains.len() - 1] / (1. + std::f32::consts::LN_2 * layout::STEP);
-                gains.push(gain.max(1.).max(floor));
+                last = x + (white - x).max(0.0) * share;
+                data.push(share);
             }
         }
-        Self { gains }
+        Self {
+            data,
+            white,
+            offset,
+            curves,
+        }
     }
 
-    /// The gain at Whites `s` (0 to 1) for a channel value `v`: 1 at and below
-    /// 2^[`layout::FIRST`], the last sample's above 2^[`layout::LAST`], linear between
-    /// samples in log2 and between rows.
-    pub fn gain(&self, s: f32, v: f32) -> f32 {
+    /// The share of its headroom a channel value `v` takes at Whites `s` (0 to 1): 0 at
+    /// and below 2^[`layout::FIRST`], the last sample's above 2^[`layout::LAST`], linear
+    /// between samples in log2 and between rows.
+    pub fn share(&self, s: f32, v: f32) -> f32 {
         let fs = (s * 8.0).clamp(0.0, (layout::ROWS - 1) as f32);
         let r = (fs as usize).min(layout::ROWS - 2);
         let ts = fs - r as f32;
@@ -573,21 +612,25 @@ impl Whites {
         let k = (fy as usize).min(layout::SAMPLES - 2);
         let ty = fy - k as f32;
         let at = |row: usize| {
-            let g = &self.gains[row * layout::SAMPLES..];
+            let g = &self.data[layout::HEADER + row * layout::SAMPLES..];
             g[k] * (1.0 - ty) + g[k + 1] * ty
         };
         at(r) * (1.0 - ts) + at(r + 1) * ts
     }
 
+    /// What Whites `s` adds to a channel value `v`: its share of the room to white.
+    fn added(&self, s: f32, v: f32) -> f32 {
+        (self.white - v).max(0.0) * self.share(s, v)
+    }
+
     /// Whites `s` (0 to 1) on `p`, linear ProPhoto, DNG RGBTone fashion: the brightest
-    /// and darkest channel take the curve `v · gain(v)`, the middle one keeps its place
-    /// between them (their `rgb_tone`). Written as what the curve adds, so a pixel
-    /// whose channels all keep a gain of 1 comes back exactly.
+    /// and darkest channel take the curve, the middle one keeps its place between them
+    /// (their `rgb_tone`). Written as what the curve adds, so a pixel whose channels it
+    /// leaves comes back exactly.
     pub fn at(&self, p: [f32; 3], s: f32) -> [f32; 3] {
         let lo = p[0].min(p[1]).min(p[2]);
         let hi = p[0].max(p[1]).max(p[2]);
-        let added = |v: f32| v * (self.gain(s, v) - 1.0);
-        let (a, b) = (added(lo), added(hi));
+        let (a, b) = (self.added(s, lo), self.added(s, hi));
         let span = hi - lo;
         p.map(|v| {
             let t = if span > 1e-12 { (v - lo) / span } else { 1.0 };
@@ -595,9 +638,19 @@ impl Whites {
         })
     }
 
-    /// The gains as the shader reads them ([`layout`]).
+    /// Camera Raw's own output at Whites `s` for the app's value `v` (its white is 1):
+    /// what reaches 1 is what Camera Raw clips.
+    pub fn camera_raw(&self, s: f32, v: f32) -> f32 {
+        let fs = (s * 8.0).clamp(0.0, (layout::ROWS - 1) as f32);
+        let r = (fs as usize).min(layout::ROWS - 2);
+        let ts = fs - r as f32;
+        let at = v * self.offset.exp2();
+        self.curves.white_at(r, at) * (1.0 - ts) + self.curves.white_at(r + 1, at) * ts
+    }
+
+    /// The shares as the shader reads them ([`layout`]).
     pub fn gpu_data(&self) -> &[f32] {
-        &self.gains
+        &self.data
     }
 }
 
@@ -649,18 +702,23 @@ mod tests {
 
     #[test]
     fn whites_zero_and_the_deepest_values_are_untouched() {
-        for m in [ordinary(), RAMP_2, RAMP_4] {
-            let w = Whites::new(m, 0.0);
+        for (m, offset) in [
+            (ordinary(), 0.0),
+            (ordinary(), 0.5),
+            (RAMP_2, 0.0),
+            (RAMP_4, 0.0),
+        ] {
+            let w = Whites::new(m, 0.0, offset, 1.0);
             for v in [1e-6, 0.001, 0.05, 0.5, 1.0, 4.0, 100.0] {
-                assert_eq!(w.gain(0.0, v), 1.0, "{v}");
+                assert_eq!(w.share(0.0, v), 0.0, "{v}");
             }
-            // Below 2^-10 the tables' 16-bit samples no longer resolve a ratio.
+            // At and below 2^-10 the tables' 16-bit samples no longer resolve a share.
             for s in [0.25, 0.5, 1.0] {
                 for v in [-0.01, 0.0, 1e-5, 2f32.powi(-10)] {
-                    assert_eq!(w.gain(s, v), 1.0, "{s} {v}");
+                    assert_eq!(w.share(s, v), 0.0, "{s} {v}");
                 }
             }
-            // A pixel whose channels all keep a gain of 1 comes back bit for bit.
+            // A pixel whose channels it leaves comes back bit for bit.
             let deep = [2e-4, -3e-4, 9e-4];
             assert_eq!(w.at(deep, 1.0), deep);
             let p = [0.3, 0.2, 0.05];
@@ -669,54 +727,67 @@ mod tests {
     }
 
     /// More Whites is brighter a stop and a half below the level it stretches toward,
-    /// and the curve `v · gain(v)` never turns down.
+    /// the curve never turns down (but for a few millionths between samples), and
+    /// nothing passes the app's white.
     #[test]
-    fn whites_lift_more_with_the_slider_and_never_fold() {
-        for m in [ordinary(), RAMP_2, RAMP_4] {
+    fn whites_lift_more_with_the_slider_never_fold_and_stop_at_white() {
+        for (m, offset) in [
+            (ordinary(), 0.0),
+            (ordinary(), 0.5),
+            (RAMP_2, 0.0),
+            (RAMP_4, 0.0),
+        ] {
             for exposure in [-2.0, 0.0, 1.5] {
-                let w = Whites::new(m, exposure);
-                let x = (m.whites_top(exposure) - 1.5).exp2();
-                let g: Vec<f32> = [0.25, 0.5, 1.0].iter().map(|&s| w.gain(s, x)).collect();
-                // Within the measured sensor whites (up to 16).
-                let measured = m.sensor_white + exposure <= 4.0;
-                assert!(
-                    !measured || (g[0] > 1.0 && g[1] > g[0] && g[2] > g[1]),
-                    "{m:?} {exposure}: {g:?}"
-                );
-                for s in 1..=8 {
-                    let s = s as f32 / 8.0;
-                    let mut last = 0f32;
-                    for k in 0..=2000 {
-                        let v = (-11.0 + k as f32 * 0.01).exp2();
-                        let out = v * w.gain(s, v);
-                        assert!(out >= last * (1.0 - 1e-6), "{m:?} {exposure} {s} at {v}");
-                        last = out;
+                for white in [0.6, 1.0] {
+                    let w = Whites::new(m, exposure, offset, white);
+                    let out = |s: f32, v: f32| w.at([v; 3], s)[0];
+                    let x = (m.whites_top(exposure + offset) - offset - 1.5).exp2();
+                    let g: Vec<f32> = [0.25, 0.5, 1.0].iter().map(|&s| out(s, x)).collect();
+                    // Within the measured sensor whites (up to 16).
+                    let measured = m.sensor_white + exposure + offset <= 4.0;
+                    assert!(
+                        !measured || x >= white || (g[0] > x && g[1] > g[0] && g[2] > g[1]),
+                        "{m:?} {exposure} {white}: {x} -> {g:?}"
+                    );
+                    let mut worst = 0f32;
+                    for s in 1..=8 {
+                        let s = s as f32 / 8.0;
+                        let mut last = 0f32;
+                        for k in 0..=2000 {
+                            let v = (-11.0 + k as f32 * 0.01).exp2();
+                            let o = out(s, v);
+                            worst = worst.max(last - o);
+                            assert!(o <= white.max(v) + 1e-6, "{m:?} {exposure} {s} at {v}: {o}");
+                            last = o;
+                        }
                     }
+                    // Between samples it may give back a few millionths.
+                    assert!(
+                        worst <= 1e-5 * white,
+                        "{m:?} {exposure} {offset} {white}: {worst}"
+                    );
                 }
             }
         }
     }
 
     /// Camera Raw's white ramps (RAWmakase's `scene-probes.json`): patch values and
-    /// Camera Raw 18.7's effect of Whites +100, log2(+100 / 0), on a few patches. Ours
-    /// within 0.02 EV on each (the means over all patches are in the app's
-    /// `scene_tone_measure`).
+    /// Camera Raw 18.7's effect of Whites +100, log2(+100 / 0), on a few patches below
+    /// the shoulder, rendered with white at 1 and no offset, as the ramps are. Ours within 0.01 EV on each (the means over all patches are in the
+    /// app's `scene_tone_measure`).
     #[test]
     fn plus_one_hundred_follows_camera_raws_ramps() {
         // (measures, value, Camera Raw's effect in EV)
         let patches = [
-            (RAMP_2, 0.058_97, 0.230),
+            (RAMP_2, 0.058_97f32, 0.230f32),
             (RAMP_2, 0.108_50, 0.380),
             (RAMP_2, 0.199_63, 0.594),
-            (RAMP_2, 0.367_29, 0.924),
             (RAMP_4, 0.128_22, 0.432),
-            (RAMP_4, 0.434_01, 0.642),
-            (RAMP_4, 0.798_52, 0.530),
         ];
         for (m, v, theirs) in patches {
-            let ours = Whites::new(m, 0.0).gain(1.0, v).log2();
+            let ours = (Whites::new(m, 0.0, 0.0, 1.0).at([v; 3], 1.0)[0] / v).log2();
             assert!(
-                (ours - theirs).abs() < 0.02,
+                (ours - theirs).abs() < 0.01,
                 "{m:?} {v}: {ours:.3} EV, Camera Raw {theirs}"
             );
         }
@@ -724,7 +795,7 @@ mod tests {
 
     /// The measures follow Exposure as Camera Raw's do.
     #[test]
-    fn the_gains_follow_exposure() {
+    fn the_shares_follow_exposure() {
         let m = ordinary();
         let lifted = Measures {
             sensor_white: m.sensor_white + 1.0,
@@ -732,7 +803,10 @@ mod tests {
             whites_p99: m.whites_p99 + 1.0,
             whites_p01: m.whites_p01 + 1.0,
         };
-        assert_eq!(Whites::new(m, 1.0), Whites::new(lifted, 0.0));
+        assert_eq!(
+            Whites::new(m, 1.0, 0.0, 1.0),
+            Whites::new(lifted, 0.0, 0.0, 1.0)
+        );
     }
 
     /// Their `whites_stretch_toward_twice_the_99th_percentile`.

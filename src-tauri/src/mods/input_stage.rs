@@ -340,8 +340,8 @@ fn sharpening(
 /// open photo, warped, rotated and cropped, under its transform. The staged
 /// preview (lib.rs `compute_transformed_preview`) crops a smaller working copy,
 /// so it is kept here: sharpening measures the preview on what the export
-/// renders.
-static FULL_PICTURE: Mutex<Option<(u64, Arc<DynamicImage>)>> = Mutex::new(None);
+/// renders. Kept with its photo key and the transform hash it is under.
+static FULL_PICTURE: Mutex<Option<(u64, u64, Arc<DynamicImage>)>> = Mutex::new(None);
 
 fn photo_key(path: &str, transform_hash: u64) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -368,9 +368,9 @@ pub fn keep_full_picture(
 ) {
     let key = photo_key(path, transform_hash);
     let mut kept = FULL_PICTURE.lock().unwrap_or_else(|e| e.into_inner());
-    if kept.as_ref().is_none_or(|(hash, _)| *hash != key) {
+    if kept.as_ref().is_none_or(|(hash, _, _)| *hash != key) {
         *kept = None;
-        *kept = Some((key, make()));
+        *kept = Some((key, transform_hash, make()));
     }
 }
 
@@ -385,7 +385,19 @@ pub fn full_picture() -> Option<Arc<DynamicImage>> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        .map(|(_, img)| Arc::clone(img))
+        .map(|(_, _, img)| Arc::clone(img))
+}
+
+/// The kept picture when it was kept under `transform_hash`, the hash the
+/// editor's preview renders under: what a measure that must agree between the
+/// preview and the export reads (mods/whites.rs, which also checks its shape).
+pub fn full_picture_under(transform_hash: u64) -> Option<Arc<DynamicImage>> {
+    FULL_PICTURE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .filter(|(_, hash, _)| *hash == transform_hash)
+        .map(|(_, _, img)| Arc::clone(img))
 }
 
 /// How many render pixels there are per full-resolution pixel, and the
@@ -408,7 +420,7 @@ fn render_scale(
     };
     let kept = FULL_PICTURE.lock().unwrap_or_else(|e| e.into_inner());
     match kept.as_ref() {
-        Some((hash, full)) if *hash == key && full.width() > 0 => (
+        Some((hash, _, full)) if *hash == key && full.width() > 0 => (
             (width as f32 / full.width() as f32).min(1.0),
             Some(Arc::clone(full)),
         ),
