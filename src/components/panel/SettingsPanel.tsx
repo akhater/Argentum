@@ -161,12 +161,14 @@ const KeybindRow = ({
   useEffect(() => {
     if (!recording) return;
     const handler = (e: KeyboardEvent) => {
+      // RapidRAW 99cd77845: src/components/panel/SettingsPanel.tsx. Escape cancels the
+      // recording and stops there, instead of erasing the shortcut and reaching the app.
+      e.preventDefault();
       if (e.key === 'Escape') {
-        onSave(def.action, []);
+        e.stopImmediatePropagation();
         onStartRecording('');
         return;
       }
-      e.preventDefault();
       const parts = normalizeCombo(e, osPlatform);
       if (parts.length > 0 && !['ctrl', 'shift', 'alt'].includes(parts[parts.length - 1])) {
         onSave(def.action, parts);

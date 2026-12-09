@@ -1,0 +1,1 @@
+- Pressing Escape while recording a keyboard shortcut in Settings cancels the recording and keeps the shortcut, instead of erasing it, and the Escape no longer reaches the rest of the app (`src/components/panel/SettingsPanel.tsx`; RapidRAW `99cd77845`).
