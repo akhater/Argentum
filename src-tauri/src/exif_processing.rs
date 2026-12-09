@@ -1250,6 +1250,21 @@ fn copy_full_exif_from_source(
     copied_any
 }
 
+// RapidRAW 797cf5421: src-tauri/src/metadata/export_metadata.rs (encode_user_comment)
+/// EXIF UserComment as the spec stores it: an 8-byte character code, then the
+/// text. Without the code other apps drop the comment or garble it.
+fn encode_user_comment(comment: &str) -> Vec<u8> {
+    if comment.is_ascii() {
+        let mut bytes = b"ASCII   ".to_vec();
+        bytes.extend_from_slice(comment.as_bytes());
+        bytes
+    } else {
+        let mut bytes = b"UNICODE ".to_vec();
+        bytes.extend(comment.encode_utf16().flat_map(u16::to_le_bytes));
+        bytes
+    }
+}
+
 fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, String>) {
     let clean_s = |s: &String| s.replace('"', "").trim().to_string();
     let is_user_edit = |s: &str| !s.is_empty() && s != "...";
@@ -1287,7 +1302,7 @@ fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, 
     match map.get("UserComment").map(clean_s) {
         Some(val) => {
             if is_user_edit(&val) && !val.starts_with("0x") {
-                metadata.set_tag(ExifTag::UserComment(val.into_bytes()));
+                metadata.set_tag(ExifTag::UserComment(encode_user_comment(&val)));
             }
         }
         None => {
@@ -1574,7 +1589,7 @@ fn write_exif_metadata(
             metadata.set_tag(ExifTag::Copyright(clean_s(val)));
         }
         if let Some(val) = map.get("UserComment") {
-            metadata.set_tag(ExifTag::UserComment(clean_s(val).into_bytes()));
+            metadata.set_tag(ExifTag::UserComment(encode_user_comment(&clean_s(val))));
         }
         if let Some(val) = map.get("ImageDescription") {
             metadata.set_tag(ExifTag::ImageDescription(clean_s(val)));
@@ -2279,5 +2294,45 @@ mod app_stamp_tests {
 <?xpacket end=\"w\"?>";
         assert_eq!(packet, expected);
         assert!(!packet.contains("RapidRAW"));
+    }
+}
+
+#[cfg(test)]
+mod user_comment_tests {
+    use super::*;
+
+    fn written_comment(map: &HashMap<String, String>) -> Option<Vec<u8>> {
+        let mut metadata = Metadata::new();
+        apply_sidecar_field_overrides(&mut metadata, map);
+        match metadata.get_tag(&ExifTag::UserComment(Vec::new())).next() {
+            Some(ExifTag::UserComment(bytes)) => Some(bytes.clone()),
+            _ => None,
+        }
+    }
+
+    /// RapidRAW 797cf5421: a plain comment carries the ASCII character code.
+    #[test]
+    fn an_ascii_comment_is_written_with_its_character_code() {
+        let map = HashMap::from([("UserComment".to_string(), "Shot at dusk".to_string())]);
+        assert_eq!(
+            written_comment(&map).as_deref(),
+            Some(&b"ASCII\0\0\0Shot at dusk"[..])
+        );
+    }
+
+    /// A comment outside ASCII is written as UTF-16LE under the Unicode code,
+    /// so it reads back as the same text.
+    #[test]
+    fn a_non_ascii_comment_is_written_as_unicode() {
+        let map = HashMap::from([("UserComment".to_string(), "Café à l'aube".to_string())]);
+        let bytes = written_comment(&map).expect("comment written");
+        assert_eq!(&bytes[..8], b"UNICODE\0");
+        let units: Vec<u16> = bytes[8..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        assert_eq!(String::from_utf16(&units).unwrap(), "Café à l'aube");
     }
 }

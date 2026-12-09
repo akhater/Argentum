@@ -1,0 +1,1 @@
+- An exported photo's EXIF user comment carries the character code the EXIF standard requires (ASCII, or Unicode for any other text), so other apps read it instead of dropping or garbling it (`src-tauri/src/exif_processing.rs`; RapidRAW `797cf5421`).
