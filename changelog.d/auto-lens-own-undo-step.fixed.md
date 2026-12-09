@@ -1,1 +1,0 @@
-- Automatic lens correction is its own undo step: one Undo no longer also takes back a slider change made just before it.

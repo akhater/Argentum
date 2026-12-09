@@ -32,6 +32,21 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.50.2',
+    date: '2026-12-09',
+    notes: [
+      'New: Reduce shake sharpens a photo blurred by handheld camera shake, in the Reduce Shake, Restore & Enlarge window (Edit > Details > Enhance). Its 38 MB AI model downloads the first time you use it. Without a graphics card it is slow, so crop first.',
+      'Whites above 0 and Blacks below 0 are now as strong as in Lightroom, in new edits. Existing edits keep their look; your own presets that raise Whites render stronger on photos you edit from now on.',
+      'The manual Chromatic Aberration sliders move colour fringes by fractions of a pixel in new edits, so small settings now take effect.',
+      'A photo that is only rated, flagged, colour-labelled or tagged renders like an untouched photo, by the newest rules, instead of staying on the rules of the release it was rated in.',
+      "A mask's red overlay hides only while you drag one of its sliders and comes back when you let go. Adding a part to an inverted mask now acts on the mask as you see it.",
+      'Exporting, renaming, moving, copying or deleting photos right after changing them waits for the change to be saved first.',
+      "On Sony cameras, the camera's own distortion correction is framed the way Lightroom frames it in new edits, so the photo is up to about 6% wider.",
+      'Smaller fixes: exports from a RAW keep their time tags and write the EXIF user comment so other apps can read it, Escape cancels a shortcut recording instead of erasing the shortcut, typing a long tag no longer closes the right-click menu, and automatic lens correction is its own Undo step.',
+      'The one-click quick tag buttons are gone; typing tags works as before and your tags are kept.',
+    ],
+  },
+  {
     version: '26.50.1',
     date: '2026-12-08',
     notes: [

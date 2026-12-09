@@ -1,1 +1,0 @@
-- An export from a RAW keeps its ModifyDate, OffsetTime, SubSecTime and SubSecTimeDigitized EXIF tags, which it dropped while keeping the capture date (`src-tauri/src/exif_processing.rs`; RapidRAW `98580422e`).

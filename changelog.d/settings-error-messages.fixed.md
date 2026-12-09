@@ -1,1 +1,0 @@
-- Settings reports a failed cache, sidecar or layout reset with a plain reason instead of the raw error text.
