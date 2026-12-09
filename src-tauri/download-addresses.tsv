@@ -58,3 +58,5 @@ realesrgan_x2plus.onnx	https://huggingface.co/fernandotonon/QtMeshEditor-realesr
 realesrgan_x4plus.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/RealESRGAN_x4plus.onnx
 realesrgan_x4plus.onnx	https://huggingface.co/mhmtaufiq/realesrgan-onnx/resolve/main/RealESRGAN_x4plus.onnx?download=true
 omnilens_swinir_aodlib_256.onnx	https://github.com/akhater/argentum-models/releases/download/omnilens-v1/omnilens_swinir_aodlib_256.onnx
+fftformer_realblur_j_rapidraw_fp16.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/fftformer_realblur_j_rapidraw_fp16.onnx
+fftformer_realblur_j_rapidraw_fp16.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw_fp16.onnx?download=true

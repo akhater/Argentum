@@ -1,9 +1,11 @@
-//! Local photo enlargement with Real-ESRGAN, and Restore before it.
+//! Local photo enlargement with Real-ESRGAN, and Restore and Shake Reduction
+//! before it.
 //!
-//! One window, one file: Restore (OmniLens at the photo's own size, through a
-//! detail mask - `restore.rs`), an enlargement, or Restore then an
-//! enlargement. The file is named for what was done: `_Restored`,
-//! `_Upscaled_x2`, `_Restored_Upscaled_x4`.
+//! One window, one file, any of three steps in this order: Shake Reduction
+//! (RapidRAW's FFTformer, `rr_shake_reduction.rs`), Restore (OmniLens at the
+//! photo's own size, through a detail mask - `restore.rs`), an enlargement.
+//! The file is named for what was done: `_Steadied`, `_Restored`,
+//! `_Upscaled_x2`, `_Steadied_Restored_Upscaled_x4`.
 //!
 //! The model is downloaded the first time it is used, into the models folder,
 //! as `model_catalog` describes it and `model_download` fetches it. Inference
@@ -61,6 +63,9 @@ enum ModelKind {
     X4,
     /// OmniLens, same size: see `restore.rs`.
     Restore,
+    /// FFTformer, same size (of the half-size photo it is given): see
+    /// `rr_shake_reduction.rs`.
+    Shake,
 }
 
 impl ModelKind {
@@ -77,6 +82,16 @@ impl ModelKind {
             Self::X2 => "2x",
             Self::X4 => "4x",
             Self::Restore => "Restore",
+            Self::Shake => "Shake Reduction",
+        }
+    }
+
+    /// What the progress line says it is doing.
+    const fn verb(self) -> &'static str {
+        match self {
+            Self::Restore => "Restoring",
+            Self::Shake => "Reducing shake",
+            Self::X2 | Self::X4 => "Upscaling",
         }
     }
 
@@ -84,6 +99,7 @@ impl ModelKind {
     fn download_name(self) -> String {
         match self {
             Self::Restore => "OmniLens Restore Model".to_string(),
+            Self::Shake => "FFTformer Shake Reduction Model".to_string(),
             _ => format!("Real-ESRGAN {} Super Resolution Model", self.label()),
         }
     }
@@ -100,6 +116,10 @@ impl ModelKind {
                 model_catalog::REALESRGAN_X4,
             ),
             Self::Restore => (model_catalog::RESTORE, model_catalog::OMNILENS_RESTORE),
+            Self::Shake => (
+                model_catalog::SHAKE_REDUCTION,
+                model_catalog::FFTFORMER_SHAKE,
+            ),
         }
     }
 
@@ -107,15 +127,17 @@ impl ModelKind {
         match self {
             Self::X2 => 2,
             Self::X4 => 4,
-            Self::Restore => 1,
+            Self::Restore | Self::Shake => 1,
         }
     }
 
-    /// A model exported at one tile size takes only that size. Real-ESRGAN
-    /// takes any, so its tile follows the memory there is.
+    /// A model exported at one tile size takes only that size, and FFTformer
+    /// runs at the one RapidRAW runs it at. Real-ESRGAN takes any, so its tile
+    /// follows the memory there is.
     const fn fixed_tile(self) -> Option<u32> {
         match self {
             Self::Restore => Some(RESTORE_TILE),
+            Self::Shake => Some(super::rr_shake_reduction::TILE),
             _ => None,
         }
     }
@@ -137,12 +159,16 @@ static MODEL_RESTORE: OnceLock<Arc<LoadedModel>> = OnceLock::new();
 static MODEL_INIT_X2: OnceLock<TokioMutex<()>> = OnceLock::new();
 static MODEL_INIT_X4: OnceLock<TokioMutex<()>> = OnceLock::new();
 static MODEL_INIT_RESTORE: OnceLock<TokioMutex<()>> = OnceLock::new();
+static MODEL_SHAKE: OnceLock<Arc<LoadedModel>> = OnceLock::new();
+static MODEL_INIT_SHAKE: OnceLock<TokioMutex<()>> = OnceLock::new();
 static RESULT: OnceLock<Mutex<Option<Enlargement>>> = OnceLock::new();
 
-/// What the window asked for: Restore, an enlargement, or Restore and then
-/// an enlargement. One file either way.
+/// What the window asked for: any of Shake Reduction, Restore and an
+/// enlargement, in that order. One file either way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Recipe {
+    /// Shake Reduction first.
+    pub shake: bool,
     /// Restore's Mask slider, 0..100, when Restore is on.
     pub restore: Option<f32>,
     /// 1 when there is no enlargement.
@@ -150,7 +176,7 @@ pub struct Recipe {
 }
 
 impl Recipe {
-    pub fn new(restore: Option<f32>, scale: u32) -> Result<Self> {
+    pub fn new(shake: bool, restore: Option<f32>, scale: u32) -> Result<Self> {
         let restore = restore.map(|mask| {
             if mask.is_finite() {
                 mask.clamp(0.0, 100.0)
@@ -158,9 +184,15 @@ impl Recipe {
                 super::restore::DEFAULT_MASK
             }
         });
-        match (restore, scale) {
-            (None, 1) => Err(anyhow!("Choose Restore, an enlargement, or both")),
-            (_, 1 | 2 | 4) => Ok(Self { restore, scale }),
+        match (shake, restore, scale) {
+            (false, None, 1) => Err(anyhow!(
+                "Choose Reduce shake, Restore, an enlargement, or more than one"
+            )),
+            (_, _, 1 | 2 | 4) => Ok(Self {
+                shake,
+                restore,
+                scale,
+            }),
             _ => Err(anyhow!("Super resolution only supports 2x and 4x")),
         }
     }
@@ -169,9 +201,13 @@ impl Recipe {
         ModelKind::from_scale(self.scale).ok()
     }
 
-    /// `photo_Restored`, `photo_Upscaled_x2`, `photo_Restored_Upscaled_x4`.
+    /// `photo_Steadied`, `photo_Restored`, `photo_Upscaled_x2`,
+    /// `photo_Steadied_Restored_Upscaled_x4`.
     fn file_stem(self, stem: &str) -> String {
         let mut name = stem.to_string();
+        if self.shake {
+            name.push_str("_Steadied");
+        }
         if self.restore.is_some() {
             name.push_str("_Restored");
         }
@@ -230,6 +266,7 @@ fn model_slot(kind: ModelKind) -> &'static OnceLock<Arc<LoadedModel>> {
         ModelKind::X2 => &MODEL_X2,
         ModelKind::X4 => &MODEL_X4,
         ModelKind::Restore => &MODEL_RESTORE,
+        ModelKind::Shake => &MODEL_SHAKE,
     }
 }
 
@@ -238,6 +275,7 @@ fn model_init(kind: ModelKind) -> &'static TokioMutex<()> {
         ModelKind::X2 => MODEL_INIT_X2.get_or_init(|| TokioMutex::new(())),
         ModelKind::X4 => MODEL_INIT_X4.get_or_init(|| TokioMutex::new(())),
         ModelKind::Restore => MODEL_INIT_RESTORE.get_or_init(|| TokioMutex::new(())),
+        ModelKind::Shake => MODEL_INIT_SHAKE.get_or_init(|| TokioMutex::new(())),
     }
 }
 
@@ -413,11 +451,7 @@ fn run_model(
     let (adaptive_tile, output_memory) = adaptive_tile_size(scale, output_pixels)?;
     let tile_size = model.kind.fixed_tile().unwrap_or(adaptive_tile);
     let overlap = tile_overlap(tile_size);
-    let verb = if model.kind == ModelKind::Restore {
-        "Restoring"
-    } else {
-        "Upscaling"
-    };
+    let verb = model.kind.verb();
 
     let positions_x = tile_positions(width, tile_size, overlap);
     let positions_y = tile_positions(height, tile_size, overlap);
@@ -640,11 +674,20 @@ fn encode_for_reopening(image: &mut DynamicImage) {
 
 /// The models a recipe needs, loaded (and downloaded, once) before any work.
 struct Models {
+    shake: Option<Arc<LoadedModel>>,
     restore: Option<Arc<LoadedModel>>,
     enlarge: Option<Arc<LoadedModel>>,
 }
 
 async fn models_for(app_handle: &tauri::AppHandle, recipe: Recipe) -> Result<Models, String> {
+    let shake = match recipe.shake {
+        true => Some(
+            get_model(app_handle, ModelKind::Shake)
+                .await
+                .map_err(|error| format!("Cannot prepare Shake Reduction: {error}"))?,
+        ),
+        false => None,
+    };
     let restore = match recipe.restore {
         Some(_) => Some(
             get_model(app_handle, ModelKind::Restore)
@@ -663,24 +706,44 @@ async fn models_for(app_handle: &tauri::AppHandle, recipe: Recipe) -> Result<Mod
         })?),
         None => None,
     };
-    Ok(Models { restore, enlarge })
+    Ok(Models {
+        shake,
+        restore,
+        enlarge,
+    })
 }
 
 /// One framed photo through what the recipe asks for, in the order measured
-/// on test frames (DEC-25): Restore at its own size, where lens softness
-/// lives; then, before an enlargement, capture sharpening at the camera's
-/// size; then the enlargement. Restore on its own leaves capture to the
-/// editor, live (`mark_restored`).
+/// on test frames (DEC-25): Shake Reduction first, since the shake happened
+/// before anything else did to the light; Restore at its own size, where lens
+/// softness lives; then, before an enlargement, capture sharpening at the
+/// camera's size; then the enlargement. Restore or Shake Reduction on their
+/// own leave capture to the editor, live (`mark_restored`).
 fn develop(
     framed: &super::restore::Framed,
     recipe: Recipe,
     models: &Models,
     app_handle: &tauri::AppHandle,
 ) -> Result<Rgb32FImage> {
-    let source = framed.source.as_ref();
+    let steadied = match &models.shake {
+        Some(model) => Some(super::rr_shake_reduction::steady(&framed.source, |half| {
+            run_with_fallback(half, model, app_handle, ModelKind::Shake.scale())
+        })?),
+        None => None,
+    };
+    let source = steadied.as_ref().unwrap_or(framed.source.as_ref());
     let restored = match (recipe.restore, &models.restore) {
         (Some(mask), Some(model)) => {
-            let output = match super::restore::kept(&framed.key) {
+            // Restore's output is kept for the photo it was given: a steadied
+            // photo is another photo, with detail of its own.
+            let (key, detail) = match &steadied {
+                Some(steadied) => (
+                    super::restore::key_of(steadied),
+                    Arc::new(super::restore::detail(steadied)),
+                ),
+                None => (framed.key, framed.detail.clone()),
+            };
+            let output = match super::restore::kept(&key) {
                 Some(kept) => kept,
                 None => {
                     let output = Arc::new(run_with_fallback(
@@ -689,22 +752,23 @@ fn develop(
                         app_handle,
                         ModelKind::Restore.scale(),
                     )?);
-                    super::restore::keep(framed.key, output.clone());
+                    super::restore::keep(key, output.clone());
                     output
                 }
             };
             let (w, h) = source.dimensions();
-            let mask =
-                super::restore::mask_from_detail(&framed.detail, w as usize, h as usize, mask);
+            let mask = super::restore::mask_from_detail(&detail, w as usize, h as usize, mask);
             Some(super::restore::blend_through(source, &output, &mask))
         }
         _ => None,
     };
     let Some(model) = &models.enlarge else {
-        return restored.context("Nothing to do: choose Restore or an enlargement");
+        return restored
+            .or(steadied)
+            .context("Nothing to do: choose Reduce shake, Restore or an enlargement");
     };
     let native = restored.as_ref().unwrap_or(source);
-    let captured = capture_before_enlarging(&framed.path, native, app_handle);
+    let captured = capture_before_enlarging(&framed.path, native, recipe.shake, app_handle);
     run_with_fallback(
         captured.as_ref().unwrap_or(native),
         model,
@@ -717,16 +781,27 @@ fn develop(
 /// enlarged - the enlarged file is an ordinary image and would never get it.
 /// None for anything else, or if it cannot run: the enlargement goes ahead
 /// without it, as it did before, and the log says why.
+///
+/// A `steadied` photo is sharpened at Shake Reduction's radius when the radius
+/// is the automatic one: the camera's measured the blur that is gone
+/// (RapidRAW 1.7.3 capture_sharpening.rs `apply`).
 fn capture_before_enlarging(
     path: &str,
     image: &Rgb32FImage,
+    steadied: bool,
     app_handle: &tauri::AppHandle,
 ) -> Option<Rgb32FImage> {
     let (source_path, sidecar_path) = crate::file_management::parse_virtual_path(path);
     if !crate::formats::is_raw_file(&source_path) {
         return None;
     }
-    let adjustments = crate::exif_processing::load_sidecar(&sidecar_path).adjustments;
+    let mut adjustments = crate::exif_processing::load_sidecar(&sidecar_path).adjustments;
+    if steadied {
+        super::sharpen::set_steadied_radius(
+            &mut adjustments,
+            super::rr_shake_reduction::SHARPEN_RADIUS,
+        );
+    }
     let state = app_handle.state::<crate::app_state::AppState>();
     let context = crate::gpu_processing::get_or_init_gpu_context(&state, app_handle)
         .map_err(|error| log::warn!("Enlarging without capture sharpening: {error}"))
@@ -795,7 +870,8 @@ pub async fn restore_reblend(mask: f32) -> Result<String, String> {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let result = slot.as_mut().context("No result to update")?;
-        if result.recipe.restore.is_none() || result.recipe.scale != 1 {
+        // A steadied photo is not the one kept above: Enhance again.
+        if result.recipe.restore.is_none() || result.recipe.scale != 1 || result.recipe.shake {
             return Err(anyhow!("Only Restore on its own updates as the Mask moves"));
         }
         let (w, h) = framed.source.dimensions();
@@ -811,12 +887,19 @@ pub async fn restore_reblend(mask: f32) -> Result<String, String> {
     .map_err(|error: anyhow::Error| error.to_string())
 }
 
-/// The radius capture sharpening uses on this RAW, for a restored copy of it
-/// to keep using. Restore only: an enlargement's own model sharpens.
+/// The radius capture sharpening uses on this RAW, for a restored or steadied
+/// copy of it to keep using. Same size only: an enlargement's own model
+/// sharpens. A steadied copy takes Shake Reduction's radius.
 fn capture_radius_for(path: &str, recipe: Recipe) -> Option<f32> {
     let (source_path, _) = crate::file_management::parse_virtual_path(path);
-    if recipe.restore.is_none() || recipe.scale != 1 || !crate::formats::is_raw_file(&source_path) {
+    if (recipe.restore.is_none() && !recipe.shake)
+        || recipe.scale != 1
+        || !crate::formats::is_raw_file(&source_path)
+    {
         return None;
+    }
+    if recipe.shake {
+        return Some(super::rr_shake_reduction::SHARPEN_RADIUS);
     }
     Some(
         super::sharpen::auto_radius(&source_path.to_string_lossy())
@@ -875,14 +958,15 @@ async fn upscale(
 }
 
 /// `restore` is Restore's Mask slider when Restore is on; `scale` is 1 for
-/// no enlargement.
+/// no enlargement; `shake` runs Shake Reduction first.
 pub async fn preview(
     path: String,
     scale: u32,
     restore: Option<f32>,
+    shake: bool,
     app_handle: tauri::AppHandle,
 ) -> Result<PreviewPayload, String> {
-    let recipe = Recipe::new(restore, scale).map_err(|error| error.to_string())?;
+    let recipe = Recipe::new(shake, restore, scale).map_err(|error| error.to_string())?;
     let models = models_for(&app_handle, recipe).await?;
     upscale(path, app_handle, models, recipe)
         .await
@@ -1554,9 +1638,10 @@ pub async fn batch(
     paths: Vec<String>,
     scale: u32,
     restore: Option<f32>,
+    shake: bool,
     app_handle: tauri::AppHandle,
 ) -> Result<Vec<String>, String> {
-    let recipe = Recipe::new(restore, scale).map_err(|error| error.to_string())?;
+    let recipe = Recipe::new(shake, restore, scale).map_err(|error| error.to_string())?;
     let models = models_for(&app_handle, recipe).await?;
     tokio::task::spawn_blocking(move || {
         let mut saved = Vec::new();
@@ -1586,11 +1671,20 @@ mod tests {
 
     #[test]
     fn the_file_is_named_for_what_was_done() {
-        let name = |restore, scale| Recipe::new(restore, scale).unwrap().file_stem("IMG_1");
-        assert_eq!(name(Some(60.0), 1), "IMG_1_Restored");
-        assert_eq!(name(None, 2), "IMG_1_Upscaled_x2");
-        assert_eq!(name(None, 4), "IMG_1_Upscaled_x4");
-        assert_eq!(name(Some(60.0), 4), "IMG_1_Restored_Upscaled_x4");
+        let name = |shake, restore, scale| {
+            Recipe::new(shake, restore, scale)
+                .unwrap()
+                .file_stem("IMG_1")
+        };
+        assert_eq!(name(false, Some(60.0), 1), "IMG_1_Restored");
+        assert_eq!(name(false, None, 2), "IMG_1_Upscaled_x2");
+        assert_eq!(name(false, None, 4), "IMG_1_Upscaled_x4");
+        assert_eq!(name(false, Some(60.0), 4), "IMG_1_Restored_Upscaled_x4");
+        assert_eq!(name(true, None, 1), "IMG_1_Steadied");
+        assert_eq!(
+            name(true, Some(60.0), 4),
+            "IMG_1_Steadied_Restored_Upscaled_x4"
+        );
     }
 
     #[test]
@@ -1606,21 +1700,32 @@ mod tests {
 
     #[test]
     fn a_recipe_does_something_and_only_known_scales() {
-        assert!(Recipe::new(None, 1).is_err());
-        assert!(Recipe::new(Some(60.0), 3).is_err());
-        assert_eq!(Recipe::new(Some(60.0), 1).unwrap().enlarge(), None);
-        assert_eq!(Recipe::new(None, 2).unwrap().enlarge(), Some(ModelKind::X2));
+        assert!(Recipe::new(false, None, 1).is_err());
+        assert!(Recipe::new(false, Some(60.0), 3).is_err());
+        assert!(Recipe::new(true, None, 3).is_err());
+        assert_eq!(Recipe::new(false, Some(60.0), 1).unwrap().enlarge(), None);
+        assert_eq!(Recipe::new(true, None, 1).unwrap().enlarge(), None);
+        assert_eq!(
+            Recipe::new(false, None, 2).unwrap().enlarge(),
+            Some(ModelKind::X2)
+        );
     }
 
-    /// Only a restored RAW at its own size keeps capture sharpening: an
-    /// enlargement's model sharpens, and a JPEG never had capture.
+    /// Only a restored or steadied RAW at its own size keeps capture
+    /// sharpening: an enlargement's model sharpens, and a JPEG never had
+    /// capture. A steadied one at Shake Reduction's radius.
     #[test]
     fn only_a_restored_raw_carries_its_capture_radius() {
-        let restore = Recipe::new(Some(60.0), 1).unwrap();
-        let both = Recipe::new(Some(60.0), 2).unwrap();
+        let restore = Recipe::new(false, Some(60.0), 1).unwrap();
+        let both = Recipe::new(false, Some(60.0), 2).unwrap();
+        let steady = Recipe::new(true, None, 1).unwrap();
+        let steady_restore = Recipe::new(true, Some(60.0), 1).unwrap();
         assert_eq!(capture_radius_for("a.jpg", restore), None);
+        assert_eq!(capture_radius_for("a.jpg", steady), None);
         assert_eq!(capture_radius_for("a.CR3", both), None);
         assert!(capture_radius_for("a.CR3", restore).is_some());
+        assert_eq!(capture_radius_for("a.CR3", steady), Some(1.0));
+        assert_eq!(capture_radius_for("a.CR3", steady_restore), Some(1.0));
 
         let mut adjustments = json!({ "exposure": 1.0 });
         mark_restored(&mut adjustments, Some(0.72));
@@ -1638,6 +1743,170 @@ mod tests {
     /// `AG_RESTORE_REGION` x,y,w,h of the decoded frame; `AG_RESTORE_OUT` a
     /// folder; `AG_ORT_DYLIB` the ONNX Runtime library to load (the DirectML
     /// build for the graphics card); `AG_RESTORE_DEVICE` gpu or cpu.
+    /// A framed RAW crop blurred by a synthetic hand shake (a 2.5 px-wide
+    /// curved path about `AG_SHAKE_LENGTH` px long, in linear light), then
+    /// steadied through the code the window runs. Prints PSNR against the
+    /// sharp crop for the blurred and the steadied photo, the same for the
+    /// sharp crop itself (what it costs a photo with no shake), and the time;
+    /// writes sharp, shaken and steadied PNGs.
+    ///
+    /// `AG_SHAKE_RAW`, `AG_SHAKE_MODEL`, `AG_SHAKE_REGION` x,y,w,h,
+    /// `AG_SHAKE_OUT`, `AG_ORT_DYLIB`, `AG_SHAKE_DEVICE` gpu or cpu.
+    #[test]
+    #[ignore = "reads local photos and a local model; run by hand"]
+    fn shake_reduction_on_a_shaken_raw() {
+        let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        let raw = var("AG_SHAKE_RAW");
+        let model_path = PathBuf::from(var("AG_SHAKE_MODEL"));
+        let out = PathBuf::from(var("AG_SHAKE_OUT"));
+        let length: f32 = std::env::var("AG_SHAKE_LENGTH")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(14.0);
+        let region: Vec<u32> = var("AG_SHAKE_REGION")
+            .split(',')
+            .map(|v| v.trim().parse().expect("x,y,w,h"))
+            .collect();
+        let _ = ort::init_from(var("AG_ORT_DYLIB"));
+        let device = if var("AG_SHAKE_DEVICE") == "gpu" {
+            Device::Gpu
+        } else {
+            Device::Cpu
+        };
+
+        let bytes = fs::read(&raw).expect("read the RAW");
+        let settings = crate::app_settings::AppSettings::default();
+        let decoded =
+            crate::image_loader::load_base_image_from_bytes(&bytes, &raw, false, &settings, None)
+                .expect("decode");
+        let mut framed = decoded.crop_imm(region[0], region[1], region[2], region[3]);
+        encode_for_reopening(&mut framed);
+        let sharp = framed.into_rgb32f();
+
+        // The path: a curve, as a hand's shake is, sampled every 0.25 px.
+        let steps = (length * 4.0) as usize;
+        let path: Vec<(f32, f32)> = (0..=steps)
+            .map(|i| {
+                let t = i as f32 / steps as f32;
+                (
+                    length * (t - 0.5),
+                    length * 0.35 * (std::f32::consts::PI * t).sin(),
+                )
+            })
+            .collect();
+        let (w, h) = sharp.dimensions();
+        let linear: Vec<f32> = sharp
+            .as_raw()
+            .iter()
+            .map(|&v| argentum_engine::colour::srgb_decode(v))
+            .collect();
+        let at = |x: i64, y: i64, c: usize| {
+            let x = x.clamp(0, w as i64 - 1) as usize;
+            let y = y.clamp(0, h as i64 - 1) as usize;
+            linear[(y * w as usize + x) * 3 + c]
+        };
+        let shaken = Rgb32FImage::from_fn(w, h, |x, y| {
+            let mut sum = [0.0f32; 3];
+            for &(dx, dy) in &path {
+                let (fx, fy) = (x as f32 + dx, y as f32 + dy);
+                let (x0, y0) = (fx.floor(), fy.floor());
+                let (ax, ay) = (fx - x0, fy - y0);
+                let (x0, y0) = (x0 as i64, y0 as i64);
+                for (c, s) in sum.iter_mut().enumerate() {
+                    let top = at(x0, y0, c) * (1.0 - ax) + at(x0 + 1, y0, c) * ax;
+                    let bottom = at(x0, y0 + 1, c) * (1.0 - ax) + at(x0 + 1, y0 + 1, c) * ax;
+                    *s += top * (1.0 - ay) + bottom * ay;
+                }
+            }
+            let n = path.len() as f32;
+            Rgb(sum.map(|v| argentum_engine::colour::srgb_encode(v / n)))
+        });
+
+        let (session, device) = gpu_runtime::session(&model_path, device).expect("session");
+        let model = LoadedModel {
+            session: Mutex::new(session),
+            device,
+            path: model_path,
+            kind: ModelKind::Shake,
+        };
+        let steady = |image: &Rgb32FImage| {
+            let started = std::time::Instant::now();
+            let out = crate::mods::rr_shake_reduction::steady(image, |half| {
+                run_model(half, &model, &|_| {}, 1)
+            })
+            .expect("steady");
+            (out, started.elapsed().as_secs_f32())
+        };
+        // Away from the crop's edges, where the blur's own padding is.
+        let margin = (length as u32 + 8).min(w / 4);
+        let psnr = |a: &Rgb32FImage, b: &Rgb32FImage| {
+            let mut sum = 0.0f64;
+            let mut n = 0usize;
+            for y in margin..h - margin {
+                for x in margin..w - margin {
+                    for c in 0..3 {
+                        let d = f64::from(a.get_pixel(x, y)[c] - b.get_pixel(x, y)[c]);
+                        sum += d * d;
+                        n += 1;
+                    }
+                }
+            }
+            10.0 * (1.0 / (sum / n as f64)).log10()
+        };
+        // Edge energy: mean gradient size, which blur takes away.
+        let edges = |a: &Rgb32FImage| {
+            let mut sum = 0.0f64;
+            let mut n = 0usize;
+            for y in margin..h - margin {
+                for x in margin..w - margin {
+                    let l = |x: u32, y: u32| argentum_engine::colour::luma(a.get_pixel(x, y).0);
+                    let (dx, dy) = (l(x + 1, y) - l(x, y), l(x, y + 1) - l(x, y));
+                    sum += f64::from((dx * dx + dy * dy).sqrt());
+                    n += 1;
+                }
+            }
+            sum / n as f64
+        };
+        let (steadied, seconds) = steady(&shaken);
+        let (untouched, _) = steady(&sharp);
+        let megapixels = f64::from(w * h) / 1e6;
+        println!(
+            "shake {length} px, {w}x{h} on the {}: PSNR shaken {:.2} dB, steadied {:.2} dB; edge energy sharp {:.4}, shaken {:.4}, steadied {:.4}; sharp photo through it {:.2} dB; {seconds:.1} s ({:.1} s/MP)",
+            model.device.label(),
+            psnr(&shaken, &sharp),
+            psnr(&steadied, &sharp),
+            edges(&sharp),
+            edges(&shaken),
+            edges(&steadied),
+            psnr(&untouched, &sharp),
+            seconds as f64 / megapixels
+        );
+        fs::create_dir_all(&out).expect("out");
+        let png = |image: &Rgb32FImage, name: &str| {
+            DynamicImage::ImageRgb32F(image.clone())
+                .to_rgb8()
+                .save(out.join(name))
+                .expect("save");
+        };
+        png(&sharp, "sharp.png");
+        png(&shaken, "shaken.png");
+        png(&steadied, "steadied.png");
+        png(&untouched, "sharp_steadied.png");
+        // Sharp, shaken, steadied side by side: a 300 px square from the
+        // middle at 200%, for the pull request.
+        let side = 300u32.min(w.min(h));
+        let (cx, cy) = ((w - side) / 2, (h - side) / 2);
+        let mut sheet = image::RgbImage::new(side * 2 * 3 + 16, side * 2);
+        for (i, image) in [&sharp, &shaken, &steadied].into_iter().enumerate() {
+            let tile = DynamicImage::ImageRgb32F(image.clone())
+                .crop_imm(cx, cy, side, side)
+                .resize_exact(side * 2, side * 2, FilterType::Nearest)
+                .to_rgb8();
+            image::imageops::replace(&mut sheet, &tile, i64::from(i as u32 * (side * 2 + 8)), 0);
+        }
+        sheet.save(out.join("sheet_200.png")).expect("save");
+    }
+
     #[test]
     #[ignore = "reads local photos and a local model; run by hand"]
     fn restore_on_a_real_raw() {
@@ -1722,6 +1991,19 @@ mod tests {
         assert_eq!(ModelKind::Restore.fixed_tile(), Some(256));
         assert_eq!(ModelKind::Restore.scale(), 1);
         assert_eq!(ModelKind::X4.fixed_tile(), None);
+    }
+
+    /// Shake Reduction loads the catalogue's file, the one Settings lists and
+    /// the shared downloader fetches, and runs at RapidRAW's 384 px tile.
+    #[test]
+    fn shake_reduction_loads_its_catalogue_entry_at_its_tile() {
+        let (id, file) = ModelKind::Shake.catalogue();
+        let listed = model_catalog::find(id).expect("listed in the catalogue");
+        assert_eq!(listed.stored.files().len(), 1);
+        assert_eq!(listed.stored.files()[0].name, file.name);
+        assert_eq!(listed.stored.files()[0].sha256, file.sha256);
+        assert_eq!(ModelKind::Shake.fixed_tile(), Some(384));
+        assert_eq!(ModelKind::Shake.scale(), 1);
     }
 
     #[test]

@@ -306,6 +306,19 @@ pub const OMNILENS_RESTORE: File = File {
     bytes: 53_592_179,
 };
 
+/// Shake Reduction's id and file: `super_resolution` loads it under these.
+pub const SHAKE_REDUCTION: &str = "shake-reduction";
+
+/// RapidRAW 1.7.3's FFTformer, fine-tuned on RealBlur-J, in half precision
+/// (ai/models.rs @ b47d0f17, `SHAKE_REDUCTION_FP16_*`): the file they run on
+/// DirectML. One file for every device, so one download.
+pub const FFTFORMER_SHAKE: File = rapidraw!(
+    "fftformer_realblur_j_rapidraw_fp16.onnx",
+    "fftformer_realblur_j_rapidraw_fp16.onnx",
+    "0455d6baeb838c57f11d69941bafb5cfe1279f9effa4187a744dbf0e71d19d15",
+    37_640_291
+);
+
 pub const CATALOGUE: &[Model] = &[
     // --- RAWmakase's, through `selection_models`: the masks the Masks menu
     // makes since PRs #103 and #104.
@@ -417,10 +430,18 @@ pub const CATALOGUE: &[Model] = &[
         stored: Stored::Files(&[OMNILENS_RESTORE]),
         listed_when_missing: true,
     },
+    // --- RapidRAW 1.7.3's, run by our code (`rr_shake_reduction`).
+    Model {
+        id: SHAKE_REDUCTION,
+        label: "Shake Reduction",
+        purpose: "Sharpens a photo blurred by handheld camera shake. Used by Reduce shake in the Restore & Enlarge window.",
+        stored: Stored::Files(&[FFTFORMER_SHAKE]),
+        listed_when_missing: true,
+    },
     Model {
         id: GPU_RUNTIME,
         label: "Graphics card support",
-        purpose: "Lets Super Resolution and Restore run on the graphics card, many times faster than without it. Windows only.",
+        purpose: "Lets Super Resolution, Restore and Shake Reduction run on the graphics card, many times faster than without it. Windows only.",
         stored: Stored::FoldersStartingWith {
             prefix: "onnxruntime-directml-",
             bytes: super::gpu_runtime::PACKAGE.bytes,
