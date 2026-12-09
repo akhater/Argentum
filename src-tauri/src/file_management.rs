@@ -410,6 +410,21 @@ pub fn parse_sidecar_name(file_name: &str) -> Option<(&str, Option<&str>)> {
     Some((base, None))
 }
 
+/// The virtual copies' sidecars in `folder`, each with the file name of the
+/// photo it is a copy of: (`IMG.CR2`, `…/IMG.CR2.a1b2c3.agdata`).
+pub fn virtual_copy_sidecars_in(folder: &Path) -> std::io::Result<Vec<(String, PathBuf)>> {
+    let mut copies = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if let Some((photo, Some(_))) = parse_sidecar_name(&name) {
+            copies.push((photo.to_string(), entry.path()));
+        }
+    }
+    Ok(copies)
+}
+
 pub fn parse_virtual_path(virtual_path: &str) -> (PathBuf, PathBuf) {
     let (photo, copy_id) = split_virtual_path(virtual_path);
     let source_path = match copy_id {

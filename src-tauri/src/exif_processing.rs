@@ -387,11 +387,15 @@ pub fn write_sidecar(
 
     // Argentum: the photo's highlight rule, from the sidecar this replaces
     // (mods/highlight_rule.rs). A virtual copy's sidecar carries none: the
-    // decode reads the photo's own. One that can't be read now fails the save.
+    // decode reads the photo's own, stamped before a copy's first edit is
+    // saved (`keep_for_copy`). One that can't be read now fails the save.
     let own = sidecar_path == crate::file_management::sidecar_for(source_path, None);
     let mark = if own {
         crate::mods::highlight_rule::stamped(sidecar_path)?
     } else {
+        if !metadata.holds_no_edit() {
+            crate::mods::highlight_rule::keep_for_copy(source_path, sidecar_path);
+        }
         None
     };
     let stamped;
@@ -414,18 +418,8 @@ fn has_virtual_copy_sidecars(source_path: &Path) -> bool {
         return true;
     };
     let file_name = file_name.to_string_lossy();
-
-    let Ok(entries) = fs::read_dir(parent) else {
-        return true;
-    };
-    entries.filter_map(Result::ok).any(|entry| {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        matches!(
-            file_management::parse_sidecar_name(&name),
-            Some((source, Some(_))) if source == file_name
-        )
-    })
+    file_management::virtual_copy_sidecars_in(parent)
+        .map_or(true, |copies| copies.iter().any(|(photo, _)| *photo == file_name))
 }
 
 fn is_default_sidecar(sidecar_path: &Path, source_path: &Path, metadata: &ImageMetadata) -> bool {

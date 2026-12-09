@@ -62,6 +62,34 @@ pub fn try_lock_sidecar(sidecar: &Path) -> Option<MutexGuard<'static, ()>> {
     }
 }
 
+/// `lock_sidecar` for `other`, taken by a pass that holds `held`'s: none to
+/// take when the two share a lock (this pass holds it), and an error when
+/// another pass holds it past about a second. It never waits for good: that
+/// pass may be waiting for `held`'s (`lock_sidecars` takes them in order).
+pub fn lock_sidecar_beside(
+    held: &Path,
+    other: &Path,
+) -> std::io::Result<Option<MutexGuard<'static, ()>>> {
+    let stripe = stripe_of(other);
+    if stripe == stripe_of(held) {
+        return Ok(None);
+    }
+    for attempt in 0..50 {
+        match SIDECAR_LOCKS[stripe].try_lock() {
+            Ok(guard) => return Ok(Some(guard)),
+            Err(TryLockError::Poisoned(poisoned)) => return Ok(Some(poisoned.into_inner())),
+            Err(TryLockError::WouldBlock) if attempt < 49 => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(TryLockError::WouldBlock) => {}
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::WouldBlock,
+        format!("{} is being written", other.display()),
+    ))
+}
+
 /// Held while a move or other pass handles all of `sidecars` (a photo's edit and
 /// its virtual copies'). Two sidecars on one stripe are locked once (a second
 /// take would wait for itself) and stripes are taken in order, so two such
@@ -180,6 +208,40 @@ mod tests {
             rating: 3,
             ..ImageMetadata::default()
         }
+    }
+
+    /// A second sidecar's lock is taken, or found held by this pass already,
+    /// and a pass that keeps it is given up on rather than waited for.
+    #[test]
+    fn a_lock_beside_one_held_never_waits_for_good() {
+        let held = Path::new("/p/IMG.CR2.a1b2c3.agdata");
+        let shared = (0..)
+            .map(|i| std::path::PathBuf::from(format!("/p/{i}.agdata")))
+            .find(|p| stripe_of(p) == stripe_of(held))
+            .unwrap();
+        assert!(
+            lock_sidecar_beside(held, &shared).unwrap().is_none(),
+            "held already"
+        );
+        let other = (0..)
+            .map(|i| std::path::PathBuf::from(format!("/q/{i}.agdata")))
+            .find(|p| stripe_of(p) != stripe_of(held))
+            .unwrap();
+        drop(lock_sidecar_beside(held, &other).unwrap().expect("taken"));
+
+        let (taken, release) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+        let keeper = {
+            let other = other.clone();
+            std::thread::spawn(move || {
+                let _kept = lock_sidecar(&other);
+                taken.0.send(()).unwrap();
+                release.1.recv().unwrap();
+            })
+        };
+        taken.1.recv().unwrap();
+        assert!(lock_sidecar_beside(held, &other).is_err(), "given up on");
+        release.0.send(()).unwrap();
+        keeper.join().unwrap();
     }
 
     #[test]
