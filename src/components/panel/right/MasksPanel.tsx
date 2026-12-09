@@ -98,6 +98,7 @@ import { withMaskAdjustments, type MaskAdjustmentsUpdate } from '../../../argent
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR } from '../../ui/AppProperties';
 import { createSubMask } from '../../../utils/maskUtils';
+import { withPartAdded } from '../../../argentum/maskPartAsShown';
 import { usePresets } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
@@ -524,15 +525,8 @@ export default function MasksPanel() {
     setAdjustments((prev: Adjustments) => ({
       ...prev,
       masks: prev.masks?.map((c: MaskContainer) => {
-        if (c.id === containerId) {
-          const newSubMasks = [...c.subMasks];
-          if (insertIndex >= 0) {
-            newSubMasks.splice(insertIndex, 0, subMask);
-          } else {
-            newSubMasks.push(subMask);
-          }
-          return { ...c, subMasks: newSubMasks };
-        }
+        // Argentum: on an inverted mask the part acts on the mask as shown (maskPartAsShown).
+        if (c.id === containerId) return { ...c, subMasks: withPartAdded(c, subMask, insertIndex) };
         return c;
       }),
     }));
