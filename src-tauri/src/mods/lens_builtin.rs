@@ -18,6 +18,19 @@
 //! Distortion, Chromatic Aberration and Vignetting switches and amounts act
 //! on whichever corrects it.
 //!
+//! HOW A STAND-IN IS FRAMED
+//!
+//! Sony's distortion table on a body with interchangeable lenses (or an RX1)
+//! is not one Lightroom always applies: it stands in for a lens profile. Most
+//! of Adobe's profiles for those lenses keep that same table
+//! (PreferMetadataDistort), and frame it by the profile's rule, zooming out
+//! until the edge touches, where the camera's rule never zooms out: a barrel
+//! correction rendered up to 6.2% tighter without the profile than with it.
+//! Edits made since the framing rule (`highlight_rule::Rule::
+//! frames_stand_ins_as_profiles`) frame the stand-in as the profile
+//! (RAWmakase e5279390f, `LensMap::standing_in`); edits made before keep the
+//! camera's framing.
+//!
 //! WHICH PHOTOS START WITH IT ON
 //!
 //! A correction Lightroom applies by default (`default_on`: Fujifilm's, a
@@ -40,6 +53,9 @@ pub const KEYS: [&str; 2] = ["lensBuiltin", "lensBuiltinParams"];
 pub struct Builtin {
     pub correction: Arc<LensCorrection>,
     pub amounts: Amounts,
+    /// The camera's distortion renders in a lens profile's place and is framed
+    /// as that profile (`with_lensfun`; the edit's rule says whether).
+    pub stands_in: bool,
 }
 
 impl Builtin {
@@ -71,12 +87,17 @@ impl Builtin {
                 chromatic: amount("lensTcaEnabled", "lensTcaAmount"),
                 vignetting: amount("lensVignetteEnabled", "lensVignetteAmount"),
             },
+            stands_in: false,
         })
     }
 
     /// The correction over an image of `width` by `height` pixels.
     pub fn map(&self, width: f32, height: f32) -> LensMap<'_> {
-        LensMap::new(&self.correction, width, height, self.amounts)
+        if self.stands_in {
+            LensMap::standing_in(&self.correction, width, height, self.amounts)
+        } else {
+            LensMap::new(&self.correction, width, height, self.amounts)
+        }
     }
 }
 
@@ -94,9 +115,11 @@ const LENSFUN_PARTS: [(&[&str], f64); 3] = [
 /// three for every correction stored before that field), else lensfun's
 /// profile, else the camera's data standing in for a profile while the edit
 /// asks for one (Auto) and the profile has none for that part. Nothing is
-/// corrected twice.
+/// corrected twice. Under `rule` (the photo's), a camera distortion standing
+/// in for the profile's is framed as the profile's (`Builtin::stands_in`).
 pub fn with_lensfun(
     adjustments: &serde_json::Value,
+    rule: crate::mods::highlight_rule::Rule,
 ) -> (
     Option<Builtin>,
     Option<serde_json::Map<String, serde_json::Value>>,
@@ -128,7 +151,10 @@ pub fn with_lensfun(
             &mut builtin.amounts.vignetting,
         ),
     ];
-    for ((owned, camera_has, amount), (keys, neutral)) in parts.into_iter().zip(LENSFUN_PARTS) {
+    let mut stands_in = [false; 3];
+    for (((owned, camera_has, amount), (keys, neutral)), stands_in) in
+        parts.into_iter().zip(LENSFUN_PARTS).zip(&mut stands_in)
+    {
         let profile_has = lensfun.as_ref().is_some_and(|p| {
             keys.iter().any(|k| {
                 p.get(*k)
@@ -144,7 +170,9 @@ pub fn with_lensfun(
         if !owned && (profile_has || !(auto && camera_has)) {
             *amount = 0.;
         }
+        *stands_in = !owned && auto && camera_has && !profile_has;
     }
+    builtin.stands_in = stands_in[0] && rule.frames_stand_ins_as_profiles();
     (Some(builtin), lensfun)
 }
 
@@ -187,6 +215,7 @@ pub fn lens_builtin(path: &str) -> Result<Found, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mods::highlight_rule::Rule;
     use argentum_engine::rm_lens_builtin::Radial;
     use serde_json::json;
 
@@ -441,7 +470,7 @@ mod tests {
             if let Some(l) = lensfun {
                 edit["lensDistortionParams"] = l.clone();
             }
-            let (builtin, lensfun) = with_lensfun(&edit);
+            let (builtin, lensfun) = with_lensfun(&edit, Rule::LATEST);
             let a = builtin.unwrap().amounts;
             let mut keys: Vec<String> = lensfun
                 .map(|m| m.keys().cloned().collect())
@@ -475,9 +504,63 @@ mod tests {
         );
         // Switched off: lensfun's numbers as they are.
         let off = json!({ "lensBuiltin": false, "lensBuiltinParams": camera(ca_only), "lensDistortionParams": full });
-        let (builtin, lensfun) = with_lensfun(&off);
+        let (builtin, lensfun) = with_lensfun(&off, Rule::LATEST);
         assert!(builtin.is_none());
         assert_eq!(serde_json::Value::Object(lensfun.unwrap()), full);
+    }
+
+    /// Sony's distortion standing in for a profile is framed as that profile
+    /// in edits made since the framing rule (RAWmakase e5279390f): zoomed out
+    /// for a barrel. An edit made before keeps the camera's framing and its
+    /// table as stored. A distortion lensfun corrects, one no profile is asked
+    /// for, and a compact's own never stand in.
+    #[test]
+    fn a_stand_in_is_framed_as_the_profile_in_new_edits_only() {
+        let camera = |distortion_always: bool| {
+            serde_json::to_value(LensCorrection {
+                source: LensCorrection::SONY_BUILTIN.into(),
+                default_on: true,
+                distortion: Some(Radial {
+                    knots: vec![0., 1.],
+                    values: vec![1., 0.97],
+                }),
+                always: Some(Parts {
+                    distortion: distortion_always,
+                    chromatic: true,
+                    vignetting: false,
+                }),
+                centre: Some(LensCorrection::IMAGE_CENTRE),
+                ..Default::default()
+            })
+            .unwrap()
+        };
+        let edit = |mode: &str, distortion_always: bool| json!({ "lensBuiltin": true, "lensBuiltinParams": camera(distortion_always), "lensCorrectionMode": mode });
+        let before = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks;
+        let resolve = |edit: &serde_json::Value, rule: Rule| with_lensfun(edit, rule).0.unwrap();
+
+        let new = resolve(&edit("auto", false), Rule::LATEST);
+        assert!(new.stands_in);
+        let fill = new.map(300., 200.).fill;
+        assert!(fill > 1.01, "{fill}");
+        assert_eq!(
+            fill,
+            new.map(300., 200.)
+                .lens
+                .profile_fill_scale(new.amounts, [300., 200.])
+        );
+
+        let old = resolve(&edit("auto", false), before);
+        assert!(!old.stands_in);
+        let map = old.map(300., 200.);
+        assert_eq!(map.fill, 1.);
+        assert_eq!(*map.lens, *old.correction);
+
+        assert!(!resolve(&edit("manual", false), Rule::LATEST).stands_in);
+        assert!(!resolve(&edit("auto", true), Rule::LATEST).stands_in);
+        let mut profiled = edit("auto", false);
+        profiled["lensDistortionParams"] = json!({ "k1": -0.02, "k2": 0.0, "k3": 0.0, "model": 0 });
+        let profiled = resolve(&profiled, Rule::LATEST);
+        assert!(!profiled.stands_in && profiled.amounts.distortion == 0.);
     }
 
     /// A photo is fresh while its sidecar holds no edit: no sidecar, an

@@ -47,6 +47,13 @@
 //! ratio above 1 inside the frame nor red and blue reaching past the corner
 //! zooms in. Their tests on both, and on `LensMap` about an off-centre axis.
 //!
+//! RAWmakase `e5279390f` (v0.12.1, MIT): Sony's tables standing in for an
+//! Adobe profile are framed as that profile is (`stand_in_as_profile` and
+//! `extend_builtin` from `crates/rawmakase-model/src/lens/lcp.rs`, the Adobe
+//! branch of `fill_scale_as` with `ADOBE_MAX_FILL` and `Radial::rising_until`
+//! from `optics/mod.rs`, the choice in `LensMap` from
+//! `develop/image_space.rs`), with their tests.
+//!
 //! WHAT CHANGED IN THE COPY
 //!
 //! - The amounts are the app's three Lens Correction sliders: distortion and
@@ -83,6 +90,12 @@
 //!   whatever its profile setting, and the camera's fuller data standing in
 //!   for a profile. Here they are one correction, its `always` naming the
 //!   first (`LensCorrection::always_correcting`).
+//! - So the stand-in RAWmakase frames as a profile (e5279390f) is that one
+//!   correction with its distortion not `always` (`stand_in_as_profile`),
+//!   and the app asks for that framing (`LensMap::standing_in`) only where
+//!   the camera's distortion renders in a profile's place, and only for edits
+//!   made since (the edit's rule, in the app). The developed image is the
+//!   default crop, so the profile's frame and bound are the image's own.
 
 use serde::{Deserialize, Serialize};
 
@@ -114,6 +127,11 @@ pub struct Radial {
 }
 
 impl Radial {
+    /// The most knots a table may hold.
+    pub const MAX_KNOTS: usize = 64;
+    /// The values a table may hold: a radius or light scale of at most 5 either way.
+    pub const VALUES: std::ops::RangeInclusive<f32> = 0.2..=5.;
+
     fn new(knots: Vec<f32>, values: Vec<f32>) -> Option<Self> {
         let r = Self { knots, values };
         r.valid().then_some(r)
@@ -122,11 +140,41 @@ impl Radial {
     fn valid(&self) -> bool {
         self.knots.len() >= 2
             && self.knots.len() == self.values.len()
-            && self.knots.len() <= 64
+            && self.knots.len() <= Self::MAX_KNOTS
             && self.knots.iter().chain(&self.values).all(|v| v.is_finite())
             && self.knots.windows(2).all(|k| k[0] < k[1])
             && self.knots[0] >= 0.
-            && self.values.iter().all(|v| (0.2..=5.).contains(v))
+            && self.values.iter().all(|v| Self::VALUES.contains(v))
+    }
+
+    /// The radius out to which `r · g(r)` keeps growing, at most `end`, where `g` is
+    /// this table scaled about 1 by `amount`, as a distortion is. `g` is linear between
+    /// knots, so `r · g(r)` turns only where its slope `g(r) + r · g'(r)` crosses zero
+    /// within a span, and grows past the outermost knot while `g` is positive there.
+    // RAWmakase e5279390f: crates/rawmakase-model/src/optics/mod.rs
+    fn rising_until(&self, amount: f32, end: f32) -> f32 {
+        let g = |v: f32| 1. + (v - 1.) * amount;
+        for (k, v) in self.knots.windows(2).zip(self.values.windows(2)) {
+            if k[0] >= end {
+                return end;
+            }
+            let (g0, g1) = (g(v[0]), g(v[1]));
+            let slope = (g1 - g0) / (k[1] - k[0]);
+            // The slope of r · g(r) at r is g0 + slope · (2r − k0).
+            let at = |r: f32| g0 + slope * (2. * r - k[0]);
+            if at(k[0]) <= 0. {
+                return k[0];
+            }
+            if at(k[1]) <= 0. {
+                return ((k[0] - g0 / slope) * 0.5).min(end);
+            }
+        }
+        let last = self.values.last().map_or(1., |v| g(*v));
+        if last > 0. {
+            end
+        } else {
+            self.knots.last().map_or(0., |k| k.min(end))
+        }
     }
 
     pub fn eval(&self, r: f32) -> f32 {
@@ -212,6 +260,45 @@ pub fn reach(centre: [f32; 2], size: [f32; 2]) -> f32 {
     }
 }
 
+/// `table` continued past its outermost knot along its end slope out to `end`,
+/// as Adobe extends a profile's PreferMetadataDistort table, stopping where it
+/// would leave `Radial::VALUES`. Unchanged where there is nothing to continue.
+// RAWmakase e5279390f: crates/rawmakase-model/src/lens/lcp.rs
+fn extend_builtin(table: &Radial, end: f32) -> Radial {
+    let mut c = table.clone();
+    if !c.valid() || c.knots.len() >= Radial::MAX_KNOTS || !end.is_finite() {
+        return c;
+    }
+    let n = c.knots.len();
+    let (k0, k1) = (c.knots[n - 2], c.knots[n - 1]);
+    let (v0, v1) = (c.values[n - 2], c.values[n - 1]);
+    if k1 >= end {
+        return c;
+    }
+    let slope = (v1 - v0) / (k1 - k0);
+    if !slope.is_finite() || slope == 0. {
+        return c;
+    }
+    let bound = if slope < 0. {
+        *Radial::VALUES.start()
+    } else {
+        *Radial::VALUES.end()
+    };
+    let at_bound = k1 + (bound - v1) / slope;
+    let r_end = end.min(at_bound);
+    if r_end <= k1 || !r_end.is_finite() {
+        return c;
+    }
+    let v_end = if r_end == at_bound {
+        bound
+    } else {
+        (v1 + slope * (r_end - k1)).clamp(*Radial::VALUES.start(), *Radial::VALUES.end())
+    };
+    c.knots.push(r_end);
+    c.values.push(v_end);
+    c
+}
+
 /// How much of each part to apply, 1 = all of it: the app's Lens Correction
 /// amounts (0 to 200%) over 100. An amount of 0 turns that part off.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -235,6 +322,33 @@ impl LensCorrection {
 
     /// The centre of the image, in fractions of its width and height.
     pub const IMAGE_CENTRE: [f32; 2] = [0.5, 0.5];
+
+    /// The largest fill a correction framed as an Adobe profile zooms out to
+    /// (`profile_fill_scale`); a stand-in's table is continued this many times
+    /// the farthest corner's radius, as far as the corners then read it.
+    // RAWmakase e5279390f: crates/rawmakase-model/src/optics/mod.rs
+    pub const ADOBE_MAX_FILL: f32 = 1.5;
+
+    /// This correction as it renders standing in for the Adobe profile
+    /// Lightroom would use, over an image of `size` pixels: Sony's tables on a
+    /// body whose own correction has no distortion (interchangeable lenses, the
+    /// RX1 series), the distortion continued past the corner as a profile with
+    /// PreferMetadataDistort continues this same table. Framed as that profile
+    /// (`profile_fill_scale`). `None` for any other correction: a compact's
+    /// own distortion keeps the camera's framing, and one stored before its
+    /// optical centre was read keeps the framing it had.
+    // RAWmakase e5279390f: crates/rawmakase-model/src/lens/lcp.rs (stand_in_as_profile)
+    pub fn stand_in_as_profile(&self, size: [f32; 2]) -> Option<LensCorrection> {
+        let stands_in = self.source == Self::SONY_BUILTIN
+            && self.centre.is_some()
+            && self.always.is_some_and(|a| !a.distortion);
+        let table = self.distortion.as_ref().filter(|_| stands_in)?;
+        let end = reach(self.centre.unwrap_or(Self::IMAGE_CENTRE), size) * Self::ADOBE_MAX_FILL;
+        Some(LensCorrection {
+            distortion: Some(extend_builtin(table, end)),
+            ..self.clone()
+        })
+    }
 
     pub fn is_empty(&self) -> bool {
         self.vignetting.is_none() && self.distortion.is_none() && self.chromatic.is_none()
@@ -367,6 +481,20 @@ impl LensCorrection {
     /// farthest corner inside instead.
     // RAWmakase 52da1bf: crates/rawmakase-model/src/optics/mod.rs
     pub fn fill_scale(&self, amounts: Amounts, size: [f32; 2]) -> f32 {
+        self.fill_scale_as(false, amounts, size)
+    }
+
+    /// `fill_scale` as an imported Adobe profile is framed, as Camera Raw 19
+    /// and Lightroom frame it: zoomed in or out until green's samples for the
+    /// photo's edge touch the edge, out to at most `ADOBE_MAX_FILL` and only as
+    /// far as the corrected radius still grows. For camera data rendering in
+    /// such a profile's place (`stand_in_as_profile`).
+    // RAWmakase e5279390f: crates/rawmakase-model/src/optics/mod.rs
+    pub fn profile_fill_scale(&self, amounts: Amounts, size: [f32; 2]) -> f32 {
+        self.fill_scale_as(true, amounts, size)
+    }
+
+    fn fill_scale_as(&self, adobe: bool, amounts: Amounts, size: [f32; 2]) -> f32 {
         let Some(distortion) = &self.distortion else {
             return 1.;
         };
@@ -382,14 +510,22 @@ impl LensCorrection {
         // every sample inside the image, which is convex around the centre.
         let radii = (0..=256).map(|i| reach * i as f32 / 256.);
         let whole = 1. / radii.clone().map(green).fold(1f32, f32::max);
-        let mut previous = 0f32;
-        let monotonic = radii.skip(1).all(|r| {
-            let s = r * green(r);
-            let rising = s > previous;
-            previous = s;
-            rising
-        });
-        if !monotonic {
+        // The corrected radius has to grow with the output radius out to the farthest
+        // corner. A profile, which may zoom out, reads it as far out as the fill takes
+        // the corner: the fill stops where it still grows, found exactly on the table.
+        let rising = if adobe {
+            distortion.rising_until(amounts.distortion, reach * Self::ADOBE_MAX_FILL)
+        } else {
+            let mut previous = 0f32;
+            let monotonic = radii.skip(1).all(|r| {
+                let s = r * green(r);
+                let rising = s > previous;
+                previous = s;
+                rising
+            });
+            if monotonic { reach } else { 0. }
+        };
+        if rising < reach {
             return whole;
         }
         let [cx, cy] = [centre[0] * w, centre[1] * h];
@@ -402,7 +538,9 @@ impl LensCorrection {
         // About one sample per pixel along the edge, so no extremum between samples
         // leaves the image by more than a fraction of a pixel.
         let steps = (w.max(h).ceil() as usize).clamp(64, 8192);
-        let mut fill = 1f32;
+        // A profile also zooms out until the edge touches: the search starts at the
+        // largest fill it allows, so a correction that would need more stays there.
+        let mut fill = if adobe { rising / reach } else { 1. };
         for i in 0..=steps {
             let t = i as f32 / steps as f32;
             let (x, y) = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
@@ -439,9 +577,10 @@ impl LensCorrection {
 /// position to where each channel samples the image, and back. Positions are
 /// offsets from the image centre in pixels; the correction is measured from
 /// its optical centre, `centre` pixels from there.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct LensMap<'a> {
-    pub lens: &'a LensCorrection,
+    /// The correction, or a stand-in's as it renders (`standing_in`).
+    pub lens: std::borrow::Cow<'a, LensCorrection>,
     pub amounts: Amounts,
     /// The optical centre, as an offset from the image centre in pixels.
     pub centre: [f32; 2],
@@ -455,11 +594,35 @@ impl<'a> LensMap<'a> {
     pub fn new(lens: &'a LensCorrection, width: f32, height: f32, amounts: Amounts) -> Self {
         let [cx, cy] = lens.centre.unwrap_or(LensCorrection::IMAGE_CENTRE);
         Self {
-            lens,
+            lens: std::borrow::Cow::Borrowed(lens),
             amounts,
             centre: [(cx - 0.5) * width, (cy - 0.5) * height],
             half: width.hypot(height) * 0.5,
             fill: Self::fill(lens, width, height, amounts),
+        }
+    }
+
+    /// As `new`, for a correction whose distortion renders in place of a lens
+    /// profile's: Sony's tables standing in for one are rendered and framed as
+    /// that profile (`LensCorrection::stand_in_as_profile`); any other
+    /// correction as `new` frames it.
+    // RAWmakase e5279390f: crates/rawmakase-engine/src/develop/image_space.rs
+    pub fn standing_in(
+        lens: &'a LensCorrection,
+        width: f32,
+        height: f32,
+        amounts: Amounts,
+    ) -> Self {
+        let Some(profile) = lens.stand_in_as_profile([width, height]) else {
+            return Self::new(lens, width, height, amounts);
+        };
+        let [cx, cy] = profile.centre.unwrap_or(LensCorrection::IMAGE_CENTRE);
+        Self {
+            amounts,
+            centre: [(cx - 0.5) * width, (cy - 0.5) * height],
+            half: width.hypot(height) * 0.5,
+            fill: profile.profile_fill_scale(amounts, [width, height]),
+            lens: std::borrow::Cow::Owned(profile),
         }
     }
 
@@ -1099,5 +1262,203 @@ mod tests {
         ] {
             assert_eq!(digest(&read(&file)), want, "{name}");
         }
+    }
+
+    // RAWmakase e5279390f's tests (optics/mod.rs, lens/lcp.rs, image_space.rs),
+    // with the profile's framing asked for by name: Argentum imports no Adobe profile.
+
+    /// A profile's barrel correction zooms out until the edge touches, as in
+    /// Camera Raw 19 and Lightroom; the camera's own rule never zooms out.
+    #[test]
+    fn a_profile_zooms_out_until_the_edge_touches() {
+        let barrel = read_now(LensCorrection {
+            distortion: Radial::new(vec![0., 1.], vec![1., 0.97]),
+            ..Default::default()
+        });
+        let size = [300., 200.];
+        let s = barrel.profile_fill_scale(Amounts::FULL, size);
+        assert!(s > 1.01, "{s}");
+        assert!(worst_outside(&barrel, size, s).abs() < 0.01);
+        assert_eq!(barrel.fill_scale(Amounts::FULL, size), 1.);
+    }
+
+    /// A profile whose corrected radius stops growing just past the corner
+    /// zooms out only as far as it still grows there, so the corners never
+    /// fold back on themselves; the edge alone would take it to about 1.017.
+    #[test]
+    fn a_profile_zooms_out_only_as_far_as_its_correction_grows() {
+        let c = read_now(LensCorrection {
+            distortion: Radial::new(vec![0., 1., 1.01, 1.5], vec![1., 0.97, 0.9652, 0.3]),
+            ..Default::default()
+        });
+        let size = [300., 200.];
+        let s = c.profile_fill_scale(Amounts::FULL, size);
+        assert!((s - 1.01).abs() < 1e-5, "{s}");
+        let d = c.distortion.as_ref().unwrap();
+        let reach = reach(LensCorrection::IMAGE_CENTRE, size);
+        let corrected = |i: usize| {
+            let r = reach * s * i as f32 / 4096.;
+            r * d.eval(r)
+        };
+        assert!((1..=4096).all(|i| corrected(i) > corrected(i - 1)));
+    }
+
+    /// Sony's tables on an E-mount body: the lateral CA always, the rest
+    /// standing in for a profile.
+    fn sony_stand_in(distortion: Radial, centre: [f32; 2]) -> LensCorrection {
+        let ca = Radial::new(vec![0., 1.], vec![1., 1.0005]).unwrap();
+        LensCorrection {
+            source: LensCorrection::SONY_BUILTIN.into(),
+            vignetting: Radial::new(vec![0., 1.], vec![1., 1.6]),
+            distortion: Some(distortion),
+            chromatic: Some([ca.clone(), ca]),
+            centre: Some(centre),
+            ..Default::default()
+        }
+        .always_correcting(Parts {
+            distortion: false,
+            chromatic: true,
+            vignetting: false,
+        })
+    }
+
+    /// Sony's tables standing in for a profile on a body whose own correction
+    /// is lateral CA alone are framed as that profile is: zoomed out until the
+    /// edge touches, with the distortion continued past the corner along its
+    /// end slope. The Distortion amount scales it and the frame follows. A
+    /// compact, whose own correction carries the distortion, keeps the camera's
+    /// framing, and so does any map not asked to stand in.
+    #[test]
+    fn sony_stand_in_is_framed_as_the_profile_it_stands_in_for() {
+        let knots: Vec<f32> = (0..=32).map(|i| i as f32 / 32.).collect();
+        let values: Vec<f32> = knots.iter().map(|r| 1. - 0.12 * r * r).collect();
+        let slope = (values[32] - values[31]) / (knots[32] - knots[31]);
+        let table = Radial::new(knots, values.clone()).unwrap();
+        let stand_in = sony_stand_in(table.clone(), LensCorrection::IMAGE_CENTRE);
+        let (w, h) = (300., 200.);
+        let size = [w, h];
+        let map = LensMap::standing_in(&stand_in, w, h, Amounts::FULL);
+        let framed = map.lens.profile_fill_scale(Amounts::FULL, size);
+        assert!(framed > 1.03, "{framed}");
+        assert_eq!(map.fill, framed);
+        assert_eq!(map.lens.source, LensCorrection::SONY_BUILTIN);
+        // Everything but the distortion's continuation is the stand-in's own.
+        assert_eq!(
+            LensCorrection {
+                distortion: stand_in.distortion.clone(),
+                ..map.lens.clone().into_owned()
+            },
+            stand_in
+        );
+        // Past the corner the table follows its end slope out to the largest zoom out.
+        let d = map.lens.distortion.as_ref().unwrap();
+        let reach = reach(LensCorrection::IMAGE_CENTRE, size);
+        let last = *d.knots.last().unwrap();
+        assert!(
+            (last - reach * LensCorrection::ADOBE_MAX_FILL).abs() < 1e-5,
+            "{last}"
+        );
+        let r = reach * map.fill;
+        assert!((d.eval(r) - (values[32] + slope * (r - 1.))).abs() < 1e-5);
+        // Its own source's rule zooms in only where it has to: never for a barrel.
+        assert_eq!(LensMap::new(&stand_in, w, h, Amounts::FULL).fill, 1.);
+        // The Distortion amount scales it, and the frame follows.
+        let more = Amounts {
+            distortion: 1.5,
+            ..Amounts::FULL
+        };
+        let stronger = LensMap::standing_in(&stand_in, w, h, more);
+        assert_eq!(stronger.fill, stronger.lens.profile_fill_scale(more, size));
+        assert!(stronger.fill > framed + 0.01, "{framed} {}", stronger.fill);
+        // At no distortion nothing frames, as with the camera's rule.
+        let none = Amounts {
+            distortion: 0.,
+            ..Amounts::FULL
+        };
+        assert_eq!(LensMap::standing_in(&stand_in, w, h, none).fill, 1.);
+        // A compact, whose own correction carries the distortion: the table's framing.
+        let compact = LensCorrection {
+            always: Some(Parts {
+                distortion: true,
+                ..stand_in.always.unwrap()
+            }),
+            ..stand_in.clone()
+        };
+        let map = LensMap::standing_in(&compact, w, h, Amounts::FULL);
+        assert_eq!(map.fill, 1.);
+        assert_eq!(map.lens.distortion, compact.distortion);
+        // Only Sony's tables, read with their optical centre, and with a distortion.
+        let elsewhere = LensCorrection {
+            source: "DNG".into(),
+            ..stand_in.clone()
+        };
+        let stored = LensCorrection {
+            centre: None,
+            ..stand_in.clone()
+        };
+        let no_table = LensCorrection {
+            distortion: None,
+            ..stand_in.clone()
+        };
+        for c in [&elsewhere, &stored, &no_table] {
+            assert!(c.stand_in_as_profile(size).is_none());
+            let map = LensMap::standing_in(c, w, h, Amounts::FULL);
+            assert_eq!(map.fill, LensMap::new(c, w, h, Amounts::FULL).fill);
+        }
+    }
+
+    /// A stand-in's table whose end tangent leaves `Radial::VALUES` before
+    /// `ADOBE_MAX_FILL` stops at the valid bound; one whose corrected radius
+    /// folds back on the extended segment stops the fill at the fold, where
+    /// the table held flat would zoom out further; an off-centre table ends at
+    /// its own reach times the largest zoom out.
+    #[test]
+    fn a_stand_ins_extension_stops_at_valid_bounds_and_folds() {
+        let size = [6000., 4000.];
+        let centred = LensCorrection::IMAGE_CENTRE;
+        // Drops steeply near the corner: slope -3.2 hits 0.2 at r = 1.125 < 1.5.
+        let steep = sony_stand_in(
+            Radial::new(vec![0., 0.9, 1.], vec![1., 0.92, 0.6]).unwrap(),
+            centred,
+        )
+        .stand_in_as_profile(size)
+        .unwrap();
+        let d = steep.distortion.as_ref().unwrap();
+        let end = *d.knots.last().unwrap();
+        let r = reach(centred, size);
+        assert!(end > r && end < r * LensCorrection::ADOBE_MAX_FILL, "{end}");
+        assert!((*d.values.last().unwrap() - *Radial::VALUES.start()).abs() < 1e-6);
+
+        // 0.78 - 0.7 (r - 1) makes r * g(r) peak at r = 1.48 / 1.4.
+        let flat = Radial::new(vec![0., 0.9, 1.], vec![0.85, 0.85, 0.78]).unwrap();
+        let fold = sony_stand_in(flat.clone(), centred)
+            .stand_in_as_profile(size)
+            .unwrap();
+        let fill = fold.profile_fill_scale(Amounts::FULL, size);
+        assert!((fill - 1.48 / 1.4).abs() < 1e-3, "{fill}");
+        let held = sony_stand_in(flat, centred);
+        assert!(
+            held.profile_fill_scale(Amounts::FULL, size) > 1.17,
+            "held flat, no fold"
+        );
+        let none = Amounts {
+            distortion: 0.,
+            ..Amounts::FULL
+        };
+        assert!((fold.profile_fill_scale(none, size) - 1.).abs() < 1e-6);
+
+        let centre = [0.45, 0.53];
+        let r = reach(centre, size);
+        assert!(r > 1.01, "{r}");
+        let knots: Vec<f32> = (0..=32).map(|i| i as f32 / 32. * r).collect();
+        let values = knots.iter().map(|k| 1. - 0.05 * k * k).collect();
+        let off = sony_stand_in(Radial::new(knots, values).unwrap(), centre)
+            .stand_in_as_profile(size)
+            .unwrap();
+        let last = *off.distortion.as_ref().unwrap().knots.last().unwrap();
+        assert!(
+            (last - r * LensCorrection::ADOBE_MAX_FILL).abs() < 1e-4,
+            "{last}"
+        );
     }
 }

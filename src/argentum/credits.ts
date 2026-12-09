@@ -160,7 +160,8 @@ export const CREDITS: CreditGroup[] = [
           'film names are. The camera’s own lens correction is read as ' +
           'RAWmakase reads it: the distortion, colour fringing and vignetting tables each make ' +
           'stores in its RAW files, which of them Lightroom applies, the optical centre they turn ' +
-          'about and how Lightroom frames the corrected photo. Which Lensfun lens a photo was ' +
+          'about and how Lightroom frames the corrected photo, Sony’s tables standing in for a lens ' +
+          'profile framed as that profile in new edits. Which Lensfun lens a photo was ' +
           'taken with is decided by RAWmakase’s matcher: its words, mount, focal length and ' +
           'frame, crop and aspect-ratio modes included, and the correction is checked against ' +
           'Lensfun’s own output on RAWmakase’s reference cases. Some RAW files are read as ' +
