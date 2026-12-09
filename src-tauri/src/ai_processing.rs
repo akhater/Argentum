@@ -163,6 +163,16 @@ pub(crate) fn box_filter_opt(
     transpose(temp1, dest, h, w);
 }
 
+// RapidRAW 1.7.3 (ed0b35bc2): src-tauri/src/ai/guided_filter.rs `box_mean`.
+/// The mean of `plane` (`w` x `h`) over a (2 `radius` + 1) square, the window
+/// shrunk at the edges.
+pub(crate) fn box_mean(plane: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32> {
+    let mut out = vec![0.0f32; plane.len()];
+    let (mut a, mut b) = (vec![0.0f32; plane.len()], vec![0.0f32; plane.len()]);
+    box_filter_opt(plane, &mut out, &mut a, &mut b, w, h, radius);
+    out
+}
+
 pub fn fast_guided_filter(
     guide_hr: &GrayImage,
     mask_lr: &GrayImage,

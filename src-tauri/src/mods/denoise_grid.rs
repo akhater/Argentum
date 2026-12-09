@@ -235,8 +235,9 @@ fn remove_tile_grid(image: &mut Rgb32FImage) {
 // before this (`dn += src - src.clamp(0, 1)`); our Denoise never did, so
 // without the cap the highlights above 1 would come back here, as a blurred
 // halo of 16 px blocks. Below black nothing is cut: the local mean of the
-// darkest tones is what this restores.
-fn restore_low_frequencies(denoised: &mut Rgb32FImage, source: &Rgb32FImage) {
+// darkest tones is what this restores. Shake Reduction uses it too
+// (`rr_shake_reduction`, as RapidRAW 1.7.3 does); its sources never pass 1.
+pub(crate) fn restore_low_frequencies(denoised: &mut Rgb32FImage, source: &Rgb32FImage) {
     let (w, h) = (source.width() as usize, source.height() as usize);
     let (sw, sh) = (w.div_ceil(RESTORE_BLOCK), h.div_ceil(RESTORE_BLOCK));
     if sw < 2 || sh < 2 {

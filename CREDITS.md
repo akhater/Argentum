@@ -415,10 +415,23 @@ Argentum converts it to ONNX, publishes that copy in
 [argentum-models](https://github.com/akhater/argentum-models), and downloads it
 the first time Restore is used. Code and weights are Apache-2.0.
 
+### [FFTformer](https://github.com/kkkls/FFTformer) and RapidRAW's Shake Reduction
+
+Reduce shake's model: FFTformer, by Lingshun Kong, Jiangxin Dong, Jianjun Ge,
+Mingqiang Li and Jinshan Pan ("Efficient Frequency Domain-based Transformer for
+High-Quality Image Deblurring", CVPR 2023, MIT licence), trained on the
+[RealBlur](https://github.com/rimchang/RealBlur) dataset by Jaesung Rim,
+Haeyun Lee, Jucheol Won and Sunghyun Cho (ECCV 2020, CC BY 4.0), then
+fine-tuned and exported to ONNX by RapidRAW. The code around the model, which
+runs it at half size and keeps the photo's colour, grain and highlights, is
+RapidRAW 1.7.3's Shake Reduction (`ed0b35bc2`, Timon Käch). Argentum downloads
+the model the first time Reduce shake is used, from its copy in
+[argentum-models](https://github.com/akhater/argentum-models) first.
+
 ### [ONNX Runtime with DirectML](https://github.com/microsoft/onnxruntime)
 
 Microsoft's DirectML build of the runtime RapidRAW already uses. On Windows it is
-downloaded the first time a photo is enlarged or restored, and runs the model on
+downloaded the first time a photo is enlarged, restored or steadied, and runs the model on
 the graphics card. MIT licence.
 
 ---

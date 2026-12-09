@@ -928,13 +928,17 @@ picks: number,
  */
 light: Light, };
 
-export type SuperResolutionBatchArgs = { paths: Array<string>, scale: number, restore: number | null, };
+export type SuperResolutionBatchArgs = { paths: Array<string>, scale: number, restore: number | null, shake: boolean, };
 
 export type SuperResolutionPreviewArgs = { path: string, scale: number, 
 /**
  * Restore's Mask slider, when Restore is on.
  */
-restore: number | null, };
+restore: number | null, 
+/**
+ * Shake Reduction first.
+ */
+shake: boolean, };
 
 export type SuperResolutionSaveArgs = { path: string, };
 

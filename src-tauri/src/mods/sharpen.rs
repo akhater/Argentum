@@ -175,6 +175,23 @@ fn flag(section: &Value, key: &str, default: bool) -> bool {
     section.get(key).and_then(Value::as_bool).unwrap_or(default)
 }
 
+/// Capture sharpening at `radius` instead of the automatic one, for a photo
+/// Shake Reduction has steadied: the radius measured on the RAW is the blur's,
+/// which is gone. A radius set by hand is kept.
+pub fn set_steadied_radius(js: &mut Value, radius: f32) {
+    if !js.is_object() {
+        *js = Value::Object(Default::default());
+    }
+    let section = &mut js["agSharpen"];
+    if !section.is_object() {
+        *section = Value::Object(Default::default());
+    }
+    if flag(section, "autoRadius", true) {
+        section["autoRadius"] = Value::Bool(false);
+        section["radius"] = serde_json::json!(radius);
+    }
+}
+
 /// What a photo's adjustments ask for.
 ///
 /// The settings live under `agSharpen` in the photo's adjustments, and only
@@ -1083,6 +1100,23 @@ mod tests {
     /// A restored RAW is a TIFF to the editor, but it is the RAW's light with
     /// no sharpening yet: capture runs, at the radius the RAW's mosaic gave,
     /// and the manual sharpen follows capture's mask as on a RAW.
+    #[test]
+    fn a_steadied_photo_takes_shake_reductions_radius_unless_one_was_set() {
+        let mut auto = json!({ "agSharpen": { "amount": 40 } });
+        set_steadied_radius(&mut auto, 1.0);
+        let p = from_json(&auto, true, Some("no-such.CR3"));
+        assert!((p.capture_radius - 1.0).abs() < 1e-6);
+        assert_eq!(auto["agSharpen"]["amount"], json!(40));
+
+        let mut untouched = json!({});
+        set_steadied_radius(&mut untouched, 1.0);
+        assert_eq!(untouched["agSharpen"]["radius"], json!(1.0));
+
+        let mut manual = json!({ "agSharpen": { "autoRadius": false, "radius": 0.6 } });
+        set_steadied_radius(&mut manual, 1.0);
+        assert!((from_json(&manual, true, None).capture_radius - 0.6).abs() < 1e-6);
+    }
+
     #[test]
     fn a_restored_raw_keeps_capture_sharpening_at_its_raws_radius() {
         let js = json!({ RESTORED_KEY: { "captureRadius": 0.72 } });
