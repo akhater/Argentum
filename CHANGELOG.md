@@ -4,6 +4,40 @@ Newest first.
 
 **Forked from RapidRAW `1.6.6` @ `52138689`**; later releases are harvested by hand, read up to `v1.7.3`.
 
+## 26.50.2 — 2026-12-09
+
+### Added
+
+- Reduce shake, in the Reduce Shake, Restore & Enlarge window (Edit > Details > Enhance): sharpens a photo blurred by handheld camera shake with an AI model, at the photo's own size, before Restore and an enlargement; saved as a new `_Steadied` file. The 38 MB model (FFTformer, fine-tuned on RealBlur-J by RapidRAW) downloads the first time it is used and is listed in Settings > AI Models. Harvested from RapidRAW 1.7.3 Shake Reduction (`src-tauri/src/ai/shake_reduction.rs` at `ed0b35bc2`, with `b4dd01980` and `43c642976`; `src-tauri/src/mods/rr_shake_reduction.rs`).
+
+### Changed
+
+- Blacks below 0 now darkens the deepest tones the way Lightroom does, in new edits: a black point that follows each photo's darkest level, from RAWmakase's measurements of Camera Raw 18.7. At −100 it used to darken the darkest tones by at most about half a stop; it now clears them to black as Camera Raw does. Measured on Camera Raw's two black ramps, the effect of −50 and −100 is now within 0.01 to 0.13 stops of Camera Raw's, from 0.3 to 1.3 stops before. Positive Blacks is unchanged, and photos edited before keep their Blacks. The held black point view (Ctrl while dragging Blacks) shows what it clears (`src-tauri/src/mods/blacks.rs`).
+- Blacks below 0 now also follows how Camera Raw rolls a photo's brightest tones toward white before its Blacks reads them, in new edits: on a photo whose highlights reach its sensor's white, Blacks −100 darkens the bright tones as Camera Raw does. On Camera Raw's bright black ramp the effect of −100 is now within 0.04 stops of Camera Raw's, from 0.13 (`src-tauri/src/mods/blacks.rs`). Photos edited before keep their Blacks.
+- The FlashRaw RAW decoder is updated from 0.1.1 to 0.7.0 (`ybouane/flashraw` `b5894040`, kept in `akhater/flashraw` as tag `pinned-b589404`). On the formats Argentum hands it (Canon CR3 and CR2, Fujifilm compressed RAF, Olympus ORF, Panasonic RW2 v8, Pentax PEF) its pixels are still identical to rawler's, so photos look exactly as before; Olympus ORF files unpack faster (`src-tauri/engine/src/flashraw.rs`).
+- A mask's red overlay now hides only while you drag one of its sliders and comes back when you let go; moving a slider no longer turns the overlay off until you press O. O (Show Overlay) stays your own on/off switch (from RAWmakase `3fc76cae1`, `src/app/develop/tools/mask_tool.rs`; `src/argentum/maskOverlay.ts`).
+- A photo that is only rated, flagged, colour-labelled or tagged, with no adjustment, mask, crop or look, now renders like an untouched photo, by the newest rendering rules. Before, giving a photo a star kept it on the rules of the release it was rated in. Photos with a real edit, on the photo itself or on one of its virtual copies, keep the look they were edited with. The thumbnails of those photos are drawn again once (`src-tauri/src/mods/highlight_rule.rs`).
+- Whites above 0 now brightens the brightest tones the way Lightroom does, in new edits on RAW files: a stretch toward each photo's brightest level, from RAWmakase's measurements of Camera Raw 18.7. Below Camera Raw's highlight shoulder each tone takes Camera Raw's own lift; near white it takes the same share of the way to white that Camera Raw does, so nothing is pushed past white. At +100 it used to lift near-white tones by at most about half a stop; it now lifts them by up to about two stops, as Camera Raw does, and on Camera Raw's three white ramps the effect of +50 and +100 is within about 0.01 stops of Camera Raw's. Photos edited before keep their Whites, and negative Whites is unchanged. Presets, copied settings and synced settings of your own that set Whites above 0 render stronger on photos you edit from now on (`src-tauri/src/mods/whites.rs`).
+
+### Fixed
+
+- Exporting, renaming, moving, copying, deleting or batch-editing photos right after changing them now waits for the change to be saved, so the action no longer uses the older edit or leaves a stray edit file behind.
+- Automatic lens correction is its own undo step: one Undo no longer also takes back a slider change made just before it.
+- Community preset previews draw the presets' colour and luminance range masks, which came out empty there although the editor and exports applied them (`src-tauri/src/lib.rs`, `src-tauri/src/mask_generation.rs`; adapted from RapidRAW `26dbfbaf9`).
+- An exported photo's EXIF user comment carries the character code the EXIF standard requires (ASCII, or Unicode for any other text), so other apps read it instead of dropping or garbling it (`src-tauri/src/exif_processing.rs`; RapidRAW `797cf5421`).
+- Adding a part to an inverted mask now acts on the mask as it is shown: Add grows the selection on screen instead of shrinking it, and Subtract and Intersect act on what you see too. Masks saved before render as they did (from RAWmakase `5d0dbd4f4`, `crates/rawmakase-model/src/model/masks.rs`; `src/argentum/maskPartAsShown.ts`).
+- Typing a long tag in the context menu's Tagging submenu no longer closes the menu and loses the tag: a scroll inside the menu leaves it open, and long tags wrap inside it (`src/context/ContextMenuContext.tsx`, `src/context/TaggingSubMenu.tsx`; RapidRAW `af8431bde`).
+- A LUT swatch in the Looks panel is no longer replaced by an older file's, one preset swatch that fails no longer stops the others, and preset swatches are freed when the panel closes.
+- In new edits, the manual Chromatic Aberration sliders shift red and blue by fractions of a pixel: small settings that did nothing now take effect, and larger ones no longer move fringes in whole-pixel steps. Edits made before keep their look (new rule mark `...-white-roll-fringe`; `src-tauri/src/shaders/shader.wgsl`, `src-tauri/src/mods/highlight_rule.rs`; from RapidRAW `68504f7f8`).
+- An export from a RAW keeps its ModifyDate, OffsetTime, SubSecTime and SubSecTimeDigitized EXIF tags, which it dropped while keeping the capture date (`src-tauri/src/exif_processing.rs`; RapidRAW `98580422e`).
+- Settings reports a failed cache, sidecar or layout reset with a plain reason instead of the raw error text.
+- Pressing Escape while recording a keyboard shortcut in Settings cancels the recording and keeps the shortcut, instead of erasing it, and the Escape no longer reaches the rest of the app. To unassign a shortcut, use the clear button that appears beside it on hover; once cleared, the same button puts back its default (`src/components/panel/SettingsPanel.tsx`; RapidRAW `99cd77845`).
+- On Sony bodies with interchangeable lenses and the RX1 series, the camera's own distortion correction, used when no lens profile corrects distortion, is now framed the way Lightroom frames the Adobe profile it stands in for, in new edits: a barrel correction zooms out until the edge touches instead of never zooming out, so the photo is up to about 6% wider. Compacts keep the camera's framing, and photos edited before keep theirs (from RAWmakase `e5279390f`, `crates/rawmakase-model/src/lens/lcp.rs` and `optics/mod.rs`; `src-tauri/engine/src/rm_lens_builtin.rs`).
+
+### Removed
+
+- The one-click quick tag buttons in the Metadata panel and the right-click Tagging menu are gone, since their list could no longer be edited; typing tags by hand works as before and tags already on your photos are kept.
+
 ## 26.50.1 — 2026-12-08
 
 ### Added

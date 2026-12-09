@@ -1,1 +1,0 @@
-- Typing a long tag in the context menu's Tagging submenu no longer closes the menu and loses the tag: a scroll inside the menu leaves it open, and long tags wrap inside it (`src/context/ContextMenuContext.tsx`, `src/context/TaggingSubMenu.tsx`; RapidRAW `af8431bde`).
