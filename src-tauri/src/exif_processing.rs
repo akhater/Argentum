@@ -1310,11 +1310,19 @@ fn apply_exif_from_rawler(metadata: &mut Metadata, meta: &RawMetadata) {
     if let Some(copyright) = &exif.copyright {
         metadata.set_tag(ExifTag::Copyright(copyright.clone()));
     }
+    // RapidRAW 98580422e: src-tauri/src/metadata/export_metadata.rs (apply_exif_from_rawler):
+    // ModifyDate, OffsetTime, SubSecTime and SubSecTimeDigitized were dropped.
+    if let Some(dt) = &exif.modify_date {
+        metadata.set_tag(ExifTag::ModifyDate(dt.clone()));
+    }
     if let Some(dt) = &exif.date_time_original {
         metadata.set_tag(ExifTag::DateTimeOriginal(dt.clone()));
     }
     if let Some(dt) = &exif.create_date {
         metadata.set_tag(ExifTag::CreateDate(dt.clone()));
+    }
+    if let Some(offset) = &exif.offset_time {
+        metadata.set_tag(ExifTag::OffsetTime(offset.clone()));
     }
     if let Some(offset) = &exif.offset_time_original {
         metadata.set_tag(ExifTag::OffsetTimeOriginal(offset.clone()));
@@ -1322,8 +1330,14 @@ fn apply_exif_from_rawler(metadata: &mut Metadata, meta: &RawMetadata) {
     if let Some(offset) = &exif.offset_time_digitized {
         metadata.set_tag(ExifTag::OffsetTimeDigitized(offset.clone()));
     }
+    if let Some(sub_sec) = &exif.sub_sec_time {
+        metadata.set_tag(ExifTag::SubSecTime(sub_sec.clone()));
+    }
     if let Some(sub_sec) = &exif.sub_sec_time_original {
         metadata.set_tag(ExifTag::SubSecTimeOriginal(sub_sec.clone()));
+    }
+    if let Some(sub_sec) = &exif.sub_sec_time_digitized {
+        metadata.set_tag(ExifTag::SubSecTimeDigitized(sub_sec.clone()));
     }
     if let Some(lens_make) = &exif.lens_make {
         metadata.set_tag(ExifTag::LensMake(lens_make.clone()));
@@ -2279,5 +2293,53 @@ mod app_stamp_tests {
 <?xpacket end=\"w\"?>";
         assert_eq!(packet, expected);
         assert!(!packet.contains("RapidRAW"));
+    }
+}
+
+#[cfg(test)]
+mod raw_time_tag_tests {
+    use super::*;
+
+    /// RapidRAW 98580422e: an export from a RAW keeps every time tag rawler
+    /// reads, not only the capture date.
+    #[test]
+    fn an_export_from_a_raw_keeps_its_time_tags() {
+        let mut meta = RawMetadata {
+            exif: Default::default(),
+            model: String::new(),
+            make: String::new(),
+            lens: None,
+            unique_image_id: None,
+            rating: None,
+        };
+        meta.exif.modify_date = Some("2026:12:01 10:00:05".into());
+        meta.exif.date_time_original = Some("2026:12:01 09:59:58".into());
+        meta.exif.offset_time = Some("+01:00".into());
+        meta.exif.sub_sec_time = Some("12".into());
+        meta.exif.sub_sec_time_digitized = Some("34".into());
+        let mut metadata = Metadata::new();
+        apply_exif_from_rawler(&mut metadata, &meta);
+
+        let has = |tag: ExifTag| metadata.get_tag(&tag).next().cloned();
+        assert_eq!(
+            has(ExifTag::ModifyDate(String::new())),
+            Some(ExifTag::ModifyDate("2026:12:01 10:00:05".into()))
+        );
+        assert_eq!(
+            has(ExifTag::OffsetTime(String::new())),
+            Some(ExifTag::OffsetTime("+01:00".into()))
+        );
+        assert_eq!(
+            has(ExifTag::SubSecTime(String::new())),
+            Some(ExifTag::SubSecTime("12".into()))
+        );
+        assert_eq!(
+            has(ExifTag::SubSecTimeDigitized(String::new())),
+            Some(ExifTag::SubSecTimeDigitized("34".into()))
+        );
+        assert_eq!(
+            has(ExifTag::DateTimeOriginal(String::new())),
+            Some(ExifTag::DateTimeOriginal("2026:12:01 09:59:58".into()))
+        );
     }
 }
