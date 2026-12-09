@@ -1458,6 +1458,7 @@
       "shortcuts": "Controles"
     },
     "controls": {
+      "clearShortcut": "Quitar atajo",
       "keyboardTitle": "Controles del teclado",
       "modes": {
         "mouse": "Ratón",
@@ -1466,8 +1467,9 @@
       "notAssigned": "No asignado",
       "optimization": "Optimización del dispositivo de entrada",
       "optimizationDesc": "Elige el dispositivo de entrada principal que usas para desplazar y hacer zoom en el lienzo.",
-      "pressKey": "Presiona una tecla... (Esc para borrar)",
+      "pressKey": "Presiona una tecla... (Esc para cancelar)",
       "resetDefaults": "Restablecer todo a los valores predeterminados",
+      "resetShortcut": "Restablecer predeterminado",
       "speed": "Velocidad",
       "title": "Controles del ratón",
       "zoom": "Multiplicador de velocidad de zoom",

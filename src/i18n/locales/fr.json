@@ -1458,6 +1458,7 @@
       "shortcuts": "Contrôles"
     },
     "controls": {
+      "clearShortcut": "Supprimer le raccourci",
       "keyboardTitle": "Contrôles au clavier",
       "modes": {
         "mouse": "Souris",
@@ -1466,8 +1467,9 @@
       "notAssigned": "Non assigné",
       "optimization": "Optimisation du périphérique d'entrée",
       "optimizationDesc": "Choisissez le périphérique d'entrée principal que vous utilisez pour le panoramique et le zoom de la toile.",
-      "pressKey": "Appuyez sur une touche... (Échap pour effacer)",
+      "pressKey": "Appuyez sur une touche... (Échap pour annuler)",
       "resetDefaults": "Réinitialiser aux valeurs par défaut",
+      "resetShortcut": "Rétablir par défaut",
       "speed": "Vitesse",
       "title": "Contrôles de la souris",
       "zoom": "Multiplicateur de vitesse de zoom",

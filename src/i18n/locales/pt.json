@@ -1459,6 +1459,7 @@
       "shortcuts": "Controles"
     },
     "controls": {
+      "clearShortcut": "Remover atalho",
       "keyboardTitle": "Controles de Teclado",
       "modes": {
         "mouse": "Mouse",
@@ -1467,8 +1468,9 @@
       "notAssigned": "Não atribuído",
       "optimization": "Otimização de Dispositivo de Entrada",
       "optimizationDesc": "Escolha o dispositivo de entrada principal que você usa para mover e dar zoom na tela.",
-      "pressKey": "Pressione uma tecla... (Esc para limpar)",
+      "pressKey": "Pressione uma tecla... (Esc para cancelar)",
       "resetDefaults": "Redefinir Tudo para Padrões",
+      "resetShortcut": "Restaurar padrão",
       "speed": "Velocidade",
       "title": "Controles do Mouse",
       "zoom": "Multiplicador de Velocidade de Zoom",
