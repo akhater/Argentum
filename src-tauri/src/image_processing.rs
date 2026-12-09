@@ -141,8 +141,9 @@ impl ImageMetadata {
     /// starting values (no adjustment, mask, crop or look), no snapshots, and
     /// no key a newer release wrote. Its History is not an edit, as a Reset
     /// that drops the sidecar treats it. One with no rating, flag or tags
-    /// either is not written (`exif_processing::write_sidecar`); one with
-    /// them follows the latest rule like a new photo (`mods/highlight_rule.rs`).
+    /// either is not written (`exif_processing::write_sidecar`) unless the
+    /// photo has virtual copies; one with them follows the latest rule like a
+    /// new photo, unless a virtual copy holds an edit (`mods/highlight_rule.rs`).
     pub fn holds_no_edit(&self) -> bool {
         self.ag_snapshots.as_ref().is_none_or(Vec::is_empty)
             && self.extra.is_empty()
