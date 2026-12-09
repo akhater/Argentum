@@ -281,8 +281,8 @@ Raw 18.7 (v0.12.1 @ `dadf8d0b`; `crates/rawmakase-engine/src/develop/scene_tone/
 and `white.bin`, copied byte for byte into `src-tauri/engine/src/rm_whites/`, with the
 white curves, RGBTone and layout of `scene_tone/global.rs`, the stretch level and white
 point of `scene_tone/measures.rs`, and the photo's maximum and textured 99th percentile of
-`pipeline/tone.rs`): a stretch toward the photo's brightest level, applied as the share of
-each value's room to white that Camera Raw's Whites takes of its own, in
+`pipeline/tone.rs`): a stretch toward the photo's brightest level, applied as Camera Raw's
+lift below its shoulder and its share of the room to white near it, in
 `src-tauri/engine/src/rm_whites.rs`.
 Edits saved before keep Argentum's earlier Whites, and negative Whites is unchanged.
 

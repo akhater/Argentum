@@ -332,10 +332,11 @@ fn ag_stage_local_tone(
     if (dehaze != 0.0 && ag_local_tone[AG_DH_AT] >= 1.0) {
         c = rm_dehaze(c, vec2<f32>(coord), size, dehaze, exp2(exposure + log_gain));
     }
-    // Shares handed over: their header starts with 1, not the buffer's 0.
-    if (whites > 0.0 && ag_local_tone[AG_WH_AT] == 1.0) {
-        c = rm_whites(c, whites);
-    }
+    // Shares handed over: their header starts with 1, not the buffer's 0. Read
+    // whatever the setting and kept by `select`: WARP renders black with this and
+    // Blacks below both behind an `if` of their own.
+    let handed = whites > 0.0 && ag_local_tone[AG_WH_AT] == 1.0;
+    c = select(c, rm_whites(c, whites), handed);
     // Gains handed over: their Blacks 0 row is 1, not the buffer's 0.
     if (blacks < 0.0 && ag_local_tone[AG_BK_AT + AG_BK_ZERO_AT] == 1.0) {
         c = rm_blacks(c, blacks);
@@ -632,40 +633,37 @@ fn ag_take_whites(whites: ptr<function, f32>) -> f32 {
     return s;
 }
 
-/// What Whites adds to `v`: its share of the room to `white`, between rows `r` and
-/// `r` + 1 at `ts` of the way (`Whites::share`).
-fn rm_whites_added(v: f32, r: u32, ts: f32, white: f32) -> f32 {
-    let fy = clamp(
-        (log2(max(v, 1e-30)) - AG_WH_FIRST) / AG_WH_STEP,
-        0.0,
-        f32(AG_WH_SAMPLES - 1u),
-    );
-    let k = min(u32(fy), AG_WH_SAMPLES - 2u);
-    let ty = fy - f32(k);
-    let lo = AG_WH_AT + AG_WH_ROWS_AT + r * AG_WH_SAMPLES + k;
-    let hi = lo + AG_WH_SAMPLES;
-    let a = ag_local_tone[lo] * (1.0 - ty) + ag_local_tone[lo + 1u] * ty;
-    let b = ag_local_tone[hi] * (1.0 - ty) + ag_local_tone[hi + 1u] * ty;
-    return max(white - v, 0.0) * (a * (1.0 - ts) + b * ts);
+/// The share of row `r` at sample `k` and `t` of the way to the next
+/// (`Whites::share`).
+fn rm_whites_sample(r: u32, k: u32, t: f32) -> f32 {
+    let at = AG_WH_AT + AG_WH_ROWS_AT + r * AG_WH_SAMPLES + k;
+    return ag_local_tone[at] * (1.0 - t) + ag_local_tone[at + 1u] * t;
 }
 
 /// `Whites::at`: Whites `s` (0 to 1) on `color` (linear sRGB, taken to ProPhoto
-/// and back), RGBTone: the darkest and brightest channel take the curve, the middle
-/// one keeps its place between them. One exit, no branch around a read (WARP,
-/// engine README).
+/// and back), RGBTone: the darkest and brightest channel take the share of their
+/// room to the white, the middle one keeps its place between them. One exit, no
+/// branch around a read (WARP, engine README).
 fn rm_whites(color: vec3<f32>, s: f32) -> vec3<f32> {
     let pro = AG_SRGB_TO_PROPHOTO * color;
     let fs = clamp(s * 8.0, 0.0, 8.0);
     let r = min(u32(fs), 7u);
     let ts = fs - f32(r);
-    let lo = min(pro.x, min(pro.y, pro.z));
-    let hi = max(pro.x, max(pro.y, pro.z));
+    let ends = vec2<f32>(min(pro.x, min(pro.y, pro.z)), max(pro.x, max(pro.y, pro.z)));
+    let fy = clamp(
+        (log2(max(ends, vec2<f32>(1e-30))) - AG_WH_FIRST) / AG_WH_STEP,
+        vec2<f32>(0.0),
+        vec2<f32>(f32(AG_WH_SAMPLES - 1u)),
+    );
+    let k = min(vec2<u32>(fy), vec2<u32>(AG_WH_SAMPLES - 2u));
+    let ty = fy - vec2<f32>(k);
+    let lo = vec2<f32>(rm_whites_sample(r, k.x, ty.x), rm_whites_sample(r, k.y, ty.y));
+    let hi = vec2<f32>(rm_whites_sample(r + 1u, k.x, ty.x), rm_whites_sample(r + 1u, k.y, ty.y));
     let white = ag_local_tone[AG_WH_AT + 1u];
-    let a = rm_whites_added(lo, r, ts, white);
-    let b = rm_whites_added(hi, r, ts, white);
-    let span = hi - lo;
-    let t = select(vec3<f32>(1.0), (pro - vec3<f32>(lo)) / max(span, 1e-30), span > 1e-12);
-    return AG_PROPHOTO_TO_SRGB * (pro + vec3<f32>(a) + vec3<f32>(b - a) * t);
+    let added = max(vec2<f32>(white) - ends, vec2<f32>(0.0)) * (lo * (1.0 - ts) + hi * ts);
+    let span = ends.y - ends.x;
+    let t = select(vec3<f32>(1.0), (pro - vec3<f32>(ends.x)) / max(span, 1e-30), span > 1e-12);
+    return AG_PROPHOTO_TO_SRGB * (pro + vec3<f32>(added.x) + vec3<f32>(added.y - added.x) * t);
 }
 
 // ============================================================================

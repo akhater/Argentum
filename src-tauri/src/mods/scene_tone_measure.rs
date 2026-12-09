@@ -13,6 +13,9 @@
 //!   `AG_PRESET=auto` each photo's Auto Adjust edit. With `AG_REVALUE=0,4,8` the new
 //!   render also takes the preset with its slider at each of those values, against
 //!   today's render of the preset as it is: what to re-value it to.
+//!   For Whites it also prints how far a thumbnail, the preview and an export read
+//!   apart, and with `AG_DIAGNOSE` only where the pixels +50 and +100 newly take to
+//!   white sit (tone against gamut).
 //! - `against_camera_raw`: `AG_PROBES`, a folder holding RAWmakase's `tests/corpus`
 //!   (`camera-raw/scene-probes.json`, Camera Raw 18.7's renders of its probes, and
 //!   `scene-probes/scene*.dng`). Each case of the slider is rendered both ways and

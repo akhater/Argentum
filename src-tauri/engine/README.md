@@ -43,6 +43,9 @@ failing versions' instruction and buffer-read counts rendered right. Seen so far
 - the same buffer-reading helper called in both branches of an `if`/`else` (read once,
   before the branch);
 - RAWmakase's Clarity, even written without branches (not ported).
+- two buffer-reading stages, each behind an `if` of its own, one after the other in the
+  same function (Whites and Blacks in the local tone stage): read one whatever the
+  setting and keep it with `select`.
 
 Check a stage on WARP before pushing, on any Windows machine (about 30 s once built):
 
