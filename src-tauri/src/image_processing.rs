@@ -1472,6 +1472,13 @@ pub struct Point {
     _pad2: f32,
 }
 
+impl Point {
+    /// Argentum: the point on the 0-255 scale the shader's curves read (mods/whites.rs).
+    pub fn xy(&self) -> (f32, f32) {
+        (self.x, self.y)
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
 #[repr(C)]
 pub struct HslColor {
@@ -2801,6 +2808,10 @@ pub fn get_all_adjustments_from_json(
         &global,
         &mask_adjustments[..mask_count as usize],
     );
+    // Argentum: positive Whites by the rule follows the sensor's white (mods/whites.rs).
+    if global.ag_local_tone.whites != 0 {
+        global.ag_local_tone.sensor_white = crate::mods::whites::sensor_white(&as_shot);
+    }
 
     AllAdjustments {
         global,

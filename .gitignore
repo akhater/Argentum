@@ -34,6 +34,8 @@ build/
 !src-tauri/engine/src/rm_film_looks.bin
 # Not models: Camera Raw's Blacks tables, copied from RAWmakase (rm_blacks.rs).
 !src-tauri/engine/src/rm_blacks/*.bin
+# Not models: Camera Raw's Whites tables, copied from RAWmakase (rm_whites.rs).
+!src-tauri/engine/src/rm_whites/*.bin
 ai-models/
 
 # ── Local runtime data ───────────────────────────────────────────────────

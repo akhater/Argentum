@@ -1461,19 +1461,24 @@ pub fn generate_thumbnail_data(
         meta.adjustments.to_string().hash(&mut hasher);
         let unique_hash = hasher.finish();
 
-        if let Ok(processed_image) = gpu_processing::process_and_get_dynamic_image(
-            context,
-            &state,
-            cropped_preview.as_ref(),
-            unique_hash,
-            gpu_processing::RenderRequest {
-                adjustments: gpu_adjustments,
-                mask_bitmaps: &mask_bitmaps,
-                lut,
-                roi: None,
-            },
-            "generate_thumbnail_data",
-        ) {
+        // Argentum: Whites measures the open photo on the full picture (mods/whites.rs).
+        let photo = crate::mods::input_stage::photo_key_of(path_str, &meta.adjustments);
+        let rendered = crate::mods::whites::rendering_photo(photo, || {
+            gpu_processing::process_and_get_dynamic_image(
+                context,
+                &state,
+                cropped_preview.as_ref(),
+                unique_hash,
+                gpu_processing::RenderRequest {
+                    adjustments: gpu_adjustments,
+                    mask_bitmaps: &mask_bitmaps,
+                    lut,
+                    roi: None,
+                },
+                "generate_thumbnail_data",
+            )
+        });
+        if let Ok(processed_image) = rendered {
             return Ok(processed_image);
         } else {
             return Ok(cropped_preview.into_owned());

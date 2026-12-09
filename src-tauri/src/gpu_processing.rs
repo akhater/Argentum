@@ -796,11 +796,13 @@ pub struct GpuProcessor {
     // Argentum: the photo's Shadows and Highlights map and curves, and which it
     // holds (0 none), written when a render needs others (mods/local_tone.rs);
     // after them the photo's haze, and which (mods/dehaze.rs); after it the
-    // photo's Blacks gains, and which (mods/blacks.rs).
+    // photo's Blacks gains, and which (mods/blacks.rs); after them its Whites
+    // gains, and which (mods/whites.rs).
     ag_local_tone_buffer: wgpu::Buffer,
     ag_local_tone_held: std::sync::atomic::AtomicU64,
     ag_haze_held: std::sync::atomic::AtomicU64,
     ag_blacks_held: std::sync::atomic::AtomicU64,
+    ag_whites_held: std::sync::atomic::AtomicU64,
     mask_cache: std::sync::Mutex<Option<MaskCache>>,
     lut_cache: std::sync::Mutex<Option<LutCache>>,
     ping_pong_view: wgpu::TextureView,
@@ -1118,6 +1120,7 @@ impl GpuProcessor {
             ag_local_tone_held: std::sync::atomic::AtomicU64::new(0),
             ag_haze_held: std::sync::atomic::AtomicU64::new(0),
             ag_blacks_held: std::sync::atomic::AtomicU64::new(0),
+            ag_whites_held: std::sync::atomic::AtomicU64::new(0),
             mask_cache: std::sync::Mutex::new(None),
             lut_cache: std::sync::Mutex::new(None),
             ping_pong_view,
@@ -1530,11 +1533,12 @@ impl GpuProcessor {
 
     /// Argentum: hands the shader the Shadows and Highlights map and curves of
     /// `base_image` when `request` takes them by RAWmakase's rule, its haze when
-    /// it takes Dehaze by RAWmakase's model, and its Blacks gains when it takes
-    /// negative Blacks by Camera Raw's response, unless the buffer holds them already;
+    /// it takes Dehaze by RAWmakase's model, its Blacks gains when it takes
+    /// negative Blacks by Camera Raw's response, and its Whites gains when it takes
+    /// positive Whites by Camera Raw's response, unless the buffer holds them already;
     /// without them the render takes RapidRAW's. `picture` names the picture as the
     /// GPU's image cache does, `None` for one that is not kept (mods/local_tone.rs,
-    /// mods/dehaze.rs, mods/blacks.rs).
+    /// mods/dehaze.rs, mods/blacks.rs, mods/whites.rs).
     pub(crate) fn hand_local_tone(
         &self,
         base_image: &DynamicImage,
@@ -1579,6 +1583,17 @@ impl GpuProcessor {
                     &gains,
                 ),
                 None => request.adjustments.global.ag_local_tone.blacks = 0,
+            }
+        }
+        let adjustments = &request.adjustments;
+        if adjustments.global.ag_local_tone.whites != 0 {
+            match crate::mods::whites::prepare(base_image, picture, adjustments) {
+                Some(gains) => write(
+                    &self.ag_whites_held,
+                    crate::mods::local_tone::WHITES_AT,
+                    &gains,
+                ),
+                None => request.adjustments.global.ag_local_tone.whites = 0,
             }
         }
     }

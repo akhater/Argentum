@@ -33,6 +33,7 @@ pub mod rm_film_looks;
 pub mod rm_haze;
 pub mod rm_lens_builtin;
 pub mod rm_local_tone;
+pub mod rm_whites;
 pub mod rr_demosaic;
 mod source;
 pub mod tool;
