@@ -248,7 +248,7 @@
       "@typescript-eslint/no-explicit-any": 5
     },
     "src/context/ContextMenuContext.tsx": {
-      "@typescript-eslint/no-explicit-any": 17,
+      "@typescript-eslint/no-explicit-any": 16,
       "no-useless-assignment": 1
     },
     "src/context/TaggingSubMenu.tsx": {

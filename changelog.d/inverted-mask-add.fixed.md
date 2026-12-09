@@ -1,0 +1,1 @@
+- Adding a part to an inverted mask now acts on the mask as it is shown: Add grows the selection on screen instead of shrinking it, and Subtract and Intersect act on what you see too. Masks saved before render as they did (from RAWmakase `5d0dbd4f4`, `crates/rawmakase-model/src/model/masks.rs`; `src/argentum/maskPartAsShown.ts`).

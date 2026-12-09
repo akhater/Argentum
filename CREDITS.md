@@ -313,6 +313,12 @@ in one environment built without Microsoft's usage telemetry, made in
 until O, or until another mask or component is selected, and an overlay turned
 off with O stays off. Kept in `src/argentum/maskOverlay.ts`.
 
+**A part added to an inverted mask acts on the mask as shown**, as RAWmakase
+makes it (`crates/rawmakase-model/src/model/masks.rs` @ `5d0dbd4f4`, v0.12.1):
+Argentum stores the new part translated rather than folding the inversion into
+the parts already there, so masks saved before render as they did. Kept in
+`src/argentum/maskPartAsShown.ts`.
+
 RAWmakase is also where the comparison started: it showed that the flatness of
 Argentum's default rendering was the tone, not the decoder. What Argentum does not
 take from it: its own decoder and demosaic, its _Color_ look, its measured
