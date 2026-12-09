@@ -1,0 +1,1 @@
+- A mask's red overlay now hides only while you drag one of its sliders and comes back when you let go; moving a slider no longer turns the overlay off until you press O. O (Show Overlay) stays your own on/off switch (from RAWmakase `3fc76cae1`, `src/app/develop/tools/mask_tool.rs`; `src/argentum/maskOverlay.ts`).
