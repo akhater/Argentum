@@ -1433,6 +1433,7 @@
       "shortcuts": "Ovládání"
     },
     "controls": {
+      "clearShortcut": "Odebrat zkratku",
       "keyboardTitle": "Ovládání pomocí klávesnice",
       "modes": {
         "mouse": "Myš",
@@ -1443,6 +1444,7 @@
       "optimizationDesc": "Vyberte primární vstupní zařízení, které používáte k posouvání a přibližování plátna.",
       "pressKey": "Stiskněte klávesu... (Esc pro zrušení)",
       "resetDefaults": "Obnovit vše na výchozí",
+      "resetShortcut": "Obnovit výchozí",
       "speed": "Rychlost",
       "title": "Ovládání myší",
       "zoom": "Rychlost zoomu",

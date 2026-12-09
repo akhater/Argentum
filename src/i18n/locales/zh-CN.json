@@ -1424,6 +1424,7 @@
       "shortcuts": "控制"
     },
     "controls": {
+      "clearShortcut": "清除快捷键",
       "keyboardTitle": "键盘控制",
       "modes": {
         "mouse": "鼠标",
@@ -1434,6 +1435,7 @@
       "optimizationDesc": "选择您用于平移和缩放画布的主要输入设备。",
       "pressKey": "按下按键...（Esc 取消）",
       "resetDefaults": "全部重置为默认值",
+      "resetShortcut": "恢复默认",
       "speed": "速度",
       "title": "鼠标控制",
       "zoom": "缩放速度倍率",

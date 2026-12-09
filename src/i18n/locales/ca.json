@@ -1433,6 +1433,7 @@
       "shortcuts": "Controls"
     },
     "controls": {
+      "clearShortcut": "Treu la drecera",
       "keyboardTitle": "Controls de teclat",
       "modes": {
         "mouse": "Ratolí",
@@ -1443,6 +1444,7 @@
       "optimizationDesc": "Trieu el dispositiu d'entrada principal que utilitzeu per desplaçar-vos i fer zoom al llenç.",
       "pressKey": "Premeu una tecla... (Esc per cancel·lar)",
       "resetDefaults": "Restablir-ho tot als valors per defecte",
+      "resetShortcut": "Restableix el valor predeterminat",
       "speed": "Velocitat",
       "title": "Controls del ratolí",
       "zoom": "Multiplicador de velocitat del zoom",

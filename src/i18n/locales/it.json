@@ -1461,6 +1461,7 @@
       "shortcuts": "Controlli"
     },
     "controls": {
+      "clearShortcut": "Rimuovi scorciatoia",
       "keyboardTitle": "Controlli da Tastiera",
       "modes": {
         "mouse": "Mouse",
@@ -1471,6 +1472,7 @@
       "optimizationDesc": "Scegli il dispositivo di input principale che utilizzi per la panoramica e lo zoom dell'area di lavoro.",
       "pressKey": "Premi un tasto... (Esc per annullare)",
       "resetDefaults": "Ripristina Tutto ai Valori Predefiniti",
+      "resetShortcut": "Ripristina predefinita",
       "speed": "Velocità",
       "title": "Controlli Mouse",
       "zoom": "Moltiplicatore Velocità Zoom",

@@ -1406,6 +1406,7 @@
       "shortcuts": "Besturing"
     },
     "controls": {
+      "clearShortcut": "Sneltoets wissen",
       "keyboardTitle": "Toetsenbordbesturing",
       "modes": {
         "mouse": "Muis",
@@ -1416,6 +1417,7 @@
       "optimizationDesc": "Kies het primaire invoerapparaat dat u gebruikt om het canvas te pannen en te zoomen.",
       "pressKey": "Druk op een toets... (Esc om te annuleren)",
       "resetDefaults": "Alles herstellen naar standaard",
+      "resetShortcut": "Standaard herstellen",
       "speed": "Snelheid",
       "title": "Muisbesturing",
       "zoom": "Zoomsnelheidsmultiplicator",

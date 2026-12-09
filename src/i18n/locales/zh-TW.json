@@ -1424,6 +1424,7 @@
       "shortcuts": "控制"
     },
     "controls": {
+      "clearShortcut": "清除快捷鍵",
       "keyboardTitle": "鍵盤控制",
       "modes": {
         "mouse": "滑鼠",
@@ -1434,6 +1435,7 @@
       "optimizationDesc": "選擇您用於平移和縮放畫布的主要輸入裝置。",
       "pressKey": "按下按鍵...（Esc 取消）",
       "resetDefaults": "全部重置為預設值",
+      "resetShortcut": "恢復預設",
       "speed": "速度",
       "title": "滑鼠控制",
       "zoom": "縮放速度倍率",

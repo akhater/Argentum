@@ -1424,6 +1424,7 @@
       "shortcuts": "操作設定"
     },
     "controls": {
+      "clearShortcut": "ショートカットを解除",
       "keyboardTitle": "キーボードショートカット",
       "modes": {
         "mouse": "マウス",
@@ -1434,6 +1435,7 @@
       "optimizationDesc": "キャンバスのパンとズームに使用するメインの入力デバイスを選択します。",
       "pressKey": "キーを押してください... (Escでキャンセル)",
       "resetDefaults": "すべてデフォルトに戻す",
+      "resetShortcut": "デフォルトに戻す",
       "speed": "速度",
       "title": "マウス操作設定",
       "zoom": "ズーム速度の倍率",

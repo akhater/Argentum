@@ -1490,6 +1490,7 @@
       "shortcuts": "Sterowanie"
     },
     "controls": {
+      "clearShortcut": "Usuń skrót",
       "keyboardTitle": "Sterowanie klawiaturą",
       "modes": {
         "mouse": "Mysz",
@@ -1500,6 +1501,7 @@
       "optimizationDesc": "Wybierz główne urządzenie wejściowe do przesuwania i przybliżania obszaru roboczego.",
       "pressKey": "Naciśnij klawisz... (Esc by anulować)",
       "resetDefaults": "Przywróć wszystkie domyślne",
+      "resetShortcut": "Przywróć domyślny",
       "speed": "Prędkość",
       "title": "Sterowanie myszą",
       "zoom": "Mnożnik szybkości przybliżania",
