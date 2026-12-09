@@ -1,5 +1,5 @@
 //! FlashRaw's samples in rawler's image: the RawImage rawler's own decode
-//! makes, with the sensor data unpacked by FlashRaw. Ours, on FlashRaw 0.1.1
+//! makes, with the sensor data unpacked by FlashRaw. Ours, on FlashRaw 0.7.0
 //! (github.com/ybouane/flashraw, MIT OR Apache-2.0).
 //!
 //! WHY BOTH
@@ -69,14 +69,10 @@ pub fn decode(bytes: &[u8], source: &RawSource, decoder: &dyn Decoder) -> Option
     guarded(|| {
         let file = FlashRaw::open(bytes).ok()?;
         let mut raw = without_samples(&file, source, decoder)?;
-        let frame = file
-            .decode(DecodeOptions {
-                output: OutputFormat::RawU16,
-                // A cut-short file is rawler's to refuse or repair, as it is today.
-                corruption_policy: CorruptionPolicy::Strict,
-                ..Default::default()
-            })
-            .ok()?;
+        let mut options = DecodeOptions::new(OutputFormat::RawU16);
+        // A cut-short file is rawler's to refuse or repair, as it is today.
+        options.corruption_policy = CorruptionPolicy::Strict;
+        let frame = file.decode(options).ok()?;
         if (frame.width as usize, frame.height as usize) != (raw.width, raw.height) {
             return None;
         }
