@@ -1,0 +1,1 @@
+- Community preset previews draw the presets' colour and luminance range masks, which came out empty there although the editor and exports applied them (`src-tauri/src/lib.rs`, `src-tauri/src/mask_generation.rs`; adapted from RapidRAW `26dbfbaf9`).

@@ -118,8 +118,9 @@ use crate::image_processing::{
     resolve_render_options_from_handle, warp_image_geometry,
 };
 use crate::mask_generation::{
-    MaskDefinition, build_full_warped_image, build_warped_image_for_masks, generate_mask_bitmap,
-    get_cached_or_generate_mask, resolve_warped_image_for_masks,
+    MaskDefinition, WarpedSource, build_full_warped_image, build_warped_image_for_masks,
+    generate_mask_bitmap, generate_mask_bitmap_from, get_cached_or_generate_mask,
+    resolve_warped_image_for_masks,
 };
 use crate::window_customizer::PinchZoomDisablePlugin;
 pub use adjustment_utils::*;
@@ -1301,12 +1302,12 @@ async fn generate_all_community_previews(
                 .unwrap_or(serde_json::Value::Null);
             }
 
-            let (transformed_image, _scaled_crop_offset) =
-                crate::apply_all_transformations(
-                    Cow::Borrowed(base_image),
-                    &scaled_adjustments,
-                    crate::mods::highlight_rule::rule_for(Some(tile_path)),
-                );
+            let rule = crate::mods::highlight_rule::rule_for(Some(tile_path));
+            let (transformed_image, _scaled_crop_offset) = crate::apply_all_transformations(
+                Cow::Borrowed(base_image),
+                &scaled_adjustments,
+                rule,
+            );
             let (img_w, img_h) = transformed_image.dimensions();
 
             let mask_definitions: Vec<MaskDefinition> = scaled_adjustments
@@ -1323,16 +1324,28 @@ async fn generate_all_community_previews(
                 unscaled_crop_offset.1 * base_scale,
             );
 
+            // RapidRAW 26dbfbaf9: src-tauri/src/library/presets.rs (generate_all_community_previews).
+            // Colour and luminance masks need the warped photo; without it they came out empty.
+            let warped_image = build_warped_image_for_masks(
+                base_image,
+                *is_raw,
+                &scaled_adjustments,
+                &mask_definitions,
+                rule,
+            );
             let mask_bitmaps: Vec<Arc<ImageBuffer<Luma<u8>, Vec<u8>>>> = mask_definitions
                 .iter()
                 .filter_map(|def| {
-                    generate_mask_bitmap(
+                    generate_mask_bitmap_from(
                         def,
                         img_w,
                         img_h,
                         *base_scale,
                         actual_scaled_crop_offset,
-                        None,
+                        warped_image.as_deref().map(|image| WarpedSource {
+                            image,
+                            units: *base_scale,
+                        }),
                     )
                 })
                 .map(Arc::new)
