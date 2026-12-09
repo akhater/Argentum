@@ -388,6 +388,26 @@ pub fn full_picture() -> Option<Arc<DynamicImage>> {
         .map(|(_, _, img)| Arc::clone(img))
 }
 
+/// The key a photo's full picture is kept under, for `path` with the edit
+/// `adjustments`: as the editor's preview keeps it (lib.rs).
+pub fn photo_key_of(path: &str, adjustments: &serde_json::Value) -> u64 {
+    photo_key(
+        path,
+        crate::mods::cache_key::preview_transform_hash(path, adjustments),
+    )
+}
+
+/// The kept picture when it is the one of the photo `key` names
+/// ([`photo_key_of`]): a thumbnail of the open photo measures on it (mods/whites.rs).
+pub fn full_picture_of_photo(key: u64) -> Option<Arc<DynamicImage>> {
+    FULL_PICTURE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .filter(|(kept, _, _)| *kept == key)
+        .map(|(_, _, img)| Arc::clone(img))
+}
+
 /// The kept picture when it was kept under `transform_hash`, the hash the
 /// editor's preview renders under: what a measure that must agree between the
 /// preview and the export reads (mods/whites.rs, which also checks its shape).

@@ -254,6 +254,13 @@ fn against_todays_render() {
         let image = crate::image_processing::downscale_f32_image(&photo.full, long, long);
         if matches!(slider, Slider::Whites) {
             whites_across_sizes(&photo, path);
+            if std::env::var("AG_DIAGNOSE").is_ok() {
+                println!("{path}:");
+                for value in [50.0, 100.0] {
+                    whites_diagnose(&ctx, &image, photo.shot, value);
+                }
+                continue;
+            }
         }
         let labs = |rendered: image::Rgb32FImage| -> Vec<[f64; 3]> {
             rendered
@@ -357,13 +364,14 @@ fn against_todays_render() {
     }
 }
 
-/// The Whites +100 shares a thumbnail (its own 720 px picture), the preview (1600 px,
-/// a copy of the full picture the input stage keeps) and an export (the full picture)
-/// of a photo read: the most they move a value apart, in stops.
+/// The Whites +100 shares a thumbnail, the preview (1600 px, a copy of the full picture
+/// the input stage keeps) and an export (the full picture) of a photo read: the most
+/// they move a value apart, in stops. A thumbnail of the open photo measures on the full
+/// picture; one of another photo (720 px) on its own.
 fn whites_across_sizes(photo: &super::render_check::Photo, path: &str) {
-    use std::hash::{Hash, Hasher};
+    let js = json!({ "whites": 100 });
     let all = crate::image_processing::get_all_adjustments_from_json(
-        &json!({ "whites": 100 }),
+        &js,
         true,
         photo.shot,
         Default::default(),
@@ -377,18 +385,100 @@ fn whites_across_sizes(photo: &super::render_check::Photo, path: &str) {
     };
     let small = |long: u32| crate::image_processing::downscale_f32_image(&photo.full, long, long);
     let export = shares(&photo.full, None);
-    let thumbnail = shares(&small(720), None);
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    path.hash(&mut hasher);
-    let hash = hasher.finish();
-    super::input_stage::keep_full_picture(path, hash, || Arc::new(photo.full.clone()));
-    let preview = shares(&small(1600), Some(hash));
+    let elsewhere = shares(&small(720), Some(1));
+    let transform = crate::mods::cache_key::preview_transform_hash(path, &js);
+    super::input_stage::keep_full_picture(path, transform, || Arc::new(photo.full.clone()));
+    let preview = shares(&small(1600), Some(transform));
+    let key = super::input_stage::photo_key_of(path, &js);
+    let open = crate::mods::whites::rendering_photo(key, || shares(&small(720), Some(2)));
     let worst = crate::mods::whites::tests::worst_stops;
     println!(
-        "{path}: Whites +100 against the export: thumbnail within {:.5} EV, preview within {:.5} EV",
-        worst(&thumbnail, &export),
+        "{path}: Whites +100 against the export: preview {:.5} EV, thumbnail of the open photo {:.5} EV, of another {:.5} EV",
         worst(&preview, &export),
+        worst(&open, &export),
+        worst(&elsewhere, &export),
     );
+}
+
+/// Where the pixels Whites newly takes to the top 8-bit step sit, for `AG_DIAGNOSE`:
+/// those a render at `value` has at white and one at Whites 0 does not, split by
+/// whether Camera Raw takes them to 1 too, whether their brightest channel at the
+/// anchor reaches the white, and by `x / W` against Camera Raw's default `d`.
+fn whites_diagnose(
+    ctx: &crate::image_processing::GpuContext,
+    image: &DynamicImage,
+    shot: crate::as_shot::AsShot,
+    value: f64,
+) {
+    let js = json!({ "whites": value });
+    let all = crate::image_processing::get_all_adjustments_from_json(
+        &js,
+        true,
+        shot,
+        Default::default(),
+        None,
+    );
+    let s = (all.global.whites * 0.4).min(1.0);
+    let white = crate::mods::whites::rendering_white(&all.global);
+    let response = crate::mods::whites::response(image, None, &all).expect("a response");
+    let to_anchor = super::local_tone::anchor(&all.global);
+    let top = 1.0 - 0.5 / 255.0;
+    let at_white = |p: &image::Rgb<f32>| p.0.iter().any(|v| *v >= top);
+    let zero = render(ctx, image, shot, &json!({ "whites": 0 }), |_| {}, false);
+    let lifted = render(ctx, image, shot, &js, |_| {}, false);
+    let picture = image.to_rgb32f();
+    let band = |v: f32| -> usize {
+        [0.5f32, 0.7, 0.8, 0.9, 0.95, 1.0]
+            .iter()
+            .position(|b| v < *b)
+            .unwrap_or(6)
+    };
+    let mut new = 0usize;
+    let mut camera_raw_too = 0usize;
+    let mut channel_at_white = 0usize;
+    let mut grid = [[0usize; 7]; 7];
+    let mut saturation = Vec::new();
+    for ((p, z), l) in picture.pixels().zip(zero.pixels()).zip(lifted.pixels()) {
+        if at_white(z) || !at_white(l) {
+            continue;
+        }
+        new += 1;
+        let pro = argentum_engine::colour::mul(
+            argentum_engine::colour::SRGB_TO_PROPHOTO,
+            (to_anchor * glam::Vec3::from_array(p.0)).to_array(),
+        );
+        let hi = pro[0].max(pro[1]).max(pro[2]);
+        let lo = pro[0].min(pro[1]).min(pro[2]).max(1e-6);
+        if response.camera_raw(s, hi) >= 0.999 {
+            camera_raw_too += 1;
+            continue;
+        }
+        let out = response.at([hi; 3], s)[0];
+        if out >= 0.99 * white {
+            channel_at_white += 1;
+        }
+        grid[band(hi / white)][band(response.camera_raw(0.0, hi))] += 1;
+        saturation.push(hi / lo);
+    }
+    let n = f64::from(picture.width() * picture.height());
+    saturation.sort_by(f32::total_cmp);
+    let median = saturation.get(saturation.len() / 2).copied().unwrap_or(0.0);
+    println!(
+        "  Whites {value:+}: newly at white {:.2}% of the picture; Camera Raw takes {:.2}% of the picture to 1 there too; of the rest {:.2}% reach 0.99 W in their brightest channel, median brightest/darkest channel {median:.2}",
+        100.0 * new as f64 / n,
+        100.0 * camera_raw_too as f64 / n,
+        100.0 * channel_at_white as f64 / n,
+    );
+    println!(
+        "  x/W (rows) against Camera Raw's default d (columns), % of the picture; bands <0.5 <0.7 <0.8 <0.9 <0.95 <1 >=1"
+    );
+    for (i, row) in grid.iter().enumerate() {
+        let cells: Vec<String> = row
+            .iter()
+            .map(|c| format!("{:.2}", 100.0 * *c as f64 / n))
+            .collect();
+        println!("    x/W band {i}: {}", cells.join(" "));
+    }
 }
 
 /// The share of `image`'s pixels Camera Raw takes to white with the edit `js`: those

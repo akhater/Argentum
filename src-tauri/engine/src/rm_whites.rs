@@ -10,22 +10,17 @@
 //! Raw's white curve per sensor white, maximum and Whites. Camera Raw's Whites lifts its
 //! default output `d(x)` (Whites 0) to `r_s(x)`, at most to its white, 1. The app keeps
 //! its own default look, which reaches white at its own level `W` (where its tone curve
-//! reaches the top), so a value takes the same share of the room left to its white as
-//! Camera Raw's takes:
-//!
-//! ```text
-//! out(x) = x + (W − x) · (r_s(x) − d(x)) / (1 − d(x))
-//! ```
-//!
-//! What Camera Raw takes to white comes to `W`, and nothing passes it; below Camera Raw's
-//! shoulder, where `d(x)` follows `x` and `W` is 1, the effect is Camera Raw's. `r_s`
-//! and `d` are read at Camera Raw's scene value, the app's raised by the exposure offset
-//! the app's rendering carries after this stage. Whites 0 leaves every value. It is
-//! applied DNG RGBTone fashion, as Camera Raw's white curve is: the brightest and darkest
-//! channel are curved and the middle one keeps its place between them, so hues keep. On
-//! Camera Raw's three white ramps the effect of +50 and +100 below the shoulder lands
-//! within 0.01 EV of Camera Raw's (`scene_tone_measure` in the app holds the
-//! measurement).
+//! reaches the top). Below Camera Raw's shoulder a value takes Camera Raw's lift in
+//! stops, `x · r_s / d`; near its white it takes the share of the room left to `W` that
+//! Camera Raw's Whites takes of its own, `(r_s − d) / (1 − d)`, so what Camera Raw takes
+//! to white comes to `W` and nothing passes it. One blend between the two, as `d` goes
+//! from [`SHOULDER`] to [`NEAR_WHITE`] ([`Whites::new`]). `r_s` and `d` are read at
+//! Camera Raw's scene value, the app's raised by the exposure offset the app's
+//! rendering carries after this stage. Whites 0 leaves every value. It is applied DNG
+//! RGBTone fashion, as Camera Raw's white curve is: the brightest and darkest channel are
+//! curved and the middle one keeps its place between them, so hues keep. On Camera Raw's
+//! three white ramps the effect of +50 and +100 lands within 0.02 EV of Camera Raw's
+//! (`scene_tone_measure` in the app holds the measurement).
 //!
 //! [`Whites::new`] lays the share out per photo for the nine slider positions from 0 to
 //! 1, over log2 values [`layout::FIRST`] to [`layout::LAST`] in sixteenth stops, after
@@ -47,8 +42,9 @@
 //!
 //! WHAT CHANGED
 //!
-//! - Only positive Whites, as a share of the room to the app's own white: Camera Raw's
-//!   default white curve, negative Whites and the white point are not rendered.
+//! - Only positive Whites, as Camera Raw's lift below its shoulder and its share of the
+//!   room to the app's own white near it: Camera Raw's default white curve, negative
+//!   Whites and the white point are not rendered.
 //! - A profile with Camera Raw's default black point (its toe is not divided out), a RAW
 //!   (not their rendered-file rule), no print curve, SDR.
 //! - The measures are taken on the app's 512 px copy at its local tone anchor, in linear
@@ -526,6 +522,13 @@ fn whites_levels(lum: &[f32], flat: &[f32], width: usize, height: usize) -> (f32
 /// An empty copy's 1st percentile: as dark as the levels go.
 const FALLBACK_P01: f32 = 0.;
 
+/// Camera Raw's default output at which its highlights start to roll off toward white:
+/// below it Whites follows Camera Raw's lift in stops.
+pub const SHOULDER: f32 = 0.5;
+/// Camera Raw's default output from which Whites takes Camera Raw's share of the room
+/// to white.
+pub const NEAR_WHITE: f32 = 0.9;
+
 /// A photo's positive Whites: Camera Raw's curves for it, and the share of each value's
 /// headroom its Whites takes, per slider row and sample, as the shader reads them.
 #[derive(Debug, Clone, PartialEq)]
@@ -543,15 +546,19 @@ impl Whites {
     /// stage) and whose rendering reaches white at `white`. The measures follow
     /// Exposure, as Camera Raw's do.
     ///
-    /// Camera Raw's Whites `s` lifts its default output `d(x)` by `r_s(x) − d(x)`, a
-    /// share `(r_s − d) / (1 − d)` of the room left to its white; a value here takes the
-    /// same share of the room left to `white`:
+    /// Camera Raw's Whites `s` lifts its default output `d(x)` to `r_s(x)`. Below its
+    /// shoulder a value here takes the same lift in stops, `x · r_s / d`; near Camera
+    /// Raw's white it takes the same share of the room left to `white` that Camera
+    /// Raw's takes of its own, `(r_s − d) / (1 − d)`, so what Camera Raw takes to white
+    /// comes to `white` and nothing passes it. Written as a share of the room either
+    /// way, and blended between the two as `d` goes from [`SHOULDER`] to
+    /// [`NEAR_WHITE`]:
     ///
     /// ```text
-    /// out(x) = x + (white − x) · (r_s(x) − d(x)) / (1 − d(x))
+    /// ratio(x)    = x · (r_s/d − 1) / (white − x)      (at most 1)
+    /// headroom(x) = (r_s − d) / (1 − d)
+    /// out(x)      = x + (white − x) · mix(ratio, headroom, smoothstep(SHOULDER, NEAR_WHITE, d))
     /// ```
-    ///
-    /// so what Camera Raw takes to white comes to `white`, and nothing passes it.
     pub fn new(measures: Measures, exposure: f32, offset: f32, white: f32) -> Self {
         let e = exposure + offset;
         let curves = Curves::new([
@@ -562,7 +569,8 @@ impl Whites {
         ]);
         let mut data = vec![1.0, white, 0.0, 0.0];
         for row in 0..layout::ROWS {
-            let mut last = 0f32;
+            // The previous sample's value and share.
+            let (mut x0, mut s0) = (0f32, 0f32);
             for k in 0..layout::SAMPLES {
                 let x = (layout::FIRST + k as f32 * layout::STEP).exp2();
                 // Whites 0, and the first sample of every row, leave the value: below it
@@ -575,20 +583,31 @@ impl Whites {
                     let lifted = curves.white_at(row, at);
                     // Where Camera Raw is at white already its room is gone: the
                     // share's limit there is all of it.
-                    let share = if d < 1.0 {
+                    let headroom = if d < 1.0 {
                         ((lifted - d) / (1.0 - d)).clamp(0.0, 1.0)
                     } else {
                         1.0
                     };
+                    let ratio = if x < white && d > 0.0 {
+                        (x * (lifted / d - 1.0) / (white - x)).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    };
+                    let t = ((d - SHOULDER) / (NEAR_WHITE - SHOULDER)).clamp(0.0, 1.0);
+                    let near = t * t * (3.0 - 2.0 * t);
+                    let share = ratio + (headroom - ratio) * near;
                     // Camera Raw's curve never turns down; the share of a room that
-                    // narrows can, so hold `out` rising from sample to sample.
-                    if x < white {
-                        share.max(((last - x) / (white - x)).clamp(0.0, 1.0))
+                    // narrows can. Between two samples `out` rises slowest at the first
+                    // when the share falls, so holding its slope there at 0 or more holds
+                    // `out` rising all the way.
+                    if x0 < white {
+                        let slope = std::f32::consts::LN_2 * layout::STEP * x0;
+                        share.max(s0 - slope * (1.0 - s0) / (white - x0))
                     } else {
                         share
                     }
                 };
-                last = x + (white - x).max(0.0) * share;
+                (x0, s0) = (x, share);
                 data.push(share);
             }
         }
@@ -727,8 +746,7 @@ mod tests {
     }
 
     /// More Whites is brighter a stop and a half below the level it stretches toward,
-    /// the curve never turns down (but for a few millionths between samples), and
-    /// nothing passes the app's white.
+    /// the curve never turns down, and nothing passes the app's white.
     #[test]
     fn whites_lift_more_with_the_slider_never_fold_and_stop_at_white() {
         for (m, offset) in [
@@ -761,9 +779,9 @@ mod tests {
                             last = o;
                         }
                     }
-                    // Between samples it may give back a few millionths.
+                    // Float rounding only.
                     assert!(
-                        worst <= 1e-5 * white,
+                        worst <= 1e-6 * white,
                         "{m:?} {exposure} {offset} {white}: {worst}"
                     );
                 }

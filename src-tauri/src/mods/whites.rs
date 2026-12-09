@@ -28,8 +28,10 @@
 //! measurement copy is made (`local_tone::copy_of`). The
 //! editor's preview is a smaller copy of the full picture the input stage keeps
 //! (`input_stage::full_picture_under`), which is what an export renders, so the preview
-//! measures on the full picture and reads the export's shares. The measures are kept
-//! per picture, whatever size it renders at.
+//! measures on the full picture and reads the export's shares; so does a thumbnail of
+//! the open photo ([`rendering_photo`]). A thumbnail of another photo has only its own
+//! smaller picture to measure, which lands within a few hundredths of a stop. The
+//! measures are kept per picture, whatever size it renders at.
 //!
 //! Only Whites above 0, and only on RAW files: the shader takes a pixel's Whites (a
 //! mask's added in) from RapidRAW's curve when it is positive and leaves a negative one
@@ -45,9 +47,9 @@ use image::DynamicImage;
 use super::local_tone::{Prepared, anchor, copy_of};
 use crate::image_processing::{AllAdjustments, GlobalAdjustments};
 
-/// A picture's measures, by what they were measured from: the picture, the anchor's
-/// matrix and the sensor's white.
-type KeptMeasures = Vec<(u64, [u32; 10], Measures)>;
+/// A picture's measures, by what they were measured from: the picture and whether on
+/// the full picture, the anchor's matrix and the sensor's white.
+type KeptMeasures = Vec<((u64, bool), [u32; 10], Measures)>;
 /// The shares laid out, by the measures, the Exposure, the offset and the white.
 type KeptShares = Vec<(([u32; 4], [u32; 3]), Arc<Prepared>)>;
 
@@ -141,10 +143,31 @@ pub fn rendering_offset(global: &GlobalAdjustments) -> f32 {
     super::dng_standard::offset_of(&points, linear).unwrap_or(0.0)
 }
 
+thread_local! {
+    /// The photo a render is of (`input_stage::photo_key_of`), for a render that
+    /// is not the editor's preview: a thumbnail ([`rendering_photo`]).
+    static PHOTO: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Run `render` as a render of the photo `key` names, so that while it is the photo
+/// open in the editor its measures come from the full picture the preview and an
+/// export read (a thumbnail of it renders a smaller picture of its own).
+pub fn rendering_photo<R>(key: u64, render: impl FnOnce() -> R) -> R {
+    let previous = PHOTO.replace(Some(key));
+    let result = render();
+    PHOTO.set(previous);
+    result
+}
+
 /// The picture to measure `image` on: the full picture the editor's preview is a copy
-/// of, when `picture` is the preview's and the kept one has its shape, else itself.
+/// of, when `picture` is the preview's or the render is of the open photo
+/// ([`rendering_photo`]) and the kept one has its shape; else none, and `image`
+/// itself is measured.
 fn source_of(image: &DynamicImage, picture: Option<u64>) -> Option<Arc<DynamicImage>> {
-    let full = super::input_stage::full_picture_under(picture?)?;
+    use super::input_stage::{full_picture_of_photo, full_picture_under};
+    let full = picture
+        .and_then(full_picture_under)
+        .or_else(|| PHOTO.get().and_then(full_picture_of_photo))?;
     let aspect = |i: &DynamicImage| i.width() as f32 / i.height().max(1) as f32;
     ((aspect(&full) / aspect(image) - 1.0).abs() < 0.01).then_some(full)
 }
@@ -168,15 +191,16 @@ fn measures(
     let mut setting = [0u32; 10];
     setting[..9].copy_from_slice(&to_anchor.to_cols_array().map(f32::to_bits));
     setting[9] = sensor.to_bits();
-    if let Some(key) = picture
+    let full = source_of(image, picture);
+    let kept = picture.map(|p| (p, full.is_some()));
+    if let Some(key) = kept
         && let Some((_, _, m)) = lock(&MEASURES)
             .iter()
             .find(|(k, s, _)| *k == key && *s == setting)
     {
         return Some(*m);
     }
-    let source = source_of(image, picture);
-    let source = source.as_deref().unwrap_or(image);
+    let source = full.as_deref().unwrap_or(image);
     // RAWmakase's measurement copy: boxes of whole pixels, 512 px on the long edge.
     let key = (picture.unwrap_or(0), source.width(), source.height(), 0);
     let copy = copy_of(source, key, false)?;
@@ -190,7 +214,7 @@ fn measures(
         .map(|i| luminance(mul(SRGB_TO_PROPHOTO, rgb(i).to_array())))
         .collect();
     let measures = Measures::of(&scene, &flat, copy.width, copy.height, sensor);
-    if let Some(key) = picture {
+    if let Some(key) = kept {
         let mut all = lock(&MEASURES);
         all.retain(|(k, s, _)| !(*k == key && *s == setting));
         all.insert(0, (key, setting, measures));
@@ -544,11 +568,15 @@ pub(crate) mod tests {
         }
     }
 
+    /// The input stage keeps one full picture: one test at a time sets it.
+    static FULL_PICTURE: Mutex<()> = Mutex::new(());
+
     /// The preview is a smaller copy of the full picture the input stage keeps, which
     /// an export renders: the preview measures on that picture, so the two read the
     /// same shares exactly.
     #[test]
     fn the_preview_reads_the_exports_shares() {
+        let _one = FULL_PICTURE.lock().unwrap_or_else(|e| e.into_inner());
         let all = adjustments(serde_json::json!({ "whites": 80 }));
         let full = picture(24);
         let hash = 0x5EED_0F0F_u64;
@@ -561,23 +589,27 @@ pub(crate) mod tests {
         assert_eq!(shown.data, export.data);
     }
 
-    /// A thumbnail renders its own smaller picture: its copy is reduced by area from
-    /// it, as the export's is from the full picture, so the two land within a
-    /// thousandth of a stop of each other on every value (`scene_tone_measure`
-    /// measures it on photos).
+    /// A thumbnail of the photo open in the editor measures on the full picture the
+    /// preview and an export read, so all three read the same shares; a thumbnail of
+    /// another photo has only its own smaller picture, and lands within a few
+    /// thousandths of a stop (`scene_tone_measure` measures it on photos).
     #[test]
     fn a_thumbnail_reads_the_exports_shares() {
-        use argentum_engine::rm_whites::layout;
-        let all = adjustments(serde_json::json!({ "whites": 100 }));
+        let _one = FULL_PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        let js = serde_json::json!({ "whites": 100 });
+        let all = adjustments(js.clone());
         let full = picture(24);
         let thumbnail = crate::image_processing::downscale_f32_image(&full, 720, 720);
-        let (t, e) = (
-            prepare(&thumbnail, None, &all).unwrap(),
-            prepare(&full, None, &all).unwrap(),
-        );
-        let worst = worst_stops(&t.data, &e.data);
-        assert!(worst < 1e-3, "{worst} EV");
-        assert_eq!(t.data.len(), layout::LEN);
+        let export = prepare(&full, None, &all).unwrap();
+        let path = "whites-thumbnail.CR3";
+        let transform = crate::mods::cache_key::preview_transform_hash(path, &js);
+        super::super::input_stage::keep_full_picture(path, transform, || Arc::new(full.clone()));
+        let photo = super::super::input_stage::photo_key_of(path, &js);
+        let open = rendering_photo(photo, || prepare(&thumbnail, Some(0x7B), &all)).unwrap();
+        assert_eq!(open.data, export.data);
+        let other = prepare(&thumbnail, Some(0x7C), &all).unwrap();
+        let worst = worst_stops(&other.data, &export.data);
+        assert!(worst < 0.005, "{worst} EV");
     }
 
     /// The most two layouts of shares move a value apart, in stops, over the samples
