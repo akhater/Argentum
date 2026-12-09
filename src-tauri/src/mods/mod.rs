@@ -151,6 +151,8 @@ pub mod lr_legacy;
 pub mod lut_cache;
 pub mod lut_provider;
 pub mod makernote_lens;
+#[cfg(test)]
+mod manual_ca;
 pub mod mask_cache;
 pub mod mask_falloff;
 pub mod mask_feather;

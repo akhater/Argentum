@@ -66,7 +66,7 @@ struct GlobalAdjustments {
     chromatic_aberration_blue_yellow: f32,
     show_clipping: u32,
     is_raw_image: u32,
-    _pad_ca1: f32,
+    ag_fringe_by_fraction: u32,
 
     has_lut: u32,
     lut_intensity: f32,
@@ -1185,32 +1185,47 @@ fn apply_dehaze(
     }
 }
 
-fn apply_ca_correction(coords: vec2<u32>, ca_rc: f32, ca_by: f32) -> vec3<f32> {
+// RapidRAW 68504f7f8: src-tauri/src/shaders/shader.wgsl (`ca_load_linear`,
+// `sample_ca_bilinear`, `apply_ca_correction`): red and blue are sampled
+// bilinearly at the shifted position instead of at the rounded whole pixel, so
+// a shift under half a pixel takes effect and larger ones no longer step. Taps
+// are linearised before mixing, as upstream does. Edits made before the fringe
+// rule (mods/highlight_rule.rs) read the rounded position, where every weight is
+// 0: the same pixels as before, through the same reads (WARP: one exit, no
+// branch around the reads, and a guarded division instead of the early return
+// at the centre pixel).
+fn ca_load_linear(coords: vec2<i32>, max_coords: vec2<i32>, is_raw: u32) -> vec3<f32> {
+    let c = textureLoad(input_texture, vec2<u32>(clamp(coords, vec2<i32>(0), max_coords)), 0).rgb;
+    return select(srgb_to_linear(c), c, is_raw != 0u);
+}
+
+fn sample_ca_bilinear(position: vec2<f32>, max_coords: vec2<i32>, is_raw: u32) -> vec3<f32> {
+    let p = clamp(position, vec2<f32>(0.0), vec2<f32>(max_coords));
+    let lo = vec2<i32>(floor(p));
+    let hi = min(lo + vec2<i32>(1), max_coords);
+    let weight = p - vec2<f32>(lo);
+    let top = mix(ca_load_linear(lo, max_coords, is_raw),
+                  ca_load_linear(vec2<i32>(hi.x, lo.y), max_coords, is_raw), weight.x);
+    let bottom = mix(ca_load_linear(vec2<i32>(lo.x, hi.y), max_coords, is_raw),
+                     ca_load_linear(hi, max_coords, is_raw), weight.x);
+    return mix(top, bottom, weight.y);
+}
+
+fn apply_ca_correction(coords: vec2<u32>, ca_rc: f32, ca_by: f32, is_raw: u32, by_fraction: bool) -> vec3<f32> {
     let dims = vec2<f32>(textureDimensions(input_texture));
     let center = dims / 2.0;
     let current_pos = vec2<f32>(coords);
-
     let to_center = current_pos - center;
     let dist = length(to_center);
-
-    if (dist == 0.0) {
-        return textureLoad(input_texture, coords, 0).rgb;
-    }
-
-    let dir = to_center / dist;
-
-    let red_shift = dir * dist * ca_rc;
-    let blue_shift = dir * dist * ca_by;
-
-    let red_coords = vec2<i32>(round(current_pos - red_shift));
-    let blue_coords = vec2<i32>(round(current_pos - blue_shift));
-    let green_coords = vec2<i32>(current_pos);
-
+    // At the centre `to_center` is 0, so the shifts are 0 and the pixel itself is read.
+    let dir = to_center / max(dist, 1.0e-20);
     let max_coords = vec2<i32>(dims - 1.0);
 
-    let r = textureLoad(input_texture, vec2<u32>(clamp(red_coords, vec2<i32>(0), max_coords)), 0).r;
-    let g = textureLoad(input_texture, vec2<u32>(clamp(green_coords, vec2<i32>(0), max_coords)), 0).g;
-    let b = textureLoad(input_texture, vec2<u32>(clamp(blue_coords, vec2<i32>(0), max_coords)), 0).b;
+    let red_at = current_pos - dir * dist * ca_rc;
+    let blue_at = current_pos - dir * dist * ca_by;
+    let r = sample_ca_bilinear(select(round(red_at), red_at, by_fraction), max_coords, is_raw).r;
+    let g = ca_load_linear(vec2<i32>(coords), max_coords, is_raw).g;
+    let b = sample_ca_bilinear(select(round(blue_at), blue_at, by_fraction), max_coords, is_raw).b;
 
     return vec3<f32>(r, g, b);
 }
@@ -1514,10 +1529,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
     let ca_rc = adjustments.global.chromatic_aberration_red_cyan;
     let ca_by = adjustments.global.chromatic_aberration_blue_yellow;
-    var color_from_texture = textureLoad(input_texture, absolute_coord, 0).rgb;
-    if (abs(ca_rc) > 0.000001 || abs(ca_by) > 0.000001) {
-        color_from_texture = apply_ca_correction(absolute_coord, ca_rc, ca_by);
-    }
+    let color_from_texture = textureLoad(input_texture, absolute_coord, 0).rgb;
     let original_alpha = textureLoad(input_texture, absolute_coord, 0).a;
 
     var initial_linear_rgb: vec3<f32>;
@@ -1526,6 +1538,17 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         initial_linear_rgb = srgb_to_linear(color_from_texture);
     } else {
         initial_linear_rgb = color_from_texture;
+    }
+    // RapidRAW 68504f7f8: src-tauri/src/shaders/shader.wgsl - any non-zero
+    // slider applies (the 1e-6 dead zone is gone).
+    if (ca_rc != 0.0 || ca_by != 0.0) {
+        initial_linear_rgb = apply_ca_correction(
+            absolute_coord,
+            ca_rc,
+            ca_by,
+            is_raw,
+            adjustments.global.ag_fringe_by_fraction != 0u,
+        );
     }
 
     var t_exposure = adjustments.global.exposure;

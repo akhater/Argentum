@@ -1567,7 +1567,9 @@ pub struct GlobalAdjustments {
     pub chromatic_aberration_blue_yellow: f32,
     pub show_clipping: u32,
     pub is_raw_image: u32,
-    _pad_ca1: f32,
+    /// Argentum: 1 when the photo's rule shifts the sliders above by fractions of a
+    /// pixel (RapidRAW 68504f7f8, mods/manual_ca.rs), 0 for whole pixels.
+    pub ag_fringe_by_fraction: u32,
 
     pub has_lut: u32,
     pub lut_intensity: f32,
@@ -2506,7 +2508,7 @@ fn get_global_adjustments_from_json(
             / SCALES.chromatic_aberration,
         show_clipping: crate::mods::clipping::mode(js_adjustments), // Argentum: off / any / per channel
         is_raw_image: if is_raw { 1 } else { 0 },
-        _pad_ca1: 0.0,
+        ag_fringe_by_fraction: 0, // set by the photo's rule in get_all_adjustments_from_json
 
         has_lut,
         lut_intensity,
@@ -2803,12 +2805,15 @@ pub fn get_all_adjustments_from_json(
         global.ag_grade.mark_mask(i, &mask_def.adjustments); // Argentum: Lightroom's grading
         mask_count += 1;
     }
+    let rule = crate::mods::highlight_rule::rule_for(photo);
     // Argentum: Shadows and Highlights by RAWmakase's rule for edits made since it.
     global.ag_local_tone = crate::mods::local_tone::Params::of(
-        crate::mods::highlight_rule::rule_for(photo),
+        rule,
         &global,
         &mask_adjustments[..mask_count as usize],
     );
+    // Argentum: sub-pixel fringe shifts for edits made since the fringe rule.
+    global.ag_fringe_by_fraction = u32::from(rule.shifts_fringe_by_fractions());
     // Argentum: positive Whites and Blacks through the white curve by the rule follow
     // the sensor's white (mods/whites.rs).
     if global.ag_local_tone.whites != 0 || global.ag_local_tone.blacks == 2 {
