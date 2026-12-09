@@ -339,16 +339,27 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
   }, []);
 
   useEffect(() => {
-    const handleClickOutside = (event: any) => {
+    // RapidRAW af8431bde: src/context/ContextMenuContext.tsx. A scroll inside the menu (a long
+    // tag scrolling its input) no longer closes it; only clicks and scrolls outside do.
+    const isInsideMenu = (target: EventTarget | null) => {
+      if (!(target instanceof Node)) return false;
       const menuElements = document.querySelectorAll('[role="menu"]');
-      let isClickInside = false;
-      menuElements.forEach((menuEl) => {
-        if (menuEl.contains(event.target)) {
-          isClickInside = true;
+      for (const menuEl of menuElements) {
+        if (menuEl.contains(target)) {
+          return true;
         }
-      });
+      }
+      return false;
+    };
 
-      if (!isClickInside) {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (!isInsideMenu(event.target)) {
+        hideContextMenu();
+      }
+    };
+
+    const handleScroll = (event: Event) => {
+      if (!isInsideMenu(event.target)) {
         hideContextMenu();
       }
     };
@@ -364,13 +375,13 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
 
     if (menuState.isVisible) {
       document.addEventListener('mousedown', handleClickOutside);
-      window.addEventListener('scroll', hideContextMenu, true);
+      window.addEventListener('scroll', handleScroll, true);
       document.addEventListener('keydown', handleKeyDown);
     }
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('scroll', hideContextMenu, true);
+      window.removeEventListener('scroll', handleScroll, true);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [menuState.isVisible, hideContextMenu]);
