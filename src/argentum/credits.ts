@@ -160,7 +160,8 @@ export const CREDITS: CreditGroup[] = [
           'film names are. The camera’s own lens correction is read as ' +
           'RAWmakase reads it: the distortion, colour fringing and vignetting tables each make ' +
           'stores in its RAW files, which of them Lightroom applies, the optical centre they turn ' +
-          'about and how Lightroom frames the corrected photo. Which Lensfun lens a photo was ' +
+          'about and how Lightroom frames the corrected photo, Sony’s tables standing in for a lens ' +
+          'profile framed as that profile in new edits. Which Lensfun lens a photo was ' +
           'taken with is decided by RAWmakase’s matcher: its words, mount, focal length and ' +
           'frame, crop and aspect-ratio modes included, and the correction is checked against ' +
           'Lensfun’s own output on RAWmakase’s reference cases. Some RAW files are read as ' +
@@ -178,6 +179,7 @@ export const CREDITS: CreditGroup[] = [
           'that follows the photo’s darkest level. ' +
           'Positive Whites in new edits follows RAWmakase’s measurement of Camera Raw: a stretch ' +
           'toward the photo’s brightest level. ' +
+          'A part added to an inverted mask acts on the mask as shown, as RAWmakase makes it. ' +
           'The presets that come with Argentum (Color, Creative, B&W, ' +
           'Curve, Grain and Vignetting, 28 Lightroom XMP files) are RAWmakase’s, shipped ' +
           'unchanged. Lightroom 3 and 4 presets import as RAWmakase converts them, the way ' +
@@ -187,7 +189,7 @@ export const CREDITS: CreditGroup[] = [
           'refuses a GPU device, the next backend is tried in RAWmakase’s order. A crash is recorded ' +
           'as RAWmakase records it, in a crash log kept for a bug report, named in a message on ' +
           'Windows. ONNX Runtime’s telemetry is switched off as RAWmakase switches it off. A mask’s red ' +
-          'overlay hides once its sliders move and O brings it back, as RAWmakase does it. RAWmakase is ' +
+          'overlay hides while a slider is dragged, and O alone turns it off, as RAWmakase does it. RAWmakase is ' +
           'also where the ' +
           'comparison started. MIT.',
       },

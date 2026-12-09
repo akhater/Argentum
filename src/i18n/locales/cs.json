@@ -233,8 +233,7 @@
       "addTagTooltip": "Přidat značku",
       "noTags": "Nebyly přidány žádné značky",
       "placeholder": "Přidat značku...",
-      "removeTooltip": "Odebrat značku \"{{tag}}\"",
-      "shortcutsHeading": "ZKRATKY"
+      "removeTooltip": "Odebrat značku \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_one": "Automaticky upravit",
@@ -276,15 +275,12 @@
       "couldNotShowExplorer": "Nelze zobrazit soubor v průzkumníku: {{err}}",
       "couldNotShowFolder": "Nelze zobrazit složku: {{err}}",
       "failedApplyAuto": "Nepodařilo se použít automatické úpravy: {{err}}",
-      "failedChangeIcon": "Ikonu se nepodařilo změnit: {{err}}",
       "failedCopy": "Kopírování souborů se nezdařilo: {{err}}",
       "failedCreateVirtualCopy": "Nepodařilo se vytvořit virtuální kopii: {{err}}",
       "failedDelete": "Smazání se nezdařilo: {{err}}",
       "failedDeleteFolder": "Nepodařilo se smazat složku: {{err}}",
       "failedDuplicate": "Nepodařilo se duplikovat soubor: {{err}}",
-      "failedMove": "Nepodařilo se přesunout soubory: {{err}}",
-      "failedMoveError": "Přesun se nezdařil: {{err}}",
-      "failedMoveInvalid": "Přesun se nezdařil: Cílová skupina nebyla nalezena nebo je neplatná."
+      "failedMove": "Nepodařilo se přesunout soubory: {{err}}"
     },
     "folderIcons": {
       "automotive": "Automobily",
@@ -1158,8 +1154,7 @@
       "addTagTooltip": "Přidat značku",
       "noTags": "Nebyly přidány žádné značky",
       "placeholder": "Přidat značku...",
-      "removeTooltip": "Odebrat značku \"{{tag}}\"",
-      "shortcutsHeading": "ZKRATKY"
+      "removeTooltip": "Odebrat značku \"{{tag}}\""
     }
   },
   "modals": {

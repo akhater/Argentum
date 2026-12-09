@@ -93,11 +93,11 @@ import {
   useSelectionMasks,
 } from '../../../argentum/selection/selection';
 import { agText } from '../../../argentum/locales';
-import { useMaskOverlay } from '../../../argentum/maskOverlay';
 import { withMaskAdjustments, type MaskAdjustmentsUpdate } from '../../../argentum/maskAdjustments';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR } from '../../ui/AppProperties';
 import { createSubMask } from '../../../utils/maskUtils';
+import { withPartAdded } from '../../../argentum/maskPartAsShown';
 import { usePresets } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
@@ -524,15 +524,8 @@ export default function MasksPanel() {
     setAdjustments((prev: Adjustments) => ({
       ...prev,
       masks: prev.masks?.map((c: MaskContainer) => {
-        if (c.id === containerId) {
-          const newSubMasks = [...c.subMasks];
-          if (insertIndex >= 0) {
-            newSubMasks.splice(insertIndex, 0, subMask);
-          } else {
-            newSubMasks.push(subMask);
-          }
-          return { ...c, subMasks: newSubMasks };
-        }
+        // Argentum: on an inverted mask the part acts on the mask as shown (maskPartAsShown).
+        if (c.id === containerId) return { ...c, subMasks: withPartAdded(c, subMask, insertIndex) };
         return c;
       }),
     }));
@@ -1425,8 +1418,6 @@ function ContainerRow({
         icon: RotateCcw,
         onClick: () => {
           updateContainer(container.id, { adjustments: JSON.parse(JSON.stringify(INITIAL_MASK_ADJUSTMENTS)) });
-          // Argentum: resetting the selected mask's sliders hides its overlay too (argentum/maskOverlay.ts).
-          if (container.id === useEditorStore.getState().activeMaskContainerId) useMaskOverlay.getState().adjusted();
         },
       },
       {
@@ -1937,8 +1928,6 @@ function SettingsPanel({
   const handleMaskPropertyChange = (key: string, value: any) => {
     if (!isActive) return;
     updateContainer(container.id, { [key]: value });
-    // Argentum: the mask's Opacity is its amount, so moving it hides the overlay (argentum/maskOverlay.ts).
-    if (key === 'opacity') useMaskOverlay.getState().adjusted();
   };
 
   const handleSubMaskParametersChange = (changes: Record<string, number>) => {
@@ -1976,8 +1965,6 @@ function SettingsPanel({
   const setMaskContainerAdjustments = (updater: any) => {
     if (!isActive) return;
     updateMaskAdjustments(updater);
-    // Argentum: as in Lightroom, adjusting a mask hides its red overlay (argentum/maskOverlay.ts).
-    useMaskOverlay.getState().adjusted();
   };
 
   const handleToggleSection = (section: string) => {

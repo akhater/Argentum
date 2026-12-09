@@ -420,6 +420,8 @@ pub struct WorkspaceState {
 pub const DEFAULT_LEFT_PANEL_WIDTH_PX: u32 = 268;
 /// Starting width of the right panel, the same way as `DEFAULT_LEFT_PANEL_WIDTH_PX`.
 pub const DEFAULT_RIGHT_PANEL_WIDTH_PX: u32 = 330;
+/// Long side of the editor preview when the setting holds none.
+pub const DEFAULT_EDITOR_PREVIEW_PX: u32 = 1920;
 
 impl Default for WorkspaceState {
     fn default() -> Self {
@@ -454,20 +456,6 @@ pub fn migrate_panel_widths(settings: &mut AppSettings) -> bool {
 
 pub fn default_linear_raw_mode() -> String {
     "auto".to_string()
-}
-
-pub fn default_tagging_shortcuts_option() -> Option<Vec<String>> {
-    Some(vec![
-        "portrait".to_string(),
-        "landscape".to_string(),
-        "architecture".to_string(),
-        "travel".to_string(),
-        "street".to_string(),
-        "family".to_string(),
-        "nature".to_string(),
-        "food".to_string(),
-        "event".to_string(),
-    ])
 }
 
 pub fn default_open_tree_sections() -> Vec<String> {
@@ -507,8 +495,6 @@ pub struct AppSettings {
     pub ai_connector_address: Option<String>,
     pub last_folder_state: Option<LastFolderState>,
     pub ui_visibility: Option<Value>,
-    #[serde(default = "default_tagging_shortcuts_option")]
-    pub tagging_shortcuts: Option<Vec<String>>,
     pub thumbnail_size: Option<String>,
     pub thumbnail_aspect_ratio: Option<String>,
     pub ai_provider: Option<String>,
@@ -627,7 +613,7 @@ impl Default for AppSettings {
             pinned_folders: Vec::new(),
             small_thumbnail_resolution: Some(480),
             medium_thumbnail_resolution: Some(1280),
-            editor_preview_resolution: Some(1920),
+            editor_preview_resolution: Some(DEFAULT_EDITOR_PREVIEW_PX),
             enable_zoom_hifi: Some(true),
             use_full_dpi_rendering: Some(false),
             enable_live_previews: Some(true),
@@ -640,7 +626,6 @@ impl Default for AppSettings {
             ai_connector_address: None,
             last_folder_state: None,
             ui_visibility: None,
-            tagging_shortcuts: default_tagging_shortcuts_option(),
             thumbnail_size: Some("medium".to_string()),
             thumbnail_aspect_ratio: Some("contain".to_string()),
             ai_provider: Some("cpu".to_string()),
@@ -871,6 +856,11 @@ mod cloud_provider_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_editor_preview_is_1920_px_by_default() {
+        assert_eq!(AppSettings::default().editor_preview_resolution, Some(1920));
+    }
 
     /// A settings file with one export preset, as the panel writes it, with `extra` keys inside it.
     fn settings_text_with_preset(extra: &str) -> String {

@@ -44,6 +44,7 @@ pub fn effect_map_key(
         hash_geometry(adjustments, &mut hasher);
         // Argentum: the lens geometry the photo's edit renders with (mods/lens_radial.rs).
         rule.exact_lens_geometry().hash(&mut hasher);
+        rule.frames_stand_ins_as_profiles().hash(&mut hasher);
     }
 
     hasher.finish()

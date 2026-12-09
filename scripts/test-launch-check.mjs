@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { READY, logDir, verdict } from './launch-check.mjs';
+import { READY, executable, logDir, verdict } from './launch-check.mjs';
 
 let ran = 0;
 let failed = 0;
@@ -57,6 +57,13 @@ test("the log folder is Tauri's app_log_dir on each system", () => {
   assert.equal(logDir('linux', id, '/h', null), join('/h', '.local', 'share', id, 'logs'));
   assert.equal(logDir('darwin', id, '/h', null), join('/h', 'Library', 'Logs', id));
   assert.equal(logDir('win32', id, 'C:/h', 'C:/h/AppData/Local'), join('C:/h/AppData/Local', id, 'logs'));
+});
+
+test('a macOS bundle is started by the executable inside it, anything else as given', () => {
+  const bundle = join('release', 'bundle', 'macos', 'Argentum.app');
+  assert.equal(executable(bundle), join(bundle, 'Contents', 'MacOS', 'Argentum'));
+  assert.equal(executable('release/Argentum.exe'), 'release/Argentum.exe');
+  assert.equal(executable('debug/Argentum'), 'debug/Argentum');
 });
 
 test('the app logs the ready line the check waits for', () => {

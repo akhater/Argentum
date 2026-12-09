@@ -293,8 +293,8 @@ mod tests {
     const GB: u64 = 1_000_000_000;
 
     fn fingerprint() -> DecodeFingerprint {
-        let dir = std::env::temp_dir().join("argentum-preload");
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
         let path = dir.join("photo");
         std::fs::write(&path, b"raw bytes").unwrap();
         DecodeFingerprint::for_file(&path, &AppSettings::default()).unwrap()

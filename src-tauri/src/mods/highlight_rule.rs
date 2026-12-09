@@ -32,10 +32,12 @@
 //! Dehaze by RAWmakase's haze model (`dehaze.rs`), where those before take
 //! RapidRAW's. Edits made since the blacks rule take negative Blacks as Camera
 //! Raw's black point that follows the photo's darkest level (`blacks.rs`),
-//! where those before take RapidRAW's. Edits made since the whites rule take
-//! positive Whites as Camera Raw's stretch toward the photo's brightest level
-//! (`whites.rs`), where those before take RapidRAW's. An edit keeps the look it
-//! was made with.
+//! where those before take RapidRAW's. Edits made since the framing rule frame
+//! Sony's tables standing in for a lens profile as that profile is framed
+//! (RAWmakase e5279390f, `lens_builtin.rs`), where those before keep the
+//! camera's framing. Edits made since the whites rule take positive Whites as
+//! Camera Raw's stretch toward the photo's brightest level (`whites.rs`), where
+//! those before take RapidRAW's. An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
@@ -92,92 +94,146 @@ impl Reading {
 /// The rule an edit renders its clipped highlights and its deep shadows with.
 /// In the order they came: each does everything the ones before it do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "&'static str", try_from = "String")]
 pub enum Rule {
     /// The rule before the pull: rebuilt on the mosaic from the photo's highlight colour.
     /// Never written: a sidecar without the mark means this.
-    #[serde(rename = "rebuild")]
     Rebuild,
     /// RAWmakase's pull towards the other channels, after demosaic.
-    #[serde(rename = "pull")]
     Pull,
     /// The pull, and pixels below black keep their own colour instead of each
     /// channel being clipped at zero (RAWmakase 23d6c1c4, in the rawler fork).
-    #[serde(rename = "pull-shadows")]
     PullShadows,
     /// The pull and the shadows, demosaiced by RapidRAW 1.7.0's RCD and
     /// residual interpolation, or Markesteijn on X-Trans (`rr_demosaic.rs`).
-    #[serde(rename = "pull-shadows-demosaic")]
     PullShadowsDemosaic,
     /// All of the above, and a non-RAW photo's embedded colour profile (or
     /// EXIF's Adobe RGB) converted to sRGB (`icc_input.rs`).
-    #[serde(rename = "pull-shadows-demosaic-profiles")]
     PullShadowsDemosaicProfiles,
     /// All of the above, and an EXR, Radiance HDR or float TIFF with no
     /// profile, or a linear one, read as linear light (`icc_input.rs`).
-    #[serde(rename = "pull-shadows-demosaic-profiles-linear")]
     PullShadowsDemosaicProfilesLinear,
     /// All of the above, and the demosaic's green near black as RapidRAW
     /// 1.7.2 fixed it (ffaa8793): no longer too dark in flat deep shadows.
-    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green")]
     PullShadowsDemosaicProfilesLinearDarkGreen,
     /// All of the above, and Shadows and Highlights by RAWmakase's rule
     /// (`local_tone.rs`), where those before take RapidRAW's. It renders in
     /// the shader, not in the decode.
-    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone")]
     PullShadowsDemosaicProfilesLinearDarkGreenTone,
     /// All of the above, and the lens geometry of RapidRAW f9d95eaa7
     /// (`lens_radial.rs`, `lens_auto_crop.rs`). It renders in the geometry
     /// warp, not in the decode.
-    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens")]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLens,
     /// All of the above, and the camera table's exposure offsets of RAWmakase
     /// 0.12.0 with its Fuji-ish offsets (RAWmakase 0ac36b7d, d67b5602), where
     /// those before keep 0.7.2's and 0.11.0's. It renders in the tone curve,
     /// not in the decode.
-    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines")]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines,
     /// All of the above, and Shadows and Highlights read with RAWmakase
     /// v0.12.0's refit (01ba9a5d), which no longer darkens bright and clipped
     /// skies at Highlights −100 more than Camera Raw. It renders in the
     /// shader, not in the decode.
-    #[serde(rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies")]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
     /// All of the above, and a float RAW's values above white kept as the
     /// light a merge recorded, not judged clipped (RapidRAW 3bb441705,
     /// `decode.rs`). It renders in the decode.
-    #[serde(
-        rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats"
-    )]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats,
     /// All of the above, and Dehaze by RAWmakase's haze model (`dehaze.rs`,
     /// a42d327a), where those before take RapidRAW's. It renders in the
     /// shader, not in the decode.
-    #[serde(
-        rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze"
-    )]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze,
     /// All of the above, and negative Blacks as Camera Raw 18.7's black point
     /// that follows the photo's darkest level (`blacks.rs`, from RAWmakase
     /// v0.12.1's tables), where those before take RapidRAW's. It renders in the
     /// shader, not in the decode.
-    #[serde(
-        rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks"
-    )]
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks,
+    /// All of the above, and Sony's tables standing in for a lens profile
+    /// framed as that profile is, zoomed out until the edge touches (RAWmakase
+    /// e5279390f, `lens_builtin.rs`), where those before keep the camera's
+    /// framing, which never zooms out. It renders in the geometry warp, not in
+    /// the decode.
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFraming,
     /// All of the above, and positive Whites as Camera Raw 18.7's stretch toward
     /// the photo's brightest level (`whites.rs`, from RAWmakase v0.12.1's
     /// tables), where those before take RapidRAW's. It renders in the shader, not
     /// in the decode.
-    #[serde(
-        rename = "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-whites"
-    )]
-    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksWhites,
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites,
+}
+
+/// The word each rule is written as in a sidecar, in the order of [`Rule`].
+const MARKS: [(Rule, &str); Rule::LATEST as usize + 1] = [
+    (Rule::Rebuild, "rebuild"),
+    (Rule::Pull, "pull"),
+    (Rule::PullShadows, "pull-shadows"),
+    (Rule::PullShadowsDemosaic, "pull-shadows-demosaic"),
+    (
+        Rule::PullShadowsDemosaicProfiles,
+        "pull-shadows-demosaic-profiles",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinear,
+        "pull-shadows-demosaic-profiles-linear",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreen,
+        "pull-shadows-demosaic-profiles-linear-dark-green",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFraming,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites",
+    ),
+];
+
+impl From<Rule> for &'static str {
+    fn from(rule: Rule) -> Self {
+        MARKS[rule as usize].1
+    }
+}
+
+impl TryFrom<String> for Rule {
+    type Error = String;
+
+    fn try_from(mark: String) -> Result<Self, Self::Error> {
+        Rule::of_mark(&mark).ok_or_else(|| format!("unknown highlight rule: {mark}"))
+    }
 }
 
 impl Rule {
     /// The rule of a photo with no edit yet.
     pub const LATEST: Rule =
-        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksWhites;
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -246,9 +302,15 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks
     }
 
+    /// Sony's tables standing in for a lens profile are framed as that
+    /// profile (RAWmakase e5279390f, `lens_builtin.rs`).
+    pub fn frames_stand_ins_as_profiles(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFraming
+    }
+
     /// Positive Whites is Camera Raw's stretch (`whites.rs`).
     pub fn whites_by_rule(self) -> bool {
-        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksWhites
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites
     }
 
     /// The part of the rule the decode reads: the rules from tone to skies
@@ -265,37 +327,10 @@ impl Rule {
 
     /// The rule a stored mark names; none for a word this version does not know.
     fn of_mark(mark: &str) -> Option<Rule> {
-        match mark {
-            "pull" => Some(Rule::Pull),
-            "pull-shadows" => Some(Rule::PullShadows),
-            "pull-shadows-demosaic" => Some(Rule::PullShadowsDemosaic),
-            "pull-shadows-demosaic-profiles" => Some(Rule::PullShadowsDemosaicProfiles),
-            "pull-shadows-demosaic-profiles-linear" => {
-                Some(Rule::PullShadowsDemosaicProfilesLinear)
-            }
-            "pull-shadows-demosaic-profiles-linear-dark-green" => {
-                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
-            }
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone" => {
-                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone)
-            }
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens" => {
-                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens)
-            }
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines" => {
-                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines)
-            }
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies" => {
-                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies)
-            }
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats" => {
-                Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats)
-            }
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze" => Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks" => Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-whites" => Some(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksWhites),
-            _ => None,
-        }
+        MARKS
+            .iter()
+            .find(|(_, word)| *word == mark)
+            .map(|(rule, _)| *rule)
     }
 }
 
@@ -458,24 +493,57 @@ mod tests {
         serde_json::to_value(rule).ok()
     }
 
-    fn scratch(label: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("argentum-hl-rule-{label}"));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("scratch");
-        dir
+    fn scratch() -> tempfile::TempDir {
+        tempfile::tempdir().expect("scratch")
+    }
+
+    /// Every mark, as sidecars hold it: written, read back, and found by `of_mark`.
+    #[test]
+    fn every_mark_is_written_and_read_as_it_was() {
+        let marks = [
+            (Rule::Rebuild, "rebuild"),
+            (Rule::Pull, "pull"),
+            (Rule::PullShadows, "pull-shadows"),
+            (Rule::PullShadowsDemosaic, "pull-shadows-demosaic"),
+            (Rule::PullShadowsDemosaicProfiles, "pull-shadows-demosaic-profiles"),
+            (Rule::PullShadowsDemosaicProfilesLinear, "pull-shadows-demosaic-profiles-linear"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreen, "pull-shadows-demosaic-profiles-linear-dark-green"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone, "pull-shadows-demosaic-profiles-linear-dark-green-tone"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFraming, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites"),
+        ];
+        assert_eq!(marks.len(), Rule::LATEST as usize + 1);
+        for (rule, mark) in marks {
+            assert_eq!(serde_json::to_value(rule).unwrap(), mark);
+            assert_eq!(
+                serde_json::from_value::<Rule>(Value::from(mark)).unwrap(),
+                rule
+            );
+            // A mark read from a sidecar's text; anything unknown is the rebuild.
+            assert_eq!(Rule::of_mark(mark).unwrap_or(Rule::Rebuild), rule);
+        }
+        assert_eq!(Rule::of_mark("later"), None);
+        assert!(serde_json::from_value::<Rule>(Value::from("later")).is_err());
     }
 
     #[test]
     fn a_photo_with_no_sidecar_takes_the_latest_rule() {
-        let dir = scratch("none");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksWhites
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites
         );
         assert_eq!(
             rule_for(None),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksWhites
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites
         );
         assert!(
             Rule::LATEST.pulls()
@@ -491,13 +559,18 @@ mod tests {
                 && Rule::LATEST.keeps_float_highlights()
                 && Rule::LATEST.dehazes_by_rule()
                 && Rule::LATEST.blacks_by_rule()
+                && Rule::LATEST.frames_stand_ins_as_profiles()
                 && Rule::LATEST.whites_by_rule()
         );
+        assert!(
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks.blacks_by_rule()
+                && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks.frames_stand_ins_as_profiles()
+        );
+        assert!(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFraming.frames_stand_ins_as_profiles() && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFraming.whites_by_rule());
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze.dehazes_by_rule()
                 && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze.blacks_by_rule()
         );
-        assert!(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks.blacks_by_rule() && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks.whites_by_rule());
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
                 .keeps_float_highlights()
@@ -561,7 +634,8 @@ mod tests {
 
     #[test]
     fn a_sidecar_saved_before_keeps_the_rebuild() {
-        let dir = scratch("old");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_2.CR3");
         let sidecar = crate::file_management::sidecar_for(&photo, None);
         std::fs::write(
@@ -578,7 +652,8 @@ mod tests {
 
     #[test]
     fn a_marked_sidecar_takes_the_pull_and_its_virtual_copies_follow_the_photo() {
-        let dir = scratch("marked");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_3.CR3");
         let sidecar = crate::file_management::sidecar_for(&photo, None);
         std::fs::write(
@@ -700,7 +775,8 @@ mod tests {
     #[test]
     fn a_save_stamps_from_the_sidecar_it_replaces() {
         use crate::image_processing::ImageMetadata;
-        let dir = scratch("save");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_4.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let edit = ImageMetadata {
@@ -716,13 +792,13 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-whites",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-whites",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites",
             "and it stays"
         );
 
@@ -922,7 +998,8 @@ mod tests {
     #[test]
     fn a_sidecar_held_for_a_moment_keeps_its_mark() {
         use crate::image_processing::ImageMetadata;
-        let dir = scratch("held-moment");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_5.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         std::fs::write(&own, r#"{"version":1,"rating":1,"agHighlights":"pull"}"#).unwrap();
@@ -949,7 +1026,8 @@ mod tests {
     #[test]
     fn a_sidecar_that_cannot_be_read_fails_the_save_and_stays() {
         use crate::image_processing::ImageMetadata;
-        let dir = scratch("held-long");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_6.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let before = r#"{"version":1,"rating":1,"agHighlights":"pull-shadows"}"#;
@@ -978,7 +1056,8 @@ mod tests {
     /// the rebuild. Once read, the photo's renders have that rule, held or not.
     #[test]
     fn a_kept_result_gets_an_error_not_the_rebuild() {
-        let dir = scratch("kept-result");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_10.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -1002,7 +1081,8 @@ mod tests {
     /// the rebuild.
     #[test]
     fn a_save_keeps_a_mark_this_version_does_not_know() {
-        let dir = scratch("newer");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_8.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let written = || {
@@ -1035,7 +1115,8 @@ mod tests {
     /// once for as long as it stays as it is, and again once it is saved.
     #[test]
     fn a_sidecar_is_read_once_until_it_is_saved() {
-        let dir = scratch("kept");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_9.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -1069,7 +1150,8 @@ mod tests {
     /// or by something else: the rebuild, and the save goes ahead.
     #[test]
     fn an_unparseable_sidecar_is_the_rebuild_not_an_error() {
-        let dir = scratch("unparseable");
+        let tmp = scratch();
+        let dir = tmp.path();
         let sidecar = dir.join("IMG_7.CR3.agdata");
         std::fs::write(&sidecar, "{ not json agHighlights").unwrap();
         assert_eq!(read_rule(&sidecar).unwrap(), Rule::Rebuild);
@@ -1100,7 +1182,8 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks,
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksWhites,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFraming,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites,
         ] {
             let word = serde_json::to_value(rule).unwrap();
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));
@@ -1135,7 +1218,8 @@ mod tests {
     /// whatever mark its sidecar carries; and so do its virtual copies.
     #[test]
     fn a_rated_only_photo_takes_the_latest_rule() {
-        let dir = scratch("rated-only");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_10.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -1155,7 +1239,8 @@ mod tests {
     /// slider, a crop, a mask, a look, a snapshot, or a key a newer release wrote.
     #[test]
     fn a_real_edit_keeps_its_rule() {
-        let dir = scratch("real-edit");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_11.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -1193,7 +1278,8 @@ mod tests {
     /// one's keys are as they were.
     #[test]
     fn only_a_rated_only_thumbnail_is_drawn_again_and_once() {
-        let dir = scratch("thumb-key");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_12.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();
@@ -1216,7 +1302,8 @@ mod tests {
     /// so the look does not change as it is edited; it keeps that rule after.
     #[test]
     fn editing_a_rated_only_photo_keeps_the_look_it_was_shown_with() {
-        let dir = scratch("rated-then-edited");
+        let tmp = scratch();
+        let dir = tmp.path();
         let photo = dir.join("IMG_13.CR3");
         let own = crate::file_management::sidecar_for(&photo, None);
         let path = photo.to_string_lossy().to_string();

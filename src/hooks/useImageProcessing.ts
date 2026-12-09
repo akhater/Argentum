@@ -15,6 +15,7 @@ import { EDIT_QUEUE_AFTER_MS } from '../argentum/editTimings';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { markSentLater } from '../argentum/sentPatches';
 import { showUncroppedPreview } from '../argentum/uncroppedPreview';
+import { inSaveOrder } from '../argentum/savesInFlight';
 
 export function useImageProcessing(
   transformWrapperRef: any,
@@ -476,7 +477,10 @@ export function useImageProcessing(
             if (Object.keys(delta).length > 0) {
               otherPaths.forEach((p) => globalImageCache.delete(p));
               const synced = takeFromPaste(otherPaths, delta);
-              invoke(Invokes.ApplyAdjustmentsToPaths, { paths: otherPaths, adjustments: synced }).catch((err) => {
+              // Argentum: argentum/savesInFlight.ts, so an older sync cannot land after a newer one.
+              inSaveOrder(otherPaths, () =>
+                invoke(Invokes.ApplyAdjustmentsToPaths, { paths: otherPaths, adjustments: synced }),
+              ).catch((err) => {
                 console.error('Failed to apply adjustments to multi-selection:', err);
               });
             }

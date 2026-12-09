@@ -122,8 +122,8 @@ A release is a merge commit on `main`, published in this order.
    GitHub starts no workflow when a draft is created, hence the second command.
    `.github/workflows/release.yml` finds the draft (`scripts/release-draft.mjs`;
    it refuses a release that is already published), builds the installers at
-   the draft's commit and attaches them to the draft, and launches the Windows
-   build (`scripts/launch-check.mjs`). Then it opens the notes with a
+   the draft's commit and attaches them to the draft, and launches the Windows and
+   macOS builds (`scripts/launch-check.mjs`; the Linux builds are not started). Then it opens the notes with a
    **Download** table (Windows, Windows on ARM, Mac with Apple Silicon, Mac with
    Intel: a direct link to each file; Linux: which file to pick) and two
    lines: the Windows SmartScreen step and the macOS one-time steps

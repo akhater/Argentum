@@ -234,8 +234,7 @@
       "addTagTooltip": "Tag hinzufügen",
       "noTags": "Keine Tags hinzugefügt",
       "placeholder": "Tag hinzufügen...",
-      "removeTooltip": "Tag \"{{tag}}\" entfernen",
-      "shortcutsHeading": "TASTENKÜRZEL"
+      "removeTooltip": "Tag \"{{tag}}\" entfernen"
     },
     "thumbnail": {
       "autoAdjust_one": "Bild autom. anpassen",
@@ -275,15 +274,12 @@
       "couldNotShowExplorer": "Datei konnte nicht im Explorer angezeigt werden: {{err}}",
       "couldNotShowFolder": "Ordner konnte nicht angezeigt werden: {{err}}",
       "failedApplyAuto": "Fehler bei der autom. Anpassung: {{err}}",
-      "failedChangeIcon": "Fehler beim Ändern des Symbols: {{err}}",
       "failedCopy": "Dateien kopieren fehlgeschlagen: {{err}}",
       "failedCreateVirtualCopy": "Virtuelle Kopie fehlgeschlagen: {{err}}",
       "failedDelete": "Löschen fehlgeschlagen: {{err}}",
       "failedDeleteFolder": "Ordner löschen fehlgeschlagen: {{err}}",
       "failedDuplicate": "Datei duplizieren fehlgeschlagen: {{err}}",
-      "failedMove": "Dateien verschieben fehlgeschlagen: {{err}}",
-      "failedMoveError": "Verschieben fehlgeschlagen: {{err}}",
-      "failedMoveInvalid": "Verschieben fehlgeschlagen: Zielgruppe nicht gefunden oder ungültig."
+      "failedMove": "Dateien verschieben fehlgeschlagen: {{err}}"
     },
     "folderIcons": {
       "automotive": "Automobil",
@@ -1153,8 +1149,7 @@
       "addTagTooltip": "Tag hinzufügen",
       "noTags": "Keine Tags hinzugefügt",
       "placeholder": "Tag hinzufügen...",
-      "removeTooltip": "Tag \"{{tag}}\" entfernen",
-      "shortcutsHeading": "TASTENKÜRZEL"
+      "removeTooltip": "Tag \"{{tag}}\" entfernen"
     }
   },
   "modals": {

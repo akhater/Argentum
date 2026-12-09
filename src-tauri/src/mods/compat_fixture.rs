@@ -762,7 +762,6 @@ const SETTINGS_JSON: &str = r##"{
     "currentFolderPath": "/photos/2026/october", "expandedFolders": ["/photos/2026"]
   },
   "uiVisibility": { "filmstrip": false, "leftPanel": true, "rightPanel": false },
-  "taggingShortcuts": ["portrait", "street", "corpus"],
   "thumbnailSize": "large",
   "thumbnailAspectRatio": "cover",
   "aiProvider": "cloud",

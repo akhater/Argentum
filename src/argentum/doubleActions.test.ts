@@ -89,6 +89,7 @@ describe('a second trigger while the first is running', () => {
     );
     const first = handlePasteFiles('copy');
     const second = handlePasteFiles('copy');
+    await new Promise((resolve) => setTimeout(resolve, 0)); // sent once the saves are written
     expect(calls(Invokes.CopyFiles)).toHaveLength(1);
     answer.release();
     await first;

@@ -3,9 +3,11 @@
 // Run:  npm run test:checks   (or node scripts/test-check-compat-corpus.mjs)
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import { FOLDER_FILES, cargoVersion, problems } from './check-compat-corpus.mjs';
 
@@ -37,6 +39,16 @@ test('a version with no folder is named, folder and snapshot', () => {
   assert.match(found.join('\n'), /snapshots\/99\.99\.9\.txt is missing/);
 });
 
+test("the script reads the [package] version, not another table's", () => {
+  const root = mkdtempSync(join(tmpdir(), 'compat-'));
+  mkdirSync(join(root, 'src-tauri'));
+  const toml = '[workspace.package]\nversion = "1.0.0"\n\n[package]\nversion = "2.0.0"\n';
+  writeFileSync(join(root, 'src-tauri', 'Cargo.toml'), toml);
+  const script = fileURLToPath(new URL('./check-compat-corpus.mjs', import.meta.url));
+  const run = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8' });
+  assert.match(run.stderr, /not ready for 2\.0\.0/);
+});
+
 test('a complete folder passes', () => {
   assert.deepEqual(problems('26.1.1', '26.1.1', corpus('26.1.1', FOLDER_FILES)), []);
 });
@@ -52,6 +64,13 @@ test('a tag that is not the Cargo.toml version fails', () => {
 
 test('the version is read from Cargo.toml', () => {
   assert.equal(cargoVersion('[package]\nname = "x"\nversion = "26.47.4"\n'), '26.47.4');
+});
+
+// A run with no tag builds the development version, which has no folder yet.
+test('release.yml checks the corpus only when the run has a tag', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const guarded = /- name: Corpus folder for this version\r?\n\s+if: inputs\.tag != ''\r?\n/;
+  assert.match(workflow, guarded);
 });
 
 process.exit(failed ? 1 : 0);

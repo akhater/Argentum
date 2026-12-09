@@ -36,6 +36,7 @@ import { cropFrame } from '../../../argentum/linearEdges';
 import { fileNameOf } from '../../../argentum/paths';
 import { ag } from '../../../argentum/ag';
 import { checkResize, resizedSizePx } from '../../../argentum/exportResize';
+import { savedFirst } from '../../../argentum/savesInFlight';
 
 interface ExportPanelProps {
   exportState: ExportState;
@@ -834,6 +835,7 @@ export default function ExportPanel({
           destination: isOriginalFolder ? null : outputFolderOrFile,
           isOriginalFolder,
         });
+        await savedFirst(pathsToExport); // Argentum: the sidecars are read as saved
         await invoke(Invokes.ExportImages, {
           paths: pathsToExport,
           outputFolderOrFile: outputFolderOrFile,

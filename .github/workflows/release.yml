@@ -3,7 +3,7 @@ name: 'Release: Build & Package App'
 # The only definition of the eight desktop builds.
 #
 # A release is created as a draft (docs/RELEASING.md step 5), then this workflow is run with its
-# tag: it builds every installer into the draft, launches the Windows build
+# tag: it builds every installer into the draft, launches the Windows and macOS builds
 # (scripts/launch-check.mjs), writes the Download table, checks installer sizes
 # (scripts/installer-size.mjs) and only then publishes the release. A build that fails, crashes at
 # start or grew unexplained leaves the release a draft that no one can download.
@@ -12,7 +12,8 @@ name: 'Release: Build & Package App'
 #   gh workflow run release.yml -f tag=<version>
 #
 # Run with no tag, it builds them all without a release (each build's files are kept as an
-# artifact for 7 days). Fast checks run on every push in lint.yml, app.yml and engine.yml.
+# artifact for 7 days). Fast checks run on every push in lint.yml, app.yml, engine.yml and
+# shaders.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -52,7 +53,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
 
   # The compatibility corpus has this version's folder and snapshot (docs/RELEASING.md step 2).
-  # Nothing is built without them: a forgotten step stops here, before any installer.
+  # Nothing is built without them: a forgotten step stops here, before any installer. A run with
+  # no tag is not a release and checks nothing: the development version has no folder yet.
   corpus:
     needs: draft
     runs-on: ubuntu-latest
@@ -61,6 +63,7 @@ jobs:
         with:
           ref: ${{ needs.draft.outputs.sha }}
       - name: Corpus folder for this version
+        if: inputs.tag != ''
         run: node scripts/check-compat-corpus.mjs "$TAG"
         env:
           TAG: ${{ inputs.tag }}
@@ -112,17 +115,19 @@ jobs:
     permissions:
       contents: write
 
-  # Once every installer is attached and the Windows build has started, the draft's notes open
+  # Once every installer is attached and the Windows and macOS builds have started, the draft's notes open
   # with the Download table (scripts/release-downloads.mjs). A failed build or launch check skips
   # this and everything after it, so the release stays a draft.
   downloads:
-    needs: release
+    needs: [draft, release]
     if: inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.draft.outputs.sha }}
       - name: Download table
         run: node scripts/release-downloads.mjs "$TAG"
         env:
@@ -135,7 +140,7 @@ jobs:
   # a line starting "Installer size:"; then re-run the failed jobs (scripts/installer-size.mjs).
   # North star 7: installer size is the smoke alarm.
   installer-size:
-    needs: downloads
+    needs: [draft, downloads]
     if: inputs.tag != ''
     runs-on: ubuntu-latest
     # GitHub shows a draft release only to a token that can write contents.
@@ -143,6 +148,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.draft.outputs.sha }}
       - name: Installer size against the last release
         run: node scripts/installer-size.mjs "$TAG"
         env:
@@ -171,7 +178,7 @@ jobs:
   # release contains is closed with a link to it (scripts/release-issues.mjs). A pre-release
   # closes nothing; issues.yml's Run workflow closes the ones a release missed.
   issues:
-    needs: publish
+    needs: [draft, publish]
     if: inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
@@ -179,6 +186,8 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.draft.outputs.sha }}
       - name: Close the issues this release fixed
         run: node scripts/release-issues.mjs released "$TAG"
         env:

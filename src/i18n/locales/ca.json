@@ -234,8 +234,7 @@
       "addTagTooltip": "Afegir etiqueta",
       "noTags": "No s'han afegit etiquetes",
       "placeholder": "Afegir una etiqueta...",
-      "removeTooltip": "Eliminar etiqueta \"{{tag}}\"",
-      "shortcutsHeading": "DRECERES"
+      "removeTooltip": "Eliminar etiqueta \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_one": "Ajustament automàtic de la imatge",
@@ -276,15 +275,12 @@
       "couldNotShowExplorer": "No s'ha pogut mostrar el fitxer a l'explorador: {{err}}",
       "couldNotShowFolder": "No s'ha pogut mostrar la carpeta: {{err}}",
       "failedApplyAuto": "No s'han pogut aplicar els ajustaments automàtics: {{err}}",
-      "failedChangeIcon": "No s'ha pogut canviar la icona: {{err}}",
       "failedCopy": "No s'han pogut copiar els fitxers: {{err}}",
       "failedCreateVirtualCopy": "No s'ha pogut crear la còpia virtual: {{err}}",
       "failedDelete": "No s'ha pogut eliminar: {{err}}",
       "failedDeleteFolder": "No s'ha pogut eliminar la carpeta: {{err}}",
       "failedDuplicate": "No s'ha pogut duplicar el fitxer: {{err}}",
-      "failedMove": "No s'han pogut moure els fitxers: {{err}}",
-      "failedMoveError": "No s'ha pogut moure: {{err}}",
-      "failedMoveInvalid": "No s'ha pogut moure: el grup de destinació no s'ha trobat o no és vàlid."
+      "failedMove": "No s'han pogut moure els fitxers: {{err}}"
     },
     "folderIcons": {
       "automotive": "Automoció",
@@ -1158,8 +1154,7 @@
       "addTagTooltip": "Afegir etiqueta",
       "noTags": "No s'han afegit etiquetes",
       "placeholder": "Afegir una etiqueta...",
-      "removeTooltip": "Eliminar etiqueta \"{{tag}}\"",
-      "shortcutsHeading": "DRECERES"
+      "removeTooltip": "Eliminar etiqueta \"{{tag}}\""
     }
   },
   "modals": {

@@ -466,6 +466,14 @@ mod tests {
             value.parse().unwrap()
         };
         assert_eq!(constant("AG_LT_CURVE") as usize, layout::CURVE);
+        // `rm_lt_curve` writes the level count of `Curve::eval` as numbers.
+        let levels = argentum_engine::rm_local_tone::LEVELS;
+        for text in [
+            format!("* {levels}.0 - 0.5, 0.0, {}.0);", levels - 1),
+            format!("min(u32(f), {}u);", levels - 2),
+        ] {
+            assert!(wgsl.contains(&text), "modules.wgsl has no `{text}`");
+        }
         assert_eq!(constant("AG_LT_CURVES_AT") as usize, layout::CURVES_AT);
         assert_eq!(constant("AG_LT_PIX_AT") as usize, layout::PIX_AT);
         assert_eq!(constant("AG_LT_PAIR_AT") as usize, layout::PAIR_AT);

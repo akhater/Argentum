@@ -1,0 +1,1 @@
+- The one-click quick tag buttons in the Metadata panel and the right-click Tagging menu are gone, since their list could no longer be edited; typing tags by hand works as before and tags already on your photos are kept.

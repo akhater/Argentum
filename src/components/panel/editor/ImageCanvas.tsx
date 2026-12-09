@@ -40,7 +40,7 @@ import {
 } from '../../../argentum/cropFinish';
 import { CentrePin, RelightHandles, useOnPhotoHandles } from '../../../argentum/effects/onPhoto'; // Argentum: Relight lights, centre pins
 import { showLight, useLightMenu } from '../../../argentum/effects/lights';
-import { useMaskOverlay } from '../../../argentum/maskOverlay'; // Argentum: O, and hidden after adjusting
+import { useMaskOverlay } from '../../../argentum/maskOverlay'; // Argentum: O, the user's own toggle
 import { toast } from 'react-toastify';
 import { type Bounds, type Click, isObjectSelection, refineObject } from '../../../argentum/selection/selection'; // Argentum: Object on SAM 2.1
 import {

@@ -61,6 +61,30 @@ pub struct MaskDefinition {
     pub sub_masks: Vec<SubMask>,
 }
 
+// RapidRAW 26dbfbaf9: src-tauri/src/masks/source.rs (MaskSource::Image units), the part
+// community preset previews need: range masks sampled from a downscaled photo.
+/// The geometry-warped photo that colour and luminance masks sample, and its
+/// size as a share of the full-size photo their parameters are given in.
+#[derive(Clone, Copy)]
+pub struct WarpedSource<'a> {
+    pub image: &'a DynamicImage,
+    pub units: f32,
+}
+
+impl WarpedSource<'_> {
+    /// The full-size photo's dimensions.
+    fn full_size(&self) -> (u32, u32) {
+        let (w, h) = self.image.dimensions();
+        if self.units == 1.0 {
+            return (w, h);
+        }
+        (
+            (w as f32 / self.units).round() as u32,
+            (h as f32 / self.units).round() as u32,
+        )
+    }
+}
+
 impl MaskDefinition {
     pub fn requires_warped_image(&self) -> bool {
         self.sub_masks
@@ -1124,15 +1148,17 @@ fn generate_color_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
-    warped_image: Option<&image::DynamicImage>,
+    warped_image: Option<WarpedSource>,
 ) -> Option<GrayImage> {
     let params: ParametricMaskParameters = serde_json::from_value(params_value.clone()).ok()?;
-    let warped = warped_image?;
-    let (full_w, full_h) = warped.dimensions();
+    let source = warped_image?;
+    let warped = source.image;
+    let (src_w, src_h) = warped.dimensions();
+    let (full_w, full_h) = source.full_size();
 
-    let target_x = params.target_x.round() as i32;
-    let target_y = params.target_y.round() as i32;
-    if target_x < 0 || target_y < 0 || target_x >= full_w as i32 || target_y >= full_h as i32 {
+    let target_x = (params.target_x * source.units as f64).round() as i32;
+    let target_y = (params.target_y * source.units as f64).round() as i32;
+    if target_x < 0 || target_y < 0 || target_x >= src_w as i32 || target_y >= src_h as i32 {
         return None;
     }
 
@@ -1197,10 +1223,10 @@ fn generate_color_bitmap(
             };
 
             if x_unrotated_coarse >= 0.0 && y_unrotated_coarse >= 0.0 {
-                let x_src = (x_unrotated_coarse * inv_scale) as u32;
-                let y_src = (y_unrotated_coarse * inv_scale) as u32;
+                let x_src = (x_unrotated_coarse * inv_scale * source.units) as u32;
+                let y_src = (y_unrotated_coarse * inv_scale * source.units) as u32;
 
-                if x_src < full_w && y_src < full_h {
+                if x_src < src_w && y_src < src_h {
                     let pixel = warped.get_pixel(x_src, y_src);
                     let dist_sq = (pixel[0] as f32 - ref_r).powi(2)
                         + (pixel[1] as f32 - ref_g).powi(2)
@@ -1225,15 +1251,17 @@ fn generate_luminance_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
-    warped_image: Option<&image::DynamicImage>,
+    warped_image: Option<WarpedSource>,
 ) -> Option<GrayImage> {
     let params: ParametricMaskParameters = serde_json::from_value(params_value.clone()).ok()?;
-    let warped = warped_image?;
-    let (full_w, full_h) = warped.dimensions();
+    let source = warped_image?;
+    let warped = source.image;
+    let (src_w, src_h) = warped.dimensions();
+    let (full_w, full_h) = source.full_size();
 
-    let target_x = params.target_x.round() as i32;
-    let target_y = params.target_y.round() as i32;
-    if target_x < 0 || target_y < 0 || target_x >= full_w as i32 || target_y >= full_h as i32 {
+    let target_x = (params.target_x * source.units as f64).round() as i32;
+    let target_y = (params.target_y * source.units as f64).round() as i32;
+    if target_x < 0 || target_y < 0 || target_x >= src_w as i32 || target_y >= src_h as i32 {
         return None;
     }
 
@@ -1297,10 +1325,10 @@ fn generate_luminance_bitmap(
             };
 
             if x_unrotated_coarse >= 0.0 && y_unrotated_coarse >= 0.0 {
-                let x_src = (x_unrotated_coarse * inv_scale) as u32;
-                let y_src = (y_unrotated_coarse * inv_scale) as u32;
+                let x_src = (x_unrotated_coarse * inv_scale * source.units) as u32;
+                let y_src = (y_unrotated_coarse * inv_scale * source.units) as u32;
 
-                if x_src < full_w && y_src < full_h {
+                if x_src < src_w && y_src < src_h {
                     let pixel = warped.get_pixel(x_src, y_src);
                     let luma =
                         0.299 * pixel[0] as f32 + 0.587 * pixel[1] as f32 + 0.114 * pixel[2] as f32;
@@ -1329,7 +1357,7 @@ fn generate_sub_mask_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
-    warped_image: Option<&DynamicImage>,
+    warped_image: Option<WarpedSource>,
 ) -> Option<GrayImage> {
     if !sub_mask.visible {
         return None;
@@ -1405,6 +1433,20 @@ pub fn generate_mask_bitmap(
     scale: f32,
     crop_offset: (f32, f32),
     warped_image: Option<&DynamicImage>,
+) -> Option<GrayImage> {
+    let source = warped_image.map(|image| WarpedSource { image, units: 1.0 });
+    generate_mask_bitmap_from(mask_def, width, height, scale, crop_offset, source)
+}
+
+/// `generate_mask_bitmap` with colour and luminance parts sampling `warped_image`
+/// at its own size, a share of the full-size photo (a downscaled preview).
+pub fn generate_mask_bitmap_from(
+    mask_def: &MaskDefinition,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    warped_image: Option<WarpedSource>,
 ) -> Option<GrayImage> {
     if !mask_def.visible || mask_def.sub_masks.is_empty() {
         return None;
@@ -1617,6 +1659,72 @@ pub fn get_cached_or_generate_mask(
 }
 
 #[cfg(test)]
+mod range_mask_source_tests {
+    use super::{MaskDefinition, WarpedSource, generate_mask_bitmap, generate_mask_bitmap_from};
+    use image::{DynamicImage, GrayImage, Rgb, RgbImage};
+    use serde_json::json;
+
+    /// A photo bright red on its left half, dark blue on its right.
+    fn halves(w: u32, h: u32) -> DynamicImage {
+        DynamicImage::ImageRgb8(RgbImage::from_fn(w, h, |x, _| {
+            if x < w / 2 {
+                Rgb([220, 30, 30])
+            } else {
+                Rgb([10, 10, 60])
+            }
+        }))
+    }
+
+    /// A colour (or luminance) mask picked on a red pixel at (10, 20) of the
+    /// 40 x 40 full-size photo.
+    fn picked(kind: &str) -> MaskDefinition {
+        serde_json::from_value(json!({
+            "id": "m", "name": "m", "visible": true, "invert": false,
+            "opacity": 100.0, "adjustments": {},
+            "subMasks": [{ "id": "c", "type": kind, "visible": true, "invert": false,
+                           "opacity": 100.0, "mode": "additive",
+                           "parameters": { "targetX": 10.0, "targetY": 20.0, "tolerance": 20.0 } }]
+        }))
+        .unwrap()
+    }
+
+    fn selects_the_left_half(mask: &GrayImage) {
+        let (w, h) = mask.dimensions();
+        // The edge between the halves is softened: judge each half away from it.
+        let margin = w / 4;
+        for (x, y, p) in mask.enumerate_pixels() {
+            if x + margin < w / 2 {
+                assert!(p[0] > 200, "{w}x{h}: left pixel {x},{y} is {}", p[0]);
+            } else if x >= w / 2 + margin {
+                assert_eq!(p[0], 0, "{w}x{h}: right pixel {x},{y}");
+            }
+        }
+    }
+
+    /// RapidRAW 26dbfbaf9: a range mask from a preset, drawn on a preview made
+    /// from a half-size copy of the photo, selects what it selects at full size.
+    #[test]
+    fn a_range_mask_on_a_downscaled_photo_selects_what_it_does_at_full_size() {
+        for kind in ["color", "luminance"] {
+            let full = halves(40, 40);
+            selects_the_left_half(
+                &generate_mask_bitmap(&picked(kind), 40, 40, 1.0, (0.0, 0.0), Some(&full)).unwrap(),
+            );
+
+            let half = halves(20, 20);
+            let source = WarpedSource {
+                image: &half,
+                units: 0.5,
+            };
+            selects_the_left_half(
+                &generate_mask_bitmap_from(&picked(kind), 20, 20, 0.5, (0.0, 0.0), Some(source))
+                    .unwrap(),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
 mod preview_mask_edge_tests {
     use super::{TransformParams, generate_ai_bitmap_from_full_mask};
     use image::{GrayImage, Luma};
@@ -1766,5 +1874,78 @@ mod preview_mask_edge_tests {
                 "{long} px: placement {smooth:.1} ms (flat map {nearest_only:.1} ms), whole tick {tick:.1} ms"
             );
         }
+    }
+}
+
+/// A mask's parts combine first and its Invert applies after (inherited), so
+/// a saved edit renders as it always did. A part added to an inverted mask is
+/// stored translated instead (RAWmakase 5d0dbd4f4, `src/argentum/maskPartAsShown.ts`):
+/// these hold the renderer's half of that.
+#[cfg(test)]
+mod inverted_mask_tests {
+    use super::{MaskDefinition, generate_mask_bitmap};
+    use image::GrayImage;
+    use serde_json::json;
+
+    const SIZE: u32 = 48;
+
+    /// A soft disc centred at `x`, as a stored part (the shape is a radial mask).
+    fn disc(id: &str, x: f64, mode: &str, invert: bool) -> serde_json::Value {
+        json!({
+            "id": id, "type": "radial", "visible": true, "invert": invert,
+            "opacity": 100.0, "mode": mode,
+            "parameters": { "centerX": x, "centerY": 24.0, "radiusX": 14.0,
+                            "radiusY": 14.0, "rotation": 0.0, "feather": 0.6 }
+        })
+    }
+
+    fn render(invert: bool, parts: Vec<serde_json::Value>) -> GrayImage {
+        let def: MaskDefinition = serde_json::from_value(json!({
+            "id": "m", "name": "m", "visible": true, "invert": invert,
+            "opacity": 100.0, "adjustments": {}, "subMasks": parts
+        }))
+        .unwrap();
+        generate_mask_bitmap(&def, SIZE, SIZE, 1.0, (0.0, 0.0), None).unwrap()
+    }
+
+    /// A saved inverted mask of two Add parts renders as before the port:
+    /// both parts combined, then the whole inverted.
+    #[test]
+    fn an_inverted_mask_saved_before_renders_as_it_did() {
+        let a = render(false, vec![disc("a", 16.0, "additive", false)]);
+        let b = render(false, vec![disc("b", 32.0, "additive", false)]);
+        let saved = render(
+            true,
+            vec![
+                disc("a", 16.0, "additive", false),
+                disc("b", 32.0, "additive", false),
+            ],
+        );
+        for (x, y, p) in saved.enumerate_pixels() {
+            let combined = a.get_pixel(x, y)[0].max(b.get_pixel(x, y)[0]);
+            assert_eq!(p[0], 255 - combined, "pixel {x},{y}");
+        }
+    }
+
+    /// The part the interface stores for Add on an inverted mask (Intersect,
+    /// inverted) adds to the mask as shown, soft edges included.
+    #[test]
+    fn an_inverted_mask_shows_a_part_added_to_it() {
+        let shown = render(true, vec![disc("a", 16.0, "additive", false)]);
+        let part = render(false, vec![disc("p", 24.0, "additive", false)]);
+        let added = render(
+            true,
+            vec![
+                disc("a", 16.0, "additive", false),
+                disc("p", 24.0, "intersect", true),
+            ],
+        );
+        let mut grew = 0;
+        for (x, y, p) in added.enumerate_pixels() {
+            let want = shown.get_pixel(x, y)[0].max(part.get_pixel(x, y)[0]);
+            assert_eq!(p[0], want, "pixel {x},{y}");
+            grew += usize::from(p[0] > shown.get_pixel(x, y)[0]);
+        }
+        assert!(grew > 100, "the part showed on only {grew} pixels");
     }
 }

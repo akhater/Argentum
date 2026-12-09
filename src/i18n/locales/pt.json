@@ -237,8 +237,7 @@
       "addTagTooltip": "Adicionar etiqueta",
       "noTags": "Nenhuma etiqueta adicionada",
       "placeholder": "Adicionar uma etiqueta...",
-      "removeTooltip": "Remover etiqueta \"{{tag}}\"",
-      "shortcutsHeading": "ATALHOS"
+      "removeTooltip": "Remover etiqueta \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_many": "Ajustar Imagens Automaticamente",
@@ -289,15 +288,12 @@
       "couldNotShowExplorer": "Não foi possível mostrar o arquivo no explorador: {{err}}",
       "couldNotShowFolder": "Não foi possível mostrar a pasta: {{err}}",
       "failedApplyAuto": "Falha ao aplicar ajustes automáticos: {{err}}",
-      "failedChangeIcon": "Falha ao alterar ícone: {{err}}",
       "failedCopy": "Falha ao copiar arquivos: {{err}}",
       "failedCreateVirtualCopy": "Falha ao criar cópia virtual: {{err}}",
       "failedDelete": "Falha ao excluir: {{err}}",
       "failedDeleteFolder": "Falha ao excluir pasta: {{err}}",
       "failedDuplicate": "Falha ao duplicar arquivo: {{err}}",
-      "failedMove": "Falha ao mover arquivos: {{err}}",
-      "failedMoveError": "Falha ao mover: {{err}}",
-      "failedMoveInvalid": "Falha ao mover: Grupo de destino não encontrado ou inválido."
+      "failedMove": "Falha ao mover arquivos: {{err}}"
     },
     "folderIcons": {
       "automotive": "Automóveis",
@@ -1179,8 +1175,7 @@
       "addTagTooltip": "Adicionar etiqueta",
       "noTags": "Nenhuma etiqueta adicionada",
       "placeholder": "Adicionar uma etiqueta...",
-      "removeTooltip": "Remover etiqueta \"{{tag}}\"",
-      "shortcutsHeading": "ATALHOS"
+      "removeTooltip": "Remover etiqueta \"{{tag}}\""
     }
   },
   "modals": {

@@ -237,8 +237,7 @@
       "addTagTooltip": "Ajouter une étiquette",
       "noTags": "Aucune étiquette ajoutée",
       "placeholder": "Ajouter une étiquette...",
-      "removeTooltip": "Supprimer l'étiquette \"{{tag}}\"",
-      "shortcutsHeading": "RACCOURCIS"
+      "removeTooltip": "Supprimer l'étiquette \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_many": "Ajustement auto des images",
@@ -289,15 +288,12 @@
       "couldNotShowExplorer": "Impossible d'afficher le fichier dans l'explorateur : {{err}}",
       "couldNotShowFolder": "Impossible d'afficher le dossier : {{err}}",
       "failedApplyAuto": "Échec de l'ajustement automatique : {{err}}",
-      "failedChangeIcon": "Échec de la modification de l'icône : {{err}}",
       "failedCopy": "Échec de la copie des fichiers : {{err}}",
       "failedCreateVirtualCopy": "Échec de la création de la copie virtuelle : {{err}}",
       "failedDelete": "Échec de la suppression : {{err}}",
       "failedDeleteFolder": "Échec de la suppression du dossier : {{err}}",
       "failedDuplicate": "Échec de la duplication du fichier : {{err}}",
-      "failedMove": "Échec du déplacement des fichiers : {{err}}",
-      "failedMoveError": "Échec du déplacement : {{err}}",
-      "failedMoveInvalid": "Échec du déplacement : Groupe cible introuvable ou invalide."
+      "failedMove": "Échec du déplacement des fichiers : {{err}}"
     },
     "folderIcons": {
       "automotive": "Automobile",
@@ -1179,8 +1175,7 @@
       "addTagTooltip": "Ajouter une étiquette",
       "noTags": "Aucune étiquette ajoutée",
       "placeholder": "Ajouter une étiquette...",
-      "removeTooltip": "Supprimer l'étiquette \"{{tag}}\"",
-      "shortcutsHeading": "RACCOURCIS"
+      "removeTooltip": "Supprimer l'étiquette \"{{tag}}\""
     }
   },
   "modals": {

@@ -211,7 +211,10 @@ RAWmakase reads it: the distortion, lateral chromatic aberration and vignetting
 tables each camera make stores in its RAW files, their units, and which of them
 Lightroom applies by default (`crates/rawmakase-model/src/lens/embedded.rs`,
 `optics/mod.rs` and `dng.rs`, from v0.4.0), and, from v0.4.6 (`52da1bf`), the optical
-centre each is measured from and Lightroom's framing of the corrected photo. Each make's reader in
+centre each is measured from and Lightroom's framing of the corrected photo. In new
+edits, Sony's tables standing in for a lens profile are framed as that profile, zoomed
+out until the edge touches (`lens/lcp.rs` and `optics/mod.rs` @ `e5279390f`, v0.12.1).
+Each make's reader in
 `src-tauri/engine/src/rm_lens_builtin/` names the RAWmakase commit it was copied from.
 RAWmakase's own record of what its decoder reads from the golden photos
 (`tests/corpus/dataset/pixls-decode.json`) is the test the copies are held to
@@ -318,10 +321,16 @@ Windows a message naming it when a panic ends the app, kept in
 in one environment built without Microsoft's usage telemetry, made in
 `private_environment` in `src-tauri/rm_selection/src/runtime.rs`.
 
-**A mask's red overlay hides once its sliders move**, as RAWmakase hides it
-(`src/app/develop/tools/mask_tool.rs` @ `d2bafbff`, v0.7.2): it stays hidden
-until O, or until another mask or component is selected, and an overlay turned
-off with O stays off. Kept in `src/argentum/maskOverlay.ts`.
+**A mask's red overlay hides while a slider is dragged**, as RAWmakase hides it
+(`src/app/develop/tools/mask_tool.rs` @ `3fc76cae1`, v0.12.1): it comes back on
+release, and O alone turns it off and on; an overlay turned off with O stays off.
+Kept in `src/argentum/maskOverlay.ts`.
+
+**A part added to an inverted mask acts on the mask as shown**, as RAWmakase
+makes it (`crates/rawmakase-model/src/model/masks.rs` @ `5d0dbd4f4`, v0.12.1):
+Argentum stores the new part translated rather than folding the inversion into
+the parts already there, so masks saved before render as they did. Kept in
+`src/argentum/maskPartAsShown.ts`.
 
 RAWmakase is also where the comparison started: it showed that the flatness of
 Argentum's default rendering was the tone, not the decoder. What Argentum does not

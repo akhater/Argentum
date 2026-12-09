@@ -10,7 +10,7 @@
 //! the geometry stay the same: a sidecar written back to nothing starts again
 //! as new. A stage cache keyed by the edit alone would then serve the picture
 //! made under the old rule. So every stage key carries the rule: the ones
-//! below, and `full_transformed_cache` and `patched_warped_cache` in `lib.rs`.
+//! below.
 //!
 //! THE BUG THESE GUARD
 //!
@@ -47,13 +47,26 @@ pub fn uncropped_base_key(visual_hash: u64, rule: Rule, target_dim: u32) -> u64 
     hasher.finish()
 }
 
-/// Key of the full-size warped photo (`full_warped_cache`): the photo, its
-/// rule, and its geometry (`calculate_geometry_hash`).
+/// Key of the full-size warped photo (`full_warped_cache`, and
+/// `patched_warped_cache` for the one with its patches): the photo, its rule,
+/// and its geometry (`calculate_geometry_hash`).
 pub fn warped_key(path: &str, rule: Rule, geometry_hash: u64) -> u64 {
     let mut hasher = DefaultHasher::new();
     path.hash(&mut hasher);
     rule.hash(&mut hasher);
     geometry_hash.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Key of the transformed editor preview (`full_transformed_cache`): the
+/// photo, its rule, the edit's transform (`calculate_transform_hash`) and the
+/// preview size.
+pub fn transformed_key(path: &str, rule: Rule, transform_hash: u64, preview_dim: u32) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    path.hash(&mut hasher);
+    rule.hash(&mut hasher);
+    transform_hash.hash(&mut hasher);
+    preview_dim.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -156,9 +169,8 @@ mod tests {
             uncropped_base_key(7, Rule::LATEST, 1920)
         );
 
-        let dir = std::env::temp_dir().join("argentum-cache-key-rule");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
         let photo = dir.join("IMG_1.CR3");
         let path = photo.to_string_lossy().to_string();
         let edit = json!({ "rotation": 1.5 });
@@ -174,5 +186,35 @@ mod tests {
             preview_transform_hash(&path, &edit.clone()),
             "the same photo, rule and edit share it"
         );
+    }
+
+    /// The two keys `lib.rs` built by hand for the editor preview: the same
+    /// values hashed in the same order, written out here as they stood there.
+    #[test]
+    fn preview_keys_are_the_ones_lib_rs_built_by_hand() {
+        // `LoadedImage::path` is a `String`.
+        let path = String::from("/photos/a.raf");
+        for rule in [
+            Rule::LATEST,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
+        ] {
+            for (hash, preview_dim) in [(0_u64, 1920_u32), (u64::MAX, 3840)] {
+                let mut hasher = DefaultHasher::new();
+                path.hash(&mut hasher);
+                rule.hash(&mut hasher);
+                hash.hash(&mut hasher);
+                preview_dim.hash(&mut hasher);
+                assert_eq!(
+                    transformed_key(&path, rule, hash, preview_dim),
+                    hasher.finish()
+                );
+
+                let mut hasher = DefaultHasher::new();
+                path.hash(&mut hasher);
+                rule.hash(&mut hasher);
+                hash.hash(&mut hasher);
+                assert_eq!(warped_key(&path, rule, hash), hasher.finish());
+            }
+        }
     }
 }

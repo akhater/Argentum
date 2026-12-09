@@ -1250,6 +1250,21 @@ fn copy_full_exif_from_source(
     copied_any
 }
 
+// RapidRAW 797cf5421: src-tauri/src/metadata/export_metadata.rs (encode_user_comment)
+/// EXIF UserComment as the spec stores it: an 8-byte character code, then the
+/// text. Without the code other apps drop the comment or garble it.
+fn encode_user_comment(comment: &str) -> Vec<u8> {
+    if comment.is_ascii() {
+        let mut bytes = b"ASCII   ".to_vec();
+        bytes.extend_from_slice(comment.as_bytes());
+        bytes
+    } else {
+        let mut bytes = b"UNICODE ".to_vec();
+        bytes.extend(comment.encode_utf16().flat_map(u16::to_le_bytes));
+        bytes
+    }
+}
+
 fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, String>) {
     let clean_s = |s: &String| s.replace('"', "").trim().to_string();
     let is_user_edit = |s: &str| !s.is_empty() && s != "...";
@@ -1287,7 +1302,7 @@ fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, 
     match map.get("UserComment").map(clean_s) {
         Some(val) => {
             if is_user_edit(&val) && !val.starts_with("0x") {
-                metadata.set_tag(ExifTag::UserComment(val.into_bytes()));
+                metadata.set_tag(ExifTag::UserComment(encode_user_comment(&val)));
             }
         }
         None => {
@@ -1310,11 +1325,19 @@ fn apply_exif_from_rawler(metadata: &mut Metadata, meta: &RawMetadata) {
     if let Some(copyright) = &exif.copyright {
         metadata.set_tag(ExifTag::Copyright(copyright.clone()));
     }
+    // RapidRAW 98580422e: src-tauri/src/metadata/export_metadata.rs (apply_exif_from_rawler):
+    // ModifyDate, OffsetTime, SubSecTime and SubSecTimeDigitized were dropped.
+    if let Some(dt) = &exif.modify_date {
+        metadata.set_tag(ExifTag::ModifyDate(dt.clone()));
+    }
     if let Some(dt) = &exif.date_time_original {
         metadata.set_tag(ExifTag::DateTimeOriginal(dt.clone()));
     }
     if let Some(dt) = &exif.create_date {
         metadata.set_tag(ExifTag::CreateDate(dt.clone()));
+    }
+    if let Some(offset) = &exif.offset_time {
+        metadata.set_tag(ExifTag::OffsetTime(offset.clone()));
     }
     if let Some(offset) = &exif.offset_time_original {
         metadata.set_tag(ExifTag::OffsetTimeOriginal(offset.clone()));
@@ -1322,8 +1345,14 @@ fn apply_exif_from_rawler(metadata: &mut Metadata, meta: &RawMetadata) {
     if let Some(offset) = &exif.offset_time_digitized {
         metadata.set_tag(ExifTag::OffsetTimeDigitized(offset.clone()));
     }
+    if let Some(sub_sec) = &exif.sub_sec_time {
+        metadata.set_tag(ExifTag::SubSecTime(sub_sec.clone()));
+    }
     if let Some(sub_sec) = &exif.sub_sec_time_original {
         metadata.set_tag(ExifTag::SubSecTimeOriginal(sub_sec.clone()));
+    }
+    if let Some(sub_sec) = &exif.sub_sec_time_digitized {
+        metadata.set_tag(ExifTag::SubSecTimeDigitized(sub_sec.clone()));
     }
     if let Some(lens_make) = &exif.lens_make {
         metadata.set_tag(ExifTag::LensMake(lens_make.clone()));
@@ -1574,7 +1603,7 @@ fn write_exif_metadata(
             metadata.set_tag(ExifTag::Copyright(clean_s(val)));
         }
         if let Some(val) = map.get("UserComment") {
-            metadata.set_tag(ExifTag::UserComment(clean_s(val).into_bytes()));
+            metadata.set_tag(ExifTag::UserComment(encode_user_comment(&clean_s(val))));
         }
         if let Some(val) = map.get("ImageDescription") {
             metadata.set_tag(ExifTag::ImageDescription(clean_s(val)));
@@ -2279,5 +2308,93 @@ mod app_stamp_tests {
 <?xpacket end=\"w\"?>";
         assert_eq!(packet, expected);
         assert!(!packet.contains("RapidRAW"));
+    }
+}
+
+#[cfg(test)]
+mod raw_time_tag_tests {
+    use super::*;
+
+    /// RapidRAW 98580422e: an export from a RAW keeps every time tag rawler
+    /// reads, not only the capture date.
+    #[test]
+    fn an_export_from_a_raw_keeps_its_time_tags() {
+        let mut meta = RawMetadata {
+            exif: Default::default(),
+            model: String::new(),
+            make: String::new(),
+            lens: None,
+            unique_image_id: None,
+            rating: None,
+        };
+        meta.exif.modify_date = Some("2026:12:01 10:00:05".into());
+        meta.exif.date_time_original = Some("2026:12:01 09:59:58".into());
+        meta.exif.offset_time = Some("+01:00".into());
+        meta.exif.sub_sec_time = Some("12".into());
+        meta.exif.sub_sec_time_digitized = Some("34".into());
+        let mut metadata = Metadata::new();
+        apply_exif_from_rawler(&mut metadata, &meta);
+
+        let has = |tag: ExifTag| metadata.get_tag(&tag).next().cloned();
+        assert_eq!(
+            has(ExifTag::ModifyDate(String::new())),
+            Some(ExifTag::ModifyDate("2026:12:01 10:00:05".into()))
+        );
+        assert_eq!(
+            has(ExifTag::OffsetTime(String::new())),
+            Some(ExifTag::OffsetTime("+01:00".into()))
+        );
+        assert_eq!(
+            has(ExifTag::SubSecTime(String::new())),
+            Some(ExifTag::SubSecTime("12".into()))
+        );
+        assert_eq!(
+            has(ExifTag::SubSecTimeDigitized(String::new())),
+            Some(ExifTag::SubSecTimeDigitized("34".into()))
+        );
+        assert_eq!(
+            has(ExifTag::DateTimeOriginal(String::new())),
+            Some(ExifTag::DateTimeOriginal("2026:12:01 09:59:58".into()))
+        );
+    }
+}
+
+#[cfg(test)]
+mod user_comment_tests {
+    use super::*;
+
+    fn written_comment(map: &HashMap<String, String>) -> Option<Vec<u8>> {
+        let mut metadata = Metadata::new();
+        apply_sidecar_field_overrides(&mut metadata, map);
+        match metadata.get_tag(&ExifTag::UserComment(Vec::new())).next() {
+            Some(ExifTag::UserComment(bytes)) => Some(bytes.clone()),
+            _ => None,
+        }
+    }
+
+    /// RapidRAW 797cf5421: a plain comment carries the ASCII character code.
+    #[test]
+    fn an_ascii_comment_is_written_with_its_character_code() {
+        let map = HashMap::from([("UserComment".to_string(), "Shot at dusk".to_string())]);
+        assert_eq!(
+            written_comment(&map).as_deref(),
+            Some(&b"ASCII\0\0\0Shot at dusk"[..])
+        );
+    }
+
+    /// A comment outside ASCII is written as UTF-16LE under the Unicode code,
+    /// so it reads back as the same text.
+    #[test]
+    fn a_non_ascii_comment_is_written_as_unicode() {
+        let map = HashMap::from([("UserComment".to_string(), "Café à l'aube".to_string())]);
+        let bytes = written_comment(&map).expect("comment written");
+        assert_eq!(&bytes[..8], b"UNICODE\0");
+        let units: Vec<u16> = bytes[8..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        assert_eq!(String::from_utf16(&units).unwrap(), "Café à l'aube");
     }
 }

@@ -234,8 +234,7 @@
       "addTagTooltip": "添加标签",
       "noTags": "未添加标签",
       "placeholder": "添加标签...",
-      "removeTooltip": "移除标签 \"{{tag}}\"",
-      "shortcutsHeading": "快捷方式"
+      "removeTooltip": "移除标签 \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_one": "自动调整图像",
@@ -275,15 +274,12 @@
       "couldNotShowExplorer": "无法在文件资源管理器中显示文件：{{err}}",
       "couldNotShowFolder": "无法显示文件夹：{{err}}",
       "failedApplyAuto": "应用自动调整失败：{{err}}",
-      "failedChangeIcon": "更换图标失败：{{err}}",
       "failedCopy": "复制文件失败：{{err}}",
       "failedCreateVirtualCopy": "创建虚拟副本失败：{{err}}",
       "failedDelete": "删除失败：{{err}}",
       "failedDeleteFolder": "删除文件夹失败：{{err}}",
       "failedDuplicate": "复制文件失败：{{err}}",
-      "failedMove": "移动文件失败：{{err}}",
-      "failedMoveError": "移动失败：{{err}}",
-      "failedMoveInvalid": "移动失败：未找到目标组或目标组无效。"
+      "failedMove": "移动文件失败：{{err}}"
     },
     "folderIcons": {
       "automotive": "汽车",
@@ -1149,8 +1145,7 @@
       "addTagTooltip": "添加标签",
       "noTags": "未添加标签",
       "placeholder": "添加标签...",
-      "removeTooltip": "移除标签 \"{{tag}}\"",
-      "shortcutsHeading": "快捷方式"
+      "removeTooltip": "移除标签 \"{{tag}}\""
     }
   },
   "modals": {

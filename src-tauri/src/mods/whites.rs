@@ -319,6 +319,10 @@ pub(crate) mod tests {
         ))
     }
 
+    /// The kept shares and the input stage's one full picture are shared by these
+    /// tests: one at a time.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
     #[test]
     fn the_sensor_white_is_where_a_neutrals_last_channel_clips() {
         let mut shot = crate::as_shot::AsShot::reference();
@@ -359,6 +363,7 @@ pub(crate) mod tests {
     /// same Exposure reads the same shares.
     #[test]
     fn the_measures_are_kept_and_the_shares_follow_exposure() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let image = picture(1);
         let id = Some(0x5EED_3417);
         let at = |exposure: f32| {
@@ -418,6 +423,7 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "needs a GPU; run with --ignored"]
     fn gpu_a_masks_whites_adds_to_the_global_one() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         use crate::gpu_processing::RenderRequest;
         let ctx = super::super::render_check::device();
         let (w, h) = (64u32, 8u32);
@@ -533,6 +539,7 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "needs a GPU; run with --ignored"]
     fn gpu_the_rendering_white_is_where_the_render_reaches_the_top() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let ctx = super::super::render_check::device();
         for plain in [false, true] {
             let mut all = rendered_by("dngStandard", 0.4);
@@ -568,15 +575,12 @@ pub(crate) mod tests {
         }
     }
 
-    /// The input stage keeps one full picture: one test at a time sets it.
-    static FULL_PICTURE: Mutex<()> = Mutex::new(());
-
     /// The preview is a smaller copy of the full picture the input stage keeps, which
     /// an export renders: the preview measures on that picture, so the two read the
     /// same shares exactly.
     #[test]
     fn the_preview_reads_the_exports_shares() {
-        let _one = FULL_PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let all = adjustments(serde_json::json!({ "whites": 80 }));
         let full = picture(24);
         let hash = 0x5EED_0F0F_u64;
@@ -595,7 +599,7 @@ pub(crate) mod tests {
     /// thousandths of a stop (`scene_tone_measure` measures it on photos).
     #[test]
     fn a_thumbnail_reads_the_exports_shares() {
-        let _one = FULL_PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let js = serde_json::json!({ "whites": 100 });
         let all = adjustments(js.clone());
         let full = picture(24);

@@ -351,7 +351,7 @@ pub fn get_geometry_params_from_json(
 ) -> GeometryParams {
     // Argentum: the camera's own correction and lensfun's profile, one per
     // part, so nothing is corrected twice (mods/lens_builtin.rs).
-    let (lens_builtin, lens_params) = crate::mods::lens_builtin::with_lensfun(adjustments);
+    let (lens_builtin, lens_params) = crate::mods::lens_builtin::with_lensfun(adjustments, rule);
     let lens_params = lens_params.as_ref();
     let lens_shown = is_lens_correction_shown(adjustments);
 

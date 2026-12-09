@@ -237,8 +237,7 @@
       "addTagTooltip": "Aggiungi tag",
       "noTags": "Nessun tag aggiunto",
       "placeholder": "Aggiungi un tag...",
-      "removeTooltip": "Rimuovi tag \"{{tag}}\"",
-      "shortcutsHeading": "SCORCIATOIE"
+      "removeTooltip": "Rimuovi tag \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_many": "Regolazione Automatica Immagini",
@@ -290,15 +289,12 @@
       "couldNotShowExplorer": "Impossibile mostrare il file in esplora risorse: {{err}}",
       "couldNotShowFolder": "Impossibile mostrare la cartella: {{err}}",
       "failedApplyAuto": "Impossibile applicare le regolazioni automatiche: {{err}}",
-      "failedChangeIcon": "Impossibile cambiare l'icona: {{err}}",
       "failedCopy": "Impossibile copiare i file: {{err}}",
       "failedCreateVirtualCopy": "Impossibile creare copia virtuale: {{err}}",
       "failedDelete": "Impossibile eliminare: {{err}}",
       "failedDeleteFolder": "Impossibile eliminare la cartella: {{err}}",
       "failedDuplicate": "Impossibile duplicare il file: {{err}}",
-      "failedMove": "Impossibile spostare i file: {{err}}",
-      "failedMoveError": "Impossibile spostare: {{err}}",
-      "failedMoveInvalid": "Impossibile spostare: Gruppo di destinazione non trovato o non valido."
+      "failedMove": "Impossibile spostare i file: {{err}}"
     },
     "folderIcons": {
       "automotive": "Automobili",
@@ -1181,8 +1177,7 @@
       "addTagTooltip": "Aggiungi tag",
       "noTags": "Nessun tag aggiunto",
       "placeholder": "Aggiungi un tag...",
-      "removeTooltip": "Rimuovi tag \"{{tag}}\"",
-      "shortcutsHeading": "SCORCIATOIE"
+      "removeTooltip": "Rimuovi tag \"{{tag}}\""
     }
   },
   "modals": {

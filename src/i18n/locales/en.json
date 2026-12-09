@@ -235,8 +235,7 @@
       "addTagTooltip": "Add tag",
       "noTags": "No tags added",
       "placeholder": "Add a tag...",
-      "removeTooltip": "Remove tag \"{{tag}}\"",
-      "shortcutsHeading": "SHORTCUTS"
+      "removeTooltip": "Remove tag \"{{tag}}\""
     },
     "thumbnail": {
       "autoAdjust_one": "Auto Adjust Image",
@@ -276,15 +275,12 @@
       "couldNotShowExplorer": "Could not show file in explorer: {{err}}",
       "couldNotShowFolder": "Could not show folder: {{err}}",
       "failedApplyAuto": "Failed to apply auto adjustments: {{err}}",
-      "failedChangeIcon": "Failed to change icon: {{err}}",
       "failedCopy": "Failed to copy files: {{err}}",
       "failedCreateVirtualCopy": "Failed to create virtual copy: {{err}}",
       "failedDelete": "Failed to delete: {{err}}",
       "failedDeleteFolder": "Failed to delete folder: {{err}}",
       "failedDuplicate": "Failed to duplicate file: {{err}}",
-      "failedMove": "Failed to move files: {{err}}",
-      "failedMoveError": "Failed to move: {{err}}",
-      "failedMoveInvalid": "Failed to move: Target group not found or invalid."
+      "failedMove": "Failed to move files: {{err}}"
     },
     "folderIcons": {
       "automotive": "Automotive",
@@ -1154,8 +1150,7 @@
       "addTagTooltip": "Add tag",
       "noTags": "No tags added",
       "placeholder": "Add a tag...",
-      "removeTooltip": "Remove tag \"{{tag}}\"",
-      "shortcutsHeading": "SHORTCUTS"
+      "removeTooltip": "Remove tag \"{{tag}}\""
     }
   },
   "modals": {

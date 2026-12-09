@@ -254,7 +254,6 @@ export default function MetadataPanel({ photo }: { photo?: ShownPhoto | null } =
   const selectedImage: ShownPhoto | null = photo === undefined ? openImage : photo;
   const multiSelectedPaths = useLibraryStore((s) => s.multiSelectedPaths);
   const imageRatings = useLibraryStore((s) => s.imageRatings);
-  const appSettings = useSettingsStore((s) => s.appSettings);
   const thumbnails = useProcessStore((s) => s.thumbnails);
 
   const { handleRate, handleToggleFlag, handleSetColorLabel, handleTagsChanged, handleUpdateExif } =
@@ -756,19 +755,6 @@ export default function MetadataPanel({ photo }: { photo?: ShownPhoto | null } =
                               <Plus size={14} />
                             </button>
                           </div>
-                          {appSettings?.taggingShortcuts && appSettings.taggingShortcuts.length > 0 && (
-                            <div className="mt-2 flex flex-wrap gap-1">
-                              {appSettings.taggingShortcuts.map((shortcut) => (
-                                <button
-                                  key={shortcut}
-                                  onClick={() => handleAddTag(shortcut)}
-                                  className="text-xs font-medium bg-bg-secondary hover:bg-card-active text-text-secondary px-1.5 py-0.5 rounded-sm border border-transparent hover:border-border-color transition-all"
-                                >
-                                  {shortcut}
-                                </button>
-                              ))}
-                            </div>
-                          )}
                         </div>
                       </div>
                     </motion.div>

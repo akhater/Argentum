@@ -1025,9 +1025,8 @@ mod tests {
     /// the older; a virtual copy, its photo's.
     #[test]
     fn an_edit_takes_the_offset_its_rule_says() {
-        let dir = std::env::temp_dir().join("argentum-dng-baseline-rule");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
         let photo = dir.join("DSC_1.NEF");
         let path = photo.to_string_lossy().to_string();
         let copy = format!("{path}{}abc123", crate::file_management::VIRTUAL_COPY);

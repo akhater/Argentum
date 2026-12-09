@@ -39,6 +39,7 @@ jobs:
 
       # The packages the app crate builds with (.github/actions/app-system-deps).
       - name: Install system dependencies
+        timeout-minutes: 10
         uses: ./.github/actions/app-system-deps
 
       - name: Test

@@ -228,8 +228,7 @@
       "addTagTooltip": "Tag toevoegen",
       "noTags": "Geen tags toegevoegd",
       "placeholder": "Tag toevoegen...",
-      "removeTooltip": "Tag \"{{tag}}\" verwijderen",
-      "shortcutsHeading": "SNELKOPPELINGEN"
+      "removeTooltip": "Tag \"{{tag}}\" verwijderen"
     },
     "thumbnail": {
       "autoAdjust_one": "Autom. aanpassen",
@@ -269,15 +268,12 @@
       "couldNotShowExplorer": "Kon bestand niet weergeven in Verkenner: {{err}}",
       "couldNotShowFolder": "Kon map niet weergeven: {{err}}",
       "failedApplyAuto": "Automatische aanpassingen konden niet worden toegepast: {{err}}",
-      "failedChangeIcon": "Pictogram kon niet worden gewijzigd: {{err}}",
       "failedCopy": "Bestanden kopiëren mislukt: {{err}}",
       "failedCreateVirtualCopy": "Virtuele kopie maken mislukt: {{err}}",
       "failedDelete": "Verwijderen mislukt: {{err}}",
       "failedDeleteFolder": "Map verwijderen mislukt: {{err}}",
       "failedDuplicate": "Bestand dupliceren mislukt: {{err}}",
-      "failedMove": "Bestanden verplaatsen mislukt: {{err}}",
-      "failedMoveError": "Verplaatsen mislukt: {{err}}",
-      "failedMoveInvalid": "Verplaatsen mislukt: doelgroep niet gevonden of ongeldig."
+      "failedMove": "Bestanden verplaatsen mislukt: {{err}}"
     },
     "folderIcons": {
       "automotive": "Automotive",
@@ -1131,8 +1127,7 @@
       "addTagTooltip": "Tag toevoegen",
       "noTags": "Geen tags toegevoegd",
       "placeholder": "Tag toevoegen...",
-      "removeTooltip": "Tag \"{{tag}}\" verwijderen",
-      "shortcutsHeading": "SNELKOPPELINGEN"
+      "removeTooltip": "Tag \"{{tag}}\" verwijderen"
     }
   },
   "modals": {

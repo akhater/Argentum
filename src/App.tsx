@@ -79,6 +79,7 @@ import {
 import ImageProcessingManager from './components/managers/ImageProcessingManager';
 import ImageLoaderManager from './components/managers/ImageLoaderManager';
 import { errorReason } from './utils/errors';
+import { savesWritten } from './argentum/pendingSave';
 
 const imageDragModifier: Modifier = ({ active, activatorEvent, activeNodeRect, transform }) => {
   if (active?.data?.current?.type === 'library-image' && activatorEvent && activeNodeRect) {
@@ -653,7 +654,8 @@ function App() {
       const targetFolder = over.data.current.path;
       const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
 
-      invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder: targetFolder })
+      savesWritten()
+        .then(() => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder: targetFolder }))
         .then(() => {
           refreshAllFolderTrees();
           handleLibraryRefresh();

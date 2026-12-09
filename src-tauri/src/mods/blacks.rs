@@ -143,6 +143,9 @@ mod tests {
         ))
     }
 
+    /// The kept gains are shared by these tests: one at a time.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
     #[test]
     fn the_params_take_negative_blacks_only_for_the_rule() {
         let mut all = adjustments(serde_json::json!({ "blacks": -30 }));
@@ -169,6 +172,7 @@ mod tests {
     /// gains out again from the kept keys, and the same Exposure reads the same gains.
     #[test]
     fn the_keys_are_kept_and_the_gains_follow_exposure() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let image = picture(1);
         let id = Some(0x5EED_B1AC);
         let at = |exposure: f32| {
@@ -229,6 +233,7 @@ mod tests {
     #[test]
     #[ignore = "needs a GPU; run with --ignored"]
     fn gpu_a_masks_blacks_adds_to_the_global_one() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         use crate::gpu_processing::RenderRequest;
         let ctx = super::super::render_check::device();
         let (w, h) = (64u32, 8u32);
@@ -288,6 +293,7 @@ mod tests {
     /// the same black point.
     #[test]
     fn thumbnail_preview_and_export_read_the_same_gains() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let all = adjustments(serde_json::json!({ "blacks": -80 }));
         let gains: Vec<Vec<f32>> = [1, 4, 12]
             .iter()

@@ -94,8 +94,6 @@ export default function TaggingSubMenu({
     }
   };
 
-  const shortcuts = appSettings?.taggingShortcuts || [];
-
   return (
     <div
       className="bg-surface/95 p-2 w-64 text-text-primary rounded-lg"
@@ -116,10 +114,11 @@ export default function TaggingSubMenu({
                   exit="exit"
                   onClick={() => handleRemoveTag(tagItem)}
                   data-tooltip={t('menus.tagging.removeTooltip', { tag: tagItem.tag })}
-                  className="flex items-center gap-1 bg-bg-primary text-text-primary text-xs font-medium px-2 py-1 rounded-sm group cursor-pointer"
+                  className="flex items-center gap-1 max-w-full bg-bg-primary text-text-primary text-xs font-medium px-2 py-1 rounded-sm group cursor-pointer"
                 >
-                  <span>{tagItem.tag}</span>
-                  <span className="rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
+                  {/* RapidRAW af8431bde: src/components/panel/library/TaggingSubMenu.tsx. A long tag wraps inside the menu. */}
+                  <span className="min-w-0 break-all">{tagItem.tag}</span>
+                  <span className="shrink-0 rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
                     <X size={12} />
                   </span>
                 </motion.div>
@@ -142,7 +141,7 @@ export default function TaggingSubMenu({
         </div>
       </div>
 
-      <div className="relative mb-2">
+      <div className="relative">
         <input
           ref={inputRef}
           type="text"
@@ -160,23 +159,6 @@ export default function TaggingSubMenu({
           <Plus size={16} />
         </button>
       </div>
-
-      {shortcuts.length > 0 && (
-        <div>
-          <p className="text-xs font-semibold text-text-primary px-1 py-1">{t('menus.tagging.shortcutsHeading')}</p>
-          <div className="flex flex-wrap gap-1">
-            {shortcuts.map((shortcut: string) => (
-              <button
-                key={shortcut}
-                onClick={() => handleAddTag(shortcut)}
-                className="bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary text-xs font-medium px-2 py-1 rounded-sm"
-              >
-                {shortcut}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
