@@ -23,6 +23,15 @@
 //! On Camera Raw's two black ramps the effect of −50 and −100 lands within 0.13 EV of
 //! Camera Raw's (`scene_tone_measure` in the app holds the measurement).
 //!
+//! Camera Raw's default render also rolls a photo's brightest tones off toward its white
+//! before Blacks reads them, so on a photo whose highlights reach its sensor's white the
+//! default black alone places bright values too high (0.13 EV off on the bright ramp at
+//! −100). [`Blacks::rolled`] places them through Camera Raw's default white curve
+//! first (`rm_whites::DefaultWhite`), then the photo's default black in place of the
+//! one the white tables carry (RAWmakase's `black_correction`), as Camera Raw does:
+//! within 0.04 EV on that ramp. Its gains reach on above 1, where the white curve still
+//! rolls values under white.
+//!
 //! [`Blacks::new`] lays the gain out per photo for the nine slider positions from −1 to
 //! 0, over log2 values −16 to 0 in eighth stops ([`layout`]); [`Blacks::at`] is the CPU
 //! twin of `rm_blacks` in the app's `shaders/modules.wgsl`, which reads the same
@@ -40,7 +49,8 @@
 //! WHAT CHANGED
 //!
 //! - Only negative Blacks. Positive Blacks, Whites, the white point and the default
-//!   black itself are not rendered: the default black only places the input.
+//!   black itself are not rendered: the default black (and, for [`Blacks::rolled`], the
+//!   default white curve) only places the input.
 //! - Gains applied to the app's scene values instead of RAWmakase's curves applied to
 //!   its default render's output.
 //! - The keys are measured on the app's 512 px copy at its local tone anchor, in linear
@@ -48,6 +58,8 @@
 
 /// Camera Raw's default render's output to its Blacks render's, per black key and
 /// Blacks −1 to 1 in eighths, at [`Y_SAMPLES`] log2 outputs, f32 little-endian.
+use crate::rm_whites::DefaultWhite;
+
 static BLACKS: &[u8] = include_bytes!("rm_blacks/blacks.bin");
 /// Camera Raw's default black (DefaultBlackRender None → Auto) per dark key, at
 /// [`Y_SAMPLES`] log2 outputs, f32 little-endian.
@@ -73,10 +85,13 @@ const Y_SAMPLES: usize = 129;
 /// `AG_BK_AT` in `ag_local_tone`.
 pub mod layout {
     pub const ROWS: usize = 9;
-    pub const SAMPLES: usize = super::Y_SAMPLES;
-    /// log2 of the first sample's value, and the step between samples.
+    /// log2 of the first sample's value, the step between samples and the last's: the
+    /// tables' own samples to 1, then on to the brightest sensor white the white
+    /// tables hold, which [`super::Blacks::rolled`] reaches.
     pub const FIRST: f32 = super::Y_FIRST;
     pub const STEP: f32 = super::Y_STEP;
+    pub const LAST: f32 = 6.0;
+    pub const SAMPLES: usize = ((LAST - FIRST) / STEP) as usize + 1;
     pub const LEN: usize = ROWS * SAMPLES;
 }
 
@@ -131,6 +146,20 @@ fn blacks(key: f32, slider: usize, x: f32) -> f32 {
     evaluate(row(b), x) * (1. - t) + evaluate(row(b + 1), x) * t
 }
 
+/// The output without a default black that the None → Auto transfer `calibration` (at
+/// [`Y_SAMPLES`] log2 outputs) maps to `y` (RAWmakase's `without_black`).
+fn without_black(calibration: &[f32], y: f32) -> f32 {
+    if y < calibration[0] {
+        return y / calibration[0].max(1e-12) * Y_FIRST.exp2();
+    }
+    let j = calibration
+        .partition_point(|v| *v < y)
+        .clamp(1, Y_SAMPLES - 1);
+    let t =
+        ((y - calibration[j - 1]) / (calibration[j] - calibration[j - 1]).max(1e-12)).clamp(0., 1.);
+    (Y_FIRST + (j as f32 - 1. + t) * Y_STEP).exp2()
+}
+
 /// RAWmakase's scene luminance: linear ProPhoto's Y.
 pub use crate::rm_haze::luminance;
 
@@ -168,6 +197,9 @@ impl Keys {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Blacks {
     gains: Vec<f32>,
+    /// Laid out through Camera Raw's default white curve ([`Self::rolled`]): values
+    /// at and above 1 take their gain too.
+    rolled: bool,
 }
 
 impl Blacks {
@@ -178,10 +210,11 @@ impl Blacks {
         let dark = keys.dark + exposure;
         let mut gains = Vec::with_capacity(layout::LEN);
         for row in 0..layout::ROWS {
-            // The last row is Blacks 0: exactly the identity.
+            // The last row is Blacks 0: exactly the identity; values at and above 1
+            // keep theirs (`gain`), so their samples are 1 too.
             let slider = row;
             for k in 0..layout::SAMPLES {
-                if row == layout::ROWS - 1 {
+                if row == layout::ROWS - 1 || k >= Y_SAMPLES {
                     gains.push(1.0);
                     continue;
                 }
@@ -190,24 +223,74 @@ impl Blacks {
                 gains.push(blacks(black, slider, placed) / placed);
             }
         }
-        Self { gains }
+        Self {
+            gains,
+            rolled: false,
+        }
     }
 
-    /// The gain at Blacks `s` (−1 to 0) for a channel value `v`: 1 at or above 1, the
-    /// first sample's below it, linear between samples in log2 and between rows.
+    /// The gains for edits made since the white roll rule: a value is placed where
+    /// Camera Raw's default render puts it, its default white curve (`white`, which
+    /// rolls bright values off toward white) and then the photo's default black in
+    /// place of the one its calibration carries (RAWmakase's `black_correction`), so
+    /// Blacks reads what Camera Raw's Blacks reads, values above 1 included. `offset`
+    /// is how far the app's values sit below Camera Raw's ([`DefaultWhite`]).
+    pub fn rolled(keys: Keys, exposure: f32, offset: f32, white: &DefaultWhite) -> Self {
+        let e = exposure + offset;
+        let (black, dark) = (keys.black + e, keys.dark + e);
+        let calibration: Vec<f32> = (0..Y_SAMPLES)
+            .map(|k| {
+                default_black(
+                    white.calibration_key(),
+                    (Y_FIRST + k as f32 * Y_STEP).exp2(),
+                )
+            })
+            .collect();
+        let placed = |x: f32| {
+            let y = white.at(x);
+            let input = without_black(&calibration, y);
+            let before = evaluate(|k| calibration[k], input);
+            let after = default_black(dark, input);
+            (y + (after - before)).max(1e-12)
+        };
+        let mut gains = Vec::with_capacity(layout::LEN);
+        for row in 0..layout::ROWS {
+            for k in 0..layout::SAMPLES {
+                if row == layout::ROWS - 1 {
+                    gains.push(1.0);
+                    continue;
+                }
+                let d = placed((layout::FIRST + k as f32 * layout::STEP).exp2());
+                gains.push(if d < 1.0 {
+                    blacks(black, row, d) / d
+                } else {
+                    1.0
+                });
+            }
+        }
+        Self {
+            gains,
+            rolled: true,
+        }
+    }
+
+    /// The gain at Blacks `s` (−1 to 0) for a channel value `v`: the first sample's
+    /// below it, the last's above it, linear between samples in log2 and between rows;
+    /// 1 at and above 1 unless [`Self::rolled`].
     pub fn gain(&self, s: f32, v: f32) -> f32 {
         let fs = ((s + 1.0) / SLIDER_STEP).clamp(0.0, (layout::ROWS - 1) as f32);
         let r = (fs as usize).min(layout::ROWS - 2);
         let ts = fs - r as f32;
-        let fy = ((v.max(1e-30).log2() - Y_FIRST) / Y_STEP).clamp(0.0, (Y_SAMPLES - 1) as f32);
-        let k = (fy as usize).min(Y_SAMPLES - 2);
+        let fy = ((v.max(1e-30).log2() - layout::FIRST) / layout::STEP)
+            .clamp(0.0, (layout::SAMPLES - 1) as f32);
+        let k = (fy as usize).min(layout::SAMPLES - 2);
         let ty = fy - k as f32;
         let at = |row: usize| {
-            let g = &self.gains[row * Y_SAMPLES..];
+            let g = &self.gains[row * layout::SAMPLES..];
             g[k] * (1.0 - ty) + g[k + 1] * ty
         };
         let g = at(r) * (1.0 - ts) + at(r + 1) * ts;
-        if v >= 1.0 { 1.0 } else { g }
+        if v >= 1.0 && !self.rolled { 1.0 } else { g }
     }
 
     /// Blacks `s` (−1 to 0) on `p`, linear ProPhoto, channel by channel.
@@ -309,6 +392,48 @@ mod tests {
                 (ours - theirs).abs() < 0.25,
                 "key {key}, {v}: {ours:.3} EV, Camera Raw {theirs:.3}"
             );
+        }
+    }
+
+    /// Camera Raw's default white curve for a photo whose maximum is its sensor's
+    /// white at 4 (the bright black ramp).
+    fn bright_ramp_white() -> DefaultWhite {
+        use crate::rm_whites::Measures;
+        let m = Measures {
+            sensor_white: 2.0,
+            max: 2.0,
+            whites_p99: 1.0,
+            whites_p01: -4.0,
+        };
+        DefaultWhite::new(m, 0.0, 0.0)
+    }
+
+    /// Through Camera Raw's default white curve, Blacks 0 is still exactly the
+    /// identity, and values above 1, which Camera Raw rolls off below white before its
+    /// Blacks reads them, take a gain too; the blacks rule leaves them.
+    #[test]
+    fn rolled_blacks_reach_above_one() {
+        let keys = keys(-4.0, -4.0);
+        let rolled = Blacks::rolled(keys, 0.0, 0.0, &bright_ramp_white());
+        for v in [1e-4, 0.01, 0.3, 1.0, 2.0, 3.5] {
+            assert_eq!(rolled.gain(0.0, v), 1.0, "{v}");
+        }
+        assert!(rolled.gain(-1.0, 1.5) < 0.95, "{}", rolled.gain(-1.0, 1.5));
+        assert_eq!(Blacks::new(keys, 0.0).gain(-1.0, 1.5), 1.0);
+        // More negative is darker there too.
+        assert!(rolled.gain(-1.0, 1.5) < rolled.gain(-0.5, 1.5));
+    }
+
+    /// On the bright black ramp's brightest patches Camera Raw's default render has
+    /// rolled them off toward white, so its Blacks −100 takes them further down than
+    /// the default black alone says: the rolled gains are darker there.
+    #[test]
+    fn the_white_roll_darkens_the_bright_ramps_bright_patches_more() {
+        let keys = keys(-4.0, -4.0);
+        let rolled = Blacks::rolled(keys, 0.0, 0.0, &bright_ramp_white());
+        let plain = Blacks::new(keys, 0.0);
+        for v in [0.3f32, 0.5, 0.8] {
+            assert!(rolled.gain(-1.0, v) < plain.gain(-1.0, v), "{v}");
         }
     }
 

@@ -12,13 +12,22 @@
 //! (`ag_take_blacks`). Edits made before the rule keep RapidRAW's Blacks at every
 //! value: the photo's mark says which (`highlight_rule::Rule::blacks_by_rule`).
 //!
+//! Edits made since the white roll rule (`Rule::rolls_blacks`) place the input where
+//! Camera Raw's default render puts it, its default white curve included
+//! (`rm_blacks::Blacks::rolled`, with the photo's measures from `whites.rs`): Camera
+//! Raw rolls a bright value off toward white before its Blacks reads it, so on a photo
+//! with its brightest tones near its sensor's white Blacks darkens them more, and
+//! values above 1 take a gain too. Edits made between the two rules keep the default
+//! black alone.
+//!
 //! The keys are measured once per picture, profile and white balance, the last few
-//! kept; an Exposure tick only lays the gains out again (1,161 values).
+//! kept; an Exposure tick only lays the gains out again (1,593 values).
 
 use std::sync::{Arc, Mutex};
 
 use argentum_engine::colour::{SRGB_TO_PROPHOTO, mul};
 use argentum_engine::rm_blacks::{Blacks, Keys};
+use argentum_engine::rm_whites::DefaultWhite;
 use image::DynamicImage;
 
 use super::local_tone::{Prepared, anchor, copy_of};
@@ -27,8 +36,9 @@ use crate::image_processing::AllAdjustments;
 /// A copy's keys, by what they were measured from: the copy's key and the anchor's
 /// matrix.
 type KeptKeys = Vec<((u64, u32, u32, u32), [u32; 9], Keys)>;
-/// The gains laid out, by the keys and the Exposure they were laid out for.
-type KeptGains = Vec<(([u32; 2], u32), Arc<Prepared>)>;
+/// The gains laid out, by the keys, the Exposure, and the rule with Camera Raw's
+/// default white curve's measures and offset they were laid out for.
+type KeptGains = Vec<(([u32; 2], u32, (u32, [u32; 5])), Arc<Prepared>)>;
 
 static KEYS: Mutex<KeptKeys> = Mutex::new(Vec::new());
 static GAINS: Mutex<KeptGains> = Mutex::new(Vec::new());
@@ -87,11 +97,24 @@ pub fn prepare(
     if adjustments.global.ag_local_tone.blacks == 0 {
         return None;
     }
+    let global = &adjustments.global;
     let keys = keys(image, picture, adjustments)?;
-    let exposure = adjustments.global.exposure;
+    let exposure = global.exposure;
+    // Since the white roll rule, Camera Raw's default white curve places the input too.
+    let rolled = if global.ag_local_tone.blacks == 2 {
+        let measures = super::whites::measured(image, picture, adjustments)?;
+        let offset = super::whites::rendering_offset(global);
+        Some((measures, offset))
+    } else {
+        None
+    };
+    let white_bits = rolled.map_or([0; 5], |(m, offset)| {
+        [m.sensor_white, m.max, m.whites_p99, m.whites_p01, offset].map(f32::to_bits)
+    });
     let id = (
         [keys.black.to_bits(), keys.dark.to_bits()],
         exposure.to_bits(),
+        (global.ag_local_tone.blacks, white_bits),
     );
     if let Some((_, p)) = lock(&GAINS).iter().find(|(k, _)| *k == id) {
         return Some(p.clone());
@@ -99,7 +122,15 @@ pub fn prepare(
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let prepared = Arc::new(Prepared {
         id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-        data: Blacks::new(keys, exposure).gpu_data().to_vec(),
+        data: match rolled {
+            Some((measures, offset)) => {
+                let white = DefaultWhite::new(measures, exposure, offset);
+                Blacks::rolled(keys, exposure, offset, &white)
+            }
+            None => Blacks::new(keys, exposure),
+        }
+        .gpu_data()
+        .to_vec(),
     });
     let mut all = lock(&GAINS);
     all.retain(|(k, _)| *k != id);
@@ -149,7 +180,15 @@ mod tests {
     #[test]
     fn the_params_take_negative_blacks_only_for_the_rule() {
         let mut all = adjustments(serde_json::json!({ "blacks": -30 }));
-        assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).blacks, 1);
+        // A new edit reads Blacks' input through the white curve; one made between the
+        // blacks rule and the white roll rule reads the default black alone.
+        assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).blacks, 2);
+        let between =
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites;
+        assert_eq!(Params::of(between, &all.global, &[]).blacks, 1);
+        assert!(
+            all.global.ag_local_tone.sensor_white == 0.0 || all.global.ag_local_tone.blacks == 2
+        );
         // Blacks alone is not a tone or a haze.
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).on, 0);
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).dehaze, 0);
@@ -162,7 +201,7 @@ mod tests {
         // A mask's negative Blacks needs the gains, whatever the global one.
         let mut mask = crate::image_processing::MaskAdjustments::default();
         mask.blacks = -0.5;
-        assert_eq!(Params::of(Rule::LATEST, &all.global, &[mask]).blacks, 1);
+        assert_eq!(Params::of(Rule::LATEST, &all.global, &[mask]).blacks, 2);
         all.global.blacks = 0.0;
         mask.blacks = 0.3;
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[mask]).blacks, 0);

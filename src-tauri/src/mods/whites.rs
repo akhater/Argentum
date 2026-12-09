@@ -240,6 +240,16 @@ pub(crate) fn response(
     ))
 }
 
+/// The measures a render of `image` with `adjustments` reads, kept per picture: for
+/// Camera Raw's default white curve under negative Blacks too (`mods/blacks.rs`).
+pub(crate) fn measured(
+    image: &DynamicImage,
+    picture: Option<u64>,
+    adjustments: &AllAdjustments,
+) -> Option<Measures> {
+    measures(image, picture, adjustments)
+}
+
 /// The shares a render of `image` with `adjustments` reads, when its
 /// `ag_local_tone.whites` is on.
 pub fn prepare(

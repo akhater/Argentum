@@ -524,8 +524,10 @@ fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f3
 // For edits made since it (highlight_rule::Rule::blacks_by_rule): a gain per
 // channel in linear ProPhoto, read from the photo's gains (rm_blacks.rs
 // `Blacks::gpu_data`, at AG_BK_AT in `ag_local_tone`): a row of samples over
-// log2 values -16 to 0 for each Blacks from -1 to 0 in eighths. Values at or
-// above 1 keep theirs. Their apply_tonal_adjustments gets a negative Blacks at 0
+// log2 values -16 to 6 for each Blacks from -1 to 0 in eighths. Values at or
+// above 1 keep theirs, but for edits made since the white roll rule
+// (Rule::rolls_blacks, `blacks` 2), whose gains read Camera Raw's default white
+// curve and reach on. Their apply_tonal_adjustments gets a negative Blacks at 0
 // (`ag_take_blacks`); a positive one stays theirs.
 //
 // The engine's rm_blacks.rs `Blacks::at` is its CPU twin
@@ -537,11 +539,11 @@ fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f3
 /// Where the Blacks gains start in `ag_local_tone`: after the haze's most
 /// (rm_haze.rs `layout::LEN`), laid out as rm_blacks.rs `layout`.
 const AG_BK_AT = 1573292u;
-const AG_BK_SAMPLES = 129u;
+const AG_BK_SAMPLES = 177u;
 const AG_BK_FIRST = -16.0;
 const AG_BK_STEP = 0.125;
 /// The first gain of the Blacks 0 row, always 1.
-const AG_BK_ZERO_AT = 1032u;
+const AG_BK_ZERO_AT = 1416u;
 /// Their t_blacks is the slider over SCALES' 40; the rule takes it over 100.
 const AG_BK_SLIDER = 0.4;
 
@@ -587,7 +589,10 @@ fn rm_blacks(color: vec3<f32>, s: f32) -> vec3<f32> {
         rm_blacks_sample(r + 1u, k.y, ty.y),
         rm_blacks_sample(r + 1u, k.z, ty.z),
     );
-    let gain = select(lo * (1.0 - ts) + hi * ts, vec3<f32>(1.0), pro >= vec3<f32>(1.0));
+    // Values at and above 1 keep theirs, but for an edit that reads Blacks' input
+    // through Camera Raw's default white curve (`blacks` 2), whose gains reach on.
+    let top = select(1.0, 3.0e38, adjustments.global.ag_local_tone.blacks == 2u);
+    let gain = select(lo * (1.0 - ts) + hi * ts, vec3<f32>(1.0), pro >= vec3<f32>(top));
     return AG_PROPHOTO_TO_SRGB * (pro * gain);
 }
 
@@ -613,7 +618,7 @@ fn rm_blacks(color: vec3<f32>, s: f32) -> vec3<f32> {
 /// Where the Whites shares start in `ag_local_tone`: after the Blacks gains
 /// (rm_blacks.rs `layout::LEN`), laid out as rm_whites.rs `layout`: 1, the white,
 /// two unused, then the rows from AG_WH_ROWS_AT.
-const AG_WH_AT = 1574453u;
+const AG_WH_AT = 1574885u;
 const AG_WH_ROWS_AT = 4u;
 const AG_WH_SAMPLES = 289u;
 const AG_WH_FIRST = -10.0;

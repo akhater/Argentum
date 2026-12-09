@@ -3,7 +3,8 @@
 //! in `ag_local_tone`, on the same picture.
 //!
 //! Stated tolerance: ΔE00 over the picture, mean under 0.1 and 99th percentile under
-//! 0.5, shown through the sRGB curve, at Blacks −12.5 to −100 and between the rows.
+//! 0.5, shown through the sRGB curve, at Blacks −12.5 to −100 and between the rows,
+//! with the gains of the blacks rule and of the white roll rule.
 
 mod common;
 
@@ -11,6 +12,7 @@ use argentum_engine::colour::{PROPHOTO_TO_SRGB, SRGB_TO_PROPHOTO, delta_e2000, l
 use argentum_engine::rm_blacks::{Blacks, Keys};
 use argentum_engine::rm_haze::layout as haze;
 use argentum_engine::rm_local_tone::layout as tone;
+use argentum_engine::rm_whites::{DefaultWhite, Measures, luminance};
 use argentum_engine::{Pipeline, Registry, Rgb, Size};
 use common::app_shader::{AppShader, Job};
 
@@ -40,14 +42,36 @@ fn keys_of(rgb: &Rgb) -> Keys {
     Keys::of(&scene)
 }
 
+/// The Whites measures of `rgb` (linear sRGB) at Exposure 0, for a sensor white of 2.
+fn measures_of(rgb: &Rgb) -> Measures {
+    let scene: Vec<[f32; 3]> = rgb
+        .pixels
+        .iter()
+        .map(|p| mul(SRGB_TO_PROPHOTO, *p))
+        .collect();
+    let lum: Vec<f32> = scene.iter().map(|p| luminance(*p)).collect();
+    Measures::of(&scene, &lum, rgb.width, rgb.height, 1.0)
+}
+
 /// Mean and 99th percentile ΔE00 between the twin and the shader, and the mean the
 /// setting makes, so a twin and a shader that both did nothing cannot pass.
-fn compare(rgb: &Rgb, blacks: &Blacks, shader: &AppShader, s: f32) -> (f64, f64, f64) {
+/// `rolled` for gains laid out through Camera Raw's default white curve, which the
+/// shader reads above 1 too (its `ag_local_tone.blacks` at 2).
+fn compare(
+    rgb: &Rgb,
+    blacks: &Blacks,
+    shader: &AppShader,
+    s: f32,
+    rolled: bool,
+) -> (f64, f64, f64) {
     let inputs = common::elements(rgb);
     let data = gpu_data(blacks);
+    let flag: &[&str] = &["global", "ag_local_tone", "blacks"];
+    let adjustments = [(flag, (1u32 + u32::from(rolled)).to_le_bytes().to_vec())];
     let theirs = shader.run(&Job {
         inputs: &inputs,
         params: &[[s, 0.0, 0.0, 0.0]],
+        adjustments: &adjustments,
         input_size: (rgb.width as u32, rgb.height as u32),
         local_tone: &data,
         ..Default::default()
@@ -90,14 +114,26 @@ fn blacks_is_the_apps_on_a_picture() {
     let shader = AppShader::new(gpu, APP_BLACKS);
     let rgb = scene(400, 60);
     for exposure in [0.0, 1.5] {
-        let blacks = Blacks::new(keys_of(&rgb), exposure);
-        for s in SETTINGS {
-            let (mean, p99, effect) = compare(&rgb, &blacks, &shader, s);
-            eprintln!(
-                "  exposure {exposure} Blacks {s}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})"
-            );
-            assert!(mean < 0.1 && p99 < 0.5, "exposure {exposure} Blacks {s}");
-            assert!(effect > 0.3, "exposure {exposure} Blacks {s}: no effect");
+        let keys = keys_of(&rgb);
+        let white = DefaultWhite::new(measures_of(&rgb), exposure, 0.3);
+        for (rolled, blacks) in [
+            (false, Blacks::new(keys, exposure)),
+            (true, Blacks::rolled(keys, exposure, 0.3, &white)),
+        ] {
+            for s in SETTINGS {
+                let (mean, p99, effect) = compare(&rgb, &blacks, &shader, s, rolled);
+                eprintln!(
+                    "  exposure {exposure} rolled {rolled} Blacks {s}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})"
+                );
+                assert!(
+                    mean < 0.1 && p99 < 0.5,
+                    "exposure {exposure} {rolled} Blacks {s}"
+                );
+                assert!(
+                    effect > 0.3,
+                    "exposure {exposure} {rolled} Blacks {s}: no effect"
+                );
+            }
         }
     }
 }
@@ -126,7 +162,7 @@ fn blacks_is_the_apps_on_real_photos() {
         let blacks = Blacks::new(keys_of(&rgb), 0.0);
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         for s in SETTINGS {
-            let (mean, p99, effect) = compare(&rgb, &blacks, &shader, s);
+            let (mean, p99, effect) = compare(&rgb, &blacks, &shader, s, false);
             eprintln!("  {name} {s}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})");
             assert!(mean < 0.1 && p99 < 0.5, "{name} {s}");
         }
