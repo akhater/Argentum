@@ -2617,6 +2617,7 @@ pub(crate) mod tests {
         super::super::input_stage::tests::a_masks_own_noise_reduction_still_runs(ctx);
         super::super::input_stage::tests::a_non_raw_photo_keeps_its_encoding(ctx);
         super::super::input_stage::tests::a_noise_reduction_drag_leaves_it_to_their_shader(ctx);
+        super::super::manual_ca::tests::a_sub_pixel_shift_moves_colour_by_a_fraction(ctx);
 
         let (w, h) = (128u32, 32u32);
         let px = edge(w, h, 1.5);
