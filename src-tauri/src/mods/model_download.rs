@@ -962,4 +962,75 @@ mod tests {
         assert_eq!(ensure(&link, "test", &files, |_| {}).await, Ok(0));
         assert_eq!(names_in(&kept), ["a"]);
     }
+
+    /// Shake Reduction's model, as the catalogue lists it, with its addresses
+    /// moved to `base`: the same name, checksum and size go through the
+    /// shared downloader.
+    fn shake_model_at(base: &str, body: &[u8]) -> File {
+        let mut shake = file(
+            model_catalog::FFTFORMER_SHAKE.name,
+            format!("{base}/ours"),
+            body,
+        );
+        shake.fallback = Some(leak(format!("{base}/theirs")));
+        shake
+    }
+
+    #[tokio::test]
+    async fn shake_reduction_refuses_a_model_that_is_not_the_pinned_one() {
+        let (base, _) = serve(vec![
+            ("ours", b"tampered".to_vec()),
+            ("theirs", b"also tampered".to_vec()),
+        ]);
+        let tmp = tempfile::tempdir().unwrap();
+        let mut files = [shake_model_at(&base, b"the model")];
+        // The catalogue's own pin: nothing but RapidRAW's file passes it.
+        files[0].sha256 = model_catalog::FFTFORMER_SHAKE.sha256;
+        files[0].bytes = model_catalog::FFTFORMER_SHAKE.bytes;
+
+        let err = ensure(tmp.path(), model_catalog::SHAKE_REDUCTION, &files, |_| {})
+            .await
+            .unwrap_err();
+        assert!(err.contains(model_catalog::FFTFORMER_SHAKE.name), "{err}");
+        assert!(names_in(tmp.path()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn shake_reduction_stopped_mid_download_leaves_nothing() {
+        let body = vec![3u8; 4 << 20];
+        let (base, _) = serve(vec![("ours", body.clone())]);
+        let tmp = tempfile::tempdir().unwrap();
+        let files = [shake_model_at(&base, &body)];
+
+        let err = ensure(tmp.path(), "shake-stopped", &files, |_| stop())
+            .await
+            .unwrap_err();
+        assert_eq!(err, STOPPED);
+        assert!(names_in(tmp.path()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn shake_reduction_offline_fails_with_the_file_named() {
+        // A port nothing listens on: both addresses refuse at once.
+        let closed = {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}", listener.local_addr().unwrap())
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let files = [shake_model_at(&closed, b"the model")];
+
+        let err = ensure(tmp.path(), "shake-offline", &files, |_| {})
+            .await
+            .unwrap_err();
+        assert!(err.starts_with("Could not download fftformer_"), "{err}");
+        assert!(names_in(tmp.path()).is_empty());
+
+        // Back online, the next use fetches it.
+        let (base, _) = serve(vec![("theirs", b"the model".to_vec())]);
+        let files = [shake_model_at(&base, b"the model")];
+        assert_eq!(
+            ensure(tmp.path(), "shake-offline", &files, |_| {}).await,
+            Ok(9)
+        );
+    }
 }

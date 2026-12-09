@@ -293,6 +293,14 @@ export const CREDITS: CreditGroup[] = [
           'softness of a lens it has never seen. Apache-2.0.',
       },
       {
+        name: 'FFTformer',
+        href: 'https://github.com/kkkls/FFTformer',
+        what:
+          'Reduce shake’s model, by Lingshun Kong, Jinshan Pan and colleagues (CVPR 2023, MIT), ' +
+          'trained on the RealBlur dataset by Jaesung Rim and colleagues (CC BY 4.0), fine-tuned ' +
+          'and exported by RapidRAW, whose Shake Reduction (1.7.3) Argentum runs it with.',
+      },
+      {
         name: 'ONNX Runtime with DirectML',
         href: 'https://github.com/microsoft/onnxruntime',
         what:

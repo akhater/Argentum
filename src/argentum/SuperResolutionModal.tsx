@@ -26,8 +26,9 @@ interface SuperResolutionModalProps {
 const DEFAULT_MASK = 60;
 
 /**
- * One window, two jobs, one file: Restore undoes lens softness at the photo's
- * own size, Enlarge makes it 2x or 4x bigger. Either, or both - Restore first.
+ * One window, three jobs, one file: Reduce shake sharpens camera-shake blur
+ * (RapidRAW's Shake Reduction), Restore undoes lens softness at the photo's
+ * own size, Enlarge makes it 2x or 4x bigger. Any of them, in that order.
  * Scale 1 is "no enlargement".
  */
 export default function SuperResolutionModal({
@@ -41,6 +42,7 @@ export default function SuperResolutionModal({
   // Shortcuts wait while it is open, or ratings, arrows, Delete and Escape act on the photos behind it.
   useModalGate(paths.length > 0);
   const [scale, setScale] = useState(2);
+  const [shake, setShake] = useState(false);
   const [restore, setRestore] = useState(false);
   const [mask, setMask] = useState(DEFAULT_MASK);
   const [preview, setPreview] = useState<PreviewPayload | null>(null);
@@ -60,6 +62,7 @@ export default function SuperResolutionModal({
 
   const reset = () => {
     setScale(2);
+    setShake(false);
     setRestore(false);
     setMask(DEFAULT_MASK);
     setShowMask(false);
@@ -99,7 +102,9 @@ export default function SuperResolutionModal({
   }, []);
 
   const restoreArg = restore ? mask : null;
-  const nothingChosen = !restore && scale === 1;
+  // Reduce shake or Restore alone saves at the photo's own size.
+  const sameSizeChosen = shake || restore;
+  const nothingChosen = !sameSizeChosen && scale === 1;
 
   const runPreview = async () => {
     if (paths.length === 0 || isProcessing || nothingChosen) return;
@@ -115,6 +120,7 @@ export default function SuperResolutionModal({
         path: paths[0],
         scale,
         restore: restoreArg,
+        shake,
       });
       setPreview(result);
       setPreviewMask(restore ? mask : null);
@@ -174,7 +180,7 @@ export default function SuperResolutionModal({
 
   // Restore on its own: a new Mask re-blends the kept model output, no rerun.
   useEffect(() => {
-    if (!preview || !restore || scale !== 1 || previewMask === null || mask === previewMask) return;
+    if (!preview || !restore || shake || scale !== 1 || previewMask === null || mask === previewMask) return;
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
@@ -190,7 +196,7 @@ export default function SuperResolutionModal({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [mask, preview, restore, scale, previewMask]);
+  }, [mask, preview, restore, shake, scale, previewMask]);
 
   const saveOne = async () => {
     setIsProcessing(true);
@@ -217,7 +223,7 @@ export default function SuperResolutionModal({
     setProgressPercent(null);
     try {
       await savedFirst(paths);
-      await ag('batch_super_resolution', { paths, scale, restore: restoreArg });
+      await ag('batch_super_resolution', { paths, scale, restore: restoreArg, shake });
       await onLibraryRefresh();
       close();
     } catch (reason) {
@@ -247,22 +253,35 @@ export default function SuperResolutionModal({
   };
 
   // Restore on its own keeps its result and re-blends it (the effect above);
-  // with an enlargement after it, a new Mask needs a new Enhance.
+  // with Reduce shake before it or an enlargement after it, a new Mask needs a
+  // new Enhance.
   const chooseMask = (nextMask: number) => {
     setMask(nextMask);
-    if (scale !== 1) changed();
+    if (scale !== 1 || shake) changed();
   };
 
-  const resultLabel = restore
+  // What Restore and Enlarge do, then Reduce shake in front when it is on.
+  const laterResult = restore
     ? scale > 1
       ? agT('restoreResultEnlarged').replace('{scale}', String(scale))
       : agT('restoreResult')
     : agT('superResolutionResult').replace('{scale}', String(scale));
-  const recipeLabel = restore
+  const laterRecipe = restore
     ? scale > 1
       ? agT('recipeRestoreEnlarge').replace('{scale}', String(scale))
       : agT('recipeRestore')
     : agT('recipeEnlarge').replace('{scale}', String(scale));
+  const laterChosen = restore || scale > 1;
+  const resultLabel = shake
+    ? laterChosen
+      ? agT('shakeResultThen').replace('{rest}', laterResult)
+      : agT('shakeResult')
+    : laterResult;
+  const recipeLabel = shake
+    ? laterChosen
+      ? agT('recipeShakeThen').replace('{rest}', laterRecipe)
+      : agT('recipeShake')
+    : laterRecipe;
   const maskShown = restore && showMask && maskUrl !== null;
 
   return (
@@ -355,6 +374,22 @@ export default function SuperResolutionModal({
         )}
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border-color px-5 py-3">
+          <label className="flex items-center gap-2 text-sm text-text-primary" title={agT('shakeHelp')}>
+            <input
+              checked={shake}
+              className="accent-accent"
+              disabled={isBusy}
+              onChange={(event) => {
+                setShake(event.target.checked);
+                // As with Restore: on its own it saves at the photo's size.
+                if (event.target.checked && !restore) setScale(1);
+                if (!event.target.checked && !restore && scale === 1) setScale(2);
+                changed();
+              }}
+              type="checkbox"
+            />
+            {agT('shakeLabel')}
+          </label>
           <label className="flex items-center gap-2 text-sm text-text-primary" title={agT('restoreHelp')}>
             <input
               checked={restore}
@@ -369,7 +404,7 @@ export default function SuperResolutionModal({
                 // Enlarge stayed at its default. 2x and 4x are a click away.
                 if (event.target.checked) setScale(1);
                 // Nothing left to do: enlarging is what the window did before.
-                if (!event.target.checked && scale === 1) setScale(2);
+                if (!event.target.checked && !shake && scale === 1) setScale(2);
                 changed();
               }}
               type="checkbox"
@@ -420,10 +455,10 @@ export default function SuperResolutionModal({
                 className={`rounded px-2 py-1 text-xs disabled:opacity-40 ${
                   scale === option ? 'bg-accent text-button-text' : 'text-text-secondary hover:bg-surface'
                 }`}
-                disabled={isBusy || (option === 1 && !restore)}
+                disabled={isBusy || (option === 1 && !sameSizeChosen)}
                 key={option}
                 onClick={() => chooseScale(option)}
-                title={option === 1 && !restore ? agT('enlargeOffNeedsRestore') : undefined}
+                title={option === 1 && !sameSizeChosen ? agT('enlargeOffNeedsRestore') : undefined}
                 type="button"
               >
                 {option === 1 ? agT('enlargeOff') : `${option}×`}

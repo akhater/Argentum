@@ -229,6 +229,9 @@ struct SuperResolutionPreviewArgs {
     /// Restore's Mask slider, when Restore is on.
     #[serde(default)]
     restore: Option<f32>,
+    /// Shake Reduction first.
+    #[serde(default)]
+    shake: bool,
 }
 
 #[derive(Deserialize)]
@@ -270,6 +273,8 @@ struct SuperResolutionBatchArgs {
     scale: u32,
     #[serde(default)]
     restore: Option<f32>,
+    #[serde(default)]
+    shake: bool,
 }
 
 /// A TIFF bit depth as the interface names it: 8 or 16.
@@ -1032,7 +1037,7 @@ commands! {
         .map_err(|e| e.to_string())??
     }
     "super_resolution_preview" => (a: SuperResolutionPreviewArgs) -> crate::mods::super_resolution::PreviewPayload {
-        crate::mods::super_resolution::preview(a.path, a.scale, a.restore, app_handle)
+        crate::mods::super_resolution::preview(a.path, a.scale, a.restore, a.shake, app_handle)
             .await
             .map_err(|e| e.to_string())?
     }
@@ -1049,7 +1054,7 @@ commands! {
         crate::mods::super_resolution::restore_reblend(a.mask).await?
     }
     "batch_super_resolution" => (a: SuperResolutionBatchArgs) -> Vec<String> {
-        crate::mods::super_resolution::batch(a.paths, a.scale, a.restore, app_handle)
+        crate::mods::super_resolution::batch(a.paths, a.scale, a.restore, a.shake, app_handle)
             .await
             .map_err(|e| e.to_string())?
     }
