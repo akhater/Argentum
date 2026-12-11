@@ -44,6 +44,7 @@ import {
   Briefcase,
   User,
   PencilSparkles,
+  Sparkles,
   Wand2,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
@@ -67,6 +68,8 @@ import { askPermanentDelete, cannotRecycle } from '../argentum/permanentDelete';
 import { errorReason } from '../utils/errors';
 import { savedFirst } from '../argentum/savesInFlight';
 import { savesWritten } from '../argentum/pendingSave';
+import { agText } from '../argentum/locales';
+import { openSuperResolution } from '../argentum/superResolution';
 
 export interface UseAppContextMenusProps {
   handleImageSelect: (path: string) => void;
@@ -438,6 +441,11 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
       const conversionLabel = t('contextMenus.thumbnail.convertNegative', { count: selectionCount });
       const denoiseLabel = t('contextMenus.thumbnail.denoise', { count: selectionCount });
       const mergeLabel = t('contextMenus.editor.mergeHdr');
+      // Argentum: Reduce shake, Restore and Enlarge, as the top bar's Enhance… (modern/EnhanceButton.tsx).
+      const enhanceLabel = isSingleSelection
+        ? agText('enhanceImage')
+        : agText('enhanceImages').replace('{count}', String(selectionCount));
+      const aiFree = appSettings?.aiProvider === 'ai-free';
 
       const handleCreateVirtualCopy = async (sourcePath: string) => {
         try {
@@ -501,6 +509,9 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
           label: pasteLabel,
           onClick: () => handlePasteAdjustments(finalSelection),
         },
+        ...(aiFree
+          ? []
+          : [{ icon: Sparkles, label: enhanceLabel, onClick: () => openSuperResolution(finalSelection) }]),
         {
           label: t('contextMenus.editor.productivity'),
           icon: Gauge,

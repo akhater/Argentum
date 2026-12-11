@@ -8,3 +8,11 @@ export function openSuperResolution(paths: string[]) {
     }),
   );
 }
+
+/**
+ * What Enhance works on: the open photo, or every photo selected in the grid.
+ * None when the grid has nothing selected.
+ */
+export function enhanceTargets(openPhotoPath: string | null | undefined, gridSelection: readonly string[]): string[] {
+  return openPhotoPath ? [openPhotoPath] : [...gridSelection];
+}
