@@ -3,8 +3,8 @@
  *
  * Left to right: folder history, the path (click it or press Alt+D to type or
  * paste one), then what the view in the centre needs (the grid's sort, size
- * and view options, or the photo's undo, Before, Clipping, RGB and zoom), the
- * switch between the photo and the grid, the panel toggles, the Settings gear
+ * and view options, or the photo's undo, Before, Clipping, RGB and zoom), Enhance…,
+ * the switch between the photo and the grid, the panel toggles, the Settings gear
  * and the window controls. It is the one region that never hides, so the gear
  * and the toggles are always there.
  *
@@ -45,6 +45,7 @@ import RgbReadoutButton from '../RgbReadoutButton';
 import FocusPointsButton from '../FocusPointsButton';
 import { useAgTranslation, type AgKey } from '../locales';
 import VersionNote from './VersionNote';
+import EnhanceButton from './EnhanceButton';
 import { crumbs } from './folders';
 import { Menu, MenuHead, MenuItem, MenuSep } from './Menu';
 import { SHOW_CHOICES, TYPE_CHOICES, activeFilterNames } from './shownFilters';
@@ -236,6 +237,7 @@ export default function TopBar(props: TopBarProps) {
         {/* A press takes no focus, so Space and Enter stay the window's shortcuts after a click. */}
         {!isSettingsOpen && (
           <>
+            <EnhanceButton editing={editing} />
             <button
               className="agm-btn"
               disabled={!editing && !photoToOpen}
@@ -470,14 +472,27 @@ function PhotoTools({ onZoom }: { onZoom(zoom: number, fitToWindow?: boolean): v
         <Redo2 size={16} />
       </button>
       <div className="agm-sep" />
-      <button className={clsx('agm-btn', showOriginal && 'agm-on')} onClick={toggleShowOriginal}>
+      {/* Below 1200 px only their icons show (modern.css, .agm-lbl); the name stays as tooltip and label. */}
+      <button
+        className={clsx('agm-btn', showOriginal && 'agm-on')}
+        onClick={toggleShowOriginal}
+        aria-label={t('mwBefore')}
+        data-tooltip={`${t('mwBefore')} (B)`}
+      >
         <Eye size={15} />
-        {t('mwBefore')}
-        <kbd>B</kbd>
+        <span className="agm-lbl">
+          {t('mwBefore')}
+          <kbd>B</kbd>
+        </span>
       </button>
-      <button className={clsx('agm-btn', showClipping > 0 && 'agm-on')} onClick={toggleClipping}>
+      <button
+        className={clsx('agm-btn', showClipping > 0 && 'agm-on')}
+        onClick={toggleClipping}
+        aria-label={t('mwClipping')}
+        data-tooltip={t('mwClipping')}
+      >
         <ClipIcon />
-        {t('mwClipping')}
+        <span className="agm-lbl">{t('mwClipping')}</span>
       </button>
       <RgbReadoutButton />
       <FocusPointsButton />

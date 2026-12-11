@@ -8,9 +8,10 @@ import {
 } from '../../utils/adjustments';
 import { AppSettings } from '../ui/AppProperties';
 import AdjustmentSubSection from './AdjustmentSubSection';
-// Argentum: Denoise… and Restore & Enlarge… live here; the manual fringe
-// (chromatic aberration) sliders moved to Crop > Lens (CropPanel.tsx).
-import { DenoiseButton, EnhanceSection } from '../../argentum/DetailTools';
+// Argentum: Denoise… lives here (Reduce shake, Restore and Enlarge are the top
+// bar's Enhance…); the manual fringe (chromatic aberration) sliders moved to
+// Crop > Lens (CropPanel.tsx).
+import { DenoiseButton } from '../../argentum/DetailTools';
 
 interface DetailsPanelProps {
   adjustments: Adjustments;
@@ -98,8 +99,6 @@ export default function DetailsPanel({
           {!isForMask && <DenoiseButton />}
         </AdjustmentSubSection>
       )}
-
-      {!isForMask && <EnhanceSection order={toolOrder.length} />}
     </div>
   );
 }

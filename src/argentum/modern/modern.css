@@ -510,6 +510,27 @@ html[data-ag-look='modern'] .agm-view .flex-1.relative.overflow-hidden.touch-non
   color: var(--agm-dim);
 }
 
+/* A top-bar button's name beside its icon. */
+.agm-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Below 1200 px Enhance, Before and Clipping show their icon only, the name as tooltip and aria-label;
+   below 1024 px the thumbnail-size slider is shorter. So the folder path keeps its room. */
+@media (max-width: 1199px) {
+  .agm-top .agm-lbl {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .agm-top .agm-size {
+    width: 60px;
+  }
+}
+
 .agm-sep {
   width: 1px;
   height: 18px;
