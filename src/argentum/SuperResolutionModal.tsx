@@ -1,13 +1,29 @@
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { Eye, EyeOff, Loader2, Save, Sparkles, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
+import { useTranslation } from 'react-i18next';
+import { Invokes } from '../components/ui/AppProperties';
+import { Eye, EyeOff, Loader2, Sparkles, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { ag } from './ag';
-import { SUPER_RESOLUTION_OPEN_EVENT } from './superResolution';
+import { SUPER_RESOLUTION_OPEN_EVENT, type EnhanceRequest } from './superResolution';
 import { useAgTranslation } from './locales';
 import { useProcessStore } from '../store/useProcessStore';
-import { AG_EVENTS, type PreviewPayload } from './ag.generated';
+import { useEditorStore } from '../store/useEditorStore';
+import { useLibraryStore } from '../store/useLibraryStore';
+import { useSettingsStore } from '../store/useSettingsStore';
+import { AG_EVENTS, type DenoiseMethod, type PreviewPayload } from './ag.generated';
 import { useModalGate } from './modalGate';
 import { savedFirst } from './savesInFlight';
+import { fileNameOf } from './paths';
+import {
+  DENOISE_START,
+  type EnhanceChoice,
+  nothingChosen,
+  recipeOf,
+  resultOf,
+  sameSizeChosen,
+  startChoice,
+} from './enhanceRecipe';
 
 interface ProgressPayload {
   completed: number;
@@ -19,29 +35,59 @@ interface SuperResolutionModalProps {
   onLibraryRefresh: () => Promise<void>;
   onImageSelect: (path: string) => void;
   /** The request that loaded this window (its open event passed before it mounted). */
-  initialPaths?: string[];
+  initialRequest?: EnhanceRequest;
 }
+
+/** How many of the selected photos the window shows before Enhance. */
+const BATCH_THUMBS = 6;
 
 /** Restore's Mask slider: 60 is the tight end, the default (restore.rs). */
 const DEFAULT_MASK = 60;
 
+const isAiFree = () => useSettingsStore.getState().appSettings?.aiProvider === 'ai-free';
+
+/** Whether the first photo is a RAW, for Denoise's method. */
+function isRawPhoto(path: string | undefined) {
+  if (!path) return false;
+  const listed = useLibraryStore.getState().imageList.find((image) => image.path === path);
+  if (listed) return listed.is_raw;
+  const open = useEditorStore.getState().selectedImage;
+  return open?.path === path ? open.isRaw : false;
+}
+
+/** How a request starts the window. */
+const startOf = (request?: EnhanceRequest) =>
+  startChoice(Boolean(request?.denoise), isAiFree(), isRawPhoto(request?.paths[0]));
+
 /**
- * One window, three jobs, one file: Reduce shake sharpens camera-shake blur
- * (RapidRAW's Shake Reduction), Restore undoes lens softness at the photo's
- * own size, Enlarge makes it 2x or 4x bigger. Any of them, in that order.
- * Scale 1 is "no enlargement".
+ * One window, four jobs, one file: Denoise removes noise (the AI, or BM3D),
+ * Reduce shake sharpens camera-shake blur (RapidRAW's Shake Reduction),
+ * Restore undoes lens softness at the photo's own size, Enlarge makes it 2x or
+ * 4x bigger. Any of them, in that order. Scale 1 is "no enlargement". In
+ * AI-Free mode only Denoise is offered, with BM3D (and Apple RAW 9 on macOS,
+ * which is not AI).
  */
 export default function SuperResolutionModal({
   onLibraryRefresh,
   onImageSelect,
-  initialPaths,
+  initialRequest,
 }: SuperResolutionModalProps) {
   const agT = useAgTranslation();
   const modelStatus = useProcessStore((state) => state.aiModelDownloadStatus);
-  const [paths, setPaths] = useState<string[]>(initialPaths ?? []);
+  const thumbnails = useProcessStore((state) => state.thumbnails);
+  const aiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
+  const [paths, setPaths] = useState<string[]>(initialRequest?.paths ?? []);
   // Shortcuts wait while it is open, or ratings, arrows, Delete and Escape act on the photos behind it.
   useModalGate(paths.length > 0);
-  const [scale, setScale] = useState(2);
+  const [start] = useState(() => startOf(initialRequest));
+  const [denoise, setDenoise] = useState(start.denoise);
+  const [denoiseMethod, setDenoiseMethod] = useState<DenoiseMethod>(start.method);
+  const [denoiseLevel, setDenoiseLevel] = useState(start.level);
+  const { t } = useTranslation();
+  // Apple RAW 9 is listed where the photos can take it (macOS, a supported
+  // camera), by the check the Denoise dialog used.
+  const [raw9Available, setRaw9Available] = useState(false);
+  const [scale, setScale] = useState(start.scale);
   const [shake, setShake] = useState(false);
   const [restore, setRestore] = useState(false);
   const [mask, setMask] = useState(DEFAULT_MASK);
@@ -60,8 +106,12 @@ export default function SuperResolutionModal({
   // The Mask the shown result was blended with; moving the slider re-blends.
   const [previewMask, setPreviewMask] = useState<number | null>(null);
 
-  const reset = () => {
-    setScale(2);
+  const reset = (request?: EnhanceRequest) => {
+    const next = startOf(request);
+    setDenoise(next.denoise);
+    setDenoiseMethod(next.method);
+    setDenoiseLevel(next.level);
+    setScale(next.scale);
     setShake(false);
     setRestore(false);
     setMask(DEFAULT_MASK);
@@ -86,10 +136,10 @@ export default function SuperResolutionModal({
 
   useEffect(() => {
     const handleOpen = (event: Event) => {
-      const nextPaths = (event as CustomEvent<{ paths: string[] }>).detail?.paths ?? [];
-      if (nextPaths.length === 0) return;
-      setPaths(nextPaths);
-      reset();
+      const request = (event as CustomEvent<EnhanceRequest>).detail;
+      if (!request?.paths?.length) return;
+      setPaths(request.paths);
+      reset(request);
       setPreview(null);
       setError(null);
       setProgress(null);
@@ -101,13 +151,13 @@ export default function SuperResolutionModal({
     return () => window.removeEventListener(SUPER_RESOLUTION_OPEN_EVENT, handleOpen);
   }, []);
 
+  const choice: EnhanceChoice = { denoise: denoise ? denoiseMethod : null, shake, restore, scale };
   const restoreArg = restore ? mask : null;
-  // Reduce shake or Restore alone saves at the photo's own size.
-  const sameSizeChosen = shake || restore;
-  const nothingChosen = !sameSizeChosen && scale === 1;
+  const denoiseArg = denoise ? { method: denoiseMethod, intensity: denoiseLevel / 100 } : null;
+  const restoreAlone = restore && !shake && !denoise && scale === 1;
 
   const runPreview = async () => {
-    if (paths.length === 0 || isProcessing || nothingChosen) return;
+    if (paths.length === 0 || isProcessing || nothingChosen(choice)) return;
 
     setIsProcessing(true);
     setPreview(null);
@@ -121,6 +171,7 @@ export default function SuperResolutionModal({
         scale,
         restore: restoreArg,
         shake,
+        denoise: denoiseArg,
       });
       setPreview(result);
       setPreviewMask(restore ? mask : null);
@@ -178,9 +229,31 @@ export default function SuperResolutionModal({
     };
   }, [paths, restore, showMask, mask]);
 
+  useEffect(() => {
+    if (paths.length === 0) {
+      setRaw9Available(false);
+      return;
+    }
+    let active = true;
+    invoke<boolean>(Invokes.IsRaw9Available, { paths })
+      .then((ok) => active && setRaw9Available(ok))
+      .catch(() => active && setRaw9Available(false));
+    return () => {
+      active = false;
+    };
+  }, [paths]);
+
+  // Apple RAW 9 chosen for photos that cannot take it: back to the usual start.
+  useEffect(() => {
+    if (denoiseMethod !== 'raw9' || raw9Available) return;
+    const fallback = startOf({ paths, denoise: true }).method;
+    setDenoiseMethod(fallback);
+    setDenoiseLevel(DENOISE_START[fallback]);
+  }, [denoiseMethod, raw9Available, paths]);
+
   // Restore on its own: a new Mask re-blends the kept model output, no rerun.
   useEffect(() => {
-    if (!preview || !restore || shake || scale !== 1 || previewMask === null || mask === previewMask) return;
+    if (!preview || !restoreAlone || previewMask === null || mask === previewMask) return;
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
@@ -196,7 +269,7 @@ export default function SuperResolutionModal({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [mask, preview, restore, shake, scale, previewMask]);
+  }, [mask, preview, restoreAlone, previewMask]);
 
   const saveOne = async () => {
     setIsProcessing(true);
@@ -223,7 +296,7 @@ export default function SuperResolutionModal({
     setProgressPercent(null);
     try {
       await savedFirst(paths);
-      await ag('batch_super_resolution', { paths, scale, restore: restoreArg, shake });
+      await ag('batch_super_resolution', { paths, scale, restore: restoreArg, shake, denoise: denoiseArg });
       await onLibraryRefresh();
       close();
     } catch (reason) {
@@ -237,6 +310,8 @@ export default function SuperResolutionModal({
   if (paths.length === 0) return null;
 
   const isBusy = isProcessing || Boolean(modelStatus);
+  const many = paths.length > 1;
+  const count = String(paths.length);
 
   // Any change asks for a new Enhance. Restore's model output is kept by the
   // backend, so a new mask or scale does not run it again.
@@ -252,47 +327,47 @@ export default function SuperResolutionModal({
     changed();
   };
 
-  // Restore on its own keeps its result and re-blends it (the effect above);
-  // with Reduce shake before it or an enlargement after it, a new Mask needs a
-  // new Enhance.
-  const chooseMask = (nextMask: number) => {
-    setMask(nextMask);
-    if (scale !== 1 || shake) changed();
+  // A same-size step ticked on its own saves at the photo's size; with none
+  // left, enlarging is what the window did before.
+  const sameSizeTicked = (on: boolean, others: boolean) => {
+    if (on && !others) setScale(1);
+    if (!on && !others && scale === 1) setScale(2);
   };
 
-  // What Restore and Enlarge do, then Reduce shake in front when it is on.
-  const laterResult = restore
-    ? scale > 1
-      ? agT('restoreResultEnlarged').replace('{scale}', String(scale))
-      : agT('restoreResult')
-    : agT('superResolutionResult').replace('{scale}', String(scale));
-  const laterRecipe = restore
-    ? scale > 1
-      ? agT('recipeRestoreEnlarge').replace('{scale}', String(scale))
-      : agT('recipeRestore')
-    : agT('recipeEnlarge').replace('{scale}', String(scale));
-  const laterChosen = restore || scale > 1;
-  const resultLabel = shake
-    ? laterChosen
-      ? agT('shakeResultThen').replace('{rest}', laterResult)
-      : agT('shakeResult')
-    : laterResult;
-  const recipeLabel = shake
-    ? laterChosen
-      ? agT('recipeShakeThen').replace('{rest}', laterRecipe)
-      : agT('recipeShake')
-    : laterRecipe;
+  // Restore on its own keeps its result and re-blends it (the effect above);
+  // with Denoise or Reduce shake before it or an enlargement after it, a new
+  // Mask needs a new Enhance.
+  const chooseMask = (nextMask: number) => {
+    setMask(nextMask);
+    if (scale !== 1 || shake || denoise) changed();
+  };
+
+  const chooseMethod = (method: DenoiseMethod) => {
+    setDenoiseMethod(method);
+    setDenoiseLevel(DENOISE_START[method]);
+    changed();
+  };
+
+  const recipe = recipeOf(choice, agT);
+  const resultLabel = resultOf(choice, agT);
   const maskShown = restore && showMask && maskUrl !== null;
+  // AI-Free mode: what uses AI is shown, greyed, with the reason below.
+  const aiOff = aiFree ? ' cursor-not-allowed opacity-40' : '';
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm">
       <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-border-color bg-bg-primary shadow-2xl">
-        <div className="flex items-center justify-between border-b border-border-color px-5 py-3">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-3 border-b border-border-color px-5 py-3">
+          <div className="flex items-center gap-2.5">
             <Sparkles size={18} className="text-accent" />
             <div>
-              <h2 className="text-base font-semibold text-text-primary">{agT('superResolutionTitle')}</h2>
-              <p className="text-xs text-text-secondary">{agT('superResolutionSubtitle')}</p>
+              <h2 className="text-base font-semibold text-text-primary">
+                {many ? agT('enhanceTitleMany').replace('{count}', count) : agT('enhanceTitle')}
+              </h2>
+              <p className="text-xs text-text-secondary">
+                <span className="text-text-primary">{agT(many ? 'enhanceNewFiles' : 'enhanceNewFile')}</span>{' '}
+                {agT('enhanceOrder')}
+              </p>
             </div>
           </div>
           <button
@@ -350,9 +425,29 @@ export default function SuperResolutionModal({
               />
             </div>
           ) : (
-            <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 text-text-secondary">
-              {isBusy ? <Loader2 className="animate-spin text-accent" size={28} /> : <Sparkles size={28} />}
-              <span>{progress || agT('restoreChoose')}</span>
+            <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 text-center text-text-secondary">
+              {isBusy ? (
+                <Loader2 className="animate-spin text-accent" size={28} />
+              ) : many ? (
+                // The photos it will work on, the first few.
+                <div className="flex gap-2.5">
+                  {paths.slice(0, BATCH_THUMBS).map((path) => (
+                    <figure key={path} className="flex flex-col gap-1 text-[11px]">
+                      {thumbnails[path] && <img src={thumbnails[path]} alt="" className="h-[90px] rounded" />}
+                      <span>{fileNameOf(path)}</span>
+                    </figure>
+                  ))}
+                </div>
+              ) : (
+                <Sparkles size={28} />
+              )}
+              <span>
+                {progress ||
+                  (nothingChosen(choice) ? agT('restoreChoose') : agT('enhanceReady').replace('{recipe}', recipe))}
+              </span>
+              {many && !isBusy && (
+                <span className="text-xs">{agT('enhanceBatchPreview').replace('{count}', count)}</span>
+              )}
               {modelStatus && <span className="text-xs">{modelStatus}</span>}
               {isBusy && (
                 <div
@@ -374,37 +469,88 @@ export default function SuperResolutionModal({
         )}
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border-color px-5 py-3">
-          <label className="flex items-center gap-2 text-sm text-text-primary" title={agT('shakeHelp')}>
+          <div className="flex items-center gap-2">
+            <label
+              className="flex items-center gap-2 text-sm text-text-primary"
+              title={raw9Available ? `${agT('denoiseHelp')} ${agT('denoiseHelpRaw9')}` : agT('denoiseHelp')}
+            >
+              <input
+                checked={denoise}
+                className="accent-accent"
+                disabled={isBusy}
+                onChange={(event) => {
+                  setDenoise(event.target.checked);
+                  sameSizeTicked(event.target.checked, shake || restore);
+                  changed();
+                }}
+                type="checkbox"
+              />
+              {agT('denoiseLabel')}
+            </label>
+            {denoise && (
+              <span className="flex items-center gap-2 text-xs text-text-secondary">
+                <select
+                  aria-label={agT('denoiseMethod')}
+                  className="rounded border border-border-color bg-surface px-1 py-0.5 text-xs text-text-primary"
+                  disabled={isBusy}
+                  onChange={(event) => chooseMethod(event.target.value as DenoiseMethod)}
+                  value={denoiseMethod}
+                >
+                  <option disabled={aiFree} value="ai">
+                    {agT('denoiseMethodAi')}
+                  </option>
+                  <option value="bm3d">{agT('denoiseMethodClassic')}</option>
+                  {/* Not AI: offered in AI-Free mode too. */}
+                  {raw9Available && <option value="raw9">{t('modals.denoise.methodRaw9')}</option>}
+                </select>
+                {/* The AI's slider picks its quality (tile size), BM3D's its strength. */}
+                <span title={denoiseMethod === 'ai' ? agT('denoiseQualityHelp') : undefined}>
+                  {agT(denoiseMethod === 'ai' ? 'denoiseQuality' : 'denoiseStrength')}
+                </span>
+                <input
+                  aria-label={agT(denoiseMethod === 'ai' ? 'denoiseQuality' : 'denoiseStrength')}
+                  className="w-28 accent-accent"
+                  disabled={isBusy}
+                  max={100}
+                  min={0}
+                  onChange={(event) => {
+                    setDenoiseLevel(Number(event.target.value));
+                    changed();
+                  }}
+                  type="range"
+                  value={denoiseLevel}
+                />
+              </span>
+            )}
+          </div>
+          <label className={`flex items-center gap-2 text-sm text-text-primary${aiOff}`} title={agT('shakeHelp')}>
             <input
               checked={shake}
               className="accent-accent"
-              disabled={isBusy}
+              disabled={isBusy || aiFree}
               onChange={(event) => {
                 setShake(event.target.checked);
-                // As with Restore: on its own it saves at the photo's size.
-                if (event.target.checked && !restore) setScale(1);
-                if (!event.target.checked && !restore && scale === 1) setScale(2);
+                sameSizeTicked(event.target.checked, denoise || restore);
                 changed();
               }}
               type="checkbox"
             />
             {agT('shakeLabel')}
           </label>
-          <label className="flex items-center gap-2 text-sm text-text-primary" title={agT('restoreHelp')}>
+          <label className={`flex items-center gap-2 text-sm text-text-primary${aiOff}`} title={agT('restoreHelp')}>
             <input
               checked={restore}
               className="accent-accent"
-              disabled={isBusy}
+              disabled={isBusy || aiFree}
               onChange={(event) => {
                 setRestore(event.target.checked);
                 // Show what it will touch straight away: that is the decision.
                 setShowMask(event.target.checked);
-                // Restore on its own is the usual job, and keeps Capture
+                // Restore is the usual job on its own, and keeps Capture
                 // sharpening live on the file; a 2x got saved by accident when
                 // Enlarge stayed at its default. 2x and 4x are a click away.
                 if (event.target.checked) setScale(1);
-                // Nothing left to do: enlarging is what the window did before.
-                if (!event.target.checked && !shake && scale === 1) setScale(2);
+                else sameSizeTicked(false, denoise || shake);
                 changed();
               }}
               type="checkbox"
@@ -455,16 +601,17 @@ export default function SuperResolutionModal({
                 className={`rounded px-2 py-1 text-xs disabled:opacity-40 ${
                   scale === option ? 'bg-accent text-button-text' : 'text-text-secondary hover:bg-surface'
                 }`}
-                disabled={isBusy || (option === 1 && !sameSizeChosen)}
+                disabled={isBusy || (option === 1 && !sameSizeChosen(choice)) || (option > 1 && aiFree)}
                 key={option}
                 onClick={() => chooseScale(option)}
-                title={option === 1 && !sameSizeChosen ? agT('enlargeOffNeedsRestore') : undefined}
+                title={option === 1 && !sameSizeChosen(choice) ? agT('enlargeOffNeedsRestore') : undefined}
                 type="button"
               >
                 {option === 1 ? agT('enlargeOff') : `${option}×`}
               </button>
             ))}
           </div>
+          {aiFree && <div className="w-full text-xs text-text-secondary">{agT('enhanceAiFree')}</div>}
         </div>
 
         <div className="flex items-center justify-between border-t border-border-color px-5 py-3">
@@ -487,9 +634,8 @@ export default function SuperResolutionModal({
               <ZoomIn size={16} />
             </button>
             <span className="ml-2 text-xs">
-              {paths.length > 1
-                ? agT('superResolutionBatchCount').replace('{count}', String(paths.length))
-                : recipeLabel}
+              {many ? agT('superResolutionBatchCount').replace('{count}', count) : fileNameOf(paths[0])}
+              {recipe && ` · ${recipe}`}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -504,7 +650,7 @@ export default function SuperResolutionModal({
             {!preview ? (
               <button
                 className="flex items-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-button-text disabled:opacity-50"
-                disabled={isBusy || nothingChosen}
+                disabled={isBusy || nothingChosen(choice)}
                 onClick={runPreview}
                 type="button"
               >
@@ -513,15 +659,15 @@ export default function SuperResolutionModal({
               </button>
             ) : (
               <>
-                {paths.length > 1 && (
+                {many && (
                   <button
                     className="flex items-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-button-text disabled:opacity-50"
                     disabled={!preview || isBusy}
                     onClick={saveBatch}
                     type="button"
                   >
-                    {isBusy ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
-                    {agT('superResolutionApplyBatch')}
+                    {isBusy ? <Loader2 className="animate-spin" size={15} /> : <Sparkles size={15} />}
+                    {agT('enhanceApplyAll').replace('{count}', count)}
                   </button>
                 )}
                 <button
@@ -530,7 +676,7 @@ export default function SuperResolutionModal({
                   onClick={saveOne}
                   type="button"
                 >
-                  {isBusy ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
+                  {isBusy && <Loader2 className="animate-spin" size={15} />}
                   {agT('superResolutionSave')}
                 </button>
               </>

@@ -220,19 +220,8 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
             {
               label: t('contextMenus.editor.denoise'),
               icon: Grip,
-              onClick: () => {
-                setUI({
-                  denoiseModalState: {
-                    isOpen: true,
-                    isProcessing: false,
-                    previewBase64: null,
-                    error: null,
-                    targetPaths: [selectedImage.path],
-                    progressMessage: null,
-                    isRaw: selectedImage?.isRaw || false,
-                  },
-                });
-              },
+              // Argentum: Enhance with Denoise ticked (argentum/SuperResolutionModal.tsx).
+              onClick: () => openSuperResolution([selectedImage.path], { denoise: true }),
             },
             {
               label: t('contextMenus.editor.convertNegative'),
@@ -445,7 +434,6 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
       const enhanceLabel = isSingleSelection
         ? agText('enhanceImage')
         : agText('enhanceImages').replace('{count}', String(selectionCount));
-      const aiFree = appSettings?.aiProvider === 'ai-free';
 
       const handleCreateVirtualCopy = async (sourcePath: string) => {
         try {
@@ -509,9 +497,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
           label: pasteLabel,
           onClick: () => handlePasteAdjustments(finalSelection),
         },
-        ...(aiFree
-          ? []
-          : [{ icon: Sparkles, label: enhanceLabel, onClick: () => openSuperResolution(finalSelection) }]),
+        { icon: Sparkles, label: enhanceLabel, onClick: () => openSuperResolution(finalSelection) },
         {
           label: t('contextMenus.editor.productivity'),
           icon: Gauge,
@@ -531,19 +517,8 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
               label: denoiseLabel,
               icon: Grip,
               disabled: finalSelection.length === 0,
-              onClick: () => {
-                setUI({
-                  denoiseModalState: {
-                    isOpen: true,
-                    isProcessing: false,
-                    previewBase64: null,
-                    error: null,
-                    targetPaths: finalSelection,
-                    progressMessage: null,
-                    isRaw: selectedImage?.isRaw || false,
-                  },
-                });
-              },
+              // Argentum: Enhance with Denoise ticked (argentum/SuperResolutionModal.tsx).
+              onClick: () => openSuperResolution(finalSelection, { denoise: true }),
             },
             {
               label: conversionLabel,

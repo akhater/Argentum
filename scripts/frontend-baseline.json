@@ -149,10 +149,6 @@
     "src/components/modals/CreateFolderModal.tsx": {
       "@typescript-eslint/no-explicit-any": 2
     },
-    "src/components/modals/DenoiseModal.tsx": {
-      "@typescript-eslint/no-explicit-any": 1,
-      "react-hooks/exhaustive-deps": 1
-    },
     "src/components/modals/NegativeConversionModal.tsx": {
       "@typescript-eslint/no-explicit-any": 2
     },
@@ -296,7 +292,7 @@
       "no-useless-assignment": 1
     },
     "src/hooks/useTauriListeners.ts": {
-      "@typescript-eslint/no-explicit-any": 22
+      "@typescript-eslint/no-explicit-any": 19
     },
     "src/store/useEditorStore.ts": {
       "@typescript-eslint/no-explicit-any": 1,
