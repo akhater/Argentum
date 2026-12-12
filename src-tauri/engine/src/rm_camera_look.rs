@@ -17,6 +17,9 @@
 //! is then fitted again to every pair, the held-out ones too. Fitting is
 //! deterministic: every loop runs in a fixed order.
 //!
+//! Auto-Matched's tone curve is read from the same pairs (`matched.rs`,
+//! ours): the camera's tone alone, with no look.
+//!
 //! FROM RAWMAKASE
 //!
 //! RAWmakase `v0.7.1` @ 78069aa3 (MIT), Camera Look (fitted), first
@@ -51,11 +54,13 @@
 
 mod gate;
 mod look;
+mod matched;
 pub mod pairs;
 mod solve;
 
 pub use gate::Scores;
 pub use look::{CURVE_SAMPLES, GPU_LEN, Look, TABLE_DIMS, Tone};
+pub use matched::{Matched, matched_tone};
 pub use pairs::{Alignment, Preview, Proxy};
 
 use crate::colour::{PROPHOTO_TO_SRGB, mul};
@@ -64,8 +69,9 @@ use serde::{Deserialize, Serialize};
 pub type Rgb = [f32; 3];
 
 /// The fit's version: part of a fit cache's key, raised whenever what a fit
-/// makes of a photo changes.
-pub const FIT_VERSION: u32 = 1;
+/// makes of a photo changes. 2: a refused look's fallback is Auto-Matched's
+/// curve matched pixel for pixel (`matched.rs`).
+pub const FIT_VERSION: u32 = 2;
 
 /// Which look a fit settled on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

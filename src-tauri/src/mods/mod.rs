@@ -17,6 +17,7 @@ pub mod apex_aperture;
 pub mod apex_exposure;
 pub mod app_stamp;
 pub mod atomic_write;
+pub mod auto_matched;
 pub mod auto_wb;
 pub mod auto_wb_photo;
 pub mod black_white;

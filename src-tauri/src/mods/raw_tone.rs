@@ -3,8 +3,9 @@
 //! Default leaves RapidRAW/Argentum's existing RAW view transform alone.
 //! Camera Base Curve is a small camera-style view curve. Auto-Matched fits a
 //! monotonic tone curve from the scene-linear RAW and the camera JPEG embedded
-//! in the same file. DNG Standard is a DNG renderer's default: the camera's
-//! exposure offset and Adobe's default tone curve, applied as Adobe applies it
+//! in the same file: the camera's own tone (`auto_matched_curve`). DNG
+//! Standard is a DNG renderer's default: the camera's exposure offset and
+//! Adobe's default tone curve, applied as Adobe applies it
 //! (see dng_standard.rs). Linear is DNG Standard without the tone curve, the
 //! base a film-simulation LUT is made for. The curve is applied on the GPU, in
 //! `ag_stage_tone` (modules.wgsl); this module only builds the small per-photo
@@ -194,6 +195,12 @@ pub fn curve_for(
 /// camera JPEG. A monotonic fit is the useful part of RawTherapee's
 /// Auto-Matched Curve: it borrows the camera's tonal distribution without
 /// importing JPEG sharpening or JPEG noise reduction into the RAW pipeline.
+///
+/// The two are matched pixel for pixel, with the lens shading the camera took
+/// out of its JPEG given back to the RAW first (`auto_matched::curve`): the curve is
+/// then the camera's tone and nothing of its lens correction. A JPEG that
+/// cannot be lined up with the RAW (too small, another shape) is matched
+/// frame to frame, as every photo was before (`whole_frame_curve`).
 fn auto_matched_curve(
     bytes: &[u8],
     path: &str,
@@ -209,9 +216,24 @@ fn auto_matched_curve(
     )
     .map_err(|e| format!("could not decode RAW for auto-match: {e}"))?;
 
-    let jpeg = crate::image_loader::embedded_preview_fallback(bytes)
-        .ok_or_else(|| "this RAW has no readable embedded JPEG preview".to_string())?;
+    match crate::mods::auto_matched::curve(&raw, bytes, path) {
+        Ok(curve) => Ok(curve),
+        Err(reason) => {
+            log::info!("Auto-Matched: {path} is matched frame to frame: {reason}");
+            let jpeg = crate::image_loader::embedded_preview_fallback(bytes)
+                .ok_or_else(|| "this RAW has no readable embedded JPEG preview".to_string())?;
+            whole_frame_curve(raw, jpeg)
+        }
+    }
+}
 
+/// The first Auto-Matched fit: the luminance quantiles of the whole RAW
+/// against the whole JPEG's. Right only when tone is all that differs between
+/// the two; kept for the JPEG that can't be lined up with its RAW.
+pub(crate) fn whole_frame_curve(
+    raw: DynamicImage,
+    jpeg: DynamicImage,
+) -> Result<Vec<ToneCurvePoint>, String> {
     let raw = bounded_image(raw);
     let jpeg = bounded_image(jpeg);
     let raw_values = luminance_samples(&raw, true);

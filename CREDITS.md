@@ -185,7 +185,8 @@ beats DNG Standard on a held-out third of the photo. The fit
 (`crates/rawmakase-decode/src/camera_look/`), the table's apply and the curve rule
 (`crates/rawmakase-model/src/camera_profiles/`) are in
 `src-tauri/engine/src/rm_camera_look/`, over Argentum's DNG Standard instead of
-RAWmakase's Standard.
+RAWmakase's Standard. Auto-Matched lines the photo up with that JPEG and
+picks the pixels it reads through the same fit's `pairs.rs`.
 
 **The Fuji-ish film looks** (RAW > Rendering: Provia-ish, Velvia-ish, Astia-ish,
 Classic Chrome-ish, Pro Neg Hi-ish, Pro Neg Std-ish, Monochrome-ish and Acros-ish
