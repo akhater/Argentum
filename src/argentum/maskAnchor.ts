@@ -14,7 +14,7 @@
 
 import type { SubMask } from '../components/panel/right/Masks';
 import type { Adjustments } from '../utils/adjustments';
-import { MASK_ANCHOR_KEYS, MASK_ANCHOR_KINDS, MASK_ANCHOR_PHOTO_KEYS } from './ag.generated';
+import { MASK_ANCHOR_BITMAP_WARP, MASK_ANCHOR_KEYS, MASK_ANCHOR_KINDS, MASK_ANCHOR_PHOTO_KEYS } from './ag.generated';
 
 /** The photo's size (before its turns) and the edit's geometry, by path. */
 export interface Anchor {
@@ -58,6 +58,9 @@ export function isStale(subMask: { type: string; parameters?: SubMask['parameter
   return Object.entries(anchor.edit).some(([key, kept]) => !sameValue(kept, pick(edit, key)));
 }
 
+/** An AI mask's bitmap, in its parameters. */
+export const BITMAP = 'maskDataBase64';
+
 /** The lists of an edit whose items hold sub-masks: masks, and the spots' patches. */
 export const CONTAINERS = ['masks', 'aiPatches'] as const;
 
@@ -71,16 +74,24 @@ function stampContainers<C extends Container>(
   const previous = new Map(
     (before ?? []).flatMap((container) => container.subMasks.map((subMask) => [subMask.id, subMask.parameters])),
   );
+  // An AI mask found again holds a bitmap of the photo as it is now: a new anchor.
+  const foundAgain = (subMask: SubMask) =>
+    previous.has(subMask.id) &&
+    !!subMask.parameters?.[BITMAP] &&
+    subMask.parameters[BITMAP] !== previous.get(subMask.id)?.[BITMAP];
   const unstamped = (subMask: SubMask) =>
-    !subMask.parameters?.anchor && (!previous.has(subMask.id) || previous.get(subMask.id) !== subMask.parameters);
+    foundAgain(subMask) ||
+    (!subMask.parameters?.anchor && (!previous.has(subMask.id) || previous.get(subMask.id) !== subMask.parameters));
+  const stamp = (subMask: SubMask) => {
+    const { [MASK_ANCHOR_BITMAP_WARP]: _found, ...parameters } = subMask.parameters ?? {};
+    return { ...subMask, parameters: { ...parameters, anchor: anchor() } };
+  };
   if (!containers?.some((container) => container.subMasks?.some(unstamped))) return containers;
   return containers.map((container) =>
     container.subMasks?.some(unstamped)
       ? {
           ...container,
-          subMasks: container.subMasks.map((subMask) =>
-            unstamped(subMask) ? { ...subMask, parameters: { ...subMask.parameters, anchor: anchor() } } : subMask,
-          ),
+          subMasks: container.subMasks.map((subMask) => (unstamped(subMask) ? stamp(subMask) : subMask)),
         }
       : container,
   );

@@ -14,7 +14,7 @@ import type { SubMask } from '../components/panel/right/Masks';
 import { useEditorStore } from '../store/useEditorStore';
 import type { Adjustments } from '../utils/adjustments';
 import { ag } from './ag';
-import { CONTAINERS, geometryOf, isStale, sentGeometry } from './maskAnchor';
+import { BITMAP, CONTAINERS, geometryOf, isStale, sentGeometry } from './maskAnchor';
 
 /** How long the geometry stays still before the shown masks follow it. */
 // RapidRAW 067526501: src/hooks/useMaskAnchoring.ts `REANCHOR_DELAY_MS`
@@ -50,9 +50,13 @@ export function useMaskAnchoring(): void {
       const { adjustments } = useEditorStore.getState();
       const sent = staleOf(adjustments);
       if (!sent.length) return;
+      // An AI mask goes without its bitmap, which nothing here moves, and gets it back.
       const answer = await ag('reanchor_sub_masks', {
         path,
-        subMasks: sent,
+        subMasks: sent.map(({ parameters: { [BITMAP]: _bitmap, ...parameters } = {}, ...subMask }) => ({
+          ...subMask,
+          parameters,
+        })),
         geometry: sentGeometry(adjustments),
       }).catch((err) => {
         console.warn('Masks could not follow the geometry:', err);
@@ -61,7 +65,13 @@ export function useMaskAnchoring(): void {
       const moved = answer?.subMasks as Array<SubMask> | null | undefined;
       if (!moved || !current) return;
       // Each moved sub-mask replaces the one sent, if that is still the one shown.
-      const updates = new Map(moved.map((subMask, i) => [subMask.id, [sent[i].parameters, subMask.parameters]]));
+      const updates = new Map(
+        moved.map((subMask, i) => {
+          const before = sent[i].parameters;
+          const bitmap = before?.[BITMAP] === undefined ? {} : { [BITMAP]: before[BITMAP] };
+          return [subMask.id, [before, { ...subMask.parameters, ...bitmap }]];
+        }),
+      );
       useEditorStore.getState().setEditor((state) => {
         if (state.selectedImage?.path !== path) return {};
         const moves = (subMask: SubMask) => {

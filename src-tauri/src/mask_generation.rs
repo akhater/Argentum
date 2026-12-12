@@ -809,6 +809,9 @@ pub struct TransformParams {
     pub height: u32,
     pub scale: f32,
     pub crop_offset: (f32, f32),
+    /// Argentum: the bitmap found under another warp than the edit's, read
+    /// where that part of the photo was then (mods/bitmap_anchor.rs).
+    pub rewarp: Option<crate::mods::bitmap_anchor::Rewarp>,
 }
 
 // RapidRAW b6365892b: src-tauri/src/mask_generation.rs (`transform_full_mask`), adapted. Each output
@@ -873,7 +876,12 @@ fn generate_ai_bitmap_from_full_mask(
             _ => (x_unflipped, y_unflipped),
         };
 
-        (x_unrotated_coarse / tf.scale, y_unrotated_coarse / tf.scale)
+        let at = (x_unrotated_coarse / tf.scale, y_unrotated_coarse / tf.scale);
+        // Argentum: on the warp the bitmap was found under (mods/bitmap_anchor.rs).
+        match &tf.rewarp {
+            Some(rewarp) => rewarp.apply(at, (full_mask_w, full_mask_h)),
+            None => at,
+        }
     };
 
     let raw = full_mask_image.as_raw();
@@ -994,6 +1002,7 @@ fn generate_ai_sky_bitmap(
         height,
         scale,
         crop_offset,
+        rewarp: crate::mods::bitmap_anchor::Rewarp::of(params_value), // Argentum
     };
     let mut mask = generate_ai_bitmap_from_base64(&data_url, &tf)?;
 
@@ -1029,6 +1038,7 @@ fn generate_ai_depth_bitmap(
         height,
         scale,
         crop_offset,
+        rewarp: crate::mods::bitmap_anchor::Rewarp::of(params_value), // Argentum
     };
 
     let depth_map = generate_ai_bitmap_from_base64(&data_url, &tf)?;
@@ -1093,6 +1103,7 @@ fn generate_ai_foreground_bitmap(
         height,
         scale,
         crop_offset,
+        rewarp: crate::mods::bitmap_anchor::Rewarp::of(params_value), // Argentum
     };
     let mut mask = generate_ai_bitmap_from_base64(&data_url, &tf)?;
 
@@ -1128,6 +1139,7 @@ fn generate_ai_subject_bitmap(
         height,
         scale,
         crop_offset,
+        rewarp: crate::mods::bitmap_anchor::Rewarp::of(params_value), // Argentum
     };
     let mut mask = generate_ai_bitmap_from_base64(&data_url, &tf)?;
 
@@ -1746,6 +1758,7 @@ mod preview_mask_edge_tests {
             height,
             scale,
             crop_offset: (0.0, 0.0),
+            rewarp: None,
         }
     }
 

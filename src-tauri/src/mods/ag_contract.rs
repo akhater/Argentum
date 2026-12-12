@@ -176,6 +176,11 @@ fn typescript() -> String {
         "export const MASK_ANCHOR_KINDS = [{}] as const;\n",
         list(&mut crate::mods::mask_anchor::KINDS.into_iter())
     );
+    out += "/** The warp an AI mask's bitmap was found under, in its parameters (`mods/bitmap_anchor.rs`). */\n";
+    out += &format!(
+        "export const MASK_ANCHOR_BITMAP_WARP = '{}';\n",
+        crate::mods::bitmap_anchor::BITMAP_WARP
+    );
     out += "\n/** The payload of the events that have a type of ours, by event name. */\n";
     out += "export interface AgEventPayloads {\n";
     commands.event_payloads.sort();

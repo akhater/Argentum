@@ -69,7 +69,8 @@ describe('mask anchors', () => {
     expect(isStale(anchored, { rotation: 2.0 })).toBe(false);
     expect(isStale(anchored, { rotation: 2.5 })).toBe(true);
     expect(isStale(radial('no anchor'), { rotation: 9 })).toBe(false);
-    expect(isStale({ ...anchored, type: 'ai-subject' } as never, { rotation: 9 })).toBe(false);
+    expect(isStale({ ...anchored, type: 'all' } as never, { rotation: 9 })).toBe(false);
+    expect(isStale({ ...anchored, type: 'ai-subject' } as never, { rotation: 9 })).toBe(true);
   });
 
   it('are stamped on a spot drawn in a patch, and not on an old spot whose patch only got its pixels', () => {
@@ -94,5 +95,23 @@ describe('mask anchors', () => {
     expect(kept.parameters.anchor).toBeUndefined();
     expect(made.parameters.anchor).toEqual(anchorOf(drawn, SIZE));
     expect(isStale(made, { orientationSteps: 1 })).toBe(true);
+  });
+
+  it('start again on an AI mask found again, without the warp its old bitmap was found under', () => {
+    const oldAnchor = anchorOf({ orientationSteps: 2 } as unknown as Adjustments, SIZE);
+    const ai = (bitmap: string) => ({
+      ...radial('ai'),
+      type: 'ai-subject',
+      parameters: { maskDataBase64: bitmap, anchor: oldAnchor, bitmapWarp: { transformVertical: 5 } },
+    });
+    const prev = edit([ai('old')]);
+    const found = edit([ai('new')], { rotation: 7 });
+    const [again] = subMasksOf(withAnchors(prev, found, SIZE));
+    expect(again.parameters.anchor).toEqual(anchorOf(found, SIZE));
+    expect(again.parameters).not.toHaveProperty('bitmapWarp');
+    expect(again.parameters.maskDataBase64).toBe('new');
+
+    const moved = edit([{ ...ai('old'), parameters: { ...ai('old').parameters, startX: 3 } }], { rotation: 7 });
+    expect(subMasksOf(withAnchors(prev, moved, SIZE))[0].parameters.anchor).toBe(oldAnchor);
   });
 });

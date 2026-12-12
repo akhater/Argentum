@@ -43,6 +43,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cache_utils::GEOMETRY_KEYS;
 use crate::mask_generation::{AiPatchDefinition, MaskDefinition};
+use crate::mods::bitmap_anchor::{self, BITMAP_WARP, BITMAPS, REWARP};
 use crate::mods::geometry_point::{Frame, Point, ToRaw};
 use crate::mods::highlight_rule::Rule;
 
@@ -164,10 +165,10 @@ impl<'a> Anchor<'a> {
     }
 }
 
-/// The sub-mask kinds whose numbers follow the photo here: masks, and the
-/// strokes of Clone, Heal, Liquify and Retouch spots. AI masks keep theirs
-/// until they are taught to.
-pub const KINDS: [&str; 10] = [
+/// The sub-mask kinds that follow the photo here: masks, the strokes of
+/// Clone, Heal, Liquify and Retouch spots, and AI masks
+/// ([`bitmap_anchor::BITMAPS`]).
+pub const KINDS: [&str; 15] = [
     "radial",
     "linear",
     "brush",
@@ -178,6 +179,11 @@ pub const KINDS: [&str; 10] = [
     "clone",
     "heal",
     "liquify",
+    "ai-subject",
+    "ai-foreground",
+    "ai-sky",
+    "ai-depth",
+    "quick-eraser",
 ];
 
 /// A Liquify stroke drawn on the photo the other way round from how it shows
@@ -240,7 +246,7 @@ impl Reanchor<'_> {
     }
 
     /// Where the centre of an ellipse's coverage lands: its falloff sampled on a grid,
-    /// each sample carried through and weighted as the mask paints it. A turn, flip
+    /// each sample carried through and weighted as the mask paints it, by the area it covers now. A turn, flip
     /// or straightening keeps an ellipse's centre, so then only the centre is carried.
     fn carried(&self, (cx, cy): Point, (rx, ry): Point, (sin, cos): Point, feather: f64) -> Point {
         const STEPS: i32 = 10;
@@ -262,7 +268,10 @@ impl Reanchor<'_> {
                     continue;
                 }
                 let (dx, dy) = (u * rx, v * ry);
-                let q = self.point((cx + dx * cos - dy * sin, cy + dx * sin + dy * cos));
+                let at = (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
+                // Weighed by the area the sample covers now, as the screen shows it.
+                let weight = weight * self.determinant(at).abs();
+                let q = self.point(at);
                 (sx, sy, total) = (sx + weight * q.0, sy + weight * q.1, total + weight);
             }
         }
@@ -455,6 +464,41 @@ impl<'a> Resolver<'a> {
                 .is_some_and(|anchor| !same_geometry(anchor.edit, &self.now, &[]))
     }
 
+    /// An AI mask's bitmap and its anchor, when the bitmap was found under
+    /// another warp than the edit's.
+    fn other_warp<'p>(&self, sub_mask: &'p Value) -> Option<(&'p Map<String, Value>, Point)> {
+        let kind = sub_mask["type"].as_str().unwrap_or_default();
+        let params = sub_mask["parameters"].as_object()?;
+        let warp = params.get(BITMAP_WARP)?.as_object()?;
+        let anchor = Anchor::read(params)?;
+        (BITMAPS.contains(&kind) && !same_geometry(warp, &self.now, &FRAME_KEYS))
+            .then_some((warp, anchor.size))
+    }
+
+    /// For a render: the grid that reads an AI mask found under another warp
+    /// on the edit's (`mods/bitmap_anchor.rs`).
+    fn rewarp(&mut self, sub_mask: &mut Value) -> bool {
+        let Some((warp, size)) = self.other_warp(sub_mask).map(|(w, s)| (w.clone(), s)) else {
+            return false;
+        };
+        let now = self.now.as_object().expect("an object").clone();
+        let from = self.geometry(edit_from(&now, self.photo), size);
+        let to = self.geometry(edit_from(&warp, self.photo), size);
+        let map = Reanchor {
+            from: &self.geometries[from].1,
+            to: &self.geometries[to].1,
+            same_warp: false,
+        };
+        let grid = bitmap_anchor::rewarp_grid(size, |p| map.warped(p));
+        sub_mask["parameters"][REWARP] = grid;
+        true
+    }
+
+    /// What a render reads: the sub-mask moved, and an AI mask's grid.
+    fn resolve_for_render(&mut self, sub_mask: &mut Value) -> bool {
+        self.resolve(sub_mask) | self.rewarp(sub_mask)
+    }
+
     /// Moves `sub_mask` onto the edit's geometry if it was drawn under another.
     fn resolve(&mut self, sub_mask: &mut Value) -> bool {
         if !self.stale(sub_mask) {
@@ -502,6 +546,14 @@ impl<'a> Resolver<'a> {
                 }
             }
             "color" | "luminance" => move_sampled(params, &map, &self.now),
+            kind if BITMAPS.contains(&kind) => {
+                let warp = kept
+                    .iter()
+                    .filter(|(key, _)| !FRAME_KEYS.contains(&key.as_str()))
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect();
+                bitmap_anchor::move_bitmap(params, &self.now, warp, |p| map.point(p));
+            }
             _ => {}
         }
         params.insert(
@@ -525,7 +577,9 @@ fn mask_sub_masks(adjustments: &Value) -> impl Iterator<Item = &Value> {
 /// own; borrowed as it is when none was (an edit with no anchors, always).
 pub fn anchored(adjustments: &Value, rule: Rule) -> Cow<'_, Value> {
     let resolver = Resolver::new(adjustments, rule);
-    if !mask_sub_masks(adjustments).any(|sub_mask| resolver.stale(sub_mask)) {
+    if !mask_sub_masks(adjustments)
+        .any(|sub_mask| resolver.stale(sub_mask) || resolver.other_warp(sub_mask).is_some())
+    {
         return Cow::Borrowed(adjustments);
     }
     let mut resolver = Resolver::new(adjustments, rule);
@@ -538,7 +592,7 @@ pub fn anchored(adjustments: &Value, rule: Rule) -> Cow<'_, Value> {
                 .into_iter()
                 .flatten()
             {
-                resolver.resolve(sub_mask);
+                resolver.resolve_for_render(sub_mask);
             }
         }
     }
@@ -562,7 +616,9 @@ pub fn anchored_container(container: &mut Value, adjustments: &Value, rule: Rule
         .and_then(Value::as_array_mut)
         .into_iter()
         .flatten()
-        .fold(false, |moved, sub_mask| resolver.resolve(sub_mask) | moved)
+        .fold(false, |moved, sub_mask| {
+            resolver.resolve_for_render(sub_mask) | moved
+        })
 }
 
 /// A Clone, Heal, Liquify, Retouch or Remove patch the editor sent, on the
@@ -667,16 +723,23 @@ mod tests {
     }
 
     /// Where the photo under the whole mask shows now: each pixel's weight carried
-    /// through the geometry it was drawn on and back out through the new one.
+    /// through the geometry it was drawn on and back out through the new one,
+    /// weighed by the area it covers there.
     fn carried(drawn: &Value, now: &Value, mask: &GrayImage, scale: f64) -> Point {
         let raw = (RAW.0 as f64, RAW.1 as f64);
         let then = ToRaw::exact(drawn, RULE, Frame::displayed_size(drawn, raw));
         let now_map = ToRaw::exact(now, RULE, Frame::displayed_size(now, raw));
         let (mut sx, mut sy, mut total) = (0.0, 0.0, 0.0);
+        let carry = |p: Point| now_map.displayed(then.raw(p)).expect("on the photo");
         for (x, y, p) in mask.enumerate_pixels().filter(|(_, _, p)| p[0] > 0) {
-            let pixel = then.raw((x as f64 / scale, y as f64 / scale));
-            let shown = now_map.displayed(pixel).expect("on the photo");
-            let v = p[0] as f64;
+            let at = (x as f64 / scale, y as f64 / scale);
+            let shown = carry(at);
+            // Each pixel weighed by the area it covers now, as the screen shows it.
+            let (right, down) = (carry((at.0 + 1.0, at.1)), carry((at.0, at.1 + 1.0)));
+            let area = ((right.0 - shown.0) * (down.1 - shown.1)
+                - (right.1 - shown.1) * (down.0 - shown.0))
+                .abs();
+            let v = p[0] as f64 * area;
             (sx, sy, total) = (sx + v * shown.0, sy + v * shown.1, total + v);
         }
         (sx / total * scale, sy / total * scale)
@@ -738,7 +801,11 @@ mod tests {
     fn a_brush_mask_stays_on_its_subject() {
         let brush = json!({ "lines": [{ "tool": "brush", "brushSize": 40.0, "feather": 0.5,
             "points": [{ "x": 300.0, "y": 550.0 }, { "x": 360.0, "y": 580.0 }, { "x": 420.0, "y": 560.0 }] }] });
-        assert_follows("brush", brush.clone(), &changes());
+        // Turns, flips and crops move a stroke whole. A warp stretches it
+        // unevenly while a stroke keeps one width (RapidRAW's `move_lines` too),
+        // so its painted centre drifts a few pixels; each point it passes
+        // through follows exactly (below).
+        assert_follows("brush", brush.clone(), &changes()[..5]);
         // Each point the stroke passes through lands where its photo pixel shows now.
         let drawn = edit(json!({}));
         let before = with_mask(drawn.clone(), "brush", brush.clone(), &drawn);
@@ -1022,5 +1089,85 @@ mod tests {
             serde_json::to_value(&patch.sub_masks).unwrap(),
             sent["subMasks"]
         );
+    }
+
+    /// What a model hands back for a subject at (820, 260): a disc on the
+    /// photo after its warp, before its turns, as a PNG data URL.
+    fn subject_bitmap() -> String {
+        use base64::Engine as _;
+        let mask = GrayImage::from_fn(RAW.0, RAW.1, |x, y| {
+            let (dx, dy) = (x as f64 - 820.0, y as f64 - 260.0);
+            image::Luma([if dx.hypot(dy) < 70.0 { 255 } else { 0 }])
+        });
+        let mut png = Vec::new();
+        mask.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png)
+        )
+    }
+
+    fn subject() -> Value {
+        json!({ "maskDataBase64": subject_bitmap(), "rotation": 0.0, "flipHorizontal": false,
+                "flipVertical": false, "orientationSteps": 0,
+                "startX": 750.0, "startY": 190.0, "endX": 890.0, "endY": 330.0 })
+    }
+
+    #[test]
+    fn an_ai_mask_stays_on_its_subject() {
+        assert_follows("ai-subject", subject(), &changes());
+    }
+
+    #[test]
+    fn an_ai_subject_box_stays_around_its_subject() {
+        let drawn = edit(json!({}));
+        let before = with_mask(drawn.clone(), "ai-subject", subject(), &drawn);
+        for change in changes() {
+            let mut now = edit(change.clone());
+            now["masks"] = before["masks"].clone();
+            let resolved = anchored(&now, RULE).into_owned();
+            let p = &resolved["masks"][0]["subMasks"][0]["parameters"];
+            let [sx, sy, ex, ey] =
+                ["startX", "startY", "endX", "endY"].map(|k| p[k].as_f64().unwrap());
+            let centre = ((sx + ex) / 2.0, (sy + ey) / 2.0);
+            let want = followed(&drawn, &now, (820.0, 260.0), 1.0);
+            let miss = (centre.0 - want.0).hypot(centre.1 - want.1);
+            assert!(
+                miss < 0.1,
+                "box after {change}: centre at {centre:?}, subject at {want:?} ({miss:.2} px)"
+            );
+            assert!(sx < want.0 && want.0 < ex && sy < want.1 && want.1 < ey);
+            assert_eq!(
+                p["orientationSteps"],
+                now.get("orientationSteps").cloned().unwrap_or(json!(0))
+            );
+        }
+    }
+
+    #[test]
+    fn an_ai_mask_with_no_anchor_is_left_as_it_was() {
+        let mut now = edit(json!({ "orientationSteps": 1, "transformVertical": 20.0 }));
+        let drawn = edit(json!({}));
+        now["masks"] = with_mask(drawn.clone(), "ai-subject", subject(), &drawn)["masks"].clone();
+        now["masks"][0]["subMasks"][0]["parameters"]
+            .as_object_mut()
+            .unwrap()
+            .remove(ANCHOR);
+        assert!(matches!(anchored(&now, RULE), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn the_editor_gets_an_ai_mask_back_without_a_grid() {
+        let drawn = edit(json!({}));
+        let sent =
+            with_mask(drawn.clone(), "ai-subject", subject(), &drawn)["masks"][0]["subMasks"]
+                .clone();
+        let geometry = json!({ "transformVertical": 20.0, "orientationSteps": 1 });
+        let moved = reanchored(serde_json::from_value(sent).unwrap(), &geometry, RULE).unwrap();
+        let p = &moved[0]["parameters"];
+        assert!(p.get(REWARP).is_none());
+        assert_eq!(p["orientationSteps"], json!(1));
+        assert!(p[BITMAP_WARP].is_object());
     }
 }
