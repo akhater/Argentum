@@ -1590,8 +1590,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             t_exposure += m.exposure * influence;
             t_brightness += m.brightness * influence;
             t_contrast += m.contrast * influence;
-            t_highlights += m.highlights * influence;
-            t_shadows += m.shadows * influence;
+            // A new edit's mask Shadows and Highlights through Camera Raw's mask
+            // curve (ag_mask_tone, RAWmakase 992eabdc), before the influence.
+            let mask_tone = adjustments.global.ag_local_tone.mask_tone != 0u;
+            t_highlights += select(m.highlights, ag_mask_tone(m.highlights), mask_tone) * influence;
+            t_shadows += select(m.shadows, ag_mask_tone(m.shadows), mask_tone) * influence;
             t_whites += m.whites * influence;
             t_blacks += m.blacks * influence;
 

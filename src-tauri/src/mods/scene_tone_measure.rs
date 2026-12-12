@@ -32,6 +32,11 @@
 //!   exposure gives. A ramp patch the app renders at display white cannot be read back,
 //!   so the read-back columns leave out patches at 0.95 or brighter in either render
 //!   (the twin's column keeps them).
+//! - `mask_tone_against_todays_render`: `AG_RAWS` as above, what Camera Raw's mask
+//!   curve (`local_tone::mask_tone`) changes for a whole-frame mask's Shadows or
+//!   Highlights at ±25, ±50 and ±75 with the global sliders at 0. Such a mask hands
+//!   the shader its value as the global slider would (influence 1), so it is rendered
+//!   as that global value before and as the curved value after.
 //!
 //! ```bash
 //! AG_SLIDER=dehaze AG_RAWS="a.CR3;b.CR2" cargo test --lib scene_tone_measure -- --ignored --nocapture
@@ -862,4 +867,59 @@ fn against_camera_raw() {
         sum_rule / f64::from(n)
     );
     println!("read-back against the twin: within {worst_read_back:.4} EV");
+}
+
+#[test]
+#[ignore = "reads RAW files; run by hand"]
+fn mask_tone_against_todays_render() {
+    let raws = std::env::var("AG_RAWS").expect("set AG_RAWS");
+    let long: u32 = std::env::var("AG_WIDTH")
+        .ok()
+        .and_then(|w| w.parse().ok())
+        .unwrap_or(1600);
+    let ctx = device();
+    println!("photo | mask slider | mean | p95 | p99 | max | share > 2");
+    for path in raws.split(';').map(str::trim).filter(|p| !p.is_empty()) {
+        let photo = open(path);
+        let image = crate::image_processing::downscale_f32_image(&photo.full, long, long);
+        let name = Path::new(path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let labs = |rendered: image::Rgb32FImage| -> Vec<[f64; 3]> {
+            rendered
+                .pixels()
+                .map(|p| lab(p.0.map(|v| srgb_decode(v.clamp(0.0, 1.0)))))
+                .collect()
+        };
+        for key in ["shadows", "highlights"] {
+            for v in [-75, -50, -25, 25, 50, 75] {
+                let curved = 100.0 * super::local_tone::mask_tone(v as f32 / 100.0);
+                let today = render(&ctx, &image, photo.shot, &json!({ key: v }), |_| {}, false);
+                let new = render(
+                    &ctx,
+                    &image,
+                    photo.shot,
+                    &json!({ key: curved }),
+                    |_| {},
+                    false,
+                );
+                let mut de: Vec<f64> = labs(today)
+                    .iter()
+                    .zip(&labs(new))
+                    .map(|(a, b)| delta_e2000(*a, *b))
+                    .collect();
+                let over = de.iter().filter(|d| **d > 2.0).count() as f64 / de.len() as f64;
+                let mean = de.iter().sum::<f64>() / de.len() as f64;
+                de.sort_by(f64::total_cmp);
+                println!(
+                    "{name} | {key} {v:+} -> {curved:+.1} | {mean:.2} | {:.2} | {:.2} | {:.2} | {:.1}%",
+                    percentile(&de, 0.95),
+                    percentile(&de, 0.99),
+                    de[de.len() - 1],
+                    over * 100.0,
+                );
+            }
+        }
+    }
 }

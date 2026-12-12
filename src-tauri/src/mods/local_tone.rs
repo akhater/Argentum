@@ -77,8 +77,10 @@ pub struct Params {
     /// positive Whites and Camera Raw's default white curve follow (`mods/whites.rs`);
     /// 0 when neither `whites` nor `blacks` 2 reads it. The shader never reads it.
     pub sensor_white: f32,
-    /// The uniform's struct members start 16 bytes apart.
-    pub _pad: u32,
+    /// 1 when the rule takes Shadows and Highlights and a mask's go through Camera
+    /// Raw's mask curve first ([`mask_tone`], `ag_mask_tone` in modules.wgsl), for
+    /// edits made since the mask tone rule (`Rule::curves_mask_tone`).
+    pub mask_tone: u32,
 }
 
 impl Params {
@@ -113,6 +115,7 @@ impl Params {
                 (true, true) => 2,
             },
             whites: u32::from(rule.whites_by_rule() && whites && raw),
+            mask_tone: u32::from(on && rule.curves_mask_tone()),
             ..Self::default()
         }
     }
@@ -126,6 +129,26 @@ impl Params {
         }
     }
 }
+
+/// A mask's Shadows or Highlights (−1 to 1 for −100 to 100) as the global slider value
+/// it applies: Camera Raw maps a mask's tone sliders through a curve of its own, before
+/// the mask's weight. ±25, ±50 and ±75 apply about 0.32, 0.59 and 0.81 of ±100, the
+/// same for both sliders and both signs; ±100 and 0 stay where they are. The mask's
+/// influence (its feather and opacity) scales the result, as Camera Raw's weight does.
+/// `ag_mask_tone` in modules.wgsl is its twin, on the shader's slider units.
+///
+/// From RAWmakase 992eabdc (MIT), `crates/rawmakase-engine/src/develop/masks/local.rs`:
+/// `mask_tone` and `MASK_TONE_BOW`, measured there with Lightroom Classic 16.0.1 on 13
+/// photos (docs/records/hdr-stage1-results.md#mask-highlights).
+/// The renderer runs the shader twin; this one checks it and measures the change.
+#[cfg(test)]
+pub fn mask_tone(v: f32) -> f32 {
+    v * (1.0 + MASK_TONE_BOW * (1.0 - v.abs()).max(0.0))
+}
+
+/// How far [`mask_tone`] bows above the identity: ±50 applies 1 + 0.35 / 2 times itself.
+#[cfg(test)]
+const MASK_TONE_BOW: f32 = 0.35;
 
 /// The map and curves of one picture at one Exposure, profile and white balance,
 /// as the shader reads them.
@@ -374,6 +397,53 @@ mod tests {
         let mut mask = crate::image_processing::MaskAdjustments::default();
         mask.highlights = -0.3;
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[mask]).on, 1);
+        // A new edit's masks take Camera Raw's mask curve; one made before keeps
+        // them as they are, and nothing curves where the rule is off.
+        assert_eq!(Params::of(Rule::LATEST, &all.global, &[mask]).mask_tone, 1);
+        let fringe = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe;
+        assert_eq!(Params::of(fringe, &all.global, &[mask]).mask_tone, 0);
+        assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).mask_tone, 0);
+        assert_eq!(
+            Params::of(Rule::PullShadowsDemosaicProfiles, &all.global, &[mask]).mask_tone,
+            0
+        );
+    }
+
+    /// RAWmakase 992eabdc's test of `mask_tone`: Camera Raw's measured ratios, odd,
+    /// rising, and along the identity past ±100.
+    #[test]
+    // 0.318 is a measured ratio, not 1/π.
+    #[allow(clippy::approx_constant)]
+    fn a_masks_tone_follows_camera_raws_curve() {
+        for (v, want) in [(0.25f32, 0.318f32), (0.5, 0.586), (0.75, 0.811), (1., 1.)] {
+            assert!((mask_tone(v) - want).abs() < 0.005, "{v}: {}", mask_tone(v));
+            assert_eq!(mask_tone(-v), -mask_tone(v));
+        }
+        assert_eq!(mask_tone(0.), 0.);
+        let mut last = -3f32;
+        for i in -200..=200 {
+            let v = mask_tone(i as f32 / 100.);
+            assert!(v > last, "{i}");
+            last = v;
+        }
+        assert_eq!(mask_tone(1.5), 1.5);
+    }
+
+    /// The shader's twin reads the same curve on its slider units (the slider over
+    /// 120): `ag_mask_tone` in modules.wgsl, written out here as the shader has it.
+    #[test]
+    fn the_shaders_mask_curve_is_the_same() {
+        let wgsl = include_str!("../shaders/modules.wgsl");
+        assert!(wgsl.contains("fn ag_mask_tone(v: f32) -> f32"));
+        assert!(wgsl.contains("const AG_MASK_TONE_BOW = 0.35;"));
+        let shader = |v: f32| {
+            let s = v * 1.2;
+            s * (1.0 + 0.35 * (1.0 - s.abs()).max(0.0)) / 1.2
+        };
+        for i in -120..=120 {
+            let v = i as f32 / 120.0;
+            assert!((shader(v) * 1.2 - mask_tone(v * 1.2)).abs() < 1e-6, "{i}");
+        }
     }
 
     /// A dragged render reads the picture's last map when its own is not kept; the
