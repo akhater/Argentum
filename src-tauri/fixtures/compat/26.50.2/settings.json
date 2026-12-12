@@ -257,6 +257,7 @@
     "order": "desc"
   },
   "fontFamily": "system",
+  "fullDpiRenderingMigratedV1": false,
   "grouping": "raw",
   "highResZoomMultiplier": 1.5,
   "isWaveformVisible": true,
@@ -324,7 +325,7 @@
     "rightPanel": false
   },
   "useAppleRaw9": true,
-  "useFullDpiRendering": true,
+  "useFullDpiRendering": false,
   "useWgpuRenderer": false,
   "waveformHeight": 300,
   "whiteBalanceMode": "kelvin",
