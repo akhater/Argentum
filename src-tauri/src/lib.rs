@@ -663,10 +663,11 @@ fn process_preview_job(
         None
     };
 
-    let mask_definitions: Vec<MaskDefinition> = adjustments_clone
-        .get("masks")
-        .and_then(|m| serde_json::from_value(m.clone()).ok())
-        .unwrap_or_default();
+    // Argentum: each mask on the edit's geometry (mods/mask_anchor.rs).
+    let mask_definitions: Vec<MaskDefinition> = crate::mods::mask_anchor::mask_definitions(
+        &adjustments_clone,
+        crate::mods::highlight_rule::rule_for(Some(&loaded_image.path)),
+    );
 
     let scaled_crop_offset = (
         unscaled_crop_offset.0 * effective_scale,
@@ -1031,10 +1032,9 @@ async fn generate_uncropped_preview(
 
         let (preview_width, preview_height) = flipped_image.dimensions();
 
-        let mask_definitions: Vec<MaskDefinition> = adjustments_clone
-            .get("masks")
-            .and_then(|m| serde_json::from_value(m.clone()).ok())
-            .unwrap_or_default();
+        // Argentum: each mask on the edit's geometry (mods/mask_anchor.rs).
+        let mask_definitions: Vec<MaskDefinition> =
+            crate::mods::mask_anchor::mask_definitions(&adjustments_clone, rule);
 
         let mask_bitmaps: Vec<Arc<ImageBuffer<Luma<u8>, Vec<u8>>>> = mask_definitions
             .iter()
@@ -1146,10 +1146,9 @@ fn render_preset_preview(
 
     let (img_w, img_h) = preview_image.dimensions();
 
-    let mask_definitions: Vec<MaskDefinition> = js_adjustments
-        .get("masks")
-        .and_then(|m| serde_json::from_value(m.clone()).ok())
-        .unwrap_or_default();
+    // Argentum: each mask on the edit's geometry (mods/mask_anchor.rs).
+    let mask_definitions: Vec<MaskDefinition> =
+        crate::mods::mask_anchor::mask_definitions(&js_adjustments, crate::mods::highlight_rule::rule_for(Some(&loaded_image.path)));
 
     let scaled_crop_offset = (
         unscaled_crop_offset.0 * scale_for_gpu,
@@ -1310,10 +1309,9 @@ async fn generate_all_community_previews(
             );
             let (img_w, img_h) = transformed_image.dimensions();
 
-            let mask_definitions: Vec<MaskDefinition> = scaled_adjustments
-                .get("masks")
-                .and_then(|m| serde_json::from_value(m.clone()).ok())
-                .unwrap_or_else(Vec::new);
+            // Argentum: each mask on the edit's geometry (mods/mask_anchor.rs).
+            let mask_definitions: Vec<MaskDefinition> =
+                crate::mods::mask_anchor::mask_definitions(&scaled_adjustments, rule);
 
             let unscaled_crop_offset = js_adjustments
                 .get("crop")
@@ -1628,10 +1626,9 @@ async fn generate_preview_for_path(
         let (transformed_image, unscaled_crop_offset) =
             apply_all_transformations(Cow::Borrowed(&base_image), &js_adjustments, rule);
         let (img_w, img_h) = transformed_image.dimensions();
-        let mask_definitions: Vec<MaskDefinition> = js_adjustments
-            .get("masks")
-            .and_then(|m| serde_json::from_value(m.clone()).ok())
-            .unwrap_or_default();
+        // Argentum: each mask on the edit's geometry (mods/mask_anchor.rs).
+        let mask_definitions: Vec<MaskDefinition> =
+            crate::mods::mask_anchor::mask_definitions(&js_adjustments, rule);
 
         let warped_image =
             build_warped_image_for_masks(&base_image, is_raw, &js_adjustments, &mask_definitions, rule);

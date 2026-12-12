@@ -156,6 +156,26 @@ fn typescript() -> String {
         out += &format!("  {id}: '{name}',\n");
     }
     out += "} as const;\n";
+    let list = |keys: &mut dyn Iterator<Item = &str>| {
+        keys.map(|key| format!("'{key}'"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    out += "\n/** The edit's geometry a mask's anchor keeps, by path (`mods/mask_anchor.rs`). */\n";
+    out += &format!(
+        "export const MASK_ANCHOR_KEYS = [{}] as const;\n",
+        list(&mut crate::mods::mask_anchor::keys())
+    );
+    out += "/** What the geometry also reads of the photo itself, sent with it (`mods/mask_anchor.rs`). */\n";
+    out += &format!(
+        "export const MASK_ANCHOR_PHOTO_KEYS = [{}] as const;\n",
+        list(&mut crate::mods::mask_anchor::PHOTO_KEYS.into_iter())
+    );
+    out += "/** The sub-mask kinds an anchor moves (`mods/mask_anchor.rs`). */\n";
+    out += &format!(
+        "export const MASK_ANCHOR_KINDS = [{}] as const;\n",
+        list(&mut crate::mods::mask_anchor::KINDS.into_iter())
+    );
     out += "\n/** The payload of the events that have a type of ours, by event name. */\n";
     out += "export interface AgEventPayloads {\n";
     commands.event_payloads.sort();

@@ -123,6 +123,22 @@ struct AgainArgs {
     asks: Vec<crate::mods::selection_again::Ask>,
 }
 
+/// Sub-masks the editor shows, to move onto the open edit's geometry
+/// (mods/mask_anchor.rs).
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+struct ReanchorArgs {
+    /// The photo, whose edit's rule the geometry is read under.
+    path: String,
+    /// The sub-masks, as the interface holds them: untyped on both sides.
+    #[cfg_attr(test, ts(type = "Array<unknown>"))]
+    sub_masks: Vec<serde_json::Value>,
+    /// The edit's geometry, `MASK_ANCHOR_KEYS` and `MASK_ANCHOR_PHOTO_KEYS` by path.
+    #[cfg_attr(test, ts(type = "Record<string, unknown>"))]
+    geometry: serde_json::Value,
+}
+
 /// A Text mask: the words, the edit's geometry, and the frame.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -672,6 +688,12 @@ commands! {
         })
         .await
         .map_err(|e| e.to_string())??
+    }
+    "reanchor_sub_masks" => (a: ReanchorArgs) -> crate::mods::mask_anchor::Reanchored {
+        let rule = crate::mods::highlight_rule::rule_for(Some(&a.path));
+        crate::mods::mask_anchor::Reanchored {
+            sub_masks: crate::mods::mask_anchor::reanchored(a.sub_masks, &a.geometry, rule),
+        }
     }
     "find_selections_again" => (a: AgainArgs) -> Vec<crate::mods::selection_again::Found> {
         let selection_dir = crate::mods::selection_models::dir(&app_handle)?;
