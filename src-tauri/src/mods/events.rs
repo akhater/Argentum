@@ -11,7 +11,7 @@
 //! modules (one of them the engine's, from its contract).
 //!
 //! Older files of the app still pass their names as literals
-//! (`app.emit("denoise-complete", ..)`). They are in the list too: the tests
+//! (`app.emit("denoise-progress", ..)`). They are in the list too: the tests
 //! fail when such a literal is not listed, or a listed name is emitted
 //! nowhere.
 
@@ -32,9 +32,6 @@ events! {
     AI_MODEL_DOWNLOAD_START = "ai-model-download-start";
     ANALYTICS_UPDATE = "analytics-update";
     BATCH_EXPORT_PROGRESS = "batch-export-progress";
-    DENOISE_BATCH_PROGRESS = "denoise-batch-progress";
-    DENOISE_COMPLETE = "denoise-complete";
-    DENOISE_ERROR = "denoise-error";
     DENOISE_PROGRESS = "denoise-progress";
     EXPORT_CANCELLED = "export-cancelled";
     EXPORT_CANCELLING = "export-cancelling";
