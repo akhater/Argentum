@@ -45,9 +45,9 @@
 //! where those before shift them by whole pixels. Edits made since the mask tone
 //! rule take a mask's Shadows and Highlights through Camera Raw's mask curve
 //! (RAWmakase 992eabdc, `local_tone.rs`), where those before add them as they are.
-//! Edits made since the gamut rule keep the hue of a colour the camera matrix puts
-//! outside sRGB, pulled toward grey (rawler fork, RAWmakase 51416770), where those
-//! before clip each channel at zero. An edit keeps the look it was made with.
+//! Edits made since the gamut rule keep the hue of a measured colour the camera
+//! matrix puts outside sRGB, pulled toward grey (`gamut_hue.rs`, RAWmakase
+//! 51416770), where those before clip each channel at zero. An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
@@ -191,10 +191,10 @@ pub enum Rule {
     /// them to the global sliders as they are. It renders in the shader, not in the
     /// decode.
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone,
-    /// All of the above, and a colour the camera matrix puts outside sRGB keeps its
-    /// hue, pulled toward the grey of its largest channel (rawler fork's
-    /// `keep_hue_out_of_gamut`, RAWmakase 51416770), where those before clip each
-    /// channel at zero. It is the decode's: it has a decode key of its own.
+    /// All of the above, and a measured colour the camera matrix puts outside sRGB
+    /// keeps its hue, pulled toward the grey of its largest channel (`gamut_hue.rs`,
+    /// RAWmakase 51416770), where those before clip each channel at zero. It is the
+    /// decode's: it has a decode key of its own.
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut,
 }
 
@@ -385,8 +385,8 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone
     }
 
-    /// A colour the camera matrix puts outside sRGB keeps its hue, pulled toward
-    /// grey (rawler fork's `keep_hue_out_of_gamut`, RAWmakase 51416770).
+    /// A measured colour the camera matrix puts outside sRGB keeps its hue, pulled
+    /// toward grey (`gamut_hue::into_gamut`, RAWmakase 51416770).
     pub fn keeps_gamut_hue(self) -> bool {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut
     }

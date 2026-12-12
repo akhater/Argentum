@@ -5238,7 +5238,7 @@ dependencies = [
 [[package]]
 name = "rawler"
 version = "0.7.1"
-source = "git+https://github.com/akhater/RapidRAW-DngLab.git?rev=e5a9593e3f5e72759d82157168ef3bc609666e9b#e5a9593e3f5e72759d82157168ef3bc609666e9b"
+source = "git+https://github.com/akhater/RapidRAW-DngLab.git?rev=fb7e524757ea0ec80bd2d73d3f7ff2844967722c#fb7e524757ea0ec80bd2d73d3f7ff2844967722c"
 dependencies = [
  "backtrace",
  "bitstream-io",

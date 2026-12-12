@@ -48,7 +48,7 @@ mod lens_baseline;
 mod outcome;
 mod reference;
 pub(super) mod render_tier;
-mod stats;
+pub(super) mod stats;
 mod summary;
 
 use std::collections::BTreeMap;

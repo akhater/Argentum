@@ -49,6 +49,7 @@ pub mod white_balance;
 pub mod mods {
     pub mod dcp;
     pub mod dng_standard;
+    pub mod gamut_hue;
     pub mod highlight_protection;
     pub mod highlight_pull;
     pub mod profiles;

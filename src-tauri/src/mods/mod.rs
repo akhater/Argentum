@@ -92,6 +92,7 @@ pub mod focus_points;
 pub mod folder_counts;
 pub mod folder_walk;
 pub mod fuji_ish;
+pub mod gamut_hue;
 pub mod generated_image;
 pub mod gl_turn;
 #[cfg(test)]
