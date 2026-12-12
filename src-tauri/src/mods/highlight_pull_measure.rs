@@ -658,3 +658,266 @@ fn pull_time() {
         .fold(f64::MAX, f64::min);
     println!("pull on 24 MP: {quickest:.0} ms");
 }
+
+/// The gamut rule against the rule before it, on the decode: which pixels the
+/// camera matrix put outside sRGB (they change; nothing else does), and their
+/// ΔE2000. The decode is scene-linear, with no exposure or tone: it is the base
+/// every render starts from. `AG_RAWS` only.
+#[test]
+#[ignore = "reads local photos; run by hand"]
+fn gamut_rule_against_the_rule_before() {
+    let before = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone;
+    assert!(!before.keeps_gamut_hue() && Rule::LATEST.keeps_gamut_hue());
+    println!("file | pixels changed | mean ΔE all | mean ΔE changed | p99 changed | max");
+    for raw_path in raws() {
+        let bytes = std::fs::read(&raw_path).expect("read");
+        let shot = decoded(&bytes);
+        let old = develop(shot.clone(), &bytes, before);
+        let new = develop(shot, &bytes, Rule::LATEST);
+        let mut changed: Vec<f64> = old
+            .pixels()
+            .zip(new.pixels())
+            .filter(|(a, b)| a.0 != b.0)
+            .map(|(a, b)| de(a.0, b.0))
+            .collect();
+        let total = (old.width() * old.height()) as f64;
+        changed.sort_by(f64::total_cmp);
+        let at = |q: f64| {
+            changed
+                .get(((changed.len() as f64 - 1.) * q) as usize)
+                .copied()
+                .unwrap_or(0.)
+        };
+        println!(
+            "{} | {:.2}% | {:.3} | {:.2} | {:.2} | {:.2}",
+            raw_path.file_name().unwrap().to_string_lossy(),
+            100. * changed.len() as f64 / total,
+            changed.iter().sum::<f64>() / total,
+            mean(&changed),
+            at(0.99),
+            at(1.0),
+        );
+    }
+}
+
+/// How far the decode's step out of the camera matrix turns the hue of
+/// saturated narrowband light (LED-like patches in white-balanced camera RGB),
+/// with each channel clipped at zero (the rule before) and pulled toward grey
+/// (the gamut rule): the Oklab hue angle against the colour before either, in
+/// degrees, for three bodies' D65 matrices (RAWmakase 51416770's R50 test
+/// matrix, rawler's R6 Mark III and 5D Mark II). Reads no photo.
+#[test]
+#[ignore = "a measurement; run by hand"]
+fn gamut_hue_twist_on_led_patches() {
+    use crate::mods::gamut_hue::into_gamut;
+    use rawler::imgop::matrix::{multiply, normalize, pseudo_inverse};
+    use rawler::imgop::raw::clip_negative;
+    use rawler::imgop::xyz::SRGB_TO_XYZ_D65;
+    let oklab_hue = |[r, g, b]: [f32; 3]| {
+        let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+        let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+        let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+        let a = 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s;
+        let bb = 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s;
+        bb.atan2(a).to_degrees()
+    };
+    let turn = |a: f32, b: f32| {
+        let d = (a - b).abs() % 360.;
+        if d > 180. { 360. - d } else { d }
+    };
+    let bodies = [
+        (
+            "R50",
+            [
+                0.9269, -0.2012, -0.1107, -0.3990, 1.1762, 0.2527, -0.0569, 0.2093, 0.4913,
+            ],
+        ),
+        (
+            "R6 Mark III",
+            [
+                0.8309, -0.1786, -0.1095, -0.4851, 1.2736, 0.2353, -0.0956, 0.1911, 0.5534,
+            ],
+        ),
+        (
+            "5D Mark II",
+            [
+                0.4716, 0.0603, -0.083, -0.7798, 1.5474, 0.248, -0.1496, 0.1937, 0.6651,
+            ],
+        ),
+    ];
+    let patches = [
+        ("purple LED", [0.086, 0.02, 0.42]),
+        ("blue LED", [0.02, 0.06, 0.5]),
+        ("violet", [0.12, 0.01, 0.45]),
+        ("red LED", [0.5, 0.03, 0.01]),
+        ("deep red", [0.4, 0.005, 0.02]),
+        ("amber", [0.6, 0.22, 0.01]),
+        ("green LED", [0.03, 0.5, 0.05]),
+        ("cyan", [0.01, 0.4, 0.4]),
+        ("magenta", [0.4, 0.02, 0.35]),
+    ];
+    let (mut clipped, mut pulled, mut worst) = (vec![], vec![], (0f32, 0f32));
+    println!("body | patch | turn clipped | turn pulled");
+    for (body, m) in bodies {
+        let xyz2cam = [[m[0], m[1], m[2]], [m[3], m[4], m[5]], [m[6], m[7], m[8]]];
+        let cam2rgb = pseudo_inverse(normalize(multiply(&xyz2cam, &SRGB_TO_XYZ_D65)));
+        for (name, p) in patches {
+            let open: [f32; 3] =
+                std::array::from_fn(|i| (0..3).map(|j| cam2rgb[i][j] * p[j]).sum());
+            if open.iter().all(|v| *v >= 0.0) {
+                continue;
+            }
+            let hue = oklab_hue(open);
+            let (c, q) = (
+                turn(oklab_hue(clip_negative(&open)), hue),
+                turn(oklab_hue(into_gamut(open)), hue),
+            );
+            println!("{body} | {name} | {c:.1} | {q:.1}");
+            worst = (worst.0.max(c), worst.1.max(q));
+            clipped.push(c);
+            pulled.push(q);
+        }
+    }
+    let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+    println!(
+        "{} patches outside sRGB: mean turn {:.1} clipped, {:.1} pulled; worst {:.1}, {:.1}",
+        clipped.len(),
+        mean(&clipped),
+        mean(&pulled),
+        worst.0,
+        worst.1
+    );
+    assert!(mean(&pulled) < mean(&clipped));
+}
+
+/// The gamut rule against the rule before it as the golden photos' gate sees
+/// it: each RAW decoded, edited and rendered by `look_check::render_tier`, in
+/// each of its states, under each rule (a sidecar's mark), measured by
+/// `look_check::stats::measure`: the blown area's share and mean C*, and how
+/// far the frames are apart. In the decode, how many changed pixels were over
+/// white (a channel above 1: the sensor's clip or the highlight pull's
+/// rebuild). At the starting edit, the moved pixels' CIEDE2000 to the camera's
+/// embedded JPEG under each rule.
+#[test]
+#[ignore = "reads local photos and needs a GPU; run by hand"]
+fn gamut_rule_as_the_golden_photos_see_it() {
+    use super::look_check::{render_tier, stats};
+    let (ctx, _) = render_tier::device().expect("device");
+    let renderer = crate::mods::export_precision::HighPrecisionRenderer::new(
+        &ctx,
+        render_tier::RENDER_LONG,
+        render_tier::RENDER_LONG,
+    )
+    .expect("renderer");
+    let film_look = render_tier::film_look();
+    let lut = std::sync::Arc::new(
+        crate::lut_processing::parse_lut_file(&film_look.to_string_lossy()).expect("look"),
+    );
+    let dir = scratch();
+    let settings = crate::app_settings::AppSettings::default();
+    let before = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone;
+    let chroma = |p: [f32; 3]| {
+        let [_, a, b] = lab(p.map(|v| argentum_engine::colour::srgb_decode(v).clamp(0., 1.)));
+        a.hypot(b)
+    };
+    for raw in raws() {
+        let name = raw.file_name().unwrap().to_string_lossy().to_string();
+        let photo_path = copy_into(&raw, &dir);
+        let path = photo_path.to_string_lossy().to_string();
+        let bytes = std::fs::read(&photo_path).expect("read");
+        let opening = render_tier::opening_edit(&bytes);
+        let states = render_tier::states(&film_look);
+        let run = |rule: Rule| {
+            put_marked_sidecar(&photo_path, rule.into());
+            let full = crate::image_loader::load_base_image_from_bytes(
+                &bytes, &path, false, &settings, None,
+            )
+            .expect("decode");
+            let small = crate::image_processing::downscale_f32_image(
+                &full,
+                render_tier::RENDER_LONG,
+                render_tier::RENDER_LONG,
+            );
+            let outs: Vec<image::Rgba32FImage> = states
+                .iter()
+                .map(|(_, keys)| {
+                    let edit = render_tier::merged(&opening, keys);
+                    let asked = render_tier::request(&edit, &bytes, &path, &settings, &lut);
+                    render_tier::render(&renderer, &small, asked).expect("render")
+                })
+                .collect();
+            remove_sidecar(&photo_path);
+            (full.to_rgb32f(), outs)
+        };
+        let ((od, old), (nd, new)) = (run(before), run(Rule::LATEST));
+        let (mut changed, mut over_white) = (0usize, 0usize);
+        for (a, b) in od.pixels().zip(nd.pixels()) {
+            if a.0 != b.0 {
+                changed += 1;
+                over_white += usize::from(a.0.iter().any(|v| *v > 1.0));
+            }
+        }
+        println!("{name}: decode {changed} px changed, {over_white} of them over white");
+        for (((state, _), a), b) in states.iter().zip(&old).zip(&new) {
+            let (la, lb) = (stats::measure(a), stats::measure(b));
+            let px = |img: &image::Rgba32FImage| -> Vec<[f32; 3]> {
+                img.pixels().map(|p| [p[0], p[1], p[2]]).collect()
+            };
+            let (pa, pb) = (px(a), px(b));
+            let moved: Vec<usize> = (0..pa.len()).filter(|&i| pa[i] != pb[i]).collect();
+            let blown = |p: &[f32; 3]| p.iter().any(|v| *v > stats::CLIP_HIGH);
+            let moved_blown = moved
+                .iter()
+                .filter(|&&i| blown(&pa[i]) || blown(&pb[i]))
+                .count();
+            let mc =
+                |p: &[[f32; 3]]| mean(&moved.iter().map(|&i| chroma(p[i])).collect::<Vec<_>>());
+            let lin = |q: [f32; 3]| q.map(argentum_engine::colour::srgb_decode);
+            let mut apart: Vec<f64> = pa
+                .iter()
+                .zip(&pb)
+                .map(|(x, y)| de(lin(*x), lin(*y)))
+                .collect();
+            println!("{name} {state}: frames apart {}", summary(&mut apart));
+            println!(
+                "{name} {state}: blown {:.3}% -> {:.3}%, C* {:.2} -> {:.2} ({:+.2}); {} px moved, {moved_blown} in the blown area, their C* {:.2} -> {:.2}",
+                la.stats.blown * 100.,
+                lb.stats.blown * 100.,
+                la.stats.blown_chroma,
+                lb.stats.blown_chroma,
+                lb.stats.blown_chroma - la.stats.blown_chroma,
+                moved.len(),
+                mc(&pa),
+                mc(&pb),
+            );
+            if *state != "defaults" || moved.is_empty() {
+                continue;
+            }
+            let Some(jpeg) = crate::image_loader::embedded_preview_fallback(&bytes) else {
+                continue;
+            };
+            let (w, h) = a.dimensions();
+            if (jpeg.width() > jpeg.height()) != (w > h) {
+                continue;
+            }
+            let jpeg = jpeg
+                .resize_exact(w, h, image::imageops::FilterType::Triangle)
+                .to_rgb8();
+            let camera = |i: usize| -> [f32; 3] {
+                std::array::from_fn(|c| {
+                    argentum_engine::colour::srgb_decode(jpeg.as_raw()[i * 3 + c] as f32 / 255.)
+                })
+            };
+            let to_jpeg = |p: &[[f32; 3]]| {
+                let lin = |q: [f32; 3]| q.map(argentum_engine::colour::srgb_decode);
+                let mut d: Vec<f64> = moved.iter().map(|&i| de(lin(p[i]), camera(i))).collect();
+                d.sort_by(f64::total_cmp);
+                (mean(&d), d[d.len() / 2])
+            };
+            let ((ma, da), (mb, db)) = (to_jpeg(&pa), to_jpeg(&pb));
+            println!(
+                "{name}: moved pixels against the camera JPEG, dE00 mean {ma:.2} -> {mb:.2}, median {da:.2} -> {db:.2}"
+            );
+        }
+    }
+}

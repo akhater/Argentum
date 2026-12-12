@@ -49,6 +49,7 @@ pub mod white_balance;
 pub mod mods {
     pub mod dcp;
     pub mod dng_standard;
+    pub mod gamut_hue;
     pub mod highlight_protection;
     pub mod highlight_pull;
     pub mod profiles;
@@ -90,6 +91,12 @@ pub mod mods {
             }
 
             pub fn fixes_dark_green(self) -> bool {
+                false
+            }
+
+            /// The engine's develop clips each channel after the camera
+            /// matrix, so the reference does too.
+            pub fn keeps_gamut_hue(self) -> bool {
                 false
             }
 

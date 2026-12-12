@@ -45,7 +45,9 @@
 //! where those before shift them by whole pixels. Edits made since the mask tone
 //! rule take a mask's Shadows and Highlights through Camera Raw's mask curve
 //! (RAWmakase 992eabdc, `local_tone.rs`), where those before add them as they are.
-//! An edit keeps the look it was made with.
+//! Edits made since the gamut rule keep the hue of a measured colour the camera
+//! matrix puts outside ProPhoto, pulled toward grey (`gamut_hue.rs`, RAWmakase
+//! 51416770), where those before clip each channel at zero. An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
 //!
@@ -189,6 +191,11 @@ pub enum Rule {
     /// them to the global sliders as they are. It renders in the shader, not in the
     /// decode.
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone,
+    /// All of the above, and a measured colour the camera matrix puts outside
+    /// ProPhoto keeps its hue, pulled toward the grey of its largest channel (`gamut_hue.rs`,
+    /// RAWmakase 51416770), where those before clip each channel at zero. It is the
+    /// decode's: it has a decode key of its own.
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut,
 }
 
 /// The word each rule is written as in a sidecar, in the order of [`Rule`].
@@ -257,6 +264,10 @@ const MARKS: [(Rule, &str); Rule::LATEST as usize + 1] = [
         Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone,
         "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone",
     ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone-gamut",
+    ),
 ];
 
 impl From<Rule> for &'static str {
@@ -276,7 +287,7 @@ impl TryFrom<String> for Rule {
 impl Rule {
     /// The rule of a photo with no edit yet.
     pub const LATEST: Rule =
-        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone;
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -374,12 +385,20 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone
     }
 
+    /// A measured colour the camera matrix puts outside ProPhoto keeps its hue, pulled
+    /// toward grey (`gamut_hue::into_gamut`, RAWmakase 51416770).
+    pub fn keeps_gamut_hue(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut
+    }
+
     /// The part of the rule the decode reads: the rules from tone to skies
     /// render in the shader, the warp or the tone curve, so a photo under
     /// them decodes as under dark-green, and its decode keeps that cache key
-    /// (`cache_utils::DecodeFingerprint`). The float rule is the decode's.
+    /// (`cache_utils::DecodeFingerprint`). The float and gamut rules are the decode's.
     pub fn decode(self) -> Rule {
-        if self.keeps_float_highlights() {
+        if self.keeps_gamut_hue() {
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut
+        } else if self.keeps_float_highlights() {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
         } else {
             self.min(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
@@ -669,6 +688,7 @@ mod tests {
             (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRoll, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll"),
             (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe"),
             (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone-gamut"),
         ];
         assert_eq!(marks.len(), Rule::LATEST as usize + 1);
         for (rule, mark) in marks {
@@ -691,11 +711,11 @@ mod tests {
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut
         );
         assert_eq!(
             rule_for(None),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut
         );
         assert!(
             Rule::LATEST.pulls()
@@ -716,7 +736,9 @@ mod tests {
                 && Rule::LATEST.rolls_blacks()
                 && Rule::LATEST.shifts_fringe_by_fractions()
                 && Rule::LATEST.curves_mask_tone()
+                && Rule::LATEST.keeps_gamut_hue()
         );
+        assert!(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone.curves_mask_tone() && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone.keeps_gamut_hue());
         assert!(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe.shifts_fringe_by_fractions() && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe.curves_mask_tone());
         assert!(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRoll.rolls_blacks() && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRoll.shifts_fringe_by_fractions());
         assert!(
@@ -742,8 +764,10 @@ mod tests {
         );
         // The float rule is the decode's: it has a decode key of its own,
         // while the shader's rules before it decode as dark-green.
+        assert_eq!(Rule::LATEST.decode(), Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut);
+        // The rules from dehaze to mask tone render in the shader: they decode as floats.
         assert_eq!(
-            Rule::LATEST.decode(),
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone.decode(),
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats
         );
         assert_eq!(
@@ -950,13 +974,13 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone-gamut",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone-gamut",
             "and it stays"
         );
 
@@ -1345,6 +1369,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRoll,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut,
         ] {
             let word = serde_json::to_value(rule).unwrap();
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));

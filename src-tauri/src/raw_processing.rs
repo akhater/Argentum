@@ -179,6 +179,14 @@ pub(crate) fn develop_decoded(
     // crates/rawmakase-decode/src/demosaic.rs); edits saved before clip each
     // channel at zero (mods/highlight_rule.rs).
     developer.keep_colour_below_black = rule.keeps_shadow_colour();
+    // Argentum: an edit made since the gamut rule keeps the hue of a measured
+    // colour the camera matrix puts outside ProPhoto (mods/gamut_hue.rs, from
+    // RAWmakase 51416770): the fork leaves the matrix's negative channels in,
+    // and each pixel is brought into gamut below, where 1.0 is white. Edits
+    // saved before clip each channel at zero (mods/highlight_rule.rs). Not for
+    // a linear file read as gamma-encoded: its channels are clipped first.
+    let keeps_gamut_hue = rule.keeps_gamut_hue() && !(is_linear_format && apply_ungamma);
+    developer.keep_negative_colour = keeps_gamut_hue;
 
     raw_image.wb_coeffs =
         crate::multi_exposure::neutralize_wb_if_multiexposure(raw_image.wb_coeffs, file_bytes);
@@ -255,9 +263,12 @@ pub(crate) fn develop_decoded(
         }
         Intermediate::ThreeColor(pixels) => {
             pixels.data.par_iter_mut().for_each(|p| {
-                let mut r = (p[0] * rescale_factor).max(0.0);
-                let mut g = (p[1] * rescale_factor).max(0.0);
-                let mut b = (p[2] * rescale_factor).max(0.0);
+                let scaled = p.map(|c| c * rescale_factor);
+                let [mut r, mut g, mut b] = if keeps_gamut_hue {
+                    crate::mods::gamut_hue::into_gamut(scaled)
+                } else {
+                    scaled.map(|c| c.max(0.0))
+                };
 
                 if is_linear_format && apply_ungamma {
                     r = srgb_decode(r.max(0.0));
