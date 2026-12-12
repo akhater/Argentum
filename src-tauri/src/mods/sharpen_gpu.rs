@@ -2384,6 +2384,40 @@ pub(crate) mod tests {
                     "{name} {w}x{h}: whites first {whites_first:.0} ms, tick {whites_tick:.0} ms"
                 );
 
+                // Theirs judging the picture in Melissa RGB (judge.rs): a tick at
+                // fit with the clipping warnings on and its histogram counted, the
+                // 4 KB of counts read back, as a slider's tick with the histogram
+                // showing reads them.
+                let judged = || {
+                    let mut adjustments = adjustments();
+                    adjustments.global.show_clipping = super::super::clipping::ALL;
+                    adjustments.global.ag_judge.count = 1;
+                    let request = crate::gpu_processing::RenderRequest {
+                        adjustments,
+                        mask_bitmaps: &[],
+                        lut: None,
+                        roi: None,
+                    };
+                    let started = Instant::now();
+                    processor
+                        .run(&input, &gf, &dehaze, w, h, request, true)
+                        .expect("renders");
+                    let counts = processor.ag_bins.read(&ctx.device, &ctx.queue);
+                    let ms = gpu_ms(&ctx, started);
+                    let counted: u32 = counts[0].iter().sum();
+                    assert_eq!(
+                        counted,
+                        w.div_ceil(2) * h.div_ceil(2),
+                        "every other pixel of every other row"
+                    );
+                    ms
+                };
+                judged();
+                let judged_tick = judged();
+                eprintln!(
+                    "{name} {w}x{h}: judged tick {judged_tick:.0} ms (theirs alone {alone:.0} ms)"
+                );
+
                 let params = adjustments().global.ag_sharpen;
                 photo += 1;
                 let started = Instant::now();
@@ -2494,6 +2528,7 @@ pub(crate) mod tests {
                     tone_drag,
                     dehaze_first,
                     dehaze_tick,
+                    judged_tick,
                     // Noise Reduction's, measured below.
                     0.0,
                     0.0,

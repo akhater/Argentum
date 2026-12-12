@@ -841,17 +841,18 @@ fn start_analytics_worker(app_handle: tauri::AppHandle) {
                 job = latest;
             }
 
-            // RapidRAW cc8200a9: src-tauri/src/lib.rs - read where the frame is.
-            let histogram_data = image_processing::calculate_histogram(&job.frame).ok();
+            // Argentum: the histogram of the picture judged in Melissa RGB, counted on
+            // the GPU (mods/judge.rs).
+            let histogram_data = job.counts.as_ref().map(image_processing::histogram_of_counts);
 
-            let waveform_data = if job.compute_waveform {
-                image_processing::calculate_waveform(
-                    &job.frame,
+            // RapidRAW cc8200a9: src-tauri/src/lib.rs - read where the frame is.
+            let waveform_data = match &job.frame {
+                Some(frame) if job.compute_waveform => image_processing::calculate_waveform(
+                    frame,
                     job.active_waveform_channel.as_deref(),
                 )
-                .ok()
-            } else {
-                None
+                .ok(),
+                _ => None,
             };
 
             if histogram_data.is_some() || waveform_data.is_some() {

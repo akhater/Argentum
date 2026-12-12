@@ -123,6 +123,7 @@ pub mod icc_input;
 mod icc_input_measure;
 pub mod input_stage;
 pub mod jpeg_exif_fit;
+pub mod judge;
 pub mod jxl_export;
 pub mod lens_auto_crop;
 #[cfg(test)]

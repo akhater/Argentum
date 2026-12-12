@@ -788,18 +788,21 @@ fn ag_stage_color(color: vec3<f32>) -> vec3<f32> {
 // Their struct carries the mode and the photo's 16 points; this reads them
 // from `adjustments` directly, so the call line in their file never has to
 // change when a mode is added.
+//
+// `judging`: the judged pass (mods/judge.rs), which takes `linear` in ProPhoto
+// and ends in Melissa RGB.
 // ============================================================================
 
-fn ag_stage_tone(theirs: vec3<f32>, linear: vec3<f32>) -> vec3<f32> {
+fn ag_stage_tone(theirs: vec3<f32>, linear: vec3<f32>, judging: bool) -> vec3<f32> {
     let mode = adjustments.global.raw_tone_mode;
     let count = adjustments.global.raw_tone_curve_count;
     if (adjustments.global.is_raw_image != 1u || mode == 0u || count < 2u) {
         return theirs;
     }
     if (mode == 3u || mode == 4u || mode == 5u) {
-        return ag_dng_standard(linear, count, mode == 5u);
+        return ag_dng_standard(linear, count, mode == 5u, judging);
     }
-    let encoded = linear_to_srgb(linear);
+    let encoded = linear_to_srgb(ag_judged_linear(linear, judging));
     return vec3<f32>(
         apply_curve(encoded.r, CURVE_SRC_RAW_TONE, 0u, count),
         apply_curve(encoded.g, CURVE_SRC_RAW_TONE, 0u, count),
@@ -872,7 +875,9 @@ fn ag_prophoto_to_white(linear: vec3<f32>) -> vec3<f32> {
 /// every render when the main shader carried a second copy of this one.
 /// Without `look` the gains are exactly one and nothing else runs, so DNG
 /// Standard is unchanged.
-fn ag_dng_standard(linear: vec3<f32>, count: u32, look: bool) -> vec3<f32> {
+///
+/// `judging` (mods/judge.rs): the toned ProPhoto in Melissa RGB, never clipped by sRGB.
+fn ag_dng_standard(linear: vec3<f32>, count: u32, look: bool, judging: bool) -> vec3<f32> {
     var gains = vec3<f32>(1.0);
     if (look) {
         gains = vec3<f32>(
@@ -888,6 +893,9 @@ fn ag_dng_standard(linear: vec3<f32>, count: u32, look: bool) -> vec3<f32> {
     var toned = rt_rgb_tone(pro, count);
     if (look) {
         toned = rm_look_curve(toned);
+    }
+    if (judging) {
+        return ag_melissa(toned);
     }
     return linear_to_srgb(AG_PROPHOTO_TO_SRGB * toned);
 }
@@ -1283,8 +1291,9 @@ fn ag_stage_grade(color: vec3<f32>, coord: vec2<u32>) -> vec3<f32> {
 }
 
 
-/// Where every clipping view draws the line, on sRGB-encoded values: above
-/// `AG_CLIP_HIGH` a channel is blown, below `AG_CLIP_LOW` it is crushed.
+/// Where every clipping view draws the line, on values in the sRGB curve (the
+/// judged picture's Melissa RGB, mods/judge.rs): above `AG_CLIP_HIGH` a channel
+/// is blown, below `AG_CLIP_LOW` it is crushed.
 const AG_CLIP_HIGH: f32 = 0.998;
 const AG_CLIP_LOW: f32 = 0.002;
 
@@ -1297,7 +1306,11 @@ const AG_CLIP_LOW: f32 = 0.002;
 /// That matters because a highlight where only green has gone still holds two
 /// channels of real data, and one where all three have gone holds nothing.
 /// Stepping through the channels is how you tell those apart.
-fn ag_clipping_view(color: vec3<f32>, mode: u32) -> vec3<f32> {
+///
+/// `seen` is what is judged: the picture in Melissa RGB, so a saturated colour
+/// the screen's sRGB clips is not marked (mods/judge.rs). The channels are
+/// ProPhoto's, as Lightroom's are. `color` shows where nothing is marked.
+fn ag_clipping_view(color: vec3<f32>, seen: vec3<f32>, mode: u32) -> vec3<f32> {
     if (mode == 0u) {
         return color;
     }
@@ -1310,18 +1323,18 @@ fn ag_clipping_view(color: vec3<f32>, mode: u32) -> vec3<f32> {
     if (mode == 1u) {
         check_all = true;
     } else if (mode == 2u) {
-        v = color.r;
+        v = seen.r;
     } else if (mode == 3u) {
-        v = color.g;
+        v = seen.g;
     } else {
-        v = color.b;
+        v = seen.b;
     }
 
     var over = v > high;
     var under = v < low;
     if (check_all) {
-        over = color.r > high || color.g > high || color.b > high;
-        under = color.r < low || color.g < low || color.b < low;
+        over = seen.r > high || seen.g > high || seen.b > high;
+        under = seen.r < low || seen.g < low || seen.b < low;
     }
 
     if (over) {
@@ -1338,8 +1351,8 @@ fn ag_clipping_view(color: vec3<f32>, mode: u32) -> vec3<f32> {
 /// is not at the limit goes away, so the only thing on screen is what you are
 /// about to lose — which is the whole reason to look.
 ///
-/// A channel is at the limit on screen (`color`), or where a look takes the
-/// picture in (`entry`, from `ag_look_entry`; mid grey without one). A faded
+/// A channel is at the limit in the picture as judged (`color`, Melissa RGB:
+/// mods/judge.rs), or where a look takes the picture in (`entry`, from `ag_look_entry`; mid grey without one). A faded
 /// look never prints black or white — one prints black as 17% grey — so
 /// judged on screen alone these views showed nothing at any setting.
 /// Lightroom's shows nothing there too; this shows what the photo loses
@@ -1389,12 +1402,93 @@ fn ag_point_view(color: vec3<f32>, entry: vec3<f32>, mode: u32) -> vec3<f32> {
 /// `scene_linear` and `lut_input` are what a film look that comes with the
 /// app and a LUT after the Curves are handed, for the white and black point
 /// views (`ag_point_view`); read only in those modes, so no other render pays.
-fn ag_stage_display(color: vec3<f32>, mode: u32, coord: vec2<u32>, scene_linear: vec3<f32>, lut_input: vec3<f32>) -> vec3<f32> {
+///
+/// `judged` is the picture in Melissa RGB, which every clipping view judges
+/// when the render judges it (mods/judge.rs); one that does not judges `color`.
+fn ag_stage_display(color: vec3<f32>, mode: u32, coord: vec2<u32>, scene_linear: vec3<f32>, lut_input: vec3<f32>, judged: vec3<f32>) -> vec3<f32> {
     if (mode == 7u || mode == 8u || mode == 9u) {
         return textureLoad(input_texture, coord, 0).rgb;
     }
+    let seen = select(color, judged, adjustments.global.ag_judge.on != 0u);
     if (mode == 5u || mode == 6u) {
-        return ag_point_view(color, ag_look_entry(scene_linear, lut_input), mode);
+        return ag_point_view(seen, ag_look_entry(scene_linear, lut_input), mode);
     }
-    return ag_clipping_view(color, mode);
+    return ag_clipping_view(color, seen, mode);
+}
+
+
+// ============================================================================
+// THE JUDGED PICTURE: Melissa RGB for the clipping views and the histogram
+// (mods/judge.rs)
+//
+// RAWmakase 9964cc43 (v0.13.0, #1526 and #1527, MIT):
+// crates/rawmakase-engine/src/develop/gpu/present.wgsl `melissa`, `luminance`
+// and `count`. Lightroom judges in Melissa RGB: ProPhoto's primaries with the
+// sRGB curve. Main's display chain runs a second time when `on`, on the same
+// scene-linear picture in ProPhoto; these are where a step takes it and hands
+// it on.
+// ============================================================================
+
+/// What a render judges, as `judge::Params` lays it out (32 bytes).
+struct AgJudge {
+    on: u32,      // 1: the display chain runs a second time, in ProPhoto
+    count: u32,   // 1: and counts the judged picture into ag_bins
+    _pad0: u32,
+    _pad1: u32,
+    x0: u32,      // the tile's own pixels, in the tile: x0 <= x < x1, y0 <= y < y1
+    y0: u32,
+    x1: u32,
+    y1: u32,
+}
+
+/// Red, green, blue and luminance, 256 bins each: `judge::Bins`.
+@group(0) @binding(26) var<storage, read_write> ag_bins: array<atomic<u32>>;
+
+/// Where the chain takes the scene-linear picture: as it is, or in the judged
+/// pass in linear ProPhoto, unclamped, so the chain ends in Melissa RGB.
+fn ag_judged_linear(linear: vec3<f32>, judging: bool) -> vec3<f32> {
+    if (!judging) {
+        return linear;
+    }
+    return AG_SRGB_TO_PROPHOTO * linear;
+}
+
+/// RAWmakase `color::melissa` for linear ProPhoto: each channel in the sRGB
+/// curve, clipped on its own.
+fn ag_melissa(prophoto: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(ag_srgb_encode(prophoto.r), ag_srgb_encode(prophoto.g), ag_srgb_encode(prophoto.b));
+}
+
+/// A step's result in the screen's sRGB (0 to 1, encoded), handed on: as it is,
+/// or to the judged pass in Melissa RGB. For the steps that hold a space of their
+/// own, AgX and a LUT, whose colours are inside sRGB already.
+fn ag_judged_srgb(encoded: vec3<f32>, judging: bool) -> vec3<f32> {
+    if (!judging) {
+        return encoded;
+    }
+    let e = clamp(encoded, vec3<f32>(0.0), vec3<f32>(1.0));
+    return ag_melissa(AG_SRGB_TO_PROPHOTO * vec3<f32>(ag_srgb_decode(e.r), ag_srgb_decode(e.g), ag_srgb_decode(e.b)));
+}
+
+/// RAWmakase present.wgsl `luminance` in ProPhoto: the Y row of ProPhoto RGB to XYZ.
+const AG_PROPHOTO_Y = vec3<f32>(0.28807113, 0.7118432, 0.000085654);
+
+/// RAWmakase present.wgsl `count`: the judged pixel at `local` in the tile into
+/// ag_bins, when the render counts and it is one of the tile's own pixels on an
+/// even row and column of the photo (`absolute`). Bins by rounding, as the
+/// frame's 8-bit values were binned.
+fn ag_count_judged(local: vec2<u32>, absolute: vec2<u32>, judged: vec3<f32>) {
+    let j = adjustments.global.ag_judge;
+    if (j.count == 0u || ((absolute.x | absolute.y) & 1u) != 0u) {
+        return;
+    }
+    if (local.x < j.x0 || local.y < j.y0 || local.x >= j.x1 || local.y >= j.y1) {
+        return;
+    }
+    let v = clamp(judged, vec3<f32>(0.0), vec3<f32>(1.0));
+    let bins = min(vec3<u32>(v * 255.0 + 0.5), vec3<u32>(255u));
+    atomicAdd(&ag_bins[bins.r], 1u);
+    atomicAdd(&ag_bins[256u + bins.g], 1u);
+    atomicAdd(&ag_bins[512u + bins.b], 1u);
+    atomicAdd(&ag_bins[768u + min(u32(dot(v, AG_PROPHOTO_Y) * 255.0 + 0.5), 255u)], 1u);
 }
