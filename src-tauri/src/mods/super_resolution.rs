@@ -1650,6 +1650,7 @@ fn rerender_ai_mask(params: &mut Value, frame: &Frame) {
             (frame.origin.0 * frame.scale) as f32,
             (frame.origin.1 * frame.scale) as f32,
         ),
+        rewarp: None,
     };
     let rendered = crate::mask_generation::generate_ai_bitmap_from_base64(&data, &placement)
         .and_then(|mask| {
@@ -2315,6 +2316,7 @@ mod tests {
                 height: 200,
                 scale: 2.0,
                 crop_offset: (200.0, 100.0),
+                rewarp: None,
             },
         )
         .unwrap();
