@@ -226,6 +226,11 @@ const HSL_RANGES: array<HslRange, 8> = array<HslRange, 8>(
 override HIGH_PRECISION_OUTPUT: bool = false;
 // end upstream #1466
 
+// Argentum: false where the second pass of the display chain cannot run (mods/judge.rs,
+// `judge::OVERRIDE`): the chain then runs once, and the clipping views and the histogram
+// judge the picture on screen.
+override AG_JUDGE: bool = true;
+
 @group(0) @binding(3) var mask_textures: texture_2d_array<f32>;
 
 @group(0) @binding(4) var lut_texture: texture_3d<f32>;
@@ -1787,7 +1792,8 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     var final_rgb: vec3<f32>;
     var ag_lut_input: vec3<f32>;  // Argentum: what a LUT after the Curves is handed, for the white and black point views, see modules.wgsl
     var ag_judged: vec3<f32>;
-    let ag_passes = select(1u, 2u, adjustments.global.ag_judge.on != 0u);
+    let ag_judging = AG_JUDGE && adjustments.global.ag_judge.on != 0u;
+    let ag_passes = select(1u, 2u, ag_judging);
     for (var ag_pass = 0u; ag_pass < ag_passes; ag_pass = ag_pass + 1u) {
         let judging = ag_pass == 1u;
         let tone_in = ag_judged_linear(composite_rgb_linear, judging);
@@ -1858,6 +1864,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             final_rgb = pass_rgb;
             ag_lut_input = lut_input;
         }
+    }
+    if (!ag_judging) {
+        ag_judged = final_rgb;
     }
     ag_count_judged(id.xy, absolute_coord, ag_judged);  // Argentum: the histogram, see modules.wgsl
 

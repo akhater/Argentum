@@ -88,6 +88,33 @@ pub fn judges(show_clipping: u32) -> bool {
     (clipping::ALL..=clipping::BLACK_POINT).contains(&show_clipping)
 }
 
+/// The main shader's pipeline constant that lets the second pass run
+/// (`AG_JUDGE` in shader.wgsl).
+pub const OVERRIDE: &str = "AG_JUDGE";
+
+/// Whether the second pass can run on this adapter. Not on WARP, the DirectX
+/// 12 software adapter a Windows computer without a graphics driver falls back
+/// to: it returned a black image for every render with the masks' loops nested
+/// in the loop of two passes, and timed out with the chain written twice. There
+/// the shader is built without it, as one pass, and the views and the histogram
+/// judge the picture on screen, as they did before.
+pub fn runs_on(info: &wgpu::AdapterInfo) -> bool {
+    !(info.backend == wgpu::Backend::Dx12 && info.device_type == wgpu::DeviceType::Cpu)
+}
+
+/// The main pipeline's constants: `theirs`, and the second pass turned off
+/// where it cannot run.
+pub fn shader_constants(
+    theirs: &[(&'static str, f64)],
+    info: &wgpu::AdapterInfo,
+) -> Vec<(&'static str, f64)> {
+    let mut constants = theirs.to_vec();
+    if !runs_on(info) {
+        constants.push((OVERRIDE, 0.0));
+    }
+    constants
+}
+
 /// Bins per channel.
 pub const LEVELS: usize = 256;
 /// Red, green, blue and their luminance, as the histogram panel draws them.
@@ -193,6 +220,36 @@ mod tests {
     use super::*;
 
     /// The layout `AgJudge` in modules.wgsl reads: eight words.
+    #[test]
+    fn only_warp_builds_the_shader_without_the_second_pass() {
+        let info = |backend, device_type| wgpu::AdapterInfo {
+            backend,
+            device_type,
+            name: String::new(),
+            vendor: 0,
+            device: 0,
+            device_pci_bus_id: String::new(),
+            driver: String::new(),
+            driver_info: String::new(),
+            subgroup_min_size: 4,
+            subgroup_max_size: 4,
+            transient_saves_memory: false,
+        };
+        let warp = info(wgpu::Backend::Dx12, wgpu::DeviceType::Cpu);
+        assert_eq!(
+            shader_constants(&[("X", 1.0)], &warp),
+            [("X", 1.0), (OVERRIDE, 0.0)]
+        );
+        for judged in [
+            info(wgpu::Backend::Dx12, wgpu::DeviceType::IntegratedGpu),
+            info(wgpu::Backend::Vulkan, wgpu::DeviceType::Cpu),
+            info(wgpu::Backend::Metal, wgpu::DeviceType::IntegratedGpu),
+            info(wgpu::Backend::Gl, wgpu::DeviceType::DiscreteGpu),
+        ] {
+            assert!(shader_constants(&[], &judged).is_empty(), "{judged:?}");
+        }
+    }
+
     #[test]
     fn the_params_are_the_shaders_eight_words() {
         assert_eq!(std::mem::size_of::<Params>(), 32);

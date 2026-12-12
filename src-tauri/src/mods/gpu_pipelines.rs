@@ -535,7 +535,10 @@ impl GpuPipelines {
             module: &shader_module,
             entry_point: Some("main"),
             compilation_options: wgpu::PipelineCompilationOptions {
-                constants: precision.shader_constants(),
+                constants: &crate::mods::judge::shader_constants(
+                    precision.shader_constants(),
+                    &device.adapter_info(),
+                ),
                 ..Default::default()
             },
             cache: None,
