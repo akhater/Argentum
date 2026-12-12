@@ -93,6 +93,12 @@ pub mod mods {
                 false
             }
 
+            /// The engine's develop clips each channel after the camera
+            /// matrix, so the reference does too.
+            pub fn keeps_gamut_hue(self) -> bool {
+                false
+            }
+
             /// The table's rows, as the engine's `ag_dng_standard` reads them.
             pub fn takes_new_baselines(self) -> bool {
                 true

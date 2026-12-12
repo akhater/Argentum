@@ -658,3 +658,133 @@ fn pull_time() {
         .fold(f64::MAX, f64::min);
     println!("pull on 24 MP: {quickest:.0} ms");
 }
+
+/// The gamut rule against the rule before it, on the decode: which pixels the
+/// camera matrix put outside sRGB (they change; nothing else does), and their
+/// ΔE2000. The decode is scene-linear, with no exposure or tone: it is the base
+/// every render starts from. `AG_RAWS` only.
+#[test]
+#[ignore = "reads local photos; run by hand"]
+fn gamut_rule_against_the_rule_before() {
+    let before = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone;
+    assert!(!before.keeps_gamut_hue() && Rule::LATEST.keeps_gamut_hue());
+    println!("file | pixels changed | mean ΔE all | mean ΔE changed | p99 changed | max");
+    for raw_path in raws() {
+        let bytes = std::fs::read(&raw_path).expect("read");
+        let shot = decoded(&bytes);
+        let old = develop(shot.clone(), &bytes, before);
+        let new = develop(shot, &bytes, Rule::LATEST);
+        let mut changed: Vec<f64> = old
+            .pixels()
+            .zip(new.pixels())
+            .filter(|(a, b)| a.0 != b.0)
+            .map(|(a, b)| de(a.0, b.0))
+            .collect();
+        let total = (old.width() * old.height()) as f64;
+        changed.sort_by(f64::total_cmp);
+        let at = |q: f64| {
+            changed
+                .get(((changed.len() as f64 - 1.) * q) as usize)
+                .copied()
+                .unwrap_or(0.)
+        };
+        println!(
+            "{} | {:.2}% | {:.3} | {:.2} | {:.2} | {:.2}",
+            raw_path.file_name().unwrap().to_string_lossy(),
+            100. * changed.len() as f64 / total,
+            changed.iter().sum::<f64>() / total,
+            mean(&changed),
+            at(0.99),
+            at(1.0),
+        );
+    }
+}
+
+/// How far the decode's step out of the camera matrix turns the hue of
+/// saturated narrowband light (LED-like patches in white-balanced camera RGB),
+/// with each channel clipped at zero (the rule before) and pulled toward grey
+/// (the gamut rule): the Oklab hue angle against the colour before either, in
+/// degrees, for three bodies' D65 matrices (RAWmakase 51416770's R50 test
+/// matrix, rawler's R6 Mark III and 5D Mark II). Reads no photo.
+#[test]
+#[ignore = "a measurement; run by hand"]
+fn gamut_hue_twist_on_led_patches() {
+    use rawler::imgop::matrix::{multiply, normalize, pseudo_inverse};
+    use rawler::imgop::raw::{clip_negative, clip_toward_max};
+    use rawler::imgop::xyz::SRGB_TO_XYZ_D65;
+    let oklab_hue = |[r, g, b]: [f32; 3]| {
+        let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+        let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+        let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+        let a = 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s;
+        let bb = 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s;
+        bb.atan2(a).to_degrees()
+    };
+    let turn = |a: f32, b: f32| {
+        let d = (a - b).abs() % 360.;
+        if d > 180. { 360. - d } else { d }
+    };
+    let bodies = [
+        (
+            "R50",
+            [
+                0.9269, -0.2012, -0.1107, -0.3990, 1.1762, 0.2527, -0.0569, 0.2093, 0.4913,
+            ],
+        ),
+        (
+            "R6 Mark III",
+            [
+                0.8309, -0.1786, -0.1095, -0.4851, 1.2736, 0.2353, -0.0956, 0.1911, 0.5534,
+            ],
+        ),
+        (
+            "5D Mark II",
+            [
+                0.4716, 0.0603, -0.083, -0.7798, 1.5474, 0.248, -0.1496, 0.1937, 0.6651,
+            ],
+        ),
+    ];
+    let patches = [
+        ("purple LED", [0.086, 0.02, 0.42]),
+        ("blue LED", [0.02, 0.06, 0.5]),
+        ("violet", [0.12, 0.01, 0.45]),
+        ("red LED", [0.5, 0.03, 0.01]),
+        ("deep red", [0.4, 0.005, 0.02]),
+        ("amber", [0.6, 0.22, 0.01]),
+        ("green LED", [0.03, 0.5, 0.05]),
+        ("cyan", [0.01, 0.4, 0.4]),
+        ("magenta", [0.4, 0.02, 0.35]),
+    ];
+    let (mut clipped, mut pulled, mut worst) = (vec![], vec![], (0f32, 0f32));
+    println!("body | patch | turn clipped | turn pulled");
+    for (body, m) in bodies {
+        let xyz2cam = [[m[0], m[1], m[2]], [m[3], m[4], m[5]], [m[6], m[7], m[8]]];
+        let cam2rgb = pseudo_inverse(normalize(multiply(&xyz2cam, &SRGB_TO_XYZ_D65)));
+        for (name, p) in patches {
+            let open: [f32; 3] =
+                std::array::from_fn(|i| (0..3).map(|j| cam2rgb[i][j] * p[j]).sum());
+            if open.iter().all(|v| *v >= 0.0) {
+                continue;
+            }
+            let hue = oklab_hue(open);
+            let (c, q) = (
+                turn(oklab_hue(clip_negative(&open)), hue),
+                turn(oklab_hue(clip_toward_max(&open)), hue),
+            );
+            println!("{body} | {name} | {c:.1} | {q:.1}");
+            worst = (worst.0.max(c), worst.1.max(q));
+            clipped.push(c);
+            pulled.push(q);
+        }
+    }
+    let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+    println!(
+        "{} patches outside sRGB: mean turn {:.1} clipped, {:.1} pulled; worst {:.1}, {:.1}",
+        clipped.len(),
+        mean(&clipped),
+        mean(&pulled),
+        worst.0,
+        worst.1
+    );
+    assert!(mean(&pulled) < mean(&clipped));
+}

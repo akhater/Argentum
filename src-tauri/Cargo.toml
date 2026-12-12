@@ -35,7 +35,7 @@ parking_lot = "0.12"
 bytemuck = { version = "1.25", features = ["derive"] }
 anyhow = "1.0.104"
 kamadak-exif = "0.6.1"
-rawler = { git = "https://github.com/akhater/RapidRAW-DngLab.git", rev = "4b9df7734a4892d9a949639a90e29495bc296379" }
+rawler = { git = "https://github.com/akhater/RapidRAW-DngLab.git", rev = "e5a9593e3f5e72759d82157168ef3bc609666e9b" }
 # The camera's autofocus points, read from the maker note (MIT, Shoebox's; mods/focus_points.rs).
 focus-points = { git = "https://github.com/akhater/shoebox", rev = "580c5a6ddb4274d3209b397d779271a9ba072807" }
 tokio = { version = "1", features = ["full"] }

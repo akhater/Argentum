@@ -179,6 +179,12 @@ pub(crate) fn develop_decoded(
     // crates/rawmakase-decode/src/demosaic.rs); edits saved before clip each
     // channel at zero (mods/highlight_rule.rs).
     developer.keep_colour_below_black = rule.keeps_shadow_colour();
+    // Argentum: an edit made since the gamut rule keeps the hue of a colour the
+    // camera matrix puts outside sRGB, pulled toward grey (rawler fork, from
+    // RAWmakase 51416770: `clamp_gamut_hue_preserving` in
+    // crates/rawmakase-model/src/camera_profiles/mod.rs); edits saved before
+    // clip each channel at zero (mods/highlight_rule.rs).
+    developer.keep_hue_out_of_gamut = rule.keeps_gamut_hue();
 
     raw_image.wb_coeffs =
         crate::multi_exposure::neutralize_wb_if_multiexposure(raw_image.wb_coeffs, file_bytes);
