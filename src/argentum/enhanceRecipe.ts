@@ -44,22 +44,23 @@ export const sameSizeChosen = (c: EnhanceChoice) => c.denoise !== null || c.shak
 export const nothingChosen = (c: EnhanceChoice) => !sameSizeChosen(c) && c.scale === 1;
 
 /** The steps chosen, in the order they run, as `recipe` or `result` words. */
-function steps(c: EnhanceChoice, t: (key: AgKey) => string, as: 'recipe' | 'result'): string[] {
+function steps(c: EnhanceChoice, say: (key: AgKey) => string, as: 'recipe' | 'result'): string[] {
   const out: string[] = [];
   if (c.denoise) {
-    if (as === 'result') out.push(t('denoiseResult'));
-    else out.push(t(DENOISE_RECIPE[c.denoise]));
+    if (as === 'result') out.push(say('denoiseResult'));
+    else out.push(say(DENOISE_RECIPE[c.denoise]));
   }
-  if (c.shake) out.push(t(as === 'recipe' ? 'recipeShake' : 'shakeResult'));
-  if (c.restore) out.push(t(as === 'recipe' ? 'recipeRestore' : 'restoreResult'));
+  if (c.shake) out.push(say(as === 'recipe' ? 'recipeShake' : 'shakeResult'));
+  if (c.restore) out.push(say(as === 'recipe' ? 'recipeRestore' : 'restoreResult'));
   if (c.scale > 1) {
-    out.push(t(as === 'recipe' ? 'recipeEnlarge' : 'enlargeResult').replace('{scale}', String(c.scale)));
+    out.push(say(as === 'recipe' ? 'recipeEnlarge' : 'enlargeResult').replace('{scale}', String(c.scale)));
   }
   return out;
 }
 
 /** "Denoise (AI), then Restore, then Enlarge 2×": what Enhance will do. */
-export const recipeOf = (c: EnhanceChoice, t: (key: AgKey) => string) => steps(c, t, 'recipe').join(t('recipeThen'));
+export const recipeOf = (c: EnhanceChoice, say: (key: AgKey) => string) =>
+  steps(c, say, 'recipe').join(say('recipeThen'));
 
 /** "Denoised, Restored, 2×": the result's label beside the original. */
-export const resultOf = (c: EnhanceChoice, t: (key: AgKey) => string) => steps(c, t, 'result').join(', ');
+export const resultOf = (c: EnhanceChoice, say: (key: AgKey) => string) => steps(c, say, 'result').join(', ');
