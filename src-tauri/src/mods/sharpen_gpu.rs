@@ -2195,7 +2195,7 @@ pub(crate) mod tests {
             ("OpenGL", wgpu::Backends::GL),
             ("Vulkan", wgpu::Backends::VULKAN),
         ];
-        let sizes = [[3328u32, 2219u32], [6960, 4640]];
+        let sizes = speed_budgets::sizes();
         // Three rounds, each on a device of its own, and each row judged by
         // its fastest: noise only adds time, a slowdown slows all three.
         let mut rounds = Vec::new();
@@ -2208,7 +2208,7 @@ pub(crate) mod tests {
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;
             };
-            for [w, h] in sizes {
+            for &[w, h] in &sizes {
                 let (base, processor, input, gf, dehaze) = speed_photo(&ctx, w, h);
                 let adjustments = || {
                     crate::image_processing::get_all_adjustments_from_json(
@@ -2514,7 +2514,7 @@ pub(crate) mod tests {
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;
             };
-            for [w, h] in sizes {
+            for &[w, h] in &sizes {
                 let (base, processor, input, gf, dehaze) = speed_photo(&ctx, w, h);
                 photo += 1;
                 // Moved with no region: its pass, sharpening again on what it
@@ -2589,7 +2589,7 @@ pub(crate) mod tests {
         }
         let mut breaches = Vec::new();
         for (name, _) in all_backends {
-            for size in sizes {
+            for &size in &sizes {
                 let ms: Vec<_> = rounds
                     .iter()
                     .filter(|(n, s, _)| *n == name && *s == size)

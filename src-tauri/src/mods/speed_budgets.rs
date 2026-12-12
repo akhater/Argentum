@@ -114,13 +114,39 @@ pub fn fastest_ms(rounds: &[[f32; ROWS.len()]]) -> [f32; ROWS.len()] {
     })
 }
 
+/// The photo sizes `where_the_time_goes` times: the budgeted ones, or those
+/// `AG_SPEED_SIZES` lists (`2048x1365,2560x1707`, a Fit render's sizes).
+pub fn sizes() -> Vec<[u32; 2]> {
+    let listed = std::env::var("AG_SPEED_SIZES").unwrap_or_default();
+    let parsed: Vec<[u32; 2]> = listed
+        .split(',')
+        .filter_map(|wh| {
+            let (w, h) = wh.trim().split_once('x')?;
+            Some([w.parse().ok()?, h.parse().ok()?])
+        })
+        .collect();
+    if parsed.is_empty() {
+        vec![[3328, 2219], [6960, 4640]]
+    } else {
+        parsed
+    }
+}
+
+/// The budgets for `size` on `backend`: its own, or else those of the smallest
+/// budgeted size that holds it, which a smaller render must meet too.
+fn budgets_for(backend: &str, size: [u32; 2]) -> Option<&'static [u32; ROWS.len()]> {
+    let fits = |s: &[u32; 2]| s[0] >= size[0] && s[1] >= size[1];
+    BUDGETS_MS
+        .iter()
+        .filter(|(b, s, _)| *b == backend && fits(s))
+        .min_by_key(|(_, s, _)| s[0] * s[1])
+        .map(|(.., ms)| ms)
+}
+
 /// One line for each row over its budget, or with no budget at all.
 pub fn breaches(backend: &str, size: [u32; 2], measured_ms: &[f32; ROWS.len()]) -> Vec<String> {
     let [w, h] = size;
-    let Some((.., budget_ms)) = BUDGETS_MS
-        .iter()
-        .find(|(b, s, _)| *b == backend && *s == size)
-    else {
+    let Some(budget_ms) = budgets_for(backend, size) else {
         return vec![format!("{backend} {w}x{h}: no budgets")];
     };
     ROWS.iter()

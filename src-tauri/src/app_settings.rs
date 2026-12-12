@@ -454,6 +454,23 @@ pub fn migrate_panel_widths(settings: &mut AppSettings) -> bool {
     true
 }
 
+/// Fit renders at the screen's own pixels by default (High-DPI Rendering on), as
+/// Lightroom and darktable do; an earlier release defaulted it off. Every settings
+/// file from then holds `false`, written at first start, so an untouched one cannot
+/// be told from one turned off on purpose: each moves on, once. A `true` is the
+/// user's own and stays. Once `full_dpi_rendering_migrated_v1` is set, nothing here
+/// runs again, so a later choice of off is kept. Returns true when the settings changed.
+pub fn migrate_full_dpi_rendering(settings: &mut AppSettings) -> bool {
+    if settings.full_dpi_rendering_migrated_v1.unwrap_or(false) {
+        return false;
+    }
+    if settings.use_full_dpi_rendering != Some(true) {
+        settings.use_full_dpi_rendering = Some(true);
+    }
+    settings.full_dpi_rendering_migrated_v1 = Some(true);
+    true
+}
+
 pub fn default_linear_raw_mode() -> String {
     "auto".to_string()
 }
@@ -479,6 +496,8 @@ pub struct AppSettings {
     pub enable_zoom_hifi: Option<bool>,
     #[serde(default)]
     pub use_full_dpi_rendering: Option<bool>,
+    #[serde(default)]
+    pub full_dpi_rendering_migrated_v1: Option<bool>,
     #[serde(default)]
     pub high_res_zoom_multiplier: Option<f32>,
     #[serde(default)]
@@ -615,7 +634,8 @@ impl Default for AppSettings {
             medium_thumbnail_resolution: Some(1280),
             editor_preview_resolution: Some(DEFAULT_EDITOR_PREVIEW_PX),
             enable_zoom_hifi: Some(true),
-            use_full_dpi_rendering: Some(false),
+            use_full_dpi_rendering: Some(true),
+            full_dpi_rendering_migrated_v1: Some(true),
             enable_live_previews: Some(true),
             live_preview_quality: Some("high".to_string()),
             sort_criteria: None,
@@ -761,6 +781,10 @@ pub fn load_settings(app_handle: AppHandle) -> Result<AppSettings, String> {
         settings_modified = true;
     }
 
+    if migrate_full_dpi_rendering(&mut settings) {
+        settings_modified = true;
+    }
+
     #[cfg(target_os = "linux")]
     if !settings.linux_gpu_optimization_migrated_v1.unwrap_or(false) {
         if settings.linux_gpu_optimization == Some(true) {
@@ -856,6 +880,26 @@ mod cloud_provider_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Fit at screen pixels: on in a new file, on once in an earlier one, and a later
+    /// off kept.
+    #[test]
+    fn full_dpi_rendering_is_on_by_default_and_a_later_off_stays() {
+        assert_eq!(AppSettings::default().use_full_dpi_rendering, Some(true));
+        assert!(!migrate_full_dpi_rendering(&mut AppSettings::default()));
+        for earlier in [Some(false), None, Some(true)] {
+            let mut settings = AppSettings {
+                use_full_dpi_rendering: earlier,
+                full_dpi_rendering_migrated_v1: None,
+                ..AppSettings::default()
+            };
+            assert!(migrate_full_dpi_rendering(&mut settings));
+            assert_eq!(settings.use_full_dpi_rendering, Some(true));
+            settings.use_full_dpi_rendering = Some(false);
+            assert!(!migrate_full_dpi_rendering(&mut settings));
+            assert_eq!(settings.use_full_dpi_rendering, Some(false));
+        }
+    }
 
     #[test]
     fn the_editor_preview_is_1920_px_by_default() {
