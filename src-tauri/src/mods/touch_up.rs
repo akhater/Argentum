@@ -563,6 +563,13 @@ pub fn liquify_strokes(
                 .and_then(|v| v.as_str())
                 .unwrap_or("push"),
         );
+        // Argentum: drawn on the photo the other way round from how it shows
+        // now (mods/mask_anchor.rs `MIRRORED`), a twirl keeps the turn it was given.
+        // RapidRAW 067526501: src-tauri/src/retouch/liquify.rs (`mirrored`)
+        let turn = match params.get(crate::mods::mask_anchor::MIRRORED) {
+            Some(serde_json::Value::Bool(true)) => -1.0,
+            _ => 1.0,
+        };
         let lines = params.get("lines").and_then(|v| v.as_array());
 
         for line in lines.into_iter().flatten() {
@@ -583,7 +590,7 @@ pub fn liquify_strokes(
                         x: c.0 as f32,
                         y: c.1 as f32,
                         radius: radius * det.abs().sqrt() as f32,
-                        handedness: if det < 0.0 { -1.0 } else { 1.0 },
+                        handedness: if det < 0.0 { -turn } else { turn },
                     }
                 })
                 .collect();

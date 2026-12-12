@@ -539,7 +539,10 @@ pub fn composite_patches_on_image(
                     mask_img
                 }
             } else {
-                let patch_info: PatchMaskInfo = serde_json::from_value((*patch_obj).clone())
+                // Argentum: its strokes on the edit's geometry (mods/mask_anchor.rs).
+                let mut patch = (*patch_obj).clone();
+                crate::mods::mask_anchor::anchored_container(&mut patch, current_adjustments, rule);
+                let patch_info: PatchMaskInfo = serde_json::from_value(patch)
                     .context("Failed to deserialize patch info for mask generation")?;
 
                 let mask_def = MaskDefinition {

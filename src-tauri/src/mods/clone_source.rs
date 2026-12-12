@@ -53,6 +53,15 @@ pub fn stroke_anchor(sub_masks: &[SubMask]) -> Option<(f64, f64)> {
         .then(|| ((bounds.0 + bounds.1) / 2.0, (bounds.2 + bounds.3) / 2.0))
 }
 
+/// The source point a Clone or Heal sub-mask keeps (`sourceX`, `sourceY`), in
+/// the displayed photo.
+pub fn source_point(sub_masks: &[SubMask]) -> Option<(f64, f64)> {
+    sub_masks.iter().find_map(|sm| {
+        let at = |key: &str| sm.parameters.get(key).and_then(Value::as_f64);
+        Some((at("sourceX")?, at("sourceY")?))
+    })
+}
+
 /// Offset in the photo's own pixels from a spot to its source, given the stroke
 /// centre `anchor` and the `source` point, both in the displayed photo of
 /// `displayed_size`.

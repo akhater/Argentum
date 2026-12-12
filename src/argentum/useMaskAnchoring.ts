@@ -1,5 +1,5 @@
 /**
- * Moves the masks the editor shows onto the photo's geometry after it
+ * Moves the masks and spots the editor shows onto the photo's geometry after it
  * changes, so their handles stay on their subject and later strokes add to
  * them where they are. Ours, on RapidRAW 067526501 (`src/hooks/useMaskAnchoring.ts`).
  *
@@ -12,17 +12,21 @@
 import { useEffect } from 'react';
 import type { SubMask } from '../components/panel/right/Masks';
 import { useEditorStore } from '../store/useEditorStore';
-import type { Adjustments, MaskContainer } from '../utils/adjustments';
+import type { Adjustments } from '../utils/adjustments';
 import { ag } from './ag';
-import { geometryOf, isStale, sentGeometry } from './maskAnchor';
+import { CONTAINERS, geometryOf, isStale, sentGeometry } from './maskAnchor';
 
 /** How long the geometry stays still before the shown masks follow it. */
 // RapidRAW 067526501: src/hooks/useMaskAnchoring.ts `REANCHOR_DELAY_MS`
 const SETTLE_MS = 80;
 
+type Container = { subMasks: Array<SubMask> };
+
 const staleOf = (adjustments: Adjustments): Array<SubMask> =>
-  (adjustments.masks ?? []).flatMap((container: MaskContainer) =>
-    container.subMasks.filter((subMask) => isStale(subMask, adjustments)),
+  CONTAINERS.flatMap((list) =>
+    ((adjustments[list] ?? []) as Array<Container>).flatMap((container) =>
+      container.subMasks.filter((subMask) => isStale(subMask, adjustments)),
+    ),
   );
 
 /**
@@ -60,16 +64,29 @@ export function useMaskAnchoring(): void {
       const updates = new Map(moved.map((subMask, i) => [subMask.id, [sent[i].parameters, subMask.parameters]]));
       useEditorStore.getState().setEditor((state) => {
         if (state.selectedImage?.path !== path) return {};
+        const moves = (subMask: SubMask) => {
+          const [before] = updates.get(subMask.id) ?? [];
+          return before !== undefined && subMask.parameters === before;
+        };
+        // Lists and containers with nothing moved stay the same objects.
+        const follow = <C extends Container>(containers: Array<C> | undefined) =>
+          containers?.some((container) => container.subMasks.some(moves))
+            ? containers.map((container) =>
+                container.subMasks.some(moves)
+                  ? {
+                      ...container,
+                      subMasks: container.subMasks.map((subMask) =>
+                        moves(subMask) ? { ...subMask, parameters: updates.get(subMask.id)![1] } : subMask,
+                      ),
+                    }
+                  : container,
+              )
+            : containers;
         return {
           adjustments: {
             ...state.adjustments,
-            masks: (state.adjustments.masks ?? []).map((container: MaskContainer) => ({
-              ...container,
-              subMasks: container.subMasks.map((subMask) => {
-                const [before, after] = updates.get(subMask.id) ?? [];
-                return before && subMask.parameters === before ? { ...subMask, parameters: after } : subMask;
-              }),
-            })),
+            masks: follow(state.adjustments.masks) ?? [],
+            aiPatches: follow(state.adjustments.aiPatches) ?? [],
           },
         };
       });

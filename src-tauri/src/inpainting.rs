@@ -268,6 +268,16 @@ pub async fn generate_manual_cleanup_patch(
     _task_id: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
+    // Argentum: the strokes and the source on the edit's geometry (mods/mask_anchor.rs).
+    let (patch_definition, moved) = crate::mods::mask_anchor::anchored_patch(
+        patch_definition,
+        &current_adjustments,
+        open_photo_rule(&state),
+    );
+    let source_point = match moved {
+        true => clone_source::source_point(&patch_definition.sub_masks).unwrap_or(source_point),
+        false => source_point,
+    };
     let (source_image, is_raw) =
         prepare_source_image(&patch_definition.id, &current_adjustments, &state)?;
     let (img_w, img_h) = source_image.dimensions();
@@ -376,6 +386,12 @@ pub async fn invoke_generative_replace_with_mask_def(
 
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
+    // Argentum: the strokes on the edit's geometry (mods/mask_anchor.rs).
+    let (patch_definition, _) = crate::mods::mask_anchor::anchored_patch(
+        patch_definition,
+        &current_adjustments,
+        open_photo_rule(&state),
+    );
     let (source_image, is_raw) =
         prepare_source_image(&patch_definition.id, &current_adjustments, &state)?;
     let (img_w, img_h) = source_image.dimensions();
@@ -549,6 +565,12 @@ pub async fn generate_liquify_patch(
     _task_id: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
+    // Argentum: the strokes on the edit's geometry (mods/mask_anchor.rs).
+    let (patch_definition, _) = crate::mods::mask_anchor::anchored_patch(
+        patch_definition,
+        &current_adjustments,
+        open_photo_rule(&state),
+    );
     let (source_dynamic, is_raw) =
         prepare_source_image(&patch_definition.id, &current_adjustments, &state)?;
     let (img_w, img_h) = source_dynamic.dimensions();
@@ -591,6 +613,12 @@ pub async fn generate_retouch_patch(
     _task_id: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
+    // Argentum: the strokes on the edit's geometry (mods/mask_anchor.rs).
+    let (patch_definition, _) = crate::mods::mask_anchor::anchored_patch(
+        patch_definition,
+        &current_adjustments,
+        open_photo_rule(&state),
+    );
     let (source_dynamic, is_raw) =
         prepare_source_image(&patch_definition.id, &current_adjustments, &state)?;
     let (img_w, img_h) = source_dynamic.dimensions();
