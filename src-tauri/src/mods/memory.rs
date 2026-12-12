@@ -357,7 +357,6 @@ impl Held {
             &state.hdr_result,
             &state.panorama_result,
             &state.focus_stack_result,
-            &state.denoise_result,
         ] {
             if let Some(g) = peek(slot)
                 && let Some(img) = g.as_ref()
