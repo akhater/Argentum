@@ -169,6 +169,23 @@ export type DecoderArgs = { decoder: RawDecoder, };
 export type DefaultProfileArgs = { model: string, file: string | null, };
 
 /**
+ * How Denoise works: the AI model (NIND); BM3D, which needs no AI and is
+ * what AI-Free mode offers; or Apple RAW 9's decoder on macOS, where
+ * `apple_raw::is_raw9_available` says the photos can take it.
+ */
+export type DenoiseMethod = "ai" | "bm3d" | "raw9";
+
+/**
+ * Denoise as the window asks for it.
+ */
+export type DenoiseStep = { method: DenoiseMethod, 
+/**
+ * The window's slider, 0..1: BM3D's strength; NIND's quality, which
+ * picks its tile size.
+ */
+intensity: number, };
+
+/**
  * A TIFF bit depth as the interface names it: 8 or 16.
  *
  * A plain `u8` rather than an enum over the wire, because the value crossing
@@ -928,7 +945,7 @@ picks: number,
  */
 light: Light, };
 
-export type SuperResolutionBatchArgs = { paths: Array<string>, scale: number, restore: number | null, shake: boolean, };
+export type SuperResolutionBatchArgs = { paths: Array<string>, scale: number, restore: number | null, shake: boolean, denoise: DenoiseStep | null, };
 
 export type SuperResolutionPreviewArgs = { path: string, scale: number, 
 /**
@@ -936,9 +953,13 @@ export type SuperResolutionPreviewArgs = { path: string, scale: number,
  */
 restore: number | null, 
 /**
- * Shake Reduction first.
+ * Shake Reduction, after Denoise.
  */
-shake: boolean, };
+shake: boolean, 
+/**
+ * Denoise first, when on.
+ */
+denoise: DenoiseStep | null, };
 
 export type SuperResolutionSaveArgs = { path: string, };
 

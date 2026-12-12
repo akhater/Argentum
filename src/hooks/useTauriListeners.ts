@@ -168,39 +168,6 @@ export function useTauriListeners({ refreshImageList, markGenerated }: TauriList
         useProcessStore.getState().setExportState({ status: Status.Cancelled });
         refreshAfterExport();
       }),
-      listen(AG_EVENTS.DENOISE_PROGRESS, (event: any) => {
-        if (isEffectActive)
-          useUIStore.getState().setUI((state) => ({
-            denoiseModalState: { ...state.denoiseModalState, progressMessage: event.payload as string },
-          }));
-      }),
-      listen(AG_EVENTS.DENOISE_COMPLETE, (event: any) => {
-        if (isEffectActive) {
-          const payload = event.payload;
-          const isObject = typeof payload === 'object' && payload !== null;
-          useUIStore.getState().setUI((state) => ({
-            denoiseModalState: {
-              ...state.denoiseModalState,
-              isProcessing: false,
-              previewBase64: isObject ? payload.denoised : payload,
-              originalBase64: isObject ? payload.original : null,
-              progressMessage: null,
-            },
-          }));
-        }
-      }),
-      listen(AG_EVENTS.DENOISE_ERROR, (event: any) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            denoiseModalState: {
-              ...state.denoiseModalState,
-              isProcessing: false,
-              error: String(event.payload),
-              progressMessage: null,
-            },
-          }));
-        }
-      }),
       listen(AG_EVENTS.WGPU_FRAME_READY, (event: any) => {
         if (isEffectActive && event.payload?.path === useEditorStore.getState().selectedImage?.path) {
           useEditorStore.getState().setEditor({ hasRenderedFirstFrame: true });

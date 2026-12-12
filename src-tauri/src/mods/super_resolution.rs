@@ -41,6 +41,7 @@ use sysinfo::System;
 use tauri::{Emitter, Manager};
 use tokio::sync::Mutex as TokioMutex;
 
+use super::enhance_denoise::DenoiseStep;
 use super::gpu_runtime::{self, Device};
 use super::model_catalog::{self, File};
 use super::model_download;
@@ -163,11 +164,13 @@ static MODEL_SHAKE: OnceLock<Arc<LoadedModel>> = OnceLock::new();
 static MODEL_INIT_SHAKE: OnceLock<TokioMutex<()>> = OnceLock::new();
 static RESULT: OnceLock<Mutex<Option<Enlargement>>> = OnceLock::new();
 
-/// What the window asked for: any of Shake Reduction, Restore and an
-/// enlargement, in that order. One file either way.
+/// What the window asked for: any of Denoise, Shake Reduction, Restore and
+/// an enlargement, in that order. One file either way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Recipe {
-    /// Shake Reduction first.
+    /// Denoise first (`enhance_denoise.rs`).
+    pub denoise: Option<DenoiseStep>,
+    /// Shake Reduction next.
     pub shake: bool,
     /// Restore's Mask slider, 0..100, when Restore is on.
     pub restore: Option<f32>,
@@ -176,7 +179,13 @@ pub struct Recipe {
 }
 
 impl Recipe {
-    pub fn new(shake: bool, restore: Option<f32>, scale: u32) -> Result<Self> {
+    pub fn new(
+        denoise: Option<DenoiseStep>,
+        shake: bool,
+        restore: Option<f32>,
+        scale: u32,
+    ) -> Result<Self> {
+        let denoise = denoise.map(DenoiseStep::clamped);
         let restore = restore.map(|mask| {
             if mask.is_finite() {
                 mask.clamp(0.0, 100.0)
@@ -184,11 +193,12 @@ impl Recipe {
                 super::restore::DEFAULT_MASK
             }
         });
-        match (shake, restore, scale) {
-            (false, None, 1) => Err(anyhow!(
-                "Choose Reduce shake, Restore, an enlargement, or more than one"
+        match (denoise, shake, restore, scale) {
+            (None, false, None, 1) => Err(anyhow!(
+                "Choose Denoise, Reduce shake, Restore, an enlargement, or more than one"
             )),
-            (_, _, 1 | 2 | 4) => Ok(Self {
+            (_, _, _, 1 | 2 | 4) => Ok(Self {
+                denoise,
                 shake,
                 restore,
                 scale,
@@ -197,14 +207,30 @@ impl Recipe {
         }
     }
 
+    /// Apple RAW 9's denoise strength when it decodes the RAW: Denoise at
+    /// decode, before every other step.
+    fn raw9_decode(self) -> Option<f32> {
+        self.denoise
+            .filter(|step| step.method.at_decode())
+            .map(|step| step.intensity)
+    }
+
+    /// Denoise on the decoded, framed photo: the AI or BM3D.
+    fn denoise_after_decode(self) -> Option<DenoiseStep> {
+        self.denoise.filter(|step| !step.method.at_decode())
+    }
+
     fn enlarge(self) -> Option<ModelKind> {
         ModelKind::from_scale(self.scale).ok()
     }
 
-    /// `photo_Steadied`, `photo_Restored`, `photo_Upscaled_x2`,
-    /// `photo_Steadied_Restored_Upscaled_x4`.
+    /// `photo_Denoised`, `photo_Steadied`, `photo_Restored`,
+    /// `photo_Upscaled_x2`, `photo_Denoised_Steadied_Restored_Upscaled_x4`.
     fn file_stem(self, stem: &str) -> String {
         let mut name = stem.to_string();
+        if self.denoise.is_some() {
+            name.push_str("_Denoised");
+        }
         if self.shake {
             name.push_str("_Steadied");
         }
@@ -609,20 +635,36 @@ fn encode_preview(image: &DynamicImage) -> Result<String> {
     ))
 }
 
-/// The framed photo to enlarge, and the size it was decoded at.
-fn load_source(path: &str, app_handle: &tauri::AppHandle) -> Result<(DynamicImage, (u32, u32))> {
+/// The framed photo to enlarge, and the size it was decoded at. `raw9`
+/// decodes with Apple RAW 9 at that denoise strength instead of the usual
+/// decoder, as the Denoise dialog did (`denoising.rs`, "raw9").
+fn load_source(
+    path: &str,
+    app_handle: &tauri::AppHandle,
+    raw9: Option<f32>,
+) -> Result<(DynamicImage, (u32, u32))> {
     let (source_path, sidecar_path) = crate::file_management::parse_virtual_path(path);
     let bytes = fs::read(&source_path)
         .with_context(|| format!("Could not read {}", source_path.display()))?;
     let settings = crate::app_settings::load_settings(app_handle.clone()).unwrap_or_default();
-    let image = crate::image_loader::load_base_image_from_bytes(
-        &bytes,
-        &source_path.to_string_lossy(),
-        false,
-        &settings,
-        None,
-    )
-    .map_err(|error| {
+    let decoded = match raw9 {
+        Some(intensity) => {
+            let _ = app_handle.emit(
+                crate::mods::events::SUPER_RESOLUTION_PROGRESS,
+                "Developing with Apple RAW 9…",
+            );
+            crate::apple_raw::denoise_raw9(&bytes, &source_path.to_string_lossy(), intensity)
+        }
+        None => crate::image_loader::load_base_image_from_bytes(
+            &bytes,
+            &source_path.to_string_lossy(),
+            false,
+            &settings,
+            None,
+        )
+        .map_err(|error| anyhow!(error)),
+    };
+    let image = decoded.map_err(|error| {
         anyhow!(
             "Cannot decode '{}'. This file format or pixel data is not supported for super resolution: {}",
             source_path.display(),
@@ -674,12 +716,17 @@ fn encode_for_reopening(image: &mut DynamicImage) {
 
 /// The models a recipe needs, loaded (and downloaded, once) before any work.
 struct Models {
+    denoise: Option<Arc<super::ai_provider::Model>>,
     shake: Option<Arc<LoadedModel>>,
     restore: Option<Arc<LoadedModel>>,
     enlarge: Option<Arc<LoadedModel>>,
 }
 
 async fn models_for(app_handle: &tauri::AppHandle, recipe: Recipe) -> Result<Models, String> {
+    let denoise = match recipe.denoise {
+        Some(step) => super::enhance_denoise::model_for(app_handle, step).await?,
+        None => None,
+    };
     let shake = match recipe.shake {
         true => Some(
             get_model(app_handle, ModelKind::Shake)
@@ -707,14 +754,16 @@ async fn models_for(app_handle: &tauri::AppHandle, recipe: Recipe) -> Result<Mod
         None => None,
     };
     Ok(Models {
+        denoise,
         shake,
         restore,
         enlarge,
     })
 }
 
-/// One framed photo through what the recipe asks for, in the order measured
-/// on test frames (DEC-25): Shake Reduction first, since the shake happened
+/// One framed photo through what the recipe asks for: Denoise first, on the
+/// photo as the camera recorded it, as the Denoise dialog did; then in the
+/// order measured on test frames (DEC-25): Shake Reduction, since the shake happened
 /// before anything else did to the light; Restore at its own size, where lens
 /// softness lives; then, before an enlargement, capture sharpening at the
 /// camera's size; then the enlargement. Restore or Shake Reduction on their
@@ -725,23 +774,41 @@ fn develop(
     models: &Models,
     app_handle: &tauri::AppHandle,
 ) -> Result<Rgb32FImage> {
+    let denoised = match recipe.denoise_after_decode() {
+        Some(step) => {
+            let (source_path, _) = crate::file_management::parse_virtual_path(&framed.path);
+            Some(
+                super::enhance_denoise::denoise(
+                    &framed.source,
+                    crate::formats::is_raw_file(&source_path),
+                    step,
+                    models.denoise.as_deref(),
+                    app_handle,
+                )
+                .map_err(|error| anyhow!(error))?,
+            )
+        }
+        None => None,
+    };
+    let cleaned = denoised.as_ref().unwrap_or(framed.source.as_ref());
     let steadied = match &models.shake {
-        Some(model) => Some(super::rr_shake_reduction::steady(&framed.source, |half| {
+        Some(model) => Some(super::rr_shake_reduction::steady(cleaned, |half| {
             run_with_fallback(half, model, app_handle, ModelKind::Shake.scale())
         })?),
         None => None,
     };
-    let source = steadied.as_ref().unwrap_or(framed.source.as_ref());
+    let source = steadied.as_ref().unwrap_or(cleaned);
     let restored = match (recipe.restore, &models.restore) {
         (Some(mask), Some(model)) => {
-            // Restore's output is kept for the photo it was given: a steadied
-            // photo is another photo, with detail of its own.
-            let (key, detail) = match &steadied {
-                Some(steadied) => (
-                    super::restore::key_of(steadied),
-                    Arc::new(super::restore::detail(steadied)),
-                ),
-                None => (framed.key, framed.detail.clone()),
+            // Restore's output is kept for the photo it was given: a denoised
+            // or steadied photo is another photo, with detail of its own.
+            let (key, detail) = if denoised.is_some() || steadied.is_some() {
+                (
+                    super::restore::key_of(source),
+                    Arc::new(super::restore::detail(source)),
+                )
+            } else {
+                (framed.key, framed.detail.clone())
             };
             let output = match super::restore::kept(&key) {
                 Some(kept) => kept,
@@ -765,7 +832,8 @@ fn develop(
     let Some(model) = &models.enlarge else {
         return restored
             .or(steadied)
-            .context("Nothing to do: choose Reduce shake, Restore or an enlargement");
+            .or(denoised)
+            .context("Nothing to do: choose Denoise, Reduce shake, Restore or an enlargement");
     };
     let native = restored.as_ref().unwrap_or(source);
     let captured = capture_before_enlarging(&framed.path, native, recipe.shake, app_handle);
@@ -820,7 +888,7 @@ fn capture_before_enlarging(
 /// The framed photo for `path`, decoded once while the window has it open.
 fn framed_for(path: &str, app_handle: &tauri::AppHandle) -> Result<Arc<super::restore::Framed>> {
     super::restore::framed(path, || {
-        let (source, source_size) = load_source(path, app_handle)?;
+        let (source, source_size) = load_source(path, app_handle, None)?;
         Ok((source.into_rgb32f(), source_size))
     })
 }
@@ -870,8 +938,12 @@ pub async fn restore_reblend(mask: f32) -> Result<String, String> {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let result = slot.as_mut().context("No result to update")?;
-        // A steadied photo is not the one kept above: Enhance again.
-        if result.recipe.restore.is_none() || result.recipe.scale != 1 || result.recipe.shake {
+        // A denoised or steadied photo is not the one kept above: Enhance again.
+        if result.recipe.restore.is_none()
+            || result.recipe.scale != 1
+            || result.recipe.shake
+            || result.recipe.denoise.is_some()
+        {
             return Err(anyhow!("Only Restore on its own updates as the Mask moves"));
         }
         let (w, h) = framed.source.dimensions();
@@ -887,12 +959,12 @@ pub async fn restore_reblend(mask: f32) -> Result<String, String> {
     .map_err(|error: anyhow::Error| error.to_string())
 }
 
-/// The radius capture sharpening uses on this RAW, for a restored or steadied
-/// copy of it to keep using. Same size only: an enlargement's own model
-/// sharpens. A steadied copy takes Shake Reduction's radius.
+/// The radius capture sharpening uses on this RAW, for a denoised, restored
+/// or steadied copy of it to keep using. Same size only: an enlargement's own
+/// model sharpens. A steadied copy takes Shake Reduction's radius.
 fn capture_radius_for(path: &str, recipe: Recipe) -> Option<f32> {
     let (source_path, _) = crate::file_management::parse_virtual_path(path);
-    if (recipe.restore.is_none() && !recipe.shake)
+    if (recipe.restore.is_none() && !recipe.shake && recipe.denoise.is_none())
         || recipe.scale != 1
         || !crate::formats::is_raw_file(&source_path)
     {
@@ -914,7 +986,19 @@ fn develop_path(
     models: &Models,
     app_handle: &tauri::AppHandle,
 ) -> Result<(Arc<super::restore::Framed>, Enlargement)> {
-    let framed = framed_for(path, app_handle)?;
+    // Apple RAW 9 denoises as it decodes: a decode of its own, which the
+    // window's shown photo (and Restore's mask view) never was.
+    let framed = match recipe.raw9_decode() {
+        Some(intensity) => {
+            let (source, source_size) = load_source(path, app_handle, Some(intensity))?;
+            Arc::new(super::restore::frame(
+                path,
+                source.into_rgb32f(),
+                source_size,
+            ))
+        }
+        None => framed_for(path, app_handle)?,
+    };
     let result =
         DynamicImage::ImageRgb32F(develop(&framed, recipe, models, app_handle).with_context(
             || format!("Cannot process '{path}': the model could not process this image"),
@@ -957,16 +1041,14 @@ async fn upscale(
     Ok(result)
 }
 
+/// `denoise` runs Denoise first; `shake` runs Shake Reduction next;
 /// `restore` is Restore's Mask slider when Restore is on; `scale` is 1 for
-/// no enlargement; `shake` runs Shake Reduction first.
+/// no enlargement.
 pub async fn preview(
     path: String,
-    scale: u32,
-    restore: Option<f32>,
-    shake: bool,
+    recipe: Recipe,
     app_handle: tauri::AppHandle,
 ) -> Result<PreviewPayload, String> {
-    let recipe = Recipe::new(shake, restore, scale).map_err(|error| error.to_string())?;
     let models = models_for(&app_handle, recipe).await?;
     upscale(path, app_handle, models, recipe)
         .await
@@ -1636,12 +1718,9 @@ fn straightened_from_source(
 
 pub async fn batch(
     paths: Vec<String>,
-    scale: u32,
-    restore: Option<f32>,
-    shake: bool,
+    recipe: Recipe,
     app_handle: tauri::AppHandle,
 ) -> Result<Vec<String>, String> {
-    let recipe = Recipe::new(shake, restore, scale).map_err(|error| error.to_string())?;
     let models = models_for(&app_handle, recipe).await?;
     tokio::task::spawn_blocking(move || {
         let mut saved = Vec::new();
@@ -1672,7 +1751,7 @@ mod tests {
     #[test]
     fn the_file_is_named_for_what_was_done() {
         let name = |shake, restore, scale| {
-            Recipe::new(shake, restore, scale)
+            Recipe::new(None, shake, restore, scale)
                 .unwrap()
                 .file_stem("IMG_1")
         };
@@ -1684,6 +1763,72 @@ mod tests {
         assert_eq!(
             name(true, Some(60.0), 4),
             "IMG_1_Steadied_Restored_Upscaled_x4"
+        );
+        let denoised = |shake, restore, scale| {
+            Recipe::new(Some(BM3D), shake, restore, scale)
+                .unwrap()
+                .file_stem("IMG_1")
+        };
+        assert_eq!(denoised(false, None, 1), "IMG_1_Denoised");
+        assert_eq!(
+            denoised(true, Some(60.0), 4),
+            "IMG_1_Denoised_Steadied_Restored_Upscaled_x4"
+        );
+    }
+
+    const BM3D: DenoiseStep = DenoiseStep {
+        method: super::super::enhance_denoise::DenoiseMethod::Bm3d,
+        intensity: 0.15,
+    };
+
+    /// Apple RAW 9 denoises as the RAW is decoded (`develop_path` decodes
+    /// with it), so it comes before every other step and the in-memory
+    /// Denoise in `develop` does not run again; the AI and BM3D run on the
+    /// decoded photo, before Shake Reduction. The file is named in that order.
+    #[test]
+    fn apple_raw_9_denoises_at_decode_and_the_rest_runs_on_its_result() {
+        use super::super::enhance_denoise::DenoiseMethod;
+        let raw9 = DenoiseStep {
+            method: DenoiseMethod::Raw9,
+            intensity: 0.4,
+        };
+        let all = Recipe::new(Some(raw9), true, Some(60.0), 2).unwrap();
+        assert_eq!(all.raw9_decode(), Some(0.4));
+        assert_eq!(all.denoise_after_decode(), None);
+        assert_eq!(all.enlarge(), Some(ModelKind::X2));
+        assert_eq!(
+            all.file_stem("IMG_1"),
+            "IMG_1_Denoised_Steadied_Restored_Upscaled_x2"
+        );
+
+        let bm3d = Recipe::new(Some(BM3D), true, None, 1).unwrap();
+        assert_eq!(bm3d.raw9_decode(), None);
+        assert_eq!(bm3d.denoise_after_decode(), Some(BM3D));
+        assert_eq!(
+            Recipe::new(None, true, None, 1).unwrap().raw9_decode(),
+            None
+        );
+    }
+
+    /// Denoise alone is something to do, saved at the photo's own size, and
+    /// a RAW denoised alone keeps capture sharpening live.
+    #[test]
+    fn denoise_alone_saves_at_the_photos_size() {
+        let recipe = Recipe::new(Some(BM3D), false, None, 1).unwrap();
+        assert_eq!(recipe.enlarge(), None);
+        assert!(capture_radius_for("a.CR3", recipe).is_some());
+        assert_eq!(capture_radius_for("a.jpg", recipe), None);
+        let wild = DenoiseStep {
+            intensity: 7.0,
+            ..BM3D
+        };
+        assert_eq!(
+            Recipe::new(Some(wild), false, None, 1)
+                .unwrap()
+                .denoise
+                .unwrap()
+                .intensity,
+            1.0
         );
     }
 
@@ -1700,13 +1845,16 @@ mod tests {
 
     #[test]
     fn a_recipe_does_something_and_only_known_scales() {
-        assert!(Recipe::new(false, None, 1).is_err());
-        assert!(Recipe::new(false, Some(60.0), 3).is_err());
-        assert!(Recipe::new(true, None, 3).is_err());
-        assert_eq!(Recipe::new(false, Some(60.0), 1).unwrap().enlarge(), None);
-        assert_eq!(Recipe::new(true, None, 1).unwrap().enlarge(), None);
+        assert!(Recipe::new(None, false, None, 1).is_err());
+        assert!(Recipe::new(None, false, Some(60.0), 3).is_err());
+        assert!(Recipe::new(None, true, None, 3).is_err());
         assert_eq!(
-            Recipe::new(false, None, 2).unwrap().enlarge(),
+            Recipe::new(None, false, Some(60.0), 1).unwrap().enlarge(),
+            None
+        );
+        assert_eq!(Recipe::new(None, true, None, 1).unwrap().enlarge(), None);
+        assert_eq!(
+            Recipe::new(None, false, None, 2).unwrap().enlarge(),
             Some(ModelKind::X2)
         );
     }
@@ -1716,10 +1864,10 @@ mod tests {
     /// capture. A steadied one at Shake Reduction's radius.
     #[test]
     fn only_a_restored_raw_carries_its_capture_radius() {
-        let restore = Recipe::new(false, Some(60.0), 1).unwrap();
-        let both = Recipe::new(false, Some(60.0), 2).unwrap();
-        let steady = Recipe::new(true, None, 1).unwrap();
-        let steady_restore = Recipe::new(true, Some(60.0), 1).unwrap();
+        let restore = Recipe::new(None, false, Some(60.0), 1).unwrap();
+        let both = Recipe::new(None, false, Some(60.0), 2).unwrap();
+        let steady = Recipe::new(None, true, None, 1).unwrap();
+        let steady_restore = Recipe::new(None, true, Some(60.0), 1).unwrap();
         assert_eq!(capture_radius_for("a.jpg", restore), None);
         assert_eq!(capture_radius_for("a.jpg", steady), None);
         assert_eq!(capture_radius_for("a.CR3", both), None);

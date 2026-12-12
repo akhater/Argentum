@@ -53,17 +53,6 @@ interface HdrModalState {
   stitchingSourcePaths: Array<string>;
 }
 
-interface DenoiseModalState {
-  isOpen: boolean;
-  isProcessing: boolean;
-  previewBase64: string | null;
-  originalBase64?: string | null;
-  error: string | null;
-  targetPaths: string[];
-  progressMessage: string | null;
-  isRaw: boolean;
-}
-
 interface NegativeConversionModalState {
   isOpen: boolean;
   targetPaths: Array<string>;
@@ -132,7 +121,6 @@ export interface UIState {
   focusStackModalState: FocusStackModalState;
   hdrModalState: HdrModalState;
   negativeModalState: NegativeConversionModalState;
-  denoiseModalState: DenoiseModalState;
   collageModalState: CollageModalState;
   /** Dialogs open now, each counted by its own useModalGate (argentum/modalGate.ts): shortcuts wait while any is. */
   openModals: number;
@@ -200,15 +188,6 @@ export const useUIStore = create<UIState>((set, get) => ({
     stitchingSourcePaths: [],
   },
   negativeModalState: { isOpen: false, targetPaths: [] },
-  denoiseModalState: {
-    isOpen: false,
-    isProcessing: false,
-    previewBase64: null,
-    error: null,
-    targetPaths: [],
-    progressMessage: null,
-    isRaw: false,
-  },
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
 

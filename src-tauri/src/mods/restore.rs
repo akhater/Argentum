@@ -218,6 +218,18 @@ pub fn current_framed() -> Option<Arc<Framed>> {
 
 static FRAMED: Mutex<Option<Arc<Framed>>> = Mutex::new(None);
 
+/// A framed photo with its detail and key, not kept: for a decode the window
+/// does not show, such as Apple RAW 9's.
+pub fn frame(path: &str, source: Rgb32FImage, source_size: (u32, u32)) -> Framed {
+    Framed {
+        path: path.to_string(),
+        detail: Arc::new(detail(&source)),
+        key: key_of(&source),
+        source: Arc::new(source),
+        source_size,
+    }
+}
+
 /// The framed photo for `path`, loaded with `load` the first time.
 pub fn framed(
     path: &str,
@@ -229,13 +241,7 @@ pub fn framed(
         return Ok(framed.clone());
     }
     let (source, source_size) = load()?;
-    let framed = Arc::new(Framed {
-        path: path.to_string(),
-        detail: Arc::new(detail(&source)),
-        key: key_of(&source),
-        source: Arc::new(source),
-        source_size,
-    });
+    let framed = Arc::new(frame(path, source, source_size));
     if let Ok(mut slot) = FRAMED.lock() {
         *slot = Some(framed.clone());
     }

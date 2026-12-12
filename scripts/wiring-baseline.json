@@ -1,5 +1,5 @@
 {
-  "uncalledCommands": [],
+  "uncalledCommands": ["apply_denoising", "batch_denoise_images", "save_denoised_image"],
   "uncalledAg": [],
   "cargoPackages": 810,
   "npmPackages": 361,

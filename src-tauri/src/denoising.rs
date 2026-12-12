@@ -262,7 +262,7 @@ pub async fn save_denoised_image(
     Ok(output_path.to_string_lossy().to_string())
 }
 
-fn run_bm3d(
+pub(crate) fn run_bm3d(
     rgb_img: &Rgb32FImage,
     intensity: f32,
     app_handle: &AppHandle,

@@ -5,7 +5,6 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useEditorStore } from '../../store/useEditorStore';
 import CopyPasteSettingsModal from './CopyPasteSettingsModal';
-import type { DenoiseMethod } from './DenoiseModal';
 import CreateFolderModal from './CreateFolderModal';
 import RenameFolderModal from './RenameFolderModal';
 import RenameFileModal from './RenameFileModal';
@@ -21,7 +20,6 @@ const PanoramaModal = lazy(() => import('./PanoramaModal'));
 const HdrModal = lazy(() => import('./HdrModal'));
 const FocusStackModal = lazy(() => import('./FocusStackModal'));
 const NegativeConversionModal = lazy(() => import('./NegativeConversionModal'));
-const DenoiseModal = lazy(() => import('./DenoiseModal'));
 const CollageModal = lazy(() => import('./CollageModal'));
 
 export interface AppModalsProps {
@@ -33,9 +31,6 @@ export interface AppModalsProps {
   handleStartFocusStack: (paths: string[]) => void;
   handleSaveFocusStack: () => Promise<string>;
   refreshImageList: () => Promise<void>;
-  handleApplyDenoise: (intensity: number, method: DenoiseMethod) => Promise<void>;
-  handleBatchDenoise: (intensity: number, method: DenoiseMethod, paths: string[]) => Promise<string[]>;
-  handleSaveDenoisedImage: () => Promise<string>;
   handleCreateFolder: (folderName: string) => Promise<void>;
   handleRenameFolder: (newName: string) => Promise<void>;
   handleSaveRename: (nameTemplate: string) => Promise<void>;
@@ -65,7 +60,6 @@ export default function AppModals(props: AppModalsProps) {
     hdrModalState,
     focusStackModalState,
     negativeModalState,
-    denoiseModalState,
     collageModalState,
     setUI,
   } = useUIStore(
@@ -81,25 +75,14 @@ export default function AppModals(props: AppModalsProps) {
       hdrModalState: state.hdrModalState,
       focusStackModalState: state.focusStackModalState,
       negativeModalState: state.negativeModalState,
-      denoiseModalState: state.denoiseModalState,
       collageModalState: state.collageModalState,
       setUI: state.setUI,
     })),
   );
 
-  const { thumbnails, aiModelDownloadStatus } = useProcessStore(
-    useShallow((state) => ({
-      thumbnails: state.thumbnails,
-      aiModelDownloadStatus: state.aiModelDownloadStatus,
-    })),
-  );
+  const thumbnails = useProcessStore((state) => state.thumbnails);
 
-  const { selectedImage, finalPreviewUrl } = useEditorStore(
-    useShallow((state) => ({
-      selectedImage: state.selectedImage,
-      finalPreviewUrl: state.finalPreviewUrl,
-    })),
-  );
+  const selectedImage = useEditorStore((state) => state.selectedImage);
 
   const closeConfirmModal = () => {
     setUI((state) => ({ confirmModalState: { ...state.confirmModalState, isOpen: false } }));
@@ -107,7 +90,6 @@ export default function AppModals(props: AppModalsProps) {
 
   const closeNegative = () =>
     setUI((state) => ({ negativeModalState: { ...state.negativeModalState, isOpen: false } }));
-  const closeDenoise = () => setUI((state) => ({ denoiseModalState: { ...state.denoiseModalState, isOpen: false } }));
   const closeCollage = () => setUI({ collageModalState: { isOpen: false, sourceImages: [] } });
 
   return (
@@ -201,30 +183,6 @@ export default function AppModals(props: AppModalsProps) {
               }
             });
           }}
-        />
-      </LazyDialog>
-      <LazyDialog isOpen={denoiseModalState.isOpen} onClose={closeDenoise}>
-        <DenoiseModal
-          isOpen={denoiseModalState.isOpen}
-          onClose={closeDenoise}
-          onDenoise={props.handleApplyDenoise}
-          onBatchDenoise={props.handleBatchDenoise}
-          onSave={props.handleSaveDenoisedImage}
-          onOpenFile={props.handleImageSelect}
-          previewBase64={denoiseModalState.previewBase64}
-          originalBase64={denoiseModalState.originalBase64 || null}
-          isProcessing={denoiseModalState.isProcessing}
-          error={denoiseModalState.error}
-          progressMessage={denoiseModalState.progressMessage}
-          aiModelDownloadStatus={aiModelDownloadStatus}
-          isRaw={denoiseModalState.isRaw}
-          targetPaths={denoiseModalState.targetPaths}
-          loadingImageUrl={
-            denoiseModalState.targetPaths.length > 0
-              ? thumbnails[denoiseModalState.targetPaths[0]] ||
-                (selectedImage?.path === denoiseModalState.targetPaths[0] ? finalPreviewUrl : null)
-              : null
-          }
         />
       </LazyDialog>
       <CreateFolderModal

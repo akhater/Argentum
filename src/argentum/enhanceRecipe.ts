@@ -1,0 +1,65 @@
+/**
+ * What the Enhance window is asked to do, and how it says so. Ours. The steps
+ * run in one order, the backend's (`develop` in mods/super_resolution.rs):
+ * Denoise, Reduce shake, Restore, Enlarge. Apple RAW 9's Denoise happens as
+ * the RAW is decoded, so it too comes first.
+ */
+
+import type { DenoiseMethod } from './ag.generated';
+import type { AgKey } from './locales';
+
+export interface EnhanceChoice {
+  /** Denoise's method when Denoise is on. */
+  denoise: DenoiseMethod | null;
+  shake: boolean;
+  restore: boolean;
+  /** 1 when there is no enlargement. */
+  scale: number;
+}
+
+/** Denoise's slider where each method starts, 0..100: the Denoise dialog's. */
+export const DENOISE_START: Record<DenoiseMethod, number> = { ai: 50, bm3d: 15, raw9: 50 };
+
+const DENOISE_RECIPE: Record<DenoiseMethod, AgKey> = {
+  ai: 'recipeDenoiseAi',
+  bm3d: 'recipeDenoiseClassic',
+  raw9: 'recipeDenoiseRaw9',
+};
+
+/**
+ * How the window starts. Denoise is ticked when Denoise… opened it, and
+ * always in AI-Free mode, where it is the one step that needs no AI. Its
+ * method is the AI for a RAW and BM3D otherwise, as the Denoise dialog chose;
+ * BM3D in AI-Free mode. With a same-size step ticked there is no enlargement.
+ */
+export function startChoice(denoiseTicked: boolean, aiFree: boolean, raw: boolean) {
+  const method: DenoiseMethod = raw && !aiFree ? 'ai' : 'bm3d';
+  const denoise = denoiseTicked || aiFree;
+  return { denoise, method, level: DENOISE_START[method], scale: denoise ? 1 : 2 };
+}
+
+/** Denoise, Reduce shake or Restore: something that saves at the photo's own size. */
+export const sameSizeChosen = (c: EnhanceChoice) => c.denoise !== null || c.shake || c.restore;
+
+export const nothingChosen = (c: EnhanceChoice) => !sameSizeChosen(c) && c.scale === 1;
+
+/** The steps chosen, in the order they run, as `recipe` or `result` words. */
+function steps(c: EnhanceChoice, t: (key: AgKey) => string, as: 'recipe' | 'result'): string[] {
+  const out: string[] = [];
+  if (c.denoise) {
+    if (as === 'result') out.push(t('denoiseResult'));
+    else out.push(t(DENOISE_RECIPE[c.denoise]));
+  }
+  if (c.shake) out.push(t(as === 'recipe' ? 'recipeShake' : 'shakeResult'));
+  if (c.restore) out.push(t(as === 'recipe' ? 'recipeRestore' : 'restoreResult'));
+  if (c.scale > 1) {
+    out.push(t(as === 'recipe' ? 'recipeEnlarge' : 'enlargeResult').replace('{scale}', String(c.scale)));
+  }
+  return out;
+}
+
+/** "Denoise (AI), then Restore, then Enlarge 2×": what Enhance will do. */
+export const recipeOf = (c: EnhanceChoice, t: (key: AgKey) => string) => steps(c, t, 'recipe').join(t('recipeThen'));
+
+/** "Denoised, Restored, 2×": the result's label beside the original. */
+export const resultOf = (c: EnhanceChoice, t: (key: AgKey) => string) => steps(c, t, 'result').join(', ');

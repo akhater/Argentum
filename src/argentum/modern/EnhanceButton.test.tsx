@@ -65,8 +65,8 @@ describe('Enhance… on the top bar', () => {
   it('is greyed with nothing selected', () => {
     expect(buttonTag(render(false, {}))).toMatch(/disabled/);
   });
-  it('is not shown in AI-Free mode', () => {
-    expect(render(false, { selection: ['a.dng'], aiFree: true })).toBe('');
+  it('stays in AI-Free mode, where Denoise needs no AI', () => {
+    expect(buttonTag(render(false, { selection: ['a.dng'], aiFree: true }))).not.toMatch(/disabled/);
   });
   it('keeps its name in the label that hides below 1200 px', () => {
     expect(render(false, { selection: ['a.dng'] })).toContain(`<span class="agm-lbl">${en.mwEnhance}</span>`);
