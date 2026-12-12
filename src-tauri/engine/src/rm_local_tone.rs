@@ -29,6 +29,10 @@
 //! docs/scene-tone-stage.md describes the measurements. Edits made before that refit
 //! keep v0.11.0's weights ([`Fit::V0_11`]), so they look as they did.
 //!
+//! Read again at v0.13.0 (53b11c69): there these files changed only for speed (the
+//! Laplacian pyramids made separable, the rule's statistics in parallel, caches), which
+//! keeps every value, and for HDR Highlights, which only an HDR master renders.
+//!
 //! WHAT CHANGED IN THE COPY
 //!
 //! - The copy is a box reduction of the picture the app renders, in the app's own
