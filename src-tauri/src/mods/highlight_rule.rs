@@ -42,7 +42,9 @@
 //! (`blacks.rs`), where those since the blacks rule read the default black alone.
 //! Edits made since the fringe rule shift red and blue by the manual Chromatic
 //! Aberration sliders in fractions of a pixel (RapidRAW 68504f7f8, `manual_ca.rs`),
-//! where those before shift them by whole pixels.
+//! where those before shift them by whole pixels. Edits made since the mask tone
+//! rule take a mask's Shadows and Highlights through Camera Raw's mask curve
+//! (RAWmakase 992eabdc, `local_tone.rs`), where those before add them as they are.
 //! An edit keeps the look it was made with.
 //!
 //! WHY THE MARK IS THE PHOTO'S, NOT THE EDIT'S
@@ -182,6 +184,11 @@ pub enum Rule {
     /// blue by fractions of a pixel (RapidRAW 68504f7f8, `manual_ca.rs`), where those
     /// before shift them by whole pixels. It renders in the shader, not in the decode.
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe,
+    /// All of the above, and a mask's Shadows and Highlights through Camera Raw's mask
+    /// curve (RAWmakase 992eabdc, `local_tone.rs` `mask_tone`), where those before add
+    /// them to the global sliders as they are. It renders in the shader, not in the
+    /// decode.
+    PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone,
 }
 
 /// The word each rule is written as in a sidecar, in the order of [`Rule`].
@@ -246,6 +253,10 @@ const MARKS: [(Rule, &str); Rule::LATEST as usize + 1] = [
         Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe,
         "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe",
     ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone,
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone",
+    ),
 ];
 
 impl From<Rule> for &'static str {
@@ -265,7 +276,7 @@ impl TryFrom<String> for Rule {
 impl Rule {
     /// The rule of a photo with no edit yet.
     pub const LATEST: Rule =
-        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe;
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone;
 
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
@@ -355,6 +366,12 @@ impl Rule {
     /// pixel (RapidRAW 68504f7f8, `manual_ca.rs`).
     pub fn shifts_fringe_by_fractions(self) -> bool {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe
+    }
+
+    /// A mask's Shadows and Highlights go through Camera Raw's mask curve (RAWmakase
+    /// 992eabdc, `local_tone::mask_tone`).
+    pub fn curves_mask_tone(self) -> bool {
+        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone
     }
 
     /// The part of the rule the decode reads: the rules from tone to skies
@@ -651,6 +668,7 @@ mod tests {
             (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites"),
             (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRoll, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll"),
             (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe"),
+            (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone"),
         ];
         assert_eq!(marks.len(), Rule::LATEST as usize + 1);
         for (rule, mark) in marks {
@@ -673,11 +691,11 @@ mod tests {
         let photo = dir.join("IMG_1.CR3");
         assert_eq!(
             rule_for(Some(&photo.to_string_lossy())),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone
         );
         assert_eq!(
             rule_for(None),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone
         );
         assert!(
             Rule::LATEST.pulls()
@@ -697,7 +715,9 @@ mod tests {
                 && Rule::LATEST.whites_by_rule()
                 && Rule::LATEST.rolls_blacks()
                 && Rule::LATEST.shifts_fringe_by_fractions()
+                && Rule::LATEST.curves_mask_tone()
         );
+        assert!(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe.shifts_fringe_by_fractions() && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe.curves_mask_tone());
         assert!(Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRoll.rolls_blacks() && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRoll.shifts_fringe_by_fractions());
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks.blacks_by_rule()
@@ -930,13 +950,13 @@ mod tests {
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone",
             "a new photo"
         );
         crate::exif_processing::write_sidecar(&own, &photo, &edit).unwrap();
         assert_eq!(
             mark(&own),
-            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe",
+            "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats-dehaze-blacks-framing-whites-white-roll-fringe-mask-tone",
             "and it stays"
         );
 
@@ -1324,6 +1344,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRoll,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe,
+            Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone,
         ] {
             let word = serde_json::to_value(rule).unwrap();
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));

@@ -184,7 +184,7 @@ struct AgLocalTone {
     blacks: u32,             // 1: negative Blacks by the rule (mods/blacks.rs), its gains at AG_BK_AT
     whites: u32,             // 1: positive Whites by the rule (mods/whites.rs), its shares at AG_WH_AT
     sensor_white: f32,       // read by mods/whites.rs, not here
-    _pad0: u32,
+    mask_tone: u32,          // 1: a mask's Shadows and Highlights through ag_mask_tone
 }
 
 /// The photo's map and curves, as rm_local_tone.rs `layout` lays them out.
@@ -202,6 +202,16 @@ const AG_LT_OPPOSITE_RATE = 2.4;
 /// Their t_shadows and t_highlights are the slider over SCALES' 120; the rule
 /// takes it over 100.
 const AG_LT_SLIDER = 1.2;
+const AG_MASK_TONE_BOW = 0.35;
+
+/// A mask's Shadows or Highlights, in their units (the slider over 120), as the
+/// global slider value it applies, before the mask's influence: Camera Raw's
+/// mask curve, mods/local_tone.rs `mask_tone` (from RAWmakase 992eabdc, MIT,
+/// `masks/local.rs`). ±50 applies 0.59 of ±100; 0 and ±100 stay.
+fn ag_mask_tone(v: f32) -> f32 {
+    let s = v * AG_LT_SLIDER;
+    return s * (1.0 + AG_MASK_TONE_BOW * max(1.0 - abs(s), 0.0)) / AG_LT_SLIDER;
+}
 
 /// `Curve::eval` of the curve at `at`.
 fn rm_lt_curve(at: u32, x: f32) -> f32 {
