@@ -180,7 +180,7 @@ pub(crate) fn develop_decoded(
     // channel at zero (mods/highlight_rule.rs).
     developer.keep_colour_below_black = rule.keeps_shadow_colour();
     // Argentum: an edit made since the gamut rule keeps the hue of a measured
-    // colour the camera matrix puts outside sRGB (mods/gamut_hue.rs, from
+    // colour the camera matrix puts outside ProPhoto (mods/gamut_hue.rs, from
     // RAWmakase 51416770): the fork leaves the matrix's negative channels in,
     // and each pixel is brought into gamut below, where 1.0 is white. Edits
     // saved before clip each channel at zero (mods/highlight_rule.rs). Not for
