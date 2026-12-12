@@ -132,6 +132,7 @@ struct GlobalAdjustments {
     ag_look_grain: AgLookGrain,  // Argentum: a provider look's grain, see modules.wgsl
     ag_camera_look: AgCameraLook, // Argentum: read before this shader runs, see modules.wgsl
     ag_local_tone: AgLocalTone,  // Argentum: Shadows and Highlights by RAWmakase's rule, see modules.wgsl
+    ag_judge: AgJudge,           // Argentum: the picture judged in Melissa RGB, see modules.wgsl
 }
 
 struct MaskAdjustments {
@@ -224,6 +225,11 @@ const HSL_RANGES: array<HslRange, 8> = array<HslRange, 8>(
 // block converges with theirs instead of conflicting.
 override HIGH_PRECISION_OUTPUT: bool = false;
 // end upstream #1466
+
+// Argentum: false where the second pass of the display chain cannot run (mods/judge.rs,
+// `judge::OVERRIDE`): the chain then runs once, and the clipping views and the histogram
+// judge the picture on screen.
+override AG_JUDGE: bool = true;
 
 @group(0) @binding(3) var mask_textures: texture_2d_array<f32>;
 
@@ -1778,66 +1784,93 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
 
-    var default_tonemapped: vec3<f32>;
-    if (adjustments.global.tonemapper_mode == 1u) {
-        default_tonemapped = agx_full_transform(composite_rgb_linear);
-    } else if (is_raw == 1u) {
-        var srgb_emulated = linear_to_srgb(composite_rgb_linear);
-        const BRIGHTNESS_GAMMA: f32 = 1.1;
-        srgb_emulated = pow(srgb_emulated, vec3<f32>(1.0 / BRIGHTNESS_GAMMA));
-        const CONTRAST_MIX: f32 = 0.75;
-        let contrast_curve = srgb_emulated * srgb_emulated * (3.0 - 2.0 * srgb_emulated);
-        default_tonemapped = mix(srgb_emulated, contrast_curve, CONTRAST_MIX);
-    } else {
-        default_tonemapped = linear_to_srgb(composite_rgb_linear);
-    }
-    default_tonemapped = ag_stage_tone(default_tonemapped, composite_rgb_linear);  // Argentum: the tone anchor, see modules.wgsl
-    var base_srgb: vec3<f32>;
-    let is_scene_lut = (adjustments.global.has_lut == 1u && adjustments.global.lut_is_scene_referred == 1u);
+    // Argentum: the display chain runs once for the picture and, when the render judges
+    // it (mods/judge.rs), once more for the same picture in ProPhoto, which ends in
+    // Melissa RGB for the clipping views and the histogram. One loop, so the chain is
+    // in the shader once. `judging` changes only where a step takes the picture and
+    // hands it on (ag_judged_linear, ag_judged_srgb in modules.wgsl).
+    var final_rgb: vec3<f32>;
+    var ag_lut_input: vec3<f32>;  // Argentum: what a LUT after the Curves is handed, for the white and black point views, see modules.wgsl
+    var ag_judged: vec3<f32>;
+    let ag_judging = AG_JUDGE && adjustments.global.ag_judge.on != 0u;
+    let ag_passes = select(1u, 2u, ag_judging);
+    for (var ag_pass = 0u; ag_pass < ag_passes; ag_pass = ag_pass + 1u) {
+        let judging = ag_pass == 1u;
+        let tone_in = ag_judged_linear(composite_rgb_linear, judging);
 
-    if (is_scene_lut) {
-        let vlog_encoded = linear_to_vlog(ag_film_lut_input(composite_rgb_linear));  // Argentum: what the film look declares, see modules.wgsl
-        let lut_color = sample_lut_tetrahedral(vlog_encoded);
-        base_srgb = mix(default_tonemapped, lut_color, adjustments.global.lut_intensity);
-    } else {
-        base_srgb = default_tonemapped;
-    }
+        var default_tonemapped: vec3<f32>;
+        if (adjustments.global.tonemapper_mode == 1u) {
+            default_tonemapped = ag_judged_srgb(agx_full_transform(composite_rgb_linear), judging);
+        } else if (is_raw == 1u) {
+            var srgb_emulated = linear_to_srgb(tone_in);
+            const BRIGHTNESS_GAMMA: f32 = 1.1;
+            srgb_emulated = pow(srgb_emulated, vec3<f32>(1.0 / BRIGHTNESS_GAMMA));
+            const CONTRAST_MIX: f32 = 0.75;
+            let contrast_curve = srgb_emulated * srgb_emulated * (3.0 - 2.0 * srgb_emulated);
+            default_tonemapped = mix(srgb_emulated, contrast_curve, CONTRAST_MIX);
+        } else {
+            default_tonemapped = linear_to_srgb(tone_in);
+        }
+        default_tonemapped = ag_stage_tone(default_tonemapped, composite_rgb_linear, judging);  // Argentum: the tone anchor, see modules.wgsl
+        var base_srgb: vec3<f32>;
+        let is_scene_lut = (adjustments.global.has_lut == 1u && adjustments.global.lut_is_scene_referred == 1u);
 
-    base_srgb = apply_filmic_exposure(base_srgb, t_brightness);
+        if (is_scene_lut) {
+            let vlog_encoded = linear_to_vlog(ag_film_lut_input(composite_rgb_linear));  // Argentum: what the film look declares, see modules.wgsl
+            let lut_color = ag_judged_srgb(sample_lut_tetrahedral(vlog_encoded), judging);
+            base_srgb = mix(default_tonemapped, lut_color, adjustments.global.lut_intensity);
+        } else {
+            base_srgb = default_tonemapped;
+        }
 
-    var final_rgb = apply_all_curves(base_srgb, CURVE_SRC_GLOBAL);
+        base_srgb = apply_filmic_exposure(base_srgb, t_brightness);
 
-    for (var i = 0u; i < adjustments.mask_count; i = i + 1u) {
-        let influence = get_mask_influence(i, absolute_coord);
-        if (influence > 0.001) {
-            let mask_curved_srgb = apply_all_curves(final_rgb, i);
-            final_rgb = mix(final_rgb, mask_curved_srgb, influence);
+        var pass_rgb = apply_all_curves(base_srgb, CURVE_SRC_GLOBAL);
+
+        for (var i = 0u; i < adjustments.mask_count; i = i + 1u) {
+            let influence = get_mask_influence(i, absolute_coord);
+            if (influence > 0.001) {
+                let mask_curved_srgb = apply_all_curves(pass_rgb, i);
+                pass_rgb = mix(pass_rgb, mask_curved_srgb, influence);
+            }
+        }
+
+        let lut_input = pass_rgb;
+        if (adjustments.global.has_lut == 1u && adjustments.global.lut_is_scene_referred == 0u) {
+            // The judged pass is handed the LUT's colour for the picture's own input.
+            let lut_color = ag_judged_srgb(sample_lut_tetrahedral(select(pass_rgb, ag_lut_input, judging)), judging);
+            pass_rgb = mix(pass_rgb, lut_color, adjustments.global.lut_intensity);
+        }
+        pass_rgb = ag_stage_grade(pass_rgb, absolute_coord);  // Argentum: the grading anchor, see modules.wgsl
+
+        if (adjustments.global.grain_amount > 0.0) {
+            let coord = vec2<f32>(absolute_coord_i);
+            let amount = adjustments.global.grain_amount * 0.5;
+            let grain_frequency = (1.0 / max(adjustments.global.grain_size, 0.1)) / scale;
+            let roughness = adjustments.global.grain_roughness;
+            let luma = max(0.0, get_luma(pass_rgb));
+            let luma_mask = smoothstep(0.0, 0.15, luma) * (1.0 - smoothstep(0.6, 1.0, luma));
+            let base_coord = coord * grain_frequency;
+            let rough_coord = coord * grain_frequency * 0.6;
+            let noise_base = gradient_noise(base_coord);
+            let noise_rough = gradient_noise(rough_coord + vec2<f32>(5.2, 1.3));
+            let noise_val = mix(noise_base, noise_rough, roughness);
+            pass_rgb += vec3<f32>(noise_val) * amount * luma_mask;
+        }
+
+        if (judging) {
+            ag_judged = pass_rgb;
+        } else {
+            final_rgb = pass_rgb;
+            ag_lut_input = lut_input;
         }
     }
-
-    let ag_lut_input = final_rgb;  // Argentum: what a LUT after the Curves is handed, for the white and black point views, see modules.wgsl
-    if (adjustments.global.has_lut == 1u && adjustments.global.lut_is_scene_referred == 0u) {
-        let lut_color = sample_lut_tetrahedral(final_rgb);
-        final_rgb = mix(final_rgb, lut_color, adjustments.global.lut_intensity);
+    if (!ag_judging) {
+        ag_judged = final_rgb;
     }
-    final_rgb = ag_stage_grade(final_rgb, absolute_coord);  // Argentum: the grading anchor, see modules.wgsl
+    ag_count_judged(id.xy, absolute_coord, ag_judged);  // Argentum: the histogram, see modules.wgsl
 
-    if (adjustments.global.grain_amount > 0.0) {
-        let coord = vec2<f32>(absolute_coord_i);
-        let amount = adjustments.global.grain_amount * 0.5;
-        let grain_frequency = (1.0 / max(adjustments.global.grain_size, 0.1)) / scale;
-        let roughness = adjustments.global.grain_roughness;
-        let luma = max(0.0, get_luma(final_rgb));
-        let luma_mask = smoothstep(0.0, 0.15, luma) * (1.0 - smoothstep(0.6, 1.0, luma));
-        let base_coord = coord * grain_frequency;
-        let rough_coord = coord * grain_frequency * 0.6;
-        let noise_base = gradient_noise(base_coord);
-        let noise_rough = gradient_noise(rough_coord + vec2<f32>(5.2, 1.3));
-        let noise_val = mix(noise_base, noise_rough, roughness);
-        final_rgb += vec3<f32>(noise_val) * amount * luma_mask;
-    }
-
-    final_rgb = ag_stage_display(final_rgb, adjustments.global.show_clipping, absolute_coord, composite_rgb_linear, ag_lut_input);  // Argentum: the display-referred anchor, see modules.wgsl
+    final_rgb = ag_stage_display(final_rgb, adjustments.global.show_clipping, absolute_coord, composite_rgb_linear, ag_lut_input, ag_judged);  // Argentum: the display-referred anchor, see modules.wgsl
 
     // upstream #1466
     if (!HIGH_PRECISION_OUTPUT) {

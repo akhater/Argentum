@@ -799,6 +799,9 @@ pub struct GpuProcessor {
     // photo's Blacks gains, and which (mods/blacks.rs); after them its Whites
     // gains, and which (mods/whites.rs).
     ag_local_tone_buffer: wgpu::Buffer,
+    // Argentum: the judged picture's histogram, counted by a render that counts
+    // (mods/judge.rs).
+    pub(crate) ag_bins: crate::mods::judge::Bins,
     ag_local_tone_held: std::sync::atomic::AtomicU64,
     ag_haze_held: std::sync::atomic::AtomicU64,
     ag_blacks_held: std::sync::atomic::AtomicU64,
@@ -861,15 +864,42 @@ impl Drop for PooledReadback {
     }
 }
 
+/// The frame the waveform reads, as the render left it.
+enum FrameReadback {
+    /// Copied into a readback buffer, rows `row_stride` bytes apart, to map here.
+    Mapped {
+        buffer: wgpu::Buffer,
+        row_stride: usize,
+    },
+    /// Already read back, tightly packed.
+    Owned(Vec<u8>),
+}
+
 struct AnalyticsReadback {
     device: Arc<wgpu::Device>,
-    buffer: wgpu::Buffer,
     pool: ReadbackPool,
     submission: wgpu::SubmissionIndex,
     analytics: crate::AnalyticsConfig,
     width: u32,
     height: u32,
-    row_stride: usize,
+    /// The frame, only when the waveform shows.
+    frame: Option<FrameReadback>,
+    /// The judged picture's counts, the histogram (mods/judge.rs).
+    bins: Option<wgpu::Buffer>,
+}
+
+impl AnalyticsReadback {
+    /// Hands its buffers back to the pool, unread: a newer readback replaced it.
+    fn recycle(self) {
+        // A buffer the pool lets go is freed on the GL context.
+        let _gl_turn = crate::mods::gl_turn::take(&self.device);
+        if let Some(FrameReadback::Mapped { buffer, .. }) = self.frame {
+            recycle_readback_buffer(&self.pool, buffer);
+        }
+        if let Some(bins) = self.bins {
+            recycle_readback_buffer(&self.pool, bins);
+        }
+    }
 }
 
 fn analytics_readback_sender() -> &'static std::sync::mpsc::Sender<AnalyticsReadback> {
@@ -880,9 +910,7 @@ fn analytics_readback_sender() -> &'static std::sync::mpsc::Sender<AnalyticsRead
         std::thread::spawn(move || {
             while let Ok(mut readback) = rx.recv() {
                 while let Ok(newer) = rx.try_recv() {
-                    // A buffer the pool lets go is freed on the GL context.
-                    let _gl_turn = crate::mods::gl_turn::take(&readback.device);
-                    recycle_readback_buffer(&readback.pool, readback.buffer);
+                    readback.recycle();
                     readback = newer;
                 }
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -902,42 +930,84 @@ fn complete_analytics_readback(readback: AnalyticsReadback) {
     map_and_send_analytics(readback);
 }
 
-fn map_and_send_analytics(readback: AnalyticsReadback) {
-    let (tx, rx) = std::sync::mpsc::channel::<Result<(), wgpu::BufferAsyncError>>();
-    readback
-        .buffer
+/// Starts mapping `buffer`; the receiver says when it is mapped.
+fn map_read(
+    buffer: &wgpu::Buffer,
+) -> std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    buffer
         .slice(..)
         .map_async(wgpu::MapMode::Read, move |result| {
             let _ = tx.send(result);
         });
+    rx
+}
 
-    if let Err(e) = readback.device.poll(wgpu::PollType::Wait {
-        submission_index: Some(readback.submission),
+fn map_and_send_analytics(readback: AnalyticsReadback) {
+    let AnalyticsReadback {
+        device,
+        pool,
+        submission,
+        analytics,
+        width,
+        height,
+        frame,
+        bins,
+    } = readback;
+    let frame_mapped = match &frame {
+        Some(FrameReadback::Mapped { buffer, .. }) => Some(map_read(buffer)),
+        _ => None,
+    };
+    let bins_mapped = bins.as_ref().map(map_read);
+
+    if let Err(e) = device.poll(wgpu::PollType::Wait {
+        submission_index: Some(submission),
         timeout: Some(std::time::Duration::from_secs(60)),
     }) {
         log::error!("Async analytics readback poll failed: {}", e);
         return;
     }
+    let mapped = |rx: Option<std::sync::mpsc::Receiver<_>>| matches!(rx.map(|rx| rx.recv()), Some(Ok(Ok(()))));
 
-    if let Ok(Ok(())) = rx.recv() {
-        let analytics = readback.analytics;
-        let _ = analytics.sender.send(crate::AnalyticsJob {
-            path: analytics.path,
-            frame: AnalyticsFrame {
+    // Argentum: the histogram from the judged picture's counts (mods/judge.rs).
+    let counts = match bins {
+        Some(bins) if mapped(bins_mapped) => {
+            let counts = crate::mods::judge::counts_of(&bins.slice(..).get_mapped_range());
+            bins.unmap();
+            recycle_readback_buffer(&pool, bins);
+            Some(counts)
+        }
+        _ => None,
+    };
+    let frame = match frame {
+        Some(FrameReadback::Mapped { buffer, row_stride }) if mapped(frame_mapped) => {
+            Some(AnalyticsFrame {
                 data: AnalyticsPixels::Mapped(PooledReadback {
-                    device: Arc::clone(&readback.device),
-                    view: Some(readback.buffer.slice(..).get_mapped_range()),
-                    buffer: readback.buffer,
-                    pool: readback.pool,
+                    device: Arc::clone(&device),
+                    view: Some(buffer.slice(..).get_mapped_range()),
+                    buffer,
+                    pool,
                 }),
-                width: readback.width,
-                height: readback.height,
-                row_stride: readback.row_stride,
-            },
-            compute_waveform: analytics.compute_waveform,
-            active_waveform_channel: analytics.active_waveform_channel,
-        });
-    }
+                width,
+                height,
+                row_stride,
+            })
+        }
+        Some(FrameReadback::Owned(pixels)) => Some(AnalyticsFrame {
+            data: AnalyticsPixels::Owned(pixels),
+            width,
+            height,
+            row_stride: width as usize * 4,
+        }),
+        _ => None,
+    };
+    let _ = analytics.sender.send(crate::AnalyticsJob {
+        path: analytics.path,
+        frame,
+        counts,
+        compute_waveform: analytics.compute_waveform,
+        active_waveform_channel: analytics.active_waveform_channel,
+    });
 }
 
 const FLARE_MAP_SIZE: u32 = 512;
@@ -1026,6 +1096,8 @@ impl GpuProcessor {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+
+        let ag_bins = crate::mods::judge::Bins::new(device);
 
         const TILE_SIZE: u32 = 2048;
         const TILE_OVERLAP: u32 = 128;
@@ -1117,6 +1189,7 @@ impl GpuProcessor {
             ag_camera_look_buffer,
             ag_camera_look_held: std::sync::atomic::AtomicU32::new(0),
             ag_local_tone_buffer,
+            ag_bins,
             ag_local_tone_held: std::sync::atomic::AtomicU64::new(0),
             ag_haze_held: std::sync::atomic::AtomicU64::new(0),
             ag_blacks_held: std::sync::atomic::AtomicU64::new(0),
@@ -1658,6 +1731,15 @@ impl GpuProcessor {
             queue.write_buffer(&self.ag_camera_look_buffer, 0, bytemuck::cast_slice(&data));
             self.ag_camera_look_held.store(look, std::sync::atomic::Ordering::Relaxed);
         }
+        // Argentum: whether the render judges the picture in Melissa RGB, for a clipping
+        // view or the histogram its caller asked to count (mods/judge.rs).
+        adjustments.global.ag_judge = crate::mods::judge::Params::of_render(
+            adjustments.global.show_clipping,
+            adjustments.global.ag_judge.count != 0,
+        );
+        if adjustments.global.ag_judge.count != 0 {
+            self.ag_bins.clear(queue);
+        }
         // Argentum: a provider look's grain, fitted to this frame (mods/look_grain.rs).
         let grain_map = crate::mods::look_grain::fit(&mut adjustments.global.ag_look_grain, width, height);
         let grain = adjustments.global.ag_look_grain;
@@ -1942,6 +2024,14 @@ impl GpuProcessor {
                 let mut tile_adjustments = adjustments;
                 tile_adjustments.tile_offset_x = input_x_start;
                 tile_adjustments.tile_offset_y = input_y_start;
+                // Argentum: the tile counts its own pixels, not its overlap (mods/judge.rs).
+                let (own_x, own_y) = (x_start - input_x_start, y_start - input_y_start);
+                tile_adjustments.global.ag_judge = adjustments.global.ag_judge.for_tile([
+                    own_x,
+                    own_y,
+                    own_x + tile_width,
+                    own_y + tile_height,
+                ]);
                 queue.write_buffer(
                     &self.adjustments_buffer,
                     0,
@@ -2048,6 +2138,7 @@ impl GpuProcessor {
                     binding: 24 + MAX_MASK_BINDINGS,
                     resource: self.ag_local_tone_buffer.as_entire_binding(),
                 });
+                bind_group_entries.push(self.ag_bins.bind_entry(25 + MAX_MASK_BINDINGS));
 
                 let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("Tile Bind Group"),
@@ -2346,6 +2437,11 @@ fn process_and_get_dynamic_image_inner(
     let mut request = request;
     processor.hand_local_tone(base_image, Some(transform_hash), &mut request);
     let crate::mods::input_stage::Staged { view: staged, request } = crate::mods::input_stage::run(context, state, base_image, transform_hash, caller_id, &cache.texture_view, cache.width, cache.height, request); // Argentum: the input stage, see mods/input_stage.rs; render with the request it hands back
+    // Argentum: a render with analytics counts its histogram as it renders (mods/judge.rs).
+    let mut request = request;
+    let counts_histogram = analytics_config.is_some();
+    request.adjustments.global.ag_judge.count = u32::from(counts_histogram);
+    let wants_frame = analytics_config.as_ref().is_some_and(|a| a.compute_waveform);
 
     let (processed_pixels, out_w, out_h, out_x, out_y) = processor.run(
         staged.as_ref().unwrap_or(&cache.texture_view),
@@ -2365,7 +2461,16 @@ fn process_and_get_dynamic_image_inner(
     let mut async_readback_buffer: Option<wgpu::Buffer> = None;
     let mut async_padded_bpr: u32 = 0;
 
-    if analytics_config.is_some() && output_to_display {
+    // Argentum: the judged picture's counts, 4 KB, are the histogram; the frame is read
+    // back only for the waveform (mods/judge.rs).
+    let bins_readback = counts_histogram.then(|| {
+        let readback = processor.readback_buffer(crate::mods::judge::BYTES);
+        processor.ag_bins.copy_to(&mut final_encoder, &readback);
+        readback
+    });
+    submit_final_encoder |= bins_readback.is_some();
+
+    if wants_frame && output_to_display {
         let unpadded_bytes_per_row = 4 * out_w;
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let padded_bytes_per_row = (unpadded_bytes_per_row + align - 1) & !(align - 1);
@@ -2439,31 +2544,25 @@ fn process_and_get_dynamic_image_inner(
     // this submission only, on the one readback thread, and hands the mapped buffer itself on.
     let final_submission = submit_final_encoder.then(|| queue.submit(Some(final_encoder.finish())));
 
-    if let Some(analytics) = analytics_config {
-        if let (Some(buffer), Some(submission)) = (async_readback_buffer, final_submission) {
-            let _ = analytics_readback_sender().send(AnalyticsReadback {
-                device: Arc::clone(&context.device),
+    if let (Some(analytics), Some(submission)) = (analytics_config, final_submission) {
+        let frame = match async_readback_buffer {
+            Some(buffer) => Some(FrameReadback::Mapped {
                 buffer,
-                pool: Arc::clone(&processor.readback_pool),
-                submission,
-                analytics,
-                width: out_w,
-                height: out_h,
                 row_stride: async_padded_bpr as usize,
-            });
-        } else {
-            let _ = analytics.sender.send(crate::AnalyticsJob {
-                path: analytics.path,
-                frame: AnalyticsFrame {
-                    data: AnalyticsPixels::Owned(processed_pixels.clone()),
-                    width: out_w,
-                    height: out_h,
-                    row_stride: out_w as usize * 4,
-                },
-                compute_waveform: analytics.compute_waveform,
-                active_waveform_channel: analytics.active_waveform_channel,
-            });
-        }
+            }),
+            None if wants_frame => Some(FrameReadback::Owned(processed_pixels.clone())),
+            None => None,
+        };
+        let _ = analytics_readback_sender().send(AnalyticsReadback {
+            device: Arc::clone(&context.device),
+            pool: Arc::clone(&processor.readback_pool),
+            submission,
+            analytics,
+            width: out_w,
+            height: out_h,
+            frame,
+            bins: bins_readback,
+        });
     }
 
     if output_to_display

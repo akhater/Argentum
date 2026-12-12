@@ -574,6 +574,12 @@ impl HighPrecisionRenderer {
         self.read_back(base_image, request)?.into_image()
     }
 
+    /// Its processor, for tests that read what a render left on it (mods/judge.rs).
+    #[cfg(test)]
+    pub(crate) fn processor(&self) -> &GpuProcessor {
+        &self.processor
+    }
+
     /// The GPU half of `render`: the float pixels as read back, with the turn already given back.
     fn read_back(
         &self,

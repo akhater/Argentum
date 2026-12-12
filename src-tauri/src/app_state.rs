@@ -152,7 +152,10 @@ pub struct PreviewJob {
 
 pub struct AnalyticsJob {
     pub path: String,
-    pub frame: crate::image_processing::AnalyticsFrame, // RapidRAW cc8200a9: src-tauri/src/app_state.rs
+    /// The frame, read back only when the waveform shows.
+    pub frame: Option<crate::image_processing::AnalyticsFrame>, // RapidRAW cc8200a9: src-tauri/src/app_state.rs
+    /// Argentum: the judged picture's counts, the histogram (mods/judge.rs).
+    pub counts: Option<[[u32; crate::mods::judge::LEVELS]; crate::mods::judge::CHANNELS]>,
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
 }
