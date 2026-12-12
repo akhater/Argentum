@@ -513,6 +513,11 @@ impl GpuPipelines {
             count: None,
         });
 
+        // Argentum: the judged picture's histogram, ag_bins in modules.wgsl (mods/judge.rs).
+        bind_group_layout_entries.push(crate::mods::judge::Bins::layout_entry(
+            25 + MAX_MASK_BINDINGS,
+        ));
+
         let main_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Main BGL"),
             entries: &bind_group_layout_entries,

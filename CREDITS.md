@@ -336,6 +336,14 @@ Argentum stores the new part translated rather than folding the inversion into
 the parts already there, so masks saved before render as they did. Kept in
 `src/argentum/maskPartAsShown.ts`.
 
+**The histogram and every clipping view judge the photo in Melissa RGB**
+(ProPhoto's primaries with the sRGB curve), as RAWmakase and Lightroom judge it
+(`crates/rawmakase-model/src/rendered.rs` and
+`crates/rawmakase-engine/src/develop/gpu/present.wgsl` @ `9964cc43`, v0.13.0): a
+saturated colour that only the screen's sRGB clips is not shown as clipped, and the
+histogram is counted on the GPU as the photo renders. Kept in
+`src-tauri/src/mods/judge.rs` and `modules.wgsl`.
+
 RAWmakase is also where the comparison started: it showed that the flatness of
 Argentum's default rendering was the tone, not the decoder. What Argentum does not
 take from it: its own decoder and demosaic, its _Color_ look, its measured

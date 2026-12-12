@@ -11,13 +11,11 @@
  *
  * WHAT THE VIEWS JUDGE
  *
- * RAWmakase judges clipping in Melissa RGB (ProPhoto primaries, sRGB curve),
- * as Lightroom does, from a second render of the edit that ends in ProPhoto.
- * Ours judges the picture on screen, in sRGB, as the clipping button does:
- * our display chain clamps to sRGB at the tone stage, so Melissa would need
- * that second render path through the tone curve, Curves, a LUT and grading,
- * not a change to the view. What a film look loses on its way in is already
- * judged in ProPhoto (`ag_look_entry` in modules.wgsl).
+ * The picture in Melissa RGB (ProPhoto primaries, sRGB curve), as Lightroom and
+ * RAWmakase judge it (RAWmakase 9964cc43, v0.13.0, #1526 and #1527): a render
+ * with a view on runs its display chain once more in ProPhoto, so a saturated
+ * colour the screen's sRGB clips is not shown as clipped (mods/judge.rs). What a
+ * film look loses on its way in is judged too (`ag_look_entry` in modules.wgsl).
  */
 
 import { BasicAdjustment } from '../utils/adjustments';

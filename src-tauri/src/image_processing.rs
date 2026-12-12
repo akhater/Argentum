@@ -1548,6 +1548,9 @@ pub struct GlobalAdjustments {
     // Argentum: whether Shadows and Highlights are RAWmakase's, read by
     // ag_stage_local_tone in modules.wgsl (mods/local_tone.rs).
     pub ag_local_tone: crate::mods::local_tone::Params,
+    // Argentum: the picture judged in Melissa RGB, for the clipping views and the
+    // histogram; set for each render by gpu_processing.rs (mods/judge.rs).
+    pub ag_judge: crate::mods::judge::Params,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
@@ -2514,6 +2517,7 @@ fn get_global_adjustments_from_json(
         ag_look_grain: crate::mods::look_grain::Params::of(js_adjustments, photo),
         ag_camera_look,
         ag_local_tone: Default::default(), // set with the masks, get_all_adjustments_from_json
+        ag_judge: Default::default(),      // set for each render, gpu_processing.rs
     };
     crate::mods::black_white::leave_out_colour_controls(&mut global); // Argentum: B&W
     global
@@ -3024,7 +3028,9 @@ impl AnalyticsFrame {
 }
 
 // RapidRAW cc8200a9: src-tauri/src/image_processing.rs - every other pixel, counted per row:
-// the same pixels the chunked count over the whole buffer took.
+// the same pixels the chunked count over the whole buffer took. The app's histogram is counted
+// on the GPU now (mods/judge.rs); this counts a frame for render_check.
+#[cfg(test)]
 pub fn calculate_histogram(frame: &AnalyticsFrame) -> Result<HistogramData, String> {
     let width = frame.width as usize;
     let empty = || [[0u32; 256]; 4];
@@ -3057,6 +3063,12 @@ pub fn calculate_histogram(frame: &AnalyticsFrame) -> Result<HistogramData, Stri
             a
         });
 
+    Ok(histogram_of_counts(&counts))
+}
+
+/// The histogram the panel draws from counts of red, green, blue and luminance:
+/// smoothed, and scaled to the 99th percentile of each channel.
+pub fn histogram_of_counts(counts: &[[u32; 256]; 4]) -> HistogramData {
     let [mut red, mut green, mut blue, mut luma] =
         counts.map(|channel| channel.map(|c| c as f32).to_vec());
 
@@ -3071,12 +3083,12 @@ pub fn calculate_histogram(frame: &AnalyticsFrame) -> Result<HistogramData, Stri
     normalize_histogram_range(&mut blue, 0.99);
     normalize_histogram_range(&mut luma, 0.99);
 
-    Ok(HistogramData {
+    HistogramData {
         red,
         green,
         blue,
         luma,
-    })
+    }
 }
 
 fn apply_gaussian_smoothing(histogram: &mut [f32], sigma: f32) {

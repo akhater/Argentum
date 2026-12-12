@@ -181,6 +181,8 @@ export const CREDITS: CreditGroup[] = [
           'Positive Whites in new edits follows RAWmakase’s measurement of Camera Raw: a stretch ' +
           'toward the photo’s brightest level. ' +
           'A part added to an inverted mask acts on the mask as shown, as RAWmakase makes it. ' +
+          'The histogram and the clipping warnings judge the photo in Melissa RGB, as RAWmakase ' +
+          'and Lightroom judge it, so a saturated colour only the screen clips is not shown as clipped. ' +
           'The presets that come with Argentum (Color, Creative, B&W, ' +
           'Curve, Grain and Vignetting, 28 Lightroom XMP files) are RAWmakase’s, shipped ' +
           'unchanged. Lightroom 3 and 4 presets import as RAWmakase converts them, the way ' +

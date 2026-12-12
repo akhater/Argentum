@@ -214,12 +214,14 @@ mod gpu {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4)
     }
 
-    /// Without a look the views light exactly what is blown or crushed on
-    /// screen, as they always did - and the same with either kind of look at
-    /// 0%, or a film look put on before looks were fed their declared input.
+    /// Without a look the views light exactly the greys that are blown or
+    /// crushed on screen, as they always did - and the same with either kind
+    /// of look at 0%, or a film look put on before looks were fed their
+    /// declared input. Saturated colours are judged in Melissa RGB
+    /// (`mods/judge.rs`): an orange whose blue is 0 on screen is not crushed.
     #[test]
     #[ignore = "needs a GPU; run with --ignored"]
-    fn gpu_without_a_look_the_point_views_judge_the_screen() {
+    fn gpu_without_a_look_the_point_views_judge_greys_as_on_screen() {
         let ctx = device().expect("no wgpu adapter");
         let patches = [
             [0.0, 0.0, 0.0],
@@ -231,6 +233,7 @@ mod gpu {
             [0.9, 0.05, 0.0],
             [0.0, 0.3, 0.9],
         ];
+        const SATURATED: usize = 6;
         let edits = [
             (
                 json!({ "rawToneRendering": "default", "agSharpen": { "capture": false, "amount": 0 } }),
@@ -249,6 +252,15 @@ mod gpu {
             let black = render(&ctx, &patches, &js, BLACK_POINT, lut);
             let (mut blown, mut crushed) = (0, 0);
             for (i, s) in screen.iter().enumerate() {
+                if i >= SATURATED {
+                    assert!(
+                        same(white[i], LIT_BLACK) && same(black[i], LIT_WHITE),
+                        "{js}: saturated patch {i} on screen {s:?} lit: white point view {:?}, black point view {:?}",
+                        white[i],
+                        black[i]
+                    );
+                    continue;
+                }
                 let want_white = s.map(|c| if c > 0.998 { 1.0 } else { 0.0 });
                 let want_black = s.map(|c| if c < 0.002 { 0.0 } else { 1.0 });
                 assert!(
