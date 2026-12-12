@@ -32,6 +32,7 @@ import { useEditorActions } from '../../hooks/useEditorActions';
 import { screenDpr, shownImageSize, viewScaleLimits } from '../../argentum/zoomScale';
 import { isPainted, paintsStrokes } from '../../argentum/brushTools';
 import { DOUBLE_CLICK_MS } from '../../argentum/cropFinish';
+import { useMaskAnchoring } from '../../argentum/useMaskAnchoring';
 
 const parseRgb = (rgbStr: string): [number, number, number, number] => {
   const match = rgbStr.match(/[\d.]+/g);
@@ -122,6 +123,7 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
   const setEditor = useEditorStore((s) => s.setEditor);
 
   const { handleGenerateAiMask, handleQuickErase, handleDirectPatch } = useAiMasking();
+  useMaskAnchoring(); // Argentum: shown masks follow the geometry (argentum/useMaskAnchoring.ts)
   const { setAdjustments } = useEditorActions();
 
   const [crop, setCrop] = useState<Crop | null>(null);

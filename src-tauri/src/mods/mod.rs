@@ -93,6 +93,7 @@ pub mod folder_counts;
 pub mod folder_walk;
 pub mod fuji_ish;
 pub mod generated_image;
+pub mod geometry_point;
 pub mod gl_turn;
 #[cfg(test)]
 mod gl_turn_scan;
@@ -155,6 +156,7 @@ pub mod lut_provider;
 pub mod makernote_lens;
 #[cfg(test)]
 mod manual_ca;
+pub mod mask_anchor;
 pub mod mask_cache;
 pub mod mask_falloff;
 pub mod mask_feather;

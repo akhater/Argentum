@@ -1529,6 +1529,13 @@ pub fn generate_mask_overlay(
         crate::adjustment_utils::hydrate_sub_masks(sub_masks, &mut cache);
     }
 
+    // Argentum: the mask on the edit's geometry (mods/mask_anchor.rs).
+    if let Some(adj) = &js_adjustments {
+        let open = state.original_image.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.path.clone());
+        let rule = crate::mods::highlight_rule::rule_for(open.as_deref());
+        crate::mods::mask_anchor::anchored_container(&mut mask_def, adj, rule);
+    }
+
     let parsed_mask_def: MaskDefinition = serde_json::from_value(mask_def)
         .map_err(|e| format!("Failed to parse hydrated mask_def: {}", e))?;
 

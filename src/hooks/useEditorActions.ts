@@ -35,6 +35,7 @@ import { stillOpen } from '../argentum/stillOpen';
 import { applyAutoLensToOpenPhoto } from '../argentum/autoLens';
 import { screenDpr, transformScaleForZoom } from '../argentum/zoomScale';
 import { errorReason } from '../utils/errors';
+import { withAnchors } from '../argentum/maskAnchor';
 
 // Argentum: the history step lives with the History rules, where undo flushes it.
 export { debouncedSetHistory };
@@ -160,7 +161,10 @@ export function useEditorActions() {
       const change = () =>
         setEditor((state) => {
           const prev = state.adjustments;
-          const newAdjustments = typeof value === 'function' ? value(prev) : { ...prev, ...value };
+          const changed = typeof value === 'function' ? value(prev) : { ...prev, ...value };
+          // Argentum: a mask drawn or changed keeps the geometry it was drawn under (argentum/maskAnchor.ts).
+          const image = state.selectedImage;
+          const newAdjustments = withAnchors(prev, changed, image ? [image.width, image.height] : null);
           if (newAdjustments === prev) return state;
           debouncedSetHistory(newAdjustments);
           return {

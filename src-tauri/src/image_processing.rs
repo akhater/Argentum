@@ -641,7 +641,7 @@ fn interpolate_pixel(
     }
 }
 
-fn build_transform_matrices(
+pub(crate) fn build_transform_matrices(
     params: &GeometryParams,
     width: f32,
     height: f32,
@@ -1120,123 +1120,18 @@ pub fn inverse_transform_mask(
     unwarped.into_luma8()
 }
 
+/// The photo's own pixel the displayed point (`x`, `y`) of a `curr_w` x
+/// `curr_h` displayed photo shows. Argentum: moved to mods/geometry_point.rs,
+/// which also maps the other way.
 pub fn inverse_transform_point(
-    mut x: f64,
-    mut y: f64,
-    mut curr_w: f64,
-    mut curr_h: f64,
+    x: f64,
+    y: f64,
+    curr_w: f64,
+    curr_h: f64,
     adjustments: &serde_json::Value,
     rule: Rule,
 ) -> (f64, f64) {
-    let rotation_degrees = adjustments
-        .get("rotation")
-        .and_then(|v| v.as_f64())
-        .unwrap_or(0.0);
-    if rotation_degrees.abs() > 1e-5 {
-        let cx = curr_w / 2.0;
-        let cy = curr_h / 2.0;
-        let theta_rad = -rotation_degrees * std::f64::consts::PI / 180.0;
-        let cos_t = theta_rad.cos();
-        let sin_t = theta_rad.sin();
-
-        let dx = x - cx;
-        let dy = y - cy;
-        x = cx + dx * cos_t - dy * sin_t;
-        y = cy + dx * sin_t + dy * cos_t;
-    }
-
-    let flip_h = adjustments
-        .get("flipHorizontal")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    let flip_v = adjustments
-        .get("flipVertical")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    if flip_h {
-        x = curr_w - x;
-    }
-    if flip_v {
-        y = curr_h - y;
-    }
-
-    let steps = adjustments
-        .get("orientationSteps")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0) as u8;
-    let inverse_steps = (4 - (steps % 4)) % 4;
-    for _ in 0..inverse_steps {
-        let new_x = curr_h - y;
-        let new_y = x;
-        x = new_x;
-        y = new_y;
-        std::mem::swap(&mut curr_w, &mut curr_h);
-    }
-
-    let params = get_geometry_params_from_json(adjustments, rule);
-    let width = curr_w as f32;
-    let height = curr_h as f32;
-
-    let (forward_transform, cx_f32, cy_f32, hd) = build_transform_matrices(&params, width, height);
-    let cx = cx_f32 as f64;
-    let cy = cy_f32 as f64;
-    let inv = forward_transform
-        .try_inverse()
-        .unwrap_or(nalgebra::Matrix3::identity());
-
-    let vec = inv * nalgebra::Vector3::new(x as f32, y as f32, 1.0);
-    if vec.z.abs() > 1e-6 {
-        let inv_z = 1.0 / (vec.z as f64);
-        let mut src_x = (vec.x as f64) * inv_z;
-        let mut src_y = (vec.y as f64) * inv_z;
-
-        // Argentum: the profile's distortion and the Distortion slider (mods/lens_radial.rs).
-        let radial = Radial::new(&params, hd, 1.0 / (cx * cx + cy * cy));
-        let auto_crop_scale = lens_auto_crop::scale(&params, width, height);
-
-        if auto_crop_scale > 1.0 {
-            src_x = cx + (src_x - cx) / auto_crop_scale;
-            src_y = cy + (src_y - cy) / auto_crop_scale;
-        }
-
-        // Argentum: the Distortion slider, before the profile in new edits
-        // and after it in edits saved before (mods/lens_radial.rs).
-        let distort = |src_x: &mut f64, src_y: &mut f64| {
-            if radial.has_user() {
-                let dx = *src_x - cx;
-                let dy = *src_y - cy;
-                let f = radial.user_scale(dx, dy);
-                *src_x = cx + (dx * f);
-                *src_y = cy + (dy * f);
-            }
-        };
-        let distortion_first = radial.geometry.distortion_first();
-        if distortion_first {
-            distort(&mut src_x, &mut src_y);
-        }
-
-        if let Some(scale) = radial.lens_scale(src_x - cx, src_y - cy) {
-            src_x = cx + ((src_x - cx) * scale);
-            src_y = cy + ((src_y - cy) * scale);
-        }
-
-        // Argentum: the camera's built-in correction (mods/lens_builtin.rs).
-        if let Some(b) = &params.lens_builtin {
-            let [dx, dy] = b
-                .map(width, height)
-                .forward((src_x - cx) as f32, (src_y - cy) as f32);
-            src_x = cx + dx as f64;
-            src_y = cy + dy as f64;
-        }
-
-        if !distortion_first {
-            distort(&mut src_x, &mut src_y);
-        }
-
-        return (src_x, src_y);
-    }
-
-    (x, y)
+    crate::mods::geometry_point::to_raw_point(x, y, curr_w, curr_h, adjustments, rule)
 }
 
 pub fn apply_cpu_default_raw_processing(image: &mut DynamicImage) {

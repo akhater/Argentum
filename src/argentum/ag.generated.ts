@@ -867,6 +867,29 @@ export type RawDecoder = "rawler" | "flashraw";
 export type RawToneArgs = { path: string, mode: string, };
 
 /**
+ * Sub-masks the editor shows, to move onto the open edit's geometry
+ * (mods/mask_anchor.rs).
+ */
+export type ReanchorArgs = { 
+/**
+ * The photo, whose edit's rule the geometry is read under.
+ */
+path: string, 
+/**
+ * The sub-masks, as the interface holds them: untyped on both sides.
+ */
+subMasks: Array<unknown>, 
+/**
+ * The edit's geometry, `MASK_ANCHOR_KEYS` and `MASK_ANCHOR_PHOTO_KEYS` by path.
+ */
+geometry: Record<string, unknown>, };
+
+/**
+ * The sub-masks `reanchor_sub_masks` moved, or none when none needed it.
+ */
+export type Reanchored = { subMasks: Array<unknown> | null, };
+
+/**
  * The rendering a provider look replaced on its photo.
  */
 export type RenderingBefore = { rawToneRendering: string | null, rawToneCurve: Array<ToneCurvePoint> | null, rawToneCurveMode: string | null, };
@@ -1055,6 +1078,7 @@ export interface AgCommands {
   provider_looks_switch: { args: ProviderLooksSwitchArgs; answer: null };
   raw_decoder: { args: Record<string, never>; answer: RawDecoder };
   raw_tone_curve: { args: RawToneArgs; answer: Array<ToneCurvePoint> };
+  reanchor_sub_masks: { args: ReanchorArgs; answer: Reanchored };
   recover_lens_name: { args: PathArgs; answer: string | null };
   redecode_open_photo: { args: Record<string, never>; answer: boolean };
   refresh_image_metadata: { args: PathArgs; answer: { [key in string]?: string } };
@@ -1130,6 +1154,13 @@ export const AG_EVENTS = {
   THUMBNAIL_PROGRESS: 'thumbnail-progress',
   WGPU_FRAME_READY: 'wgpu-frame-ready',
 } as const;
+
+/** The edit's geometry a mask's anchor keeps, by path (`mods/mask_anchor.rs`). */
+export const MASK_ANCHOR_KEYS = ['rotation', 'flipHorizontal', 'flipVertical', 'orientationSteps', 'transformDistortion', 'transformVertical', 'transformHorizontal', 'transformRotate', 'transformAspect', 'transformScale', 'transformXOffset', 'transformYOffset', 'lensDistortionAmount', 'lensVignetteAmount', 'lensTcaAmount', 'lensDistortionParams', 'lensMaker', 'lensModel', 'lensDistortionEnabled', 'lensTcaEnabled', 'lensVignetteEnabled', 'guidedPerspective', 'lensBuiltin', 'sectionVisibility.lens'] as const;
+/** What the geometry also reads of the photo itself, sent with it (`mods/mask_anchor.rs`). */
+export const MASK_ANCHOR_PHOTO_KEYS = ['lensBuiltinParams'] as const;
+/** The sub-mask kinds an anchor moves (`mods/mask_anchor.rs`). */
+export const MASK_ANCHOR_KINDS = ['radial', 'linear', 'brush', 'flow', 'color', 'luminance'] as const;
 
 /** The payload of the events that have a type of ours, by event name. */
 export interface AgEventPayloads {
