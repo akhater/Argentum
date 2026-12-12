@@ -118,6 +118,18 @@ pub mod mods {
         }
     }
 
+    /// `mods::auto_matched`: Auto-Matched's fit against the camera's JPEG,
+    /// which `raw_tone` asks for and the parity tests never reach.
+    pub mod auto_matched {
+        pub fn curve(
+            _raw: &image::DynamicImage,
+            _bytes: &[u8],
+            _path: &str,
+        ) -> Result<Vec<super::raw_tone::ToneCurvePoint>, String> {
+            Err("the reference build matches no JPEG".into())
+        }
+    }
+
     /// `mods::camera_look`: Camera Look's fit, which `raw_tone` asks for and
     /// the parity tests never reach.
     pub mod camera_look {

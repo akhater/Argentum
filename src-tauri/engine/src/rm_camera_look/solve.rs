@@ -42,7 +42,7 @@ fn curve_from_composite(base: &Tone, knots: &[(f32, f32)]) -> Vec<f32> {
     curve[LUT] = 1.;
     curve
 }
-fn interpolate(knots: &[(f32, f32)], x: f32) -> f32 {
+pub(super) fn interpolate(knots: &[(f32, f32)], x: f32) -> f32 {
     let i = knots
         .partition_point(|k| k.0 <= x)
         .clamp(1, knots.len() - 1);
@@ -55,7 +55,7 @@ fn interpolate(knots: &[(f32, f32)], x: f32) -> f32 {
 }
 /// Knots from (0, 0) to (1, 1) through `points` (sorted by x), each y at least
 /// the one before: monotone, the curve's ends fixed.
-fn monotone_knots(points: impl IntoIterator<Item = (f32, f32)>) -> Vec<(f32, f32)> {
+pub(super) fn monotone_knots(points: impl IntoIterator<Item = (f32, f32)>) -> Vec<(f32, f32)> {
     let mut knots = vec![(0f32, 0f32)];
     for (x, y) in points {
         let last = *knots.last().expect("starts at 0");
@@ -67,7 +67,7 @@ fn monotone_knots(points: impl IntoIterator<Item = (f32, f32)>) -> Vec<(f32, f32
     knots
 }
 /// The `q` quantile of sorted `v`.
-fn quantile(v: &[f32], q: f32) -> f32 {
+pub(super) fn quantile(v: &[f32], q: f32) -> f32 {
     let i = (q * (v.len() - 1) as f32).round() as usize;
     v[i.min(v.len() - 1)]
 }

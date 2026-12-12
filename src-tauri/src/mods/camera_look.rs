@@ -531,7 +531,7 @@ pub fn stage_for(decoded: &DynamicImage, path: &str, edit: &serde_json::Value) -
 /// too small, or in a colour space the file names that is neither sRGB nor
 /// "uncalibrated", which a camera set to Adobe RGB writes (the DCF rule
 /// RAWmakase's `stated_space` follows). A file that names none is sRGB.
-fn preview(bytes: &[u8], path: &str) -> Result<Preview, String> {
+pub(crate) fn preview(bytes: &[u8], path: &str) -> Result<Preview, String> {
     let exif = crate::exif_processing::read_exif_data_from_bytes(path, bytes);
     let space = match exif
         .get("ColorSpace")

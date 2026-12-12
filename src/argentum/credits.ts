@@ -153,7 +153,8 @@ export const CREDITS: CreditGroup[] = [
           'colour, measured on a colour chart; and Color Grading for new edits and Looks is ' +
           'RAWmakase’s measured copy of Lightroom’s. Camera Look is RAWmakase’s Camera Look: a ' +
           'colour look fitted to the JPEG the camera embedded in each RAW, kept only when it beats ' +
-          'DNG Standard on the part of the photo it did not learn from. The Fuji-ish film looks ' +
+          'DNG Standard on the part of the photo it did not learn from. Auto-Matched lines the ' +
+          'photo up with that JPEG the same way. The Fuji-ish film looks ' +
           '(Provia-ish, Classic Chrome-ish, Eterna-ish and the rest) are RAWmakase’s: twenty looks its ' +
           'contributors measured from a Fujifilm X100F’s and X100VI’s own RAW conversion, with the Fuji-ish Grain ' +
           'presets; they are not made, affiliated with or endorsed by Fujifilm, whose trademarks the ' +

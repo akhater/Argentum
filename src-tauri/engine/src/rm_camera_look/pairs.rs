@@ -495,9 +495,13 @@ pub(super) fn luminance(p: Rgb) -> f32 {
 /// would refuse the shadows' small steps, and with them the curve's blacks.
 const EDGE_STEP: f32 = 0.3;
 
+/// How far from the centre a fit learns, over the half-diagonal: the corners
+/// beyond are the ones vignetting darkens most.
+pub(super) const REACH: f32 = 0.85;
+
 /// Which pixels a fit may learn from: inside the photo, unclipped by the
 /// sensor and in the JPEG, not on a strong edge ([`EDGE_STEP`]), not in the
-/// corners vignetting darkens (beyond 0.85 of the half-diagonal).
+/// corners vignetting darkens (beyond [`REACH`] of the half-diagonal).
 pub(super) fn usable(proxy: &Proxy, sampled: &Sampled) -> Vec<bool> {
     let (w, h) = (proxy.width as i32, proxy.height as i32);
     let lum: Vec<f32> = sampled.pro.iter().map(|p| luminance(*p)).collect();
@@ -517,7 +521,7 @@ pub(super) fn usable(proxy: &Proxy, sampled: &Sampled) -> Vec<bool> {
                 x as f32 + 0.5 - w as f32 / 2.,
                 y as f32 + 0.5 - h as f32 / 2.,
             );
-            if (dx * dx + dy * dy).sqrt() > 0.85 * half_diagonal {
+            if (dx * dx + dy * dy).sqrt() > REACH * half_diagonal {
                 return false;
             }
             let (mut lo, mut hi) = (f32::INFINITY, 0f32);
