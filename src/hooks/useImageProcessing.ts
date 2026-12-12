@@ -358,7 +358,8 @@ export function useImageProcessing(
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     const sharpnessFactor = 1.25;
     const zoomMultiplier = appSettings?.highResZoomMultiplier || 1.0;
-    const effectiveDpr = appSettings?.useFullDpiRendering ? dpr : 1;
+    // Fit at the screen's own pixels unless High-DPI Rendering is turned off.
+    const effectiveDpr = (appSettings?.useFullDpiRendering ?? true) ? dpr : 1;
 
     let targetRes = Math.max(displaySize.width, displaySize.height) * effectiveDpr * sharpnessFactor * zoomMultiplier;
     targetRes = Math.max(targetRes, 512);
