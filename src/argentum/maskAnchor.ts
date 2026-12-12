@@ -6,13 +6,14 @@
  *
  * The Rust side moves a mask whose anchor is not the edit's geometry
  * (`mods/mask_anchor.rs`); this side stamps the anchor when a sub-mask is
- * drawn or changed, and asks for the shown ones to be moved
+ * drawn or changed (a mask's, or a Clone, Heal, Liquify, Retouch or Remove
+ * spot's), and asks for the shown ones to be moved
  * (`useMaskAnchoring.ts`). A sub-mask never drawn or changed since this
  * existed has no anchor and is never moved: old edits render as before.
  */
 
 import type { SubMask } from '../components/panel/right/Masks';
-import type { Adjustments, MaskContainer } from '../utils/adjustments';
+import type { Adjustments } from '../utils/adjustments';
 import { MASK_ANCHOR_KEYS, MASK_ANCHOR_KINDS, MASK_ANCHOR_PHOTO_KEYS } from './ag.generated';
 
 /** The photo's size (before its turns) and the edit's geometry, by path. */
@@ -57,11 +58,16 @@ export function isStale(subMask: { type: string; parameters?: SubMask['parameter
   return Object.entries(anchor.edit).some(([key, kept]) => !sameValue(kept, pick(edit, key)));
 }
 
-function stampContainers(
-  containers: Array<MaskContainer> | undefined,
-  before: Array<MaskContainer> | undefined,
+/** The lists of an edit whose items hold sub-masks: masks, and the spots' patches. */
+export const CONTAINERS = ['masks', 'aiPatches'] as const;
+
+type Container = { subMasks: Array<SubMask> };
+
+function stampContainers<C extends Container>(
+  containers: Array<C> | undefined,
+  before: Array<C> | undefined,
   anchor: () => Anchor,
-): Array<MaskContainer> | undefined {
+): Array<C> | undefined {
   const previous = new Map(
     (before ?? []).flatMap((container) => container.subMasks.map((subMask) => [subMask.id, subMask.parameters])),
   );
@@ -81,14 +87,20 @@ function stampContainers(
 }
 
 /**
- * `next` with an anchor on every mask drawn or changed since `prev` that has
+ * `next` with an anchor on every sub-mask (of a mask or a spot) drawn or
+ * changed since `prev` that has
  * none, on a photo of `size` pixels. Masks left as they were keep no anchor,
  * so an edit saved before anchors renders as it did.
  */
 export function withAnchors(prev: Adjustments, next: Adjustments, size: [number, number] | null): Adjustments {
-  if (!size || !size[0] || !size[1] || next.masks === prev.masks) return next;
+  if (!size || !size[0] || !size[1]) return next;
   let stamped: Anchor | undefined;
   const anchor = () => (stamped ??= anchorOf(next, size));
-  const masks = stampContainers(next.masks, prev.masks, anchor);
-  return masks === next.masks ? next : { ...next, masks: masks ?? [] };
+  let result = next;
+  for (const list of CONTAINERS) {
+    if (next[list] === prev[list]) continue;
+    const containers = stampContainers<Container>(next[list], prev[list], anchor);
+    if (containers !== next[list]) result = { ...result, [list]: containers ?? [] };
+  }
+  return result;
 }

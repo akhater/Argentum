@@ -1160,7 +1160,7 @@ export const MASK_ANCHOR_KEYS = ['rotation', 'flipHorizontal', 'flipVertical', '
 /** What the geometry also reads of the photo itself, sent with it (`mods/mask_anchor.rs`). */
 export const MASK_ANCHOR_PHOTO_KEYS = ['lensBuiltinParams'] as const;
 /** The sub-mask kinds an anchor moves (`mods/mask_anchor.rs`). */
-export const MASK_ANCHOR_KINDS = ['radial', 'linear', 'brush', 'flow', 'color', 'luminance'] as const;
+export const MASK_ANCHOR_KINDS = ['radial', 'linear', 'brush', 'flow', 'color', 'luminance', 'retouch', 'clone', 'heal', 'liquify'] as const;
 
 /** The payload of the events that have a type of ours, by event name. */
 export interface AgEventPayloads {

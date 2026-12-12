@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SubMask } from '../components/panel/right/Masks';
 import type { Adjustments, MaskContainer } from '../utils/adjustments';
 import { MASK_ANCHOR_KEYS } from './ag.generated';
 import { anchorOf, geometryOf, isStale, sentGeometry, withAnchors } from './maskAnchor';
@@ -69,5 +70,29 @@ describe('mask anchors', () => {
     expect(isStale(anchored, { rotation: 2.5 })).toBe(true);
     expect(isStale(radial('no anchor'), { rotation: 9 })).toBe(false);
     expect(isStale({ ...anchored, type: 'ai-subject' } as never, { rotation: 9 })).toBe(false);
+  });
+
+  it('are stamped on a spot drawn in a patch, and not on an old spot whose patch only got its pixels', () => {
+    const spot = (id: string) => ({ ...radial(id), type: 'clone', parameters: { lines: [], sourceX: 1, sourceY: 2 } });
+    const patch = (subMasks: object[], patchData: object | null = null) => ({
+      id: 'p',
+      name: 'p',
+      visible: true,
+      invert: false,
+      prompt: '',
+      patchData,
+      subMasks,
+    });
+    const old = spot('old');
+    const prev = { masks: [], aiPatches: [patch([old])] } as unknown as Adjustments;
+    const generated = { ...prev, aiPatches: [patch([old], { color: 'c', mask: 'm' })] } as unknown as Adjustments;
+    expect(withAnchors(prev, generated, SIZE)).toBe(generated);
+
+    const drawn = { ...prev, aiPatches: [patch([old, spot('new')])] } as unknown as Adjustments;
+    (drawn.aiPatches as Array<{ subMasks: Array<{ parameters: object }> }>)[0].subMasks[0] = old;
+    const [kept, made] = (withAnchors(prev, drawn, SIZE).aiPatches as Array<{ subMasks: Array<SubMask> }>)[0].subMasks;
+    expect(kept.parameters.anchor).toBeUndefined();
+    expect(made.parameters.anchor).toEqual(anchorOf(drawn, SIZE));
+    expect(isStale(made, { orientationSteps: 1 })).toBe(true);
   });
 });

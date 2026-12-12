@@ -21,6 +21,12 @@
 //! moves the ones it shows (`reanchor_sub_masks` in `mods/dispatch.rs`).
 //! A crop moves nothing: masks are drawn on the photo before its crop.
 //!
+//! The strokes of Clone, Heal, Liquify, Retouch and Remove spots are kept the
+//! same way. A spot's finished pixels are already in the photo's own pixels and
+//! never moved; its strokes and source point are, so its handles stay on it and
+//! a spot made again lands where it was ([`anchored_patch`] in the patch
+//! commands, [`anchored_container`] where a patch's mask is drawn again).
+//!
 //! Copied from RapidRAW 067526501 ("rebuild retouch tools ... anchored to
 //! image content"): `src-tauri/src/masks/anchor.rs` (`snapshot`, `Reanchor`,
 //! `move_lines`, `move_shape`, `move_linear`, the colour target moved by the
@@ -36,7 +42,7 @@ use std::borrow::Cow;
 use serde_json::{Map, Value, json};
 
 use crate::cache_utils::GEOMETRY_KEYS;
-use crate::mask_generation::MaskDefinition;
+use crate::mask_generation::{AiPatchDefinition, MaskDefinition};
 use crate::mods::geometry_point::{Frame, Point, ToRaw};
 use crate::mods::highlight_rule::Rule;
 
@@ -158,9 +164,27 @@ impl<'a> Anchor<'a> {
     }
 }
 
-/// The sub-mask kinds whose numbers follow the photo here. AI masks, spots
-/// and strokes of a patch keep theirs until they are taught to.
-pub const KINDS: [&str; 6] = ["radial", "linear", "brush", "flow", "color", "luminance"];
+/// The sub-mask kinds whose numbers follow the photo here: masks, and the
+/// strokes of Clone, Heal, Liquify and Retouch spots. AI masks keep theirs
+/// until they are taught to.
+pub const KINDS: [&str; 10] = [
+    "radial",
+    "linear",
+    "brush",
+    "flow",
+    "color",
+    "luminance",
+    "retouch",
+    "clone",
+    "heal",
+    "liquify",
+];
+
+/// A Liquify stroke drawn on the photo the other way round from how it shows
+/// now: its twirl turns the other way on screen to turn the same way on the
+/// photo (`mods/touch_up.rs` `liquify_strokes`).
+// RapidRAW 067526501: src-tauri/src/masks/anchor.rs `MIRRORED`
+pub const MIRRORED: &str = "mirrored";
 
 /// One geometry, read once for every point that goes through it.
 struct Geometry {
@@ -316,6 +340,12 @@ fn move_lines(params: &mut Map<String, Value>, map: &Reanchor) {
     }
 }
 
+/// Where a stroke starts: where a mirror is judged (the flips turn the whole photo over).
+fn first_point(params: &Map<String, Value>) -> Option<Point> {
+    let point = params.get("lines")?.get(0)?.get("points")?.get(0)?;
+    Some((point.get("x")?.as_f64()?, point.get("y")?.as_f64()?))
+}
+
 // RapidRAW 067526501: src-tauri/src/masks/anchor.rs `move_shape` (their plane aside)
 fn move_radial(params: &mut Map<String, Value>, map: &Reanchor) {
     let (Some(cx), Some(cy)) = (number(params, "centerX"), number(params, "centerY")) else {
@@ -455,7 +485,22 @@ impl<'a> Resolver<'a> {
         match kind.as_str() {
             "radial" => move_radial(params, &map),
             "linear" => move_linear(params, &map),
-            "brush" | "flow" => move_lines(params, &map),
+            "brush" | "flow" | "retouch" => move_lines(params, &map),
+            // RapidRAW 067526501: src-tauri/src/masks/anchor.rs `move_parameters`
+            "clone" | "heal" => {
+                move_lines(params, &map);
+                if let (Some(x), Some(y)) = (number(params, "sourceX"), number(params, "sourceY")) {
+                    set_point(params, ("sourceX", "sourceY"), map.point((x, y)));
+                }
+            }
+            "liquify" => {
+                let at = first_point(params);
+                move_lines(params, &map);
+                if at.is_some_and(|p| map.mirrors(p)) {
+                    let mirrored = params.get(MIRRORED).and_then(Value::as_bool) == Some(true);
+                    params.insert(MIRRORED.into(), json!(!mirrored));
+                }
+            }
             "color" | "luminance" => move_sampled(params, &map, &self.now),
             _ => {}
         }
@@ -508,16 +553,35 @@ pub fn mask_definitions(adjustments: &Value, rule: Rule) -> Vec<MaskDefinition> 
         .unwrap_or_default()
 }
 
-/// One mask container (a mask's own overlay) on the geometry of `adjustments`.
-pub fn anchored_container(container: &mut Value, adjustments: &Value, rule: Rule) {
+/// One mask container (a mask's own overlay, a patch) on the geometry of
+/// `adjustments`; whether any of its sub-masks moved.
+pub fn anchored_container(container: &mut Value, adjustments: &Value, rule: Rule) -> bool {
     let mut resolver = Resolver::new(adjustments, rule);
-    for sub_mask in container
+    container
         .get_mut("subMasks")
         .and_then(Value::as_array_mut)
         .into_iter()
         .flatten()
-    {
-        resolver.resolve(sub_mask);
+        .fold(false, |moved, sub_mask| resolver.resolve(sub_mask) | moved)
+}
+
+/// A Clone, Heal, Liquify, Retouch or Remove patch the editor sent, on the
+/// geometry of `adjustments`, and whether it moved.
+// RapidRAW 067526501: src-tauri/src/retouch/inpainting.rs `anchored_definition`
+pub fn anchored_patch(
+    patch: AiPatchDefinition,
+    adjustments: &Value,
+    rule: Rule,
+) -> (AiPatchDefinition, bool) {
+    let Ok(mut value) = serde_json::to_value(&patch) else {
+        return (patch, false);
+    };
+    if !anchored_container(&mut value, adjustments, rule) {
+        return (patch, false);
+    }
+    match serde_json::from_value(value) {
+        Ok(moved) => (moved, true),
+        Err(_) => (patch, false),
     }
 }
 
@@ -837,6 +901,126 @@ mod tests {
         assert_eq!(
             moved.unwrap()[0]["parameters"][ANCHOR]["edit"]["orientationSteps"],
             json!(2)
+        );
+    }
+
+    /// A spot's strokes in their sub-mask, as the editor sends a patch.
+    fn spot(kind: &str, drawn_on: &Value, extra: Value) -> Value {
+        let mut parameters = json!({ "lines": [{ "tool": "brush", "brushSize": 30.0, "feather": 0.5,
+            "points": [{ "x": 700.0, "y": 300.0 }, { "x": 740.0, "y": 320.0 }] }] });
+        for (key, value) in extra.as_object().unwrap() {
+            parameters[key] = value.clone();
+        }
+        parameters[ANCHOR] = anchor_of(drawn_on, RAW);
+        json!({ "id": "p", "name": "p", "visible": true, "invert": false, "prompt": "",
+                "subMasks": [{ "id": "s", "type": kind, "visible": true, "mode": "additive",
+                               "invert": false, "opacity": 100.0, "parameters": parameters }] })
+    }
+
+    #[test]
+    fn a_clone_spot_and_its_source_stay_on_their_subject() {
+        let source = json!({ "sourceX": 560.0, "sourceY": 420.0 });
+        let parameters = spot("clone", &json!({}), source)["subMasks"][0]["parameters"].clone();
+        assert_follows("clone", parameters.clone(), &changes());
+        let drawn = edit(json!({}));
+        let scale = PREVIEW as f64;
+        for change in changes() {
+            let now = edit(change.clone());
+            let patch: AiPatchDefinition = serde_json::from_value(spot(
+                "clone",
+                &drawn,
+                json!({ "sourceX": 560.0, "sourceY": 420.0 }),
+            ))
+            .unwrap();
+            let (patch, moved) = anchored_patch(patch, &now, RULE);
+            let source = crate::mods::clone_source::source_point(&patch.sub_masks).unwrap();
+            let got = (source.0 * scale, source.1 * scale);
+            let want = followed(&drawn, &now, (560.0 * scale, 420.0 * scale), scale);
+            let miss = (got.0 - want.0).hypot(got.1 - want.1);
+            assert!(
+                moved || change.get("crop").is_some(),
+                "clone after {change} did not move"
+            );
+            assert!(
+                miss < 0.1,
+                "clone source after {change}: at {got:?}, content at {want:?} ({miss:.2} px)"
+            );
+        }
+    }
+
+    #[test]
+    fn a_heal_spot_and_retouch_strokes_follow_too() {
+        let heal = spot(
+            "heal",
+            &json!({}),
+            json!({ "sourceX": 560.0, "sourceY": 420.0 }),
+        );
+        assert_follows(
+            "heal",
+            heal["subMasks"][0]["parameters"].clone(),
+            &changes(),
+        );
+        let retouch = spot("retouch", &json!({}), json!({ "intensity": 50.0 }));
+        assert_follows(
+            "retouch",
+            retouch["subMasks"][0]["parameters"].clone(),
+            &changes(),
+        );
+    }
+
+    #[test]
+    fn a_liquify_twirl_keeps_its_turn_on_the_photo_after_a_flip() {
+        let drawn = edit(json!({}));
+        let raw = (RAW.0 as f64, RAW.1 as f64);
+        let strokes = |patch: &AiPatchDefinition, now: &Value| {
+            let (w, h) = Frame::displayed_size(now, raw);
+            let strokes = crate::mods::touch_up::liquify_strokes(&patch.sub_masks, |x, y| {
+                crate::image_processing::inverse_transform_point(x, y, w, h, now, RULE)
+            });
+            let p = &strokes[0].points[0];
+            (p.x, p.y, p.radius, p.handedness)
+        };
+        let patch: AiPatchDefinition =
+            serde_json::from_value(spot("liquify", &drawn, json!({ "liquifyMode": "twirl" })))
+                .unwrap();
+        let before = strokes(&patch, &drawn);
+        for change in [
+            json!({ "flipHorizontal": true }),
+            json!({ "flipVertical": true, "orientationSteps": 1 }),
+            json!({ "orientationSteps": 2 }),
+        ] {
+            let now = edit(change.clone());
+            let (moved, _) = anchored_patch(patch.clone(), &now, RULE);
+            let after = strokes(&moved, &now);
+            assert_eq!(after.3, before.3, "twirl after {change}");
+            // `inverse_transform_point` keeps 1.6.6's pixel edges (W - x); the
+            // render's are pixel indices (W - 1 - x): a flip is one pixel apart.
+            let miss = ((after.0 - before.0) as f64).hypot((after.1 - before.1) as f64);
+            assert!(
+                miss <= 1.5,
+                "liquify after {change}: {miss:.2} px from where it was drawn"
+            );
+            assert!((after.2 - before.2).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn a_patch_with_no_anchor_is_left_as_it_was_sent() {
+        let mut sent = spot(
+            "clone",
+            &json!({}),
+            json!({ "sourceX": 560.0, "sourceY": 420.0 }),
+        );
+        sent["subMasks"][0]["parameters"]
+            .as_object_mut()
+            .unwrap()
+            .remove(ANCHOR);
+        let patch: AiPatchDefinition = serde_json::from_value(sent.clone()).unwrap();
+        let (patch, moved) = anchored_patch(patch, &edit(json!({ "orientationSteps": 1 })), RULE);
+        assert!(!moved);
+        assert_eq!(
+            serde_json::to_value(&patch.sub_masks).unwrap(),
+            sent["subMasks"]
         );
     }
 }
