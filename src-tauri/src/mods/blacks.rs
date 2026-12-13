@@ -94,6 +94,16 @@ pub fn prepare(
     picture: Option<u64>,
     adjustments: &AllAdjustments,
 ) -> Option<Arc<Prepared>> {
+    // Under the GPU turn, the processor and its image cache: all of it, the copy and the
+    // measures too, off rayon's global pool (mods/gpu_side_pool.rs).
+    super::whites::on_side_pool(|| made(image, picture, adjustments))
+}
+
+fn made(
+    image: &DynamicImage,
+    picture: Option<u64>,
+    adjustments: &AllAdjustments,
+) -> Option<Arc<Prepared>> {
     if adjustments.global.ag_local_tone.blacks == 0 {
         return None;
     }
@@ -176,6 +186,21 @@ mod tests {
 
     /// The kept gains are shared by these tests: one at a time.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    /// Preparing negative Blacks goes on while every worker of rayon's global pool waits on a
+    /// lock, as batch thumbnails do on the GPU turn: the caller holds the turn, the
+    /// processor and its image cache (mods/gpu_side_pool.rs).
+    #[test]
+    fn prepares_while_the_global_pool_waits() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let image = picture(1);
+        let all = adjustments(serde_json::json!({ "blacks": -60 }));
+        assert!(
+            crate::mods::gpu_side_pool::tests::finishes_while_the_global_pool_waits(move || {
+                assert!(prepare(&image, None, &all).is_some());
+            })
+        );
+    }
 
     #[test]
     fn the_params_take_negative_blacks_only_for_the_rule() {

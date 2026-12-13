@@ -41,6 +41,16 @@ pub fn prepare(
     picture: Option<u64>,
     adjustments: &AllAdjustments,
 ) -> Option<Arc<Prepared>> {
+    // Under the GPU turn, the processor and its image cache: all of it, the copy and the
+    // measures too, off rayon's global pool (mods/gpu_side_pool.rs).
+    super::gpu_side_pool::install(|| made(image, picture, adjustments))
+}
+
+fn made(
+    image: &DynamicImage,
+    picture: Option<u64>,
+    adjustments: &AllAdjustments,
+) -> Option<Arc<Prepared>> {
     let global = &adjustments.global;
     if global.ag_local_tone.dehaze == 0 {
         return None;
@@ -132,6 +142,20 @@ mod tests {
         let mut mask = crate::image_processing::MaskAdjustments::default();
         mask.dehaze = -0.1;
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[mask]).dehaze, 1);
+    }
+
+    /// Preparing Dehaze goes on while every worker of rayon's global pool waits on a
+    /// lock, as batch thumbnails do on the GPU turn: the caller holds the turn, the
+    /// processor and its image cache (mods/gpu_side_pool.rs).
+    #[test]
+    fn prepares_while_the_global_pool_waits() {
+        let image = hazy();
+        let all = adjustments(serde_json::json!({ "dehaze": 50 }));
+        assert!(
+            crate::mods::gpu_side_pool::tests::finishes_while_the_global_pool_waits(move || {
+                assert!(prepare(&image, None, &all).is_some());
+            })
+        );
     }
 
     /// The haze is measured once per picture and profile: Exposure and Dehaze ticks
