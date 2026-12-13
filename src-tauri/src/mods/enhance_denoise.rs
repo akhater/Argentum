@@ -12,6 +12,7 @@
 //! develops the RAW, so it replaces the decode (`Recipe::raw9_decode` in
 //! `super_resolution.rs`) and everything else runs on its result.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use argentum_engine::colour::{srgb_decode, srgb_encode};
@@ -95,11 +96,7 @@ pub fn denoise(
         let _ = app_handle.emit(crate::mods::events::SUPER_RESOLUTION_PROGRESS, message);
     };
     progress("Denoising…".to_string());
-    let input = if raw {
-        mapped(framed, srgb_decode)
-    } else {
-        framed.clone()
-    };
+    let input = denoiser_input(framed, raw);
     let output = match (step.method, model) {
         (DenoiseMethod::Ai, Some(model)) => {
             crate::ai_processing::run_ai_denoise(&input, step.intensity, model, &|done| {
@@ -123,6 +120,17 @@ pub fn denoise(
     })
 }
 
+/// What the denoiser reads: a RAW decoded to linear light, anything else as it
+/// is. Borrowed for a non-RAW: a copy would hold 12 bytes per pixel for the
+/// whole denoise.
+fn denoiser_input(framed: &Rgb32FImage, raw: bool) -> Cow<'_, Rgb32FImage> {
+    if raw {
+        Cow::Owned(mapped(framed, srgb_decode))
+    } else {
+        Cow::Borrowed(framed)
+    }
+}
+
 /// Every channel of every pixel through `curve`.
 fn mapped(image: &Rgb32FImage, curve: fn(f32) -> f32) -> Rgb32FImage {
     let mut out = image.clone();
@@ -134,6 +142,15 @@ fn mapped(image: &Rgb32FImage, curve: fn(f32) -> f32) -> Rgb32FImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_non_raw_is_denoised_without_copying_the_frame() {
+        let image = Rgb32FImage::new(2, 1);
+        assert!(
+            matches!(denoiser_input(&image, false), Cow::Borrowed(b) if std::ptr::eq(b, &image))
+        );
+        assert!(matches!(denoiser_input(&image, true), Cow::Owned(_)));
+    }
 
     #[test]
     fn the_slider_stays_between_0_and_1() {
