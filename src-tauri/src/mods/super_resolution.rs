@@ -830,10 +830,7 @@ fn develop(
         _ => None,
     };
     let Some(model) = &models.enlarge else {
-        return restored
-            .or(steadied)
-            .or(denoised)
-            .context("Nothing to do: choose Denoise, Reduce shake, Restore or an enlargement");
+        return result_without_enlargement(restored, steadied, denoised, framed.source.as_ref(), recipe.raw9_decode().is_some());
     };
     let native = restored.as_ref().unwrap_or(source);
     let captured = capture_before_enlarging(&framed.path, native, recipe.shake, app_handle);
@@ -843,6 +840,24 @@ fn develop(
         app_handle,
         recipe.scale,
     )
+}
+
+/// What Enhance saves when no enlargement runs: the last step that ran, in the
+/// order restored, steadied, denoised. Apple RAW 9 denoises while the RAW is
+/// decoded, so on its own no step runs after the decode and the framed photo
+/// is the result.
+fn result_without_enlargement(
+    restored: Option<Rgb32FImage>,
+    steadied: Option<Rgb32FImage>,
+    denoised: Option<Rgb32FImage>,
+    framed: &Rgb32FImage,
+    decoded_with_raw9: bool,
+) -> Result<Rgb32FImage> {
+    let _ = (framed, decoded_with_raw9); // TEST-FIRST STUB: old behaviour
+    restored
+        .or(steadied)
+        .or(denoised)
+        .context("Nothing to do: choose Denoise, Reduce shake, Restore or an enlargement")
 }
 
 /// A RAW's capture sharpening, as its sidecar asks, applied before it is
@@ -1748,6 +1763,51 @@ pub async fn batch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_an_enlargement_the_last_step_that_ran_is_the_result() {
+        let photo = |value: f32| Rgb32FImage::from_pixel(1, 1, image::Rgb([value; 3]));
+        let framed = photo(0.0);
+        let first = |result: Result<Rgb32FImage>| result.unwrap().get_pixel(0, 0)[0];
+        // Any step wins, in the order restored, steadied, denoised.
+        assert_eq!(
+            first(result_without_enlargement(
+                Some(photo(1.0)),
+                Some(photo(2.0)),
+                Some(photo(3.0)),
+                &framed,
+                true
+            )),
+            1.0
+        );
+        assert_eq!(
+            first(result_without_enlargement(
+                None,
+                Some(photo(2.0)),
+                Some(photo(3.0)),
+                &framed,
+                false
+            )),
+            2.0
+        );
+        assert_eq!(
+            first(result_without_enlargement(
+                None,
+                None,
+                Some(photo(3.0)),
+                &framed,
+                false
+            )),
+            3.0
+        );
+        // Apple RAW 9 alone: the decode did the work, the framed photo is it.
+        assert_eq!(
+            first(result_without_enlargement(None, None, None, &framed, true)),
+            0.0
+        );
+        // Nothing chosen: still an error.
+        assert!(result_without_enlargement(None, None, None, &framed, false).is_err());
+    }
 
     #[test]
     fn the_file_is_named_for_what_was_done() {
