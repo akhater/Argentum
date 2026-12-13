@@ -25,9 +25,11 @@
 //! up and added to the full-size photo, so the photo's own fine detail and
 //! grain stay. Clipped highlights, which the model cannot read, keep the source.
 
-use argentum_engine::colour::{LUMA, srgb_decode, srgb_encode};
+use argentum_engine::colour::LUMA;
 use image::Rgb32FImage;
 use rayon::prelude::*;
+
+use super::super_resolution::{decode_srgb_in_place, encode_srgb_in_place};
 
 use crate::ai_processing::box_mean;
 use crate::mods::denoise_grid::restore_low_frequencies;
@@ -62,15 +64,10 @@ pub fn steady(
     source: &Rgb32FImage,
     model: impl FnOnce(&Rgb32FImage) -> anyhow::Result<Rgb32FImage>,
 ) -> anyhow::Result<Rgb32FImage> {
-    let (w, h) = source.dimensions();
-    let linear: Vec<f32> = source
-        .as_raw()
-        .par_iter()
-        .map(|&v| srgb_decode(v))
-        .collect();
-    let linear = Rgb32FImage::from_raw(w, h, linear).expect("same shape as the source");
+    let mut linear = source.clone();
+    decode_srgb_in_place(&mut linear);
     let mut steadied = run(linear, model)?;
-    steadied.par_iter_mut().for_each(|v| *v = srgb_encode(*v));
+    encode_srgb_in_place(&mut steadied);
     Ok(steadied)
 }
 
@@ -289,6 +286,7 @@ fn keep_contrast(source: &[f32], steadied: &mut [f32], w: usize, h: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use argentum_engine::colour::srgb_encode;
 
     /// A photo with texture, gradients and a clipped patch, sRGB-encoded.
     fn photo(w: u32, h: u32) -> Rgb32FImage {
