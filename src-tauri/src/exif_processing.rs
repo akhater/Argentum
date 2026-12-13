@@ -1259,6 +1259,17 @@ fn encode_user_comment(comment: &str) -> Vec<u8> {
     }
 }
 
+/// The UserComment tag for a stored value, or none when the value is no
+/// comment: empty, the "..." placeholder, or the `0x...` hex text a reader
+/// makes of an UNDEFINED field (a camera's block of zero bytes or spaces).
+fn user_comment_tag(value: &str) -> Option<ExifTag> {
+    let value = value.replace('"', "").trim().to_string();
+    if value.is_empty() || value == "..." || value.starts_with("0x") {
+        return None;
+    }
+    Some(ExifTag::UserComment(encode_user_comment(&value)))
+}
+
 fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, String>) {
     let clean_s = |s: &String| s.replace('"', "").trim().to_string();
     let is_user_edit = |s: &str| !s.is_empty() && s != "...";
@@ -1293,10 +1304,10 @@ fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, 
             metadata.remove_tag(ExifTag::ImageDescription(String::new()));
         }
     }
-    match map.get("UserComment").map(clean_s) {
+    match map.get("UserComment") {
         Some(val) => {
-            if is_user_edit(&val) && !val.starts_with("0x") {
-                metadata.set_tag(ExifTag::UserComment(encode_user_comment(&val)));
+            if let Some(tag) = user_comment_tag(val) {
+                metadata.set_tag(tag);
             }
         }
         None => {
@@ -1596,8 +1607,8 @@ fn write_exif_metadata(
         if let Some(val) = map.get("Copyright") {
             metadata.set_tag(ExifTag::Copyright(clean_s(val)));
         }
-        if let Some(val) = map.get("UserComment") {
-            metadata.set_tag(ExifTag::UserComment(encode_user_comment(&clean_s(val))));
+        if let Some(tag) = map.get("UserComment").and_then(|val| user_comment_tag(val)) {
+            metadata.set_tag(tag);
         }
         if let Some(val) = map.get("ImageDescription") {
             metadata.set_tag(ExifTag::ImageDescription(clean_s(val)));
@@ -2390,5 +2401,74 @@ mod user_comment_tests {
             .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         assert_eq!(String::from_utf16(&units).unwrap(), "Café à l'aube");
+    }
+}
+
+#[cfg(test)]
+mod raw_export_user_comment_tests {
+    use super::*;
+
+    /// Exports a tiny JPEG for a RAW whose sidecar holds `comment` under
+    /// `UserComment` (as `extract_metadata` fills it) and returns the
+    /// UserComment bytes in the exported file, if any.
+    fn exported_comment(name: &str, comment: &str) -> Option<Vec<u8>> {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join(name);
+        std::fs::write(&raw, b"not a real raw").unwrap();
+        let meta = ImageMetadata {
+            exif: Some(HashMap::from([(
+                "UserComment".to_string(),
+                comment.to_string(),
+            )])),
+            ..ImageMetadata::default()
+        };
+        save_primary_metadata(&raw, &meta).unwrap();
+
+        let mut jpeg = Vec::new();
+        image::DynamicImage::new_rgb8(2, 2)
+            .write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        write_exif_metadata(
+            &mut jpeg,
+            raw.to_str().unwrap(),
+            FileExtension::JPEG,
+            true,
+            None,
+        )
+        .unwrap();
+
+        let exif = exif::Reader::new()
+            .read_from_container(&mut Cursor::new(&jpeg))
+            .ok()?;
+        match &exif.get_field(exif::Tag::UserComment, exif::In::PRIMARY)?.value {
+            exif::Value::Undefined(bytes, _) => Some(bytes.clone()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_raw_whose_comment_was_read_as_hex_exports_no_comment() {
+        // Canon pads the field with zero bytes, Nikon with spaces; the stored
+        // map shows an UNDEFINED value as `0x` and hex.
+        for hex in ["0x0000000000000000", "0x2020202020202020", "0x"] {
+            assert_eq!(exported_comment("a.nef", hex), None, "{hex}");
+        }
+    }
+
+    #[test]
+    fn a_raw_with_an_empty_or_placeholder_comment_exports_no_comment() {
+        for value in ["", "...", "\"\"", "  "] {
+            assert_eq!(exported_comment("b.nef", value), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn a_raw_with_a_typed_comment_exports_it() {
+        assert_eq!(
+            exported_comment("c.nef", "Shot at dusk").as_deref(),
+            Some(&b"ASCII\0\0\0Shot at dusk"[..])
+        );
+        let bytes = exported_comment("d.nef", "Café à l'aube").expect("comment written");
+        assert_eq!(&bytes[..8], b"UNICODE\0");
     }
 }
