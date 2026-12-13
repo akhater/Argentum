@@ -1,0 +1,1 @@
+- Edits without masks render faster: the editor's main shader is also built without its mask code, in the background, and used for every render that has no masks. That saves about a tenth of a 24 MP render on DirectX 12 and Vulkan, with the same pixels (RAWmakase b7741a7d; `src-tauri/src/mods/gpu_pipelines.rs`).
