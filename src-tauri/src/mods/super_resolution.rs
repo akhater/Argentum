@@ -1752,37 +1752,98 @@ fn straightened_from_source(
     (dx * cos - dy * sin + w / 2.0, dx * sin + dy * cos + h / 2.0)
 }
 
+/// One photo of a batch: the path it was asked as, and the file written or why not.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BatchOutcome {
+    pub path: String,
+    pub saved: Option<String>,
+    pub error: Option<String>,
+}
+
+/// Each photo in turn, a failure kept as that photo's outcome so the others
+/// still run and the ones already saved are still told.
+fn each_photo(
+    paths: &[String],
+    mut one: impl FnMut(usize, &str) -> Result<String, String>,
+) -> Vec<BatchOutcome> {
+    paths
+        .iter()
+        .enumerate()
+        .map(|(index, path)| {
+            let (saved, error) = match one(index, path) {
+                Ok(saved) => (Some(saved), None),
+                Err(error) => (None, Some(error)),
+            };
+            BatchOutcome {
+                path: path.clone(),
+                saved,
+                error,
+            }
+        })
+        .collect()
+}
+
+/// Enhances every photo and saves each as a new file. What Restore kept is
+/// let go on every exit, a failure included.
 pub async fn batch(
     paths: Vec<String>,
     recipe: Recipe,
     app_handle: tauri::AppHandle,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<BatchOutcome>, String> {
+    let outcomes = batch_photos(paths, recipe, app_handle).await;
+    super::restore::forget();
+    outcomes
+}
+
+async fn batch_photos(
+    paths: Vec<String>,
+    recipe: Recipe,
+    app_handle: tauri::AppHandle,
+) -> Result<Vec<BatchOutcome>, String> {
     let models = models_for(&app_handle, recipe).await?;
     tokio::task::spawn_blocking(move || {
-        let mut saved = Vec::new();
-        for (index, path) in paths.iter().enumerate() {
+        let total = paths.len();
+        each_photo(&paths, |index, path| {
             let _ = app_handle.emit(
                 crate::mods::events::SUPER_RESOLUTION_PROGRESS,
                 ProgressPayload {
                     completed: index,
-                    total: paths.len(),
-                    message: format!("Processing photo {}/{}...", index + 1, paths.len()),
+                    total,
+                    message: format!("Processing photo {}/{}...", index + 1, total),
                 },
             );
             let (_, enlarged) = develop_path(path, recipe, &models, &app_handle)
-                .map_err(|error| format!("Cannot process '{}': {}", path, error))?;
-            saved.push(save_image(path, enlarged, &app_handle).map_err(|error| error.to_string())?);
-        }
-        super::restore::forget();
-        Ok(saved)
+                .map_err(|error| error.to_string())?;
+            save_image(path, enlarged, &app_handle).map_err(|error| error.to_string())
+        })
     })
     .await
-    .map_err(|error| format!("Super-resolution batch failed: {error}"))?
+    .map_err(|error| format!("Super-resolution batch failed: {error}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A photo that cannot be processed leaves the ones around it saved and told.
+    #[test]
+    fn a_failing_photo_does_not_hide_the_saved_ones() {
+        let paths: Vec<String> = ["a.raf", "b.raf", "c.raf"].map(String::from).to_vec();
+        let outcomes = each_photo(&paths, |_, path| {
+            if path == "b.raf" {
+                Err("unreadable".to_string())
+            } else {
+                Ok(format!("{path}_Enhanced.tif"))
+            }
+        });
+        assert_eq!(outcomes.len(), 3);
+        assert_eq!(outcomes[0].saved.as_deref(), Some("a.raf_Enhanced.tif"));
+        assert_eq!(outcomes[1].saved, None);
+        assert_eq!(outcomes[1].error.as_deref(), Some("unreadable"));
+        assert_eq!(outcomes[2].saved.as_deref(), Some("c.raf_Enhanced.tif"));
+        assert_eq!(outcomes[2].error, None);
+    }
 
     #[test]
     fn without_an_enlargement_the_last_step_that_ran_is_the_result() {

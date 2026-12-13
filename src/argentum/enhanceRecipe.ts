@@ -5,7 +5,7 @@
  * the RAW is decoded, so it too comes first.
  */
 
-import type { DenoiseMethod } from './ag.generated';
+import type { BatchOutcome, DenoiseMethod } from './ag.generated';
 import type { AgKey } from './locales';
 
 export interface EnhanceChoice {
@@ -87,6 +87,20 @@ export const restoreToggled = (scale: number, on: boolean, others: boolean, aiFr
  * needs a new Enhance.
  */
 export const maskNeedsNewEnhance = (scale: number, shake: boolean, denoise: boolean) => scale !== 1 || shake || denoise;
+
+/**
+ * What to tell after a batch when some photos failed: how many were saved and
+ * which were not, with why. Null when every photo was saved.
+ */
+export function batchProblem(outcomes: BatchOutcome[], say: (key: AgKey) => string) {
+  const failed = outcomes.filter((o) => o.error !== null);
+  if (failed.length === 0) return null;
+  const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
+  return say('superResolutionBatchPartial')
+    .replace('{saved}', String(outcomes.length - failed.length))
+    .replace('{total}', String(outcomes.length))
+    .replace('{failed}', failed.map((o) => `${name(o.path)} (${o.error})`).join('; '));
+}
 
 /**
  * Whether the result on screen was blended for the Mask on screen. Restore on

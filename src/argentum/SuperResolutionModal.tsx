@@ -17,6 +17,7 @@ import { fileNameOf } from './paths';
 import {
   DENOISE_START,
   type EnhanceChoice,
+  batchProblem,
   maskNeedsNewEnhance,
   previewMatchesMask,
   nothingChosen,
@@ -298,9 +299,17 @@ export default function SuperResolutionModal({
     setProgressPercent(null);
     try {
       await savesWritten();
-      await ag('batch_super_resolution', { paths, scale, restore: restoreArg, shake, denoise: denoiseArg });
+      const outcomes = await ag('batch_super_resolution', {
+        paths,
+        scale,
+        restore: restoreArg,
+        shake,
+        denoise: denoiseArg,
+      });
       await onLibraryRefresh();
-      close();
+      const problem = batchProblem(outcomes, agT);
+      if (problem) setError(problem);
+      else close();
     } catch (reason) {
       setError(String(reason));
     } finally {

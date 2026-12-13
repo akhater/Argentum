@@ -5,6 +5,7 @@ import en from './locales/en.json';
 import type { AgKey } from './locales';
 import {
   type EnhanceChoice,
+  batchProblem,
   maskNeedsNewEnhance,
   previewMatchesMask,
   nothingChosen,
@@ -100,6 +101,14 @@ describe('the window’s choice rules', () => {
       expect(choice.shake || choice.restore).toBe(false);
       expect(nothingChosen(choice)).toBe(!denoise);
     }
+  });
+
+  it('tells which photos of a batch were saved and which were not', () => {
+    const say = (key: AgKey) => en[key];
+    const saved = { path: 'C:\\p\\a.raf', saved: 'C:\\p\\a_Enhanced.tif', error: null };
+    const failed = { path: 'C:\\p\\b.raf', saved: null, error: 'unreadable' };
+    expect(batchProblem([saved, saved], say)).toBeNull();
+    expect(batchProblem([saved, failed], say)).toBe('Saved 1 of 2 photos. Not processed: b.raf (unreadable)');
   });
 
   it('keeps Save off while Restore alone has not re-blended for the Mask on screen', () => {
