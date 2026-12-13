@@ -64,3 +64,27 @@ export const recipeOf = (c: EnhanceChoice, say: (key: AgKey) => string) =>
 
 /** "Denoised, Restored, 2×": the result's label beside the original. */
 export const resultOf = (c: EnhanceChoice, say: (key: AgKey) => string) => steps(c, say, 'result').join(', ');
+
+/**
+ * The scale after a same-size step is ticked or unticked, `others` being
+ * whether another is still ticked. Ticked on its own it saves at the photo's
+ * size; with none left, enlarging is what the window did before, except in
+ * AI-Free mode, where Enlarge is not offered and the window stays at 1.
+ */
+export function sameSizeTicked(scale: number, on: boolean, others: boolean, aiFree: boolean) {
+  if (on && !others) return 1;
+  if (!on && !others && scale === 1 && !aiFree) return 2;
+  return scale;
+}
+
+/** The scale after Restore is ticked (its usual job is on its own, at the photo's size) or unticked. */
+export const restoreToggled = (scale: number, on: boolean, others: boolean, aiFree: boolean) =>
+  on ? 1 : sameSizeTicked(scale, false, others, aiFree);
+
+/**
+ * Restore on its own keeps its result and re-blends it for a new Mask; with
+ * Denoise or Reduce shake before it or an enlargement after it, a new Mask
+ * needs a new Enhance.
+ */
+export const maskNeedsNewEnhance = (scale: number, shake: boolean, denoise: boolean) =>
+  scale !== 1 || shake || denoise;

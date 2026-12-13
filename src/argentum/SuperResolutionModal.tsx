@@ -18,10 +18,13 @@ import { fileNameOf } from './paths';
 import {
   DENOISE_START,
   type EnhanceChoice,
+  maskNeedsNewEnhance,
   nothingChosen,
   recipeOf,
+  restoreToggled,
   resultOf,
   sameSizeChosen,
+  sameSizeTicked,
   startChoice,
 } from './enhanceRecipe';
 
@@ -327,19 +330,12 @@ export default function SuperResolutionModal({
     changed();
   };
 
-  // A same-size step ticked on its own saves at the photo's size; with none
-  // left, enlarging is what the window did before.
-  const sameSizeTicked = (on: boolean, others: boolean) => {
-    if (on && !others) setScale(1);
-    if (!on && !others && scale === 1) setScale(2);
-  };
+  const sameSizeChanged = (on: boolean, others: boolean) => setScale(sameSizeTicked(scale, on, others, aiFree));
 
-  // Restore on its own keeps its result and re-blends it (the effect above);
-  // with Denoise or Reduce shake before it or an enlargement after it, a new
-  // Mask needs a new Enhance.
+  // Restore on its own keeps its result and re-blends it (the effect above).
   const chooseMask = (nextMask: number) => {
     setMask(nextMask);
-    if (scale !== 1 || shake || denoise) changed();
+    if (maskNeedsNewEnhance(scale, shake, denoise)) changed();
   };
 
   const chooseMethod = (method: DenoiseMethod) => {
@@ -480,7 +476,7 @@ export default function SuperResolutionModal({
                 disabled={isBusy}
                 onChange={(event) => {
                   setDenoise(event.target.checked);
-                  sameSizeTicked(event.target.checked, shake || restore);
+                  sameSizeChanged(event.target.checked, shake || restore);
                   changed();
                 }}
                 type="checkbox"
@@ -530,7 +526,7 @@ export default function SuperResolutionModal({
               disabled={isBusy || aiFree}
               onChange={(event) => {
                 setShake(event.target.checked);
-                sameSizeTicked(event.target.checked, denoise || restore);
+                sameSizeChanged(event.target.checked, denoise || restore);
                 changed();
               }}
               type="checkbox"
@@ -549,8 +545,7 @@ export default function SuperResolutionModal({
                 // Restore is the usual job on its own, and keeps Capture
                 // sharpening live on the file; a 2x got saved by accident when
                 // Enlarge stayed at its default. 2x and 4x are a click away.
-                if (event.target.checked) setScale(1);
-                else sameSizeTicked(false, denoise || shake);
+                setScale(restoreToggled(scale, event.target.checked, denoise || shake, aiFree));
                 changed();
               }}
               type="checkbox"

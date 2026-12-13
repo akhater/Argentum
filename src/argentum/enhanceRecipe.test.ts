@@ -3,7 +3,17 @@
 import { describe, expect, it } from 'vitest';
 import en from './locales/en.json';
 import type { AgKey } from './locales';
-import { type EnhanceChoice, nothingChosen, recipeOf, resultOf, sameSizeChosen, startChoice } from './enhanceRecipe';
+import {
+  type EnhanceChoice,
+  maskNeedsNewEnhance,
+  nothingChosen,
+  recipeOf,
+  restoreToggled,
+  resultOf,
+  sameSizeChosen,
+  sameSizeTicked,
+  startChoice,
+} from './enhanceRecipe';
 
 const t = (key: AgKey) => en[key];
 const none: EnhanceChoice = { denoise: null, shake: false, restore: false, scale: 1 };
@@ -45,5 +55,49 @@ describe('how the window starts', () => {
   });
   it('in AI-Free mode: Denoise ticked with BM3D, whatever opened it', () => {
     expect(startChoice(false, true, true)).toEqual({ denoise: true, method: 'bm3d', level: 15, scale: 1 });
+  });
+});
+
+describe('the window’s choice rules', () => {
+  it('a same-size step ticked on its own saves at the photo’s size', () => {
+    expect(sameSizeTicked(2, true, false, false)).toBe(1);
+    expect(sameSizeTicked(2, true, false, true)).toBe(1);
+    expect(sameSizeTicked(4, true, true, false)).toBe(4);
+  });
+  it('unticking the last same-size step goes back to 2×', () => {
+    expect(sameSizeTicked(1, false, false, false)).toBe(2);
+    expect(sameSizeTicked(4, false, false, false)).toBe(4);
+    expect(sameSizeTicked(1, false, true, false)).toBe(1);
+  });
+  it('in AI-Free mode unticking the last step leaves nothing chosen, so Enhance is off', () => {
+    const scale = sameSizeTicked(1, false, false, true);
+    expect(scale).toBe(1);
+    expect(nothingChosen({ ...none, scale })).toBe(true);
+  });
+  it('Restore ticked goes to its own size; unticked follows the same rule', () => {
+    expect(restoreToggled(2, true, false, false)).toBe(1);
+    expect(restoreToggled(1, false, false, false)).toBe(2);
+    expect(restoreToggled(1, false, true, false)).toBe(1);
+    expect(restoreToggled(1, false, false, true)).toBe(1);
+  });
+  it('a new Mask needs a new Enhance unless Restore runs alone at the photo’s size', () => {
+    expect(maskNeedsNewEnhance(1, false, false)).toBe(false);
+    expect(maskNeedsNewEnhance(2, false, false)).toBe(true);
+    expect(maskNeedsNewEnhance(1, true, false)).toBe(true);
+    expect(maskNeedsNewEnhance(1, false, true)).toBe(true);
+  });
+  it('no sequence of ticks in AI-Free mode reaches an AI step or an enlargement', () => {
+    // Only Denoise (BM3D) can be ticked there; the other boxes are disabled.
+    const start = startChoice(false, true, true);
+    let denoise = start.denoise;
+    let scale = start.scale;
+    for (let i = 0; i < 6; i++) {
+      denoise = !denoise;
+      scale = sameSizeTicked(scale, denoise, false, true);
+      const choice: EnhanceChoice = { denoise: denoise ? 'bm3d' : null, shake: false, restore: false, scale };
+      expect(choice.scale).toBe(1);
+      expect(choice.shake || choice.restore).toBe(false);
+      expect(nothingChosen(choice)).toBe(!denoise);
+    }
   });
 });
