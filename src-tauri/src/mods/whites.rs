@@ -577,7 +577,39 @@ pub(crate) mod tests {
         assert!(white > 0.9 && white <= 1.0, "{white}");
         assert_eq!(rendering_offset(&plain.global), 0.0);
         plain.global.tonemapper_mode = 1;
-        assert_eq!(rendering_white(&plain.global), AGX_WHITE);
+        assert!(rendering_white(&plain.global) > 1.0);
+    }
+
+    /// A constant of the main shader, at any indent (`const NAME: f32 = 1.1;`).
+    fn shader_constant(name: &str) -> f32 {
+        let wgsl = include_str!("../shaders/shader.wgsl");
+        let line = wgsl
+            .lines()
+            .map(str::trim)
+            .find(|l| l.starts_with(&format!("const {name}:")))
+            .unwrap_or_else(|| panic!("shader.wgsl has no {name}"));
+        let value = line.split('=').nth(1).unwrap().split(';').next().unwrap();
+        value.trim().parse().unwrap()
+    }
+
+    /// The Rust copies of the shader's tone mapper are the shader's: the plain
+    /// chain's gamma and contrast mix, and AgX's range over middle grey.
+    #[test]
+    fn the_rendering_white_uses_the_shaders_constants() {
+        let gamma = shader_constant("BRIGHTNESS_GAMMA");
+        let mix = shader_constant("CONTRAST_MIX");
+        let mut plain = rendered_by("dngStandard", 0.0);
+        plain.global.raw_tone_mode = 0;
+        let display = |v: f32| {
+            let s = srgb_encode(v).powf(1.0 / gamma);
+            s + (s * s * (3.0 - 2.0 * s) - s) * mix
+        };
+        let white = rendering_white(&plain.global);
+        assert!(display(white) >= DISPLAY_WHITE, "{white}");
+        assert!(display(white * 0.9999) < DISPLAY_WHITE, "{white}");
+        plain.global.tonemapper_mode = 1;
+        let agx = 0.18 * shader_constant("AGX_MAX_EV").exp2();
+        assert_eq!(rendering_white(&plain.global), agx);
     }
 
     /// The white really is where the app's render reaches the top: a flat grey just
@@ -588,11 +620,14 @@ pub(crate) mod tests {
     fn gpu_the_rendering_white_is_where_the_render_reaches_the_top() {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let ctx = super::super::render_check::device();
-        for plain in [false, true] {
+        for (plain, agx) in [(false, false), (true, false), (true, true)] {
             let mut all = rendered_by("dngStandard", 0.4);
             if plain {
                 all.global.raw_tone_mode = 0;
                 all.global.raw_tone_curve_count = 0;
+            }
+            if agx {
+                all.global.tonemapper_mode = 1;
             }
             let white = rendering_white(&all.global);
             let render = |v: f32| {
@@ -616,9 +651,17 @@ pub(crate) mod tests {
                 .get_pixel(8, 8)
                 .0[1]
             };
-            let (under, at) = (render(white * 0.97), render(white));
-            assert!(under < DISPLAY_WHITE, "plain {plain}: {white} -> {under}");
-            assert!(at >= DISPLAY_WHITE - 1e-3, "plain {plain}: {white} -> {at}");
+            let at = render(white);
+            assert!(
+                at >= DISPLAY_WHITE - 1e-3,
+                "plain {plain} agx {agx}: {white} -> {at}"
+            );
+            // AgX's curve rolls off well before its encoding's top (it reaches the top
+            // step near 1.3), so below the white only the other two renders are tight.
+            if !agx {
+                let under = render(white * 0.97);
+                assert!(under < DISPLAY_WHITE, "plain {plain}: {white} -> {under}");
+            }
         }
     }
 
