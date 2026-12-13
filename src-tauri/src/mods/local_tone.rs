@@ -187,13 +187,14 @@ pub fn prepare(
 ) -> Option<Arc<Prepared>> {
     // Under the GPU turn, the processor and its image cache: all of it, the copy and the
     // measures too, off rayon's global pool (mods/gpu_side_pool.rs).
-    super::gpu_side_pool::install(|| made(image, picture, adjustments))
+    super::gpu_side_pool::install(|| made(image, picture, adjustments, filter))
 }
 
 fn made(
     image: &DynamicImage,
     picture: Option<u64>,
     adjustments: &AllAdjustments,
+    filter: Option<&mut argentum_engine::rm_local_tone::LaplacianFn<'_>>,
 ) -> Option<Arc<Prepared>> {
     let global = &adjustments.global;
     if global.ag_local_tone.on == 0 {
@@ -245,19 +246,16 @@ fn made(
                     + weights[2] * copy.rgb[2][i])
         })
         .collect();
-    // Under the GPU turn and the processor: off rayon's global pool (mods/gpu_side_pool.rs).
     let fit = global.ag_local_tone.fit();
-    let tone = super::gpu_side_pool::install(|| {
-        LocalTone::new_with(
-            &lum,
-            copy.width,
-            copy.height,
-            rendered,
-            exposure,
-            fit,
-            filter,
-        )
-    });
+    let tone = LocalTone::new_with(
+        &lum,
+        copy.width,
+        copy.height,
+        rendered,
+        exposure,
+        fit,
+        filter,
+    );
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let prepared = Arc::new(Prepared {
         id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -485,7 +483,7 @@ mod tests {
         );
         assert!(
             crate::mods::gpu_side_pool::tests::finishes_while_the_global_pool_waits(move || {
-                assert!(prepare(&image, None, &all).is_some());
+                assert!(prepare(&image, None, &all, None).is_some());
             })
         );
     }
