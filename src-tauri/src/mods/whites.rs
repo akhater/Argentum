@@ -45,6 +45,7 @@ use argentum_engine::rm_whites::{Measures, Whites, luminance};
 use image::DynamicImage;
 
 use super::local_tone::{Prepared, anchor, copy_of};
+use super::recent::remember;
 use crate::image_processing::{AllAdjustments, GlobalAdjustments};
 
 /// A picture's measures, by what they were measured from: the picture and whether on
@@ -55,8 +56,6 @@ type KeptShares = Vec<(([u32; 4], [u32; 3]), Arc<Prepared>)>;
 
 static MEASURES: Mutex<KeptMeasures> = Mutex::new(Vec::new());
 static SHARES: Mutex<KeptShares> = Mutex::new(Vec::new());
-/// How many are kept: a white balance's or an Exposure's few last positions.
-const KEEP: usize = 4;
 /// A display value at the top 8-bit step.
 const DISPLAY_WHITE: f32 = 1.0 - 0.5 / 255.0;
 /// AgX's white: its log encoding stops 5 stops over middle grey (shader.wgsl
@@ -228,9 +227,9 @@ fn measures(
     let measures = Measures::of(&scene, &flat, copy.width, copy.height, sensor);
     if let Some(key) = kept {
         let mut all = lock(&MEASURES);
-        all.retain(|(k, s, _)| !(*k == key && *s == setting));
-        all.insert(0, (key, setting, measures));
-        all.truncate(KEEP);
+        remember(&mut all, (key, setting, measures), |(k, s, _)| {
+            *k == key && *s == setting
+        });
     }
     Some(measures)
 }
@@ -310,9 +309,7 @@ fn made(
             .to_vec(),
     });
     let mut all = lock(&SHARES);
-    all.retain(|(k, _)| *k != id);
-    all.insert(0, (id, prepared.clone()));
-    all.truncate(KEEP);
+    remember(&mut all, (id, prepared.clone()), |(k, _)| *k == id);
     Some(prepared)
 }
 
@@ -436,21 +433,7 @@ pub(crate) mod tests {
     #[test]
     fn the_shader_reads_the_shares_where_they_are_laid_out() {
         use argentum_engine::rm_whites::layout;
-        let wgsl = include_str!("../shaders/modules.wgsl");
-        let constant = |name: &str| -> f64 {
-            let line = wgsl
-                .lines()
-                .find(|l| l.starts_with(&format!("const {name} = ")))
-                .unwrap_or_else(|| panic!("modules.wgsl has no {name}"));
-            let value = line.split('=').nth(1).unwrap();
-            let value = value
-                .split(';')
-                .next()
-                .unwrap()
-                .trim()
-                .trim_end_matches('u');
-            value.parse().unwrap()
-        };
+        let constant = crate::mods::local_tone::wgsl_constant;
         assert_eq!(constant("AG_WH_ROWS_AT") as usize, layout::HEADER);
         assert_eq!(constant("AG_WH_SAMPLES") as usize, layout::SAMPLES);
         assert_eq!(constant("AG_WH_FIRST") as f32, layout::FIRST);

@@ -22,6 +22,7 @@ use argentum_engine::rm_haze::Haze;
 use image::DynamicImage;
 
 use super::local_tone::{Prepared, anchor, copy_of};
+use super::recent::remember;
 use crate::image_processing::AllAdjustments;
 
 /// A copy's haze, by what it was measured from: the copy's key and the anchor's
@@ -29,8 +30,6 @@ use crate::image_processing::AllAdjustments;
 type Kept = Vec<((u64, u32, u32, u32), [u32; 9], Arc<Prepared>)>;
 
 static KEPT: Mutex<Kept> = Mutex::new(Vec::new());
-/// How many are kept: a white balance's few last positions.
-const KEEP: usize = 4;
 
 /// The haze a render of `image` with `adjustments` reads, when its
 /// `ag_local_tone.dehaze` is on. `picture` names the picture as the GPU's image
@@ -96,9 +95,11 @@ fn made(
     });
     if kept {
         let mut all = lock();
-        all.retain(|(k, s, _)| !(*k == copy.key && *s == setting));
-        all.insert(0, (copy.key, setting, prepared.clone()));
-        all.truncate(KEEP);
+        remember(
+            &mut all,
+            (copy.key, setting, prepared.clone()),
+            |(k, s, _)| *k == copy.key && *s == setting,
+        );
     }
     Some(prepared)
 }
@@ -200,21 +201,7 @@ mod tests {
     #[test]
     fn the_shader_reads_the_haze_where_it_is_laid_out() {
         use argentum_engine::rm_haze::layout;
-        let wgsl = include_str!("../shaders/modules.wgsl");
-        let constant = |name: &str| -> f64 {
-            let line = wgsl
-                .lines()
-                .find(|l| l.starts_with(&format!("const {name} = ")))
-                .unwrap_or_else(|| panic!("modules.wgsl has no {name}"));
-            let value = line.split('=').nth(1).unwrap();
-            let value = value
-                .split(';')
-                .next()
-                .unwrap()
-                .trim()
-                .trim_end_matches('u');
-            value.parse().unwrap()
-        };
+        let constant = crate::mods::local_tone::wgsl_constant;
         assert_eq!(constant("AG_DH_AIR_AT") as usize, layout::AIR_AT);
         assert_eq!(constant("AG_DH_DENSITY_AT") as usize, layout::DENSITY_AT);
         // Their t_dehaze is the slider over SCALES' 750; the rule takes it over 100.
