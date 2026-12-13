@@ -29,7 +29,7 @@ export function claimKey(e: ClaimableKey, keys: readonly string[], owns = true):
 }
 
 /**
- * Escape and Enter finish Crop only in the editor; in the Library Escape goes on to
+ * Escape (cancel) and Enter (apply) finish Crop only in the editor; in the Library Escape goes on to
  * the Library's own Escape and Enter opens the photo.
  */
 // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts (Escape's Crop branch gated on the editor)

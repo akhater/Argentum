@@ -1,13 +1,13 @@
 /**
- * Finishing a crop, as in Lightroom: Enter, Escape or a double-click inside the
- * crop leaves the Crop tool with the crop as it is. The crop is already in the
+ * Finishing a crop, as in Lightroom: Enter or a double-click inside the crop
+ * leaves the Crop tool with the crop as it is (Escape cancels it: cropCancel.ts). The crop is already in the
  * edit (each drag commits it), so applying it is leaving the tool.
  */
 
 import { Panel } from '../components/ui/AppProperties';
 import { useUIStore } from '../store/useUIStore';
 
-/** Applies the crop and leaves the Crop tool: the one action Enter, Escape and the double-click share. */
+/** Applies the crop and leaves the Crop tool: the one action Enter and the double-click share. */
 export function applyCrop(): void {
   useUIStore.getState().setPanel(Panel.Adjustments);
 }
