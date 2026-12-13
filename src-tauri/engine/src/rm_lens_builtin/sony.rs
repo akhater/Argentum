@@ -43,8 +43,8 @@
 //! and Lensfun's profile 0.53 to 0.56 EV. Lensfun's bug 78 reports the same
 //! of the Alpha 7 and 5000/6000 series, and leaves it to the caller
 //! (https://sourceforge.net/p/lensfun/bugs/78). So for those files the
-//! vignetting is a part the camera always corrects with nothing left to
-//! apply: `always` names it and the table is not kept, and neither it nor a
+//! vignetting is a part corrected in the RAW (`LensCorrection::in_raw`): the
+//! table is still read, as what the camera applied, and neither it nor a
 //! lens profile brightens the corners a second time. No other project read
 //! does this: RAWmakase and Lightroom never apply Sony's vignetting, and
 //! darktable and RawTherapee leave the profile's switch to the user.
@@ -163,6 +163,7 @@ pub(super) fn read(file: &[u8]) -> Option<LensCorrection> {
         distortion,
         chromatic,
         always: None,
+        in_raw: None,
         centre: None,
     };
     // RAWmakase 44b21d5: crates/rawmakase-model/src/lens/embedded.rs
@@ -174,18 +175,16 @@ pub(super) fn read(file: &[u8]) -> Option<LensCorrection> {
         chromatic: true,
         vignetting: false,
     });
-    // Ours: the shading the camera corrected in the RAW is the camera's part,
-    // with nothing left to apply (see the module's notes). Only beside a part
-    // the camera always corrects, so the correction still starts on.
+    // Ours: the shading the camera corrected in the RAW (the module's notes).
     let shaded_in_raw = c.vignetting.is_some()
         && sony_shades_the_raw(&model)
         && numbers(SONY_SHADING_SETTING)
             .and_then(|v| v.first().copied())
             .is_some_and(|setting| SHADING_AUTO.contains(&setting));
-    if shaded_in_raw && let Some(always) = c.always.as_mut() {
-        always.vignetting = true;
-        c.vignetting = None;
-    }
+    c.in_raw = shaded_in_raw.then_some(Parts {
+        vignetting: true,
+        ..Parts::default()
+    });
     Some(c)
 }
 
@@ -281,9 +280,9 @@ mod tests {
     }
 
     /// An E-mount body with Shading Compensation on Auto wrote a RAW whose
-    /// vignetting is already corrected: the camera's part, with no table for
-    /// anything to apply again. Off, or on a body nothing shows it of, the
-    /// table stands in for a profile as before.
+    /// vignetting is already corrected: the reader says so, beside the table
+    /// it still reads. Off, or on a body nothing shows it of, it says nothing
+    /// and the table stands in for a profile as before.
     #[test]
     fn shading_the_camera_corrected_in_the_raw_is_not_corrected_again() {
         for (model, setting, in_raw) in [
@@ -296,14 +295,24 @@ mod tests {
             ("DSC-RX100M7", 257, false),
         ] {
             let c = read(&sony_shading_file(model, setting)).unwrap();
-            let always = c.always.unwrap();
-            assert_eq!(always.vignetting, in_raw, "{model} {setting}");
-            assert_eq!(c.vignetting.is_none(), in_raw, "{model} {setting}");
-            assert!(c.default_on && always.chromatic, "{model} {setting}");
+            let said = c.in_raw.is_some_and(|p| p.vignetting);
+            assert_eq!(said, in_raw, "{model} {setting}");
+            assert!(!c.in_raw.is_some_and(|p| p.distortion || p.chromatic));
+            // The tables and what Lightroom applies of them are read as before.
+            let plain = read(&sony_model_file(model, &ZV1_VIG, &ZV1_CA, &ZV1_DIST)).unwrap();
+            assert_eq!(
+                c,
+                LensCorrection {
+                    in_raw: c.in_raw,
+                    ..plain
+                },
+                "{model} {setting}"
+            );
+            assert!(c.vignetting.is_some() && !c.always.unwrap().vignetting);
         }
-        // A file that does not say how the camera was set is read as before.
+        // A file that does not say how the camera was set says nothing.
         let c = read(&sony_model_file("ILCE-7M4", &ZV1_VIG, &ZV1_CA, &ZV1_DIST)).unwrap();
-        assert!(c.vignetting.is_some() && !c.always.unwrap().vignetting);
+        assert_eq!(c.in_raw, None);
     }
 
     #[test]

@@ -215,6 +215,7 @@ pub(super) fn read(
         distortion,
         chromatic,
         always: None,
+        in_raw: None,
         centre: Some(centre),
     };
     // Adobe writes a lens that needs it as its DNGs' opcodes, which always
@@ -285,6 +286,7 @@ fn coolpix_tables(
         distortion,
         chromatic,
         always: None,
+        in_raw: None,
         centre: None,
     };
     // Adobe writes them as its DNGs' opcodes, which always apply.

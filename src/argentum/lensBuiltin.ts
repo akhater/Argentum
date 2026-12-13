@@ -47,6 +47,14 @@ export const builtinTables = (adjustments: Adjustments): LensCorrection | null =
 export const builtinInUse = (adjustments: Adjustments): LensCorrection | null =>
   edit(adjustments).lensBuiltin === true ? builtinTables(adjustments) : null;
 
+/**
+ * Is there vignetting for the camera's correction to apply? Not where the
+ * camera corrected it in the RAW's own data (`in_raw`, Sony's shading): the
+ * table is what it applied, and nothing applies it again.
+ */
+export const builtinCorrectsVignetting = (tables: LensCorrection): boolean =>
+  tables.vignetting != null && !tables.in_raw?.vignetting;
+
 /** The edit with the switch set. */
 export const withBuiltin = (adjustments: Adjustments, on: boolean): Adjustments =>
   ({ ...adjustments, lensBuiltin: on }) as Adjustments;

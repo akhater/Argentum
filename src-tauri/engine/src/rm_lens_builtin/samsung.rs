@@ -179,6 +179,7 @@ pub(super) fn read(file: &[u8], size_px: &dyn Fn() -> Option<[f64; 2]>) -> Optio
         distortion,
         chromatic,
         always: None,
+        in_raw: None,
         centre: None,
     };
     c.always = Some(c.held_parts());
