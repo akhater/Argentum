@@ -437,7 +437,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
 
       const handleCreateVirtualCopy = async (sourcePath: string) => {
         try {
-          await savedFirst([sourcePath]); // Argentum: argentum/savesInFlight.ts
+          await savesWritten(); // Argentum: argentum/pendingSave.ts
           await invoke(Invokes.CreateVirtualCopy, { sourceVirtualPath: sourcePath });
           await props.refreshImageList();
         } catch (err) {
@@ -615,7 +615,7 @@ export function useAppContextMenus(props: UseAppContextMenusProps) {
               disabled: !isSingleSelection,
               onClick: async () => {
                 try {
-                  await savedFirst([finalSelection[0]]);
+                  await savesWritten();
                   await invoke(Invokes.DuplicateFile, { path: finalSelection[0] });
                   await props.refreshImageList();
                 } catch (err) {

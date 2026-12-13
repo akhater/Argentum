@@ -62,7 +62,7 @@
   },
   "eslint": {
     "src/App.tsx": {
-      "@typescript-eslint/no-explicit-any": 11
+      "@typescript-eslint/no-explicit-any": 10
     },
     "src/argentum/AboutPanel.tsx": {
       "i18next/no-literal-string": 5

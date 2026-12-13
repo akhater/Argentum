@@ -39,3 +39,12 @@ export const PRESETS_SAVE_AFTER_MS = 500;
  * write takes milliseconds; two seconds covers a slow or busy disk.
  */
 export const CLOSE_WAIT_MS = 2000;
+
+/**
+ * How long a save is waited for before it is given up on (savesInFlight.ts): by an action on the
+ * photo's files, which then fails with a message, and by the photo's next save, which is then sent
+ * anyway. A sidecar write takes milliseconds; a network share under load, or an external disk that
+ * has to spin up first, takes seconds, ten or more for the disk. Thirty leaves that room and is
+ * still short enough to wait for an answer.
+ */
+export const SAVE_ANSWER_MS = 30_000;

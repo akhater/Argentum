@@ -79,7 +79,7 @@ import {
 import ImageProcessingManager from './components/managers/ImageProcessingManager';
 import ImageLoaderManager from './components/managers/ImageLoaderManager';
 import { errorReason } from './utils/errors';
-import { savesWritten } from './argentum/pendingSave';
+import { queuedEdit, savesWritten } from './argentum/pendingSave';
 
 const imageDragModifier: Modifier = ({ active, activatorEvent, activeNodeRect, transform }) => {
   if (active?.data?.current?.type === 'library-image' && activatorEvent && activeNodeRect) {
@@ -172,7 +172,7 @@ function App() {
     selectedImagePathRef.current = selectedImage?.path ?? null;
   }, [selectedImage?.path]);
 
-  const prevAdjustmentsRef = useRef<any>(null);
+  const prevAdjustmentsRef = queuedEdit; // Argentum: argentum/pendingSave.ts, where file actions can flush it
 
   const isBackendReadyRef = useRef(true);
   const previewJobIdRef = useRef<number>(0);
@@ -324,7 +324,7 @@ function App() {
     markGenerated,
   });
 
-  useSaveOnClose(prevAdjustmentsRef);
+  useSaveOnClose();
   const stepPhoto = usePhotoStep(sortedImageList, handleImageSelect);
 
   useKeyboardShortcuts({

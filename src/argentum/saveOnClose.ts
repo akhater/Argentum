@@ -6,20 +6,16 @@
 // the writes. Only the "main" window exists (capabilities/default.json), and it holds the editor.
 import { useEffect } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { debouncedSetHistory } from './historyOnRelease';
-import { flushHistoryWrite } from './history/historyKeeper';
-import { flushPendingSave, type QueuedEdit } from './pendingSave';
+import { flushPendingWrites } from './pendingSave';
 import { savesSettled } from './savesInFlight';
 import { CLOSE_WAIT_MS } from './editTimings';
 import { savePresetsSoon } from '../hooks/usePresets';
 
 /** Flushes what is pending and waits for the writes, at most `waitMs`. Never throws. */
-export async function settlePendingWrites(queued: { current: QueuedEdit | null }, waitMs = CLOSE_WAIT_MS) {
+export async function settlePendingWrites(waitMs = CLOSE_WAIT_MS) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    flushPendingSave(queued);
-    debouncedSetHistory.flush();
-    flushHistoryWrite();
+    flushPendingWrites();
     savePresetsSoon.flush();
     const bound = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, waitMs);
@@ -33,15 +29,14 @@ export async function settlePendingWrites(queued: { current: QueuedEdit | null }
 }
 
 /** Registers the close listener; resolves to the function that removes it. */
-export const listenForClose = (queued: { current: QueuedEdit | null }) =>
-  getCurrentWindow().onCloseRequested(() => settlePendingWrites(queued));
+export const listenForClose = () => getCurrentWindow().onCloseRequested(() => settlePendingWrites());
 
-/** Mount once, where the open photo's queued edit lives. */
-export function useSaveOnClose(queued: { current: QueuedEdit | null }) {
+/** Mount once. */
+export function useSaveOnClose() {
   useEffect(() => {
-    const listening = listenForClose(queued);
+    const listening = listenForClose();
     return () => {
       listening.then((stop) => stop()).catch(() => {});
     };
-  }, [queued]);
+  }, []);
 }
