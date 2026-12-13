@@ -31,7 +31,9 @@
 //!
 //! Read again at v0.13.0 (53b11c69): there these files changed only for speed (the
 //! Laplacian pyramids made separable, the rule's statistics in parallel, caches), which
-//! keeps every value, and for HDR Highlights, which only an HDR master renders.
+//! keeps every value, and for HDR Highlights, which only an HDR master renders. Again
+//! at v0.13.1 (0552795c): only for speed (an optional GPU Laplacian, the floor's
+//! texture computed once, the scene stage built once), every value kept.
 //!
 //! WHAT CHANGED IN THE COPY
 //!

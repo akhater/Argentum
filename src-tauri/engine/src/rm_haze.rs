@@ -29,7 +29,7 @@
 //! measurements: on their one-shot holdout photos, median ΔE00 to Camera Raw 18.7 at
 //! Dehaze −100 from 5.62 to 1.47 and at +100 from 2.95 to 2.25. Read again at
 //! v0.13.0 (53b11c69): `haze.rs`, `grid_sample` and the Dehaze shader functions are
-//! unchanged there.
+//! unchanged there, and again at v0.13.1 (0552795c).
 //!
 //! WHAT CHANGED IN THE COPY
 //!
