@@ -1249,11 +1249,11 @@ fn copy_full_exif_from_source(
 /// text. Without the code other apps drop the comment or garble it.
 fn encode_user_comment(comment: &str) -> Vec<u8> {
     if comment.is_ascii() {
-        let mut bytes = b"ASCII   ".to_vec();
+        let mut bytes = b"ASCII\0\0\0".to_vec();
         bytes.extend_from_slice(comment.as_bytes());
         bytes
     } else {
-        let mut bytes = b"UNICODE ".to_vec();
+        let mut bytes = b"UNICODE\0".to_vec();
         bytes.extend(comment.encode_utf16().flat_map(u16::to_le_bytes));
         bytes
     }
