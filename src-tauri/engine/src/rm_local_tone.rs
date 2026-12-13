@@ -57,7 +57,9 @@ mod rule;
 mod theirs;
 
 pub(crate) use map::blur;
-pub use map::{FLOOR, LAPLACIAN_SIGMA, MAP_EDGE, level};
+pub use map::{
+    FLOOR, LAPLACIAN_SIGMA, LaplacianFn, MAP_EDGE, laplacian_base, laplacian_levels, level,
+};
 pub use rule::{Curve, Fit, LEVELS, PAIR_OPPOSITE_RATE, PAIR_SAME_POWER, Pair, RuleCurve};
 
 use map::MapBase;
@@ -149,7 +151,22 @@ impl LocalTone {
         exposure: f32,
         fit: Fit,
     ) -> Self {
-        let map = MapBase::new(lum, width, height);
+        Self::new_with(lum, width, height, rendered, exposure, fit, None)
+    }
+
+    /// [`Self::new`], with the map's local Laplacian filter run by `filter` when it
+    /// gives one (the app's GPU filter, [`LaplacianFn`]); the CPU's otherwise.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with(
+        lum: &[f32],
+        width: usize,
+        height: usize,
+        rendered: bool,
+        exposure: f32,
+        fit: Fit,
+        filter: Option<&mut LaplacianFn<'_>>,
+    ) -> Self {
+        let map = MapBase::new(lum, width, height, filter);
         let stats = RuleStats::new_for(
             &map.logs,
             &map.laplacian,

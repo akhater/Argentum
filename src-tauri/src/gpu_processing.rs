@@ -806,6 +806,9 @@ pub struct GpuProcessor {
     ag_haze_held: std::sync::atomic::AtomicU64,
     ag_blacks_held: std::sync::atomic::AtomicU64,
     ag_whites_held: std::sync::atomic::AtomicU64,
+    // Argentum: set by a test that wants this processor's maps filtered on the CPU
+    // (mods/local_laplacian_gpu.rs).
+    ag_laplacian_off: std::sync::atomic::AtomicBool,
     mask_cache: std::sync::Mutex<Option<MaskCache>>,
     lut_cache: std::sync::Mutex<Option<LutCache>>,
     ping_pong_view: wgpu::TextureView,
@@ -1194,6 +1197,7 @@ impl GpuProcessor {
             ag_haze_held: std::sync::atomic::AtomicU64::new(0),
             ag_blacks_held: std::sync::atomic::AtomicU64::new(0),
             ag_whites_held: std::sync::atomic::AtomicU64::new(0),
+            ag_laplacian_off: std::sync::atomic::AtomicBool::new(false),
             mask_cache: std::sync::Mutex::new(None),
             lut_cache: std::sync::Mutex::new(None),
             ping_pong_view,
@@ -1631,7 +1635,10 @@ impl GpuProcessor {
         };
         let adjustments = &request.adjustments;
         if adjustments.global.ag_local_tone.on != 0 {
-            match crate::mods::local_tone::prepare(base_image, picture, adjustments) {
+            let mut gpu = |logs: &[f32], w: usize, h: usize, levels: usize, sym: bool| {
+                self.local_laplacian(logs, w, h, levels, sym)
+            };
+            match crate::mods::local_tone::prepare(base_image, picture, adjustments, Some(&mut gpu)) {
                 Some(tone) => write(&self.ag_local_tone_held, 0, &tone),
                 None => request.adjustments.global.ag_local_tone.on = 0,
             }
@@ -1668,6 +1675,50 @@ impl GpuProcessor {
                 ),
                 None => request.adjustments.global.ag_local_tone.whites = 0,
             }
+        }
+    }
+
+    /// Argentum: the local Laplacian filter of Shadows and Highlights' map on the GPU
+    /// (mods/local_laplacian_gpu.rs); `None` for the CPU's.
+    fn local_laplacian(
+        &self,
+        logs: &[f32],
+        w: usize,
+        h: usize,
+        levels: usize,
+        sym: bool,
+    ) -> Option<Vec<f32>> {
+        if self
+            .ag_laplacian_off
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return None;
+        }
+        let device = &self.context.device;
+        self.pipelines.laplacian.as_ref()?.run(
+            device,
+            &self.context.queue,
+            logs,
+            w,
+            h,
+            levels,
+            sym,
+        )
+    }
+
+    /// Argentum: every later Shadows and Highlights map filtered on the CPU, for tests
+    /// that compare the two filters' renders (mods/local_laplacian_gpu.rs).
+    #[cfg(test)]
+    pub(crate) fn laplacian_on_cpu(&self) {
+        self.ag_laplacian_off
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Argentum: waits until the GPU filter of the maps is compiled, for tests.
+    #[cfg(test)]
+    pub(crate) fn wait_for_gpu_laplacian(&self) {
+        if let Some(shared) = &self.pipelines.laplacian {
+            shared.wait_until_ready();
         }
     }
 

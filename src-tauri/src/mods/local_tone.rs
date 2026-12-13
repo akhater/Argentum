@@ -177,10 +177,13 @@ const KEEP: usize = 4;
 /// The map and curves a render of `image` with `adjustments` reads, when its
 /// `ag_local_tone` is on. `picture` names the picture as the GPU's image cache does
 /// (its transform hash); one with none (an export's) is made fresh and not kept.
+/// `filter` runs the map's local Laplacian filter (the processor's GPU one,
+/// `mods/local_laplacian_gpu.rs`), the CPU's when it gives none.
 pub fn prepare(
     image: &DynamicImage,
     picture: Option<u64>,
     adjustments: &AllAdjustments,
+    filter: Option<&mut argentum_engine::rm_local_tone::LaplacianFn<'_>>,
 ) -> Option<Arc<Prepared>> {
     let global = &adjustments.global;
     if global.ag_local_tone.on == 0 {
@@ -235,7 +238,15 @@ pub fn prepare(
     // Under the GPU turn and the processor: off rayon's global pool (mods/gpu_side_pool.rs).
     let fit = global.ag_local_tone.fit();
     let tone = super::gpu_side_pool::install(|| {
-        LocalTone::new(&lum, copy.width, copy.height, rendered, exposure, fit)
+        LocalTone::new_with(
+            &lum,
+            copy.width,
+            copy.height,
+            rendered,
+            exposure,
+            fit,
+            filter,
+        )
     });
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let prepared = Arc::new(Prepared {
@@ -467,24 +478,27 @@ mod tests {
             all.global.ag_local_tone.drag = u32::from(drag);
             all
         };
-        let rest = prepare(&image, picture, &at(0.0, false)).unwrap();
+        let rest = prepare(&image, picture, &at(0.0, false), None).unwrap();
         // Exposure moves while dragged: the last map, not a new one.
         assert_eq!(
-            prepare(&image, picture, &at(0.3, true)).unwrap().id,
+            prepare(&image, picture, &at(0.3, true), None).unwrap().id,
             rest.id
         );
         // At rest at the same Exposure: its own map, made now.
-        let own = prepare(&image, picture, &at(0.3, false)).unwrap();
+        let own = prepare(&image, picture, &at(0.3, false), None).unwrap();
         assert_ne!(own.id, rest.id);
         assert_ne!(own.data, rest.data);
         // And kept: the same again, dragged or not.
-        assert_eq!(prepare(&image, picture, &at(0.3, true)).unwrap().id, own.id);
         assert_eq!(
-            prepare(&image, picture, &at(0.0, false)).unwrap().id,
+            prepare(&image, picture, &at(0.3, true), None).unwrap().id,
+            own.id
+        );
+        assert_eq!(
+            prepare(&image, picture, &at(0.0, false), None).unwrap().id,
             rest.id
         );
         // A picture that is not kept (an export) always gets its own.
-        let export = prepare(&image, None, &at(0.3, true)).unwrap();
+        let export = prepare(&image, None, &at(0.3, true), None).unwrap();
         assert_eq!(export.data, own.data);
         assert_ne!(export.id, own.id);
     }
@@ -515,12 +529,15 @@ mod tests {
             all.global.ag_local_tone.fit_v0_11 = fit_v0_11;
             all
         };
-        let skies = prepare(&image, picture, &at(0)).unwrap();
-        let before = prepare(&image, picture, &at(1)).unwrap();
+        let skies = prepare(&image, picture, &at(0), None).unwrap();
+        let before = prepare(&image, picture, &at(1), None).unwrap();
         assert_ne!(skies.id, before.id);
         assert_ne!(skies.data, before.data);
         // An export, kept nowhere, reads the same weights as the editor.
-        assert_eq!(prepare(&image, None, &at(1)).unwrap().data, before.data);
+        assert_eq!(
+            prepare(&image, None, &at(1), None).unwrap().data,
+            before.data
+        );
     }
 
     #[test]

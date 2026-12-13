@@ -35,6 +35,10 @@ pub struct GpuPipelines {
     pub(crate) dummy_lut_view: wgpu::TextureView,
     pub(crate) dummy_lut_sampler: wgpu::Sampler,
     pub(crate) dummy_mask_view: wgpu::TextureView,
+    /// Argentum: Shadows and Highlights' map filtered on the GPU, for the preview
+    /// (mods/local_laplacian_gpu.rs). None for a 16-bit export's set: an export builds
+    /// one map, which the CPU makes in about the time the GPU's pipelines compile.
+    pub(crate) laplacian: Option<Arc<crate::mods::local_laplacian_gpu::Shared>>,
 }
 
 /// One set of pipelines per precision, made on first use. One per GPU
@@ -606,6 +610,8 @@ impl GpuPipelines {
             dummy_lut_view,
             dummy_lut_sampler,
             dummy_mask_view,
+            laplacian: (precision == Precision::Preview)
+                .then(|| crate::mods::local_laplacian_gpu::Shared::start(device)),
         })
     }
 }
