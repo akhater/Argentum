@@ -1184,4 +1184,99 @@ mod tests {
         assert_eq!(p["orientationSteps"], json!(1));
         assert!(p[BITMAP_WARP].is_object());
     }
+
+    /// A 24 MP photo with one AI mask found before the warp changed, as the
+    /// editor keeps it after moving it (`reanchored`): the edit, and the same
+    /// photo on the warp the bitmap was found under.
+    fn photo_with_a_subject_on_another_warp() -> (Value, Value) {
+        use base64::Engine as _;
+        let (w, h) = (6000u32, 4000u32);
+        // A soft-edged subject, as a segmentation model hands one back.
+        let mask = GrayImage::from_fn(w, h, |x, y| {
+            let (dx, dy) = (x as f32 - 3400.0, y as f32 - 1900.0);
+            let edge = 1100.0 + 90.0 * (dy.atan2(dx) * 9.0).sin() + 6.0 * ((x ^ y) % 7) as f32;
+            let v = (edge - dx.hypot(dy)) / 40.0 + 0.5;
+            image::Luma([(v.clamp(0.0, 1.0) * 255.0) as u8])
+        });
+        let mut png = Vec::new();
+        mask.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let bitmap = format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png)
+        );
+        let found = edit(json!({}));
+        let mut parameters = json!({ "maskDataBase64": bitmap, "rotation": 0.0,
+            "flipHorizontal": false, "flipVertical": false, "orientationSteps": 0,
+            "startX": 2300.0, "startY": 800.0, "endX": 4500.0, "endY": 3000.0 });
+        parameters[ANCHOR] = anchor_of(&found, (w, h));
+        let sub_mask = json!({ "id": "s", "type": "ai-subject", "visible": true,
+            "mode": "additive", "invert": false, "opacity": 100.0, "parameters": parameters });
+        let warp = json!({ "transformVertical": 15.0, "transformDistortion": -20.0,
+            "lensDistortionParams": { "k1": -0.08, "k2": 0.02, "k3": 0.0, "model": 0 } });
+        let container = |sub_masks: Value| {
+            json!([{ "id": "m", "name": "m", "visible": true, "invert": false,
+                     "opacity": 100.0, "adjustments": {}, "subMasks": sub_masks }])
+        };
+        let mut then = found;
+        then["masks"] = container(json!([sub_mask.clone()]));
+        let mut now = edit(warp);
+        let moved = reanchored(vec![sub_mask], &geometry_of(&now), RULE).expect("moved");
+        now["masks"] = container(Value::Array(moved));
+        (now, then)
+    }
+
+    /// What a render's `mask_definitions` costs on a 24 MP photo with one AI
+    /// mask, on the warp it was found under and on another, against its budget
+    /// (`speed_budgets::MASK_REWARP_MS`). Run by hand on the laptop the
+    /// budgets come from (docs/RELEASING.md).
+    /// `cargo test --profile measure --lib mods::mask_anchor::tests::rewarp_within_budget -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing against the reference laptop's budgets; run by hand"]
+    fn rewarp_within_budget() {
+        use crate::mods::speed_budgets;
+        speed_budgets::full_speed::hold();
+        let (now, then) = photo_with_a_subject_on_another_warp();
+        let best = |f: &mut dyn FnMut()| {
+            (0..20)
+                .map(|_| {
+                    let at = std::time::Instant::now();
+                    f();
+                    at.elapsed().as_secs_f64() * 1e3
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        assert!(matches!(anchored(&then, RULE), Cow::Borrowed(_)));
+        assert!(matches!(anchored(&now, RULE), Cow::Owned(_)));
+        let bytes = serde_json::to_string(&now).unwrap().len();
+        let same = best(&mut || {
+            std::hint::black_box(mask_definitions(&then, RULE));
+        });
+        let other = best(&mut || {
+            std::hint::black_box(mask_definitions(&now, RULE));
+        });
+        let clone = best(&mut || {
+            std::hint::black_box(now.clone());
+        });
+        let resolved = best(&mut || {
+            std::hint::black_box(anchored(&now, RULE));
+        });
+        let sub_mask = now["masks"][0]["subMasks"][0].clone();
+        let grid = best(&mut || {
+            let mut sub_mask = sub_mask.clone();
+            Resolver::new(&now, RULE).rewarp(&mut sub_mask);
+            std::hint::black_box(sub_mask);
+        });
+        let with_grid = anchored(&now, RULE).into_owned();
+        let params = &with_grid["masks"][0]["subMasks"][0]["parameters"];
+        let read = best(&mut || {
+            std::hint::black_box(bitmap_anchor::Rewarp::of(params));
+        });
+        println!(
+            "edit {bytes} bytes: mask_definitions {same:.2} ms on the bitmap's warp, {other:.2} ms on another \
+             (anchored {resolved:.2} ms: clone {clone:.2} ms, grid with a sub-mask clone {grid:.2} ms; grid read back {read:.2} ms)"
+        );
+        let breach = speed_budgets::mask_rewarp_breach(other as f32);
+        speed_budgets::assert_none(&breach.into_iter().collect::<Vec<_>>());
+    }
 }

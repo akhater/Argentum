@@ -84,6 +84,13 @@ A release is a merge commit on `main`, published in this order.
    cargo test --profile measure --lib mods::speed_budgets::lens_parse_within_budget -- --ignored --nocapture
    ```
 
+   Reading an AI mask found under another warp, which every render of such a
+   photo does, the same way:
+
+   ```bash
+   cargo test --profile measure --lib mods::mask_anchor::tests::rewarp_within_budget -- --ignored --nocapture
+   ```
+
    The engine's slider tick, on the same laptop, from `src-tauri/engine/`, on one
    of your RAWs:
 
