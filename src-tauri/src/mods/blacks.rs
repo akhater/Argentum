@@ -31,6 +31,7 @@ use argentum_engine::rm_whites::DefaultWhite;
 use image::DynamicImage;
 
 use super::local_tone::{Prepared, anchor, copy_of};
+use super::recent::remember;
 use crate::image_processing::AllAdjustments;
 
 /// A copy's keys, by what they were measured from: the copy's key and the anchor's
@@ -42,8 +43,6 @@ type KeptGains = Vec<(([u32; 2], u32, (u32, [u32; 5])), Arc<Prepared>)>;
 
 static KEYS: Mutex<KeptKeys> = Mutex::new(Vec::new());
 static GAINS: Mutex<KeptGains> = Mutex::new(Vec::new());
-/// How many are kept: a white balance's or an Exposure's few last positions.
-const KEEP: usize = 4;
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -80,9 +79,9 @@ fn keys(image: &DynamicImage, picture: Option<u64>, adjustments: &AllAdjustments
     let keys = Keys::of(&scene);
     if kept {
         let mut all = lock(&KEYS);
-        all.retain(|(k, s, _)| !(*k == copy.key && *s == setting));
-        all.insert(0, (copy.key, setting, keys));
-        all.truncate(KEEP);
+        remember(&mut all, (copy.key, setting, keys), |(k, s, _)| {
+            *k == copy.key && *s == setting
+        });
     }
     Some(keys)
 }
@@ -143,9 +142,7 @@ fn made(
         .to_vec(),
     });
     let mut all = lock(&GAINS);
-    all.retain(|(k, _)| *k != id);
-    all.insert(0, (id, prepared.clone()));
-    all.truncate(KEEP);
+    remember(&mut all, (id, prepared.clone()), |(k, _)| *k == id);
     Some(prepared)
 }
 
@@ -260,21 +257,7 @@ mod tests {
     #[test]
     fn the_shader_reads_the_gains_where_they_are_laid_out() {
         use argentum_engine::rm_blacks::layout;
-        let wgsl = include_str!("../shaders/modules.wgsl");
-        let constant = |name: &str| -> f64 {
-            let line = wgsl
-                .lines()
-                .find(|l| l.starts_with(&format!("const {name} = ")))
-                .unwrap_or_else(|| panic!("modules.wgsl has no {name}"));
-            let value = line.split('=').nth(1).unwrap();
-            let value = value
-                .split(';')
-                .next()
-                .unwrap()
-                .trim()
-                .trim_end_matches('u');
-            value.parse().unwrap()
-        };
+        let constant = crate::mods::local_tone::wgsl_constant;
         assert_eq!(constant("AG_BK_SAMPLES") as usize, layout::SAMPLES);
         assert_eq!(
             constant("AG_BK_ZERO_AT") as usize,

@@ -25,6 +25,7 @@ use argentum_engine::rm_local_tone::{Fit, LocalTone, layout};
 use image::DynamicImage;
 
 use crate::image_processing::AllAdjustments;
+use crate::mods::recent::remember;
 
 /// What the shader reads in `ag_local_tone`, in `f32`s at most: the map and curves,
 /// then from [`HAZE_AT`] the photo's haze (`mods/dehaze.rs`), then from
@@ -171,8 +172,6 @@ type Kept = Vec<((u64, u32, u32, u32), [u32; 5], Arc<Prepared>)>;
 
 static COPY: Mutex<Option<Arc<Copy>>> = Mutex::new(None);
 static PREPARED: Mutex<Kept> = Mutex::new(Vec::new());
-/// How many maps are kept: a slider's few last positions.
-const KEEP: usize = 4;
 
 /// The map and curves a render of `image` with `adjustments` reads, when its
 /// `ag_local_tone` is on. `picture` names the picture as the GPU's image cache does
@@ -263,9 +262,11 @@ fn made(
     });
     if kept {
         let mut kept = lock();
-        kept.retain(|(k, s, _)| !(*k == copy.key && *s == setting));
-        kept.insert(0, (copy.key, setting, prepared.clone()));
-        kept.truncate(KEEP);
+        remember(
+            &mut kept,
+            (copy.key, setting, prepared.clone()),
+            |(k, s, _)| *k == copy.key && *s == setting,
+        );
     }
     Some(prepared)
 }
@@ -366,6 +367,25 @@ pub(super) fn copy_of(
         *lock() = Some(copy.clone());
     }
     Some(copy)
+}
+
+/// The number a `const NAME = …;` line of modules.wgsl holds (a trailing `u`
+/// allowed): what the tests of the four local-tone caches tie to their layouts.
+#[cfg(test)]
+pub(super) fn wgsl_constant(name: &str) -> f64 {
+    let wgsl = include_str!("../shaders/modules.wgsl");
+    let line = wgsl
+        .lines()
+        .find(|l| l.starts_with(&format!("const {name} = ")))
+        .unwrap_or_else(|| panic!("modules.wgsl has no {name}"));
+    let value = line.split('=').nth(1).unwrap().trim();
+    let value = value
+        .split(';')
+        .next()
+        .unwrap()
+        .trim()
+        .trim_end_matches('u');
+    value.parse().unwrap()
 }
 
 #[cfg(test)]
@@ -628,20 +648,7 @@ mod tests {
     #[test]
     fn the_shader_reads_the_data_where_it_is_laid_out() {
         let wgsl = include_str!("../shaders/modules.wgsl");
-        let constant = |name: &str| -> f64 {
-            let line = wgsl
-                .lines()
-                .find(|l| l.starts_with(&format!("const {name} = ")))
-                .unwrap_or_else(|| panic!("modules.wgsl has no {name}"));
-            let value = line.split('=').nth(1).unwrap().trim();
-            let value = value
-                .split(';')
-                .next()
-                .unwrap()
-                .trim()
-                .trim_end_matches('u');
-            value.parse().unwrap()
-        };
+        let constant = wgsl_constant;
         assert_eq!(constant("AG_LT_CURVE") as usize, layout::CURVE);
         // `rm_lt_curve` writes the level count of `Curve::eval` as numbers.
         let levels = argentum_engine::rm_local_tone::LEVELS;
