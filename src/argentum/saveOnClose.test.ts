@@ -37,13 +37,12 @@ import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { debouncedSetHistory } from './historyOnRelease';
 import { savePresetsSoon } from '../hooks/usePresets';
 import { listenForClose } from './saveOnClose';
-import type { QueuedEdit } from './pendingSave';
+import { queuedEdit } from './pendingSave';
 
 const close = async () => {
-  await listenForClose({ current: queued });
+  await listenForClose();
   await (globalThis as unknown as { __close: () => Promise<void> }).__close();
 };
-let queued: QueuedEdit | null = null;
 
 describe('closing the window', () => {
   beforeEach(() => {
@@ -51,7 +50,7 @@ describe('closing the window', () => {
     log.length = 0;
     hold.mode = 'ok';
     debouncedSetHistory.cancel();
-    queued = { path: 'a.cr3', adjustments: INITIAL_ADJUSTMENTS };
+    queuedEdit.current = { path: 'a.cr3', adjustments: INITIAL_ADJUSTMENTS };
     useEditorStore.setState({
       selectedImage: { path: 'a.cr3', isReady: true } as never,
       adjustments: INITIAL_ADJUSTMENTS,

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { inSaveOrder, savedFirst, savesSettled } from './savesInFlight';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SAVE_ANSWER_MS } from './editTimings';
+import { inSaveOrder, savedFirst, savesSettled, savesSettledWithin } from './savesInFlight';
 
 const held = () => {
   let finish = () => {};
@@ -45,5 +46,55 @@ describe('saves of one photo', () => {
     expect(started).toEqual(['other']);
     stuck.finish();
     await savesSettled();
+  });
+});
+
+describe('a save that takes longer than the bound', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ends a bounded wait at the bound, which says a save is still going', async () => {
+    vi.useFakeTimers();
+    const slow = held();
+    void inSaveOrder(['/p/a'], () => slow.promise);
+    let answered: boolean | undefined;
+    void savesSettledWithin(SAVE_ANSWER_MS).then((all) => (answered = all));
+
+    await vi.advanceTimersByTimeAsync(SAVE_ANSWER_MS - 1);
+    expect(answered).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answered).toBe(false);
+
+    slow.finish();
+    expect(await savesSettledWithin(SAVE_ANSWER_MS)).toBe(true);
+  });
+
+  it('still holds back the next save of that photo, and a read of it, until it has finished', async () => {
+    vi.useFakeTimers();
+    const started: string[] = [];
+    const slow = held();
+    void inSaveOrder(['/p/a'], () => slow.promise);
+    const next = inSaveOrder(['/p/a'], async () => void started.push('next'));
+    let read = false;
+    void savedFirst(['/p/a']).then(() => (read = true));
+
+    await vi.advanceTimersByTimeAsync(3 * SAVE_ANSWER_MS);
+    expect(started).toEqual([]);
+    expect(read).toBe(false);
+
+    slow.finish();
+    await next;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual(['next']);
+    expect(read).toBe(true);
+  });
+
+  it('answers a bounded wait at once when every save has finished, failed ones included', async () => {
+    const failing = held();
+    const failed = inSaveOrder(['/p/a'], () => failing.promise);
+    failing.fail();
+    await expect(failed).rejects.toThrow('not saved');
+    expect(await savesSettledWithin(SAVE_ANSWER_MS)).toBe(true);
   });
 });

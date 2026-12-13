@@ -39,3 +39,12 @@ export const PRESETS_SAVE_AFTER_MS = 500;
  * write takes milliseconds; two seconds covers a slow or busy disk.
  */
 export const CLOSE_WAIT_MS = 2000;
+
+/**
+ * The longest an action on a photo's files (rename, move, copy, delete, duplicate) waits for the
+ * saves in flight before it fails with a message, without being sent (pendingSave.ts). Only that
+ * wait ends: the saves go on, in their order. A sidecar write takes milliseconds; a network share
+ * under load, or an external disk that has to spin up first, takes seconds, ten or more for the
+ * disk. Thirty leaves that room and is still short enough to wait for an answer.
+ */
+export const SAVE_ANSWER_MS = 30_000;

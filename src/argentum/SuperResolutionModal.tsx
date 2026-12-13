@@ -13,7 +13,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { AG_EVENTS, type DenoiseMethod, type PreviewPayload } from './ag.generated';
 import { useModalGate } from './modalGate';
-import { savedFirst } from './savesInFlight';
+import { savesWritten } from './pendingSave';
 import { fileNameOf } from './paths';
 import {
   DENOISE_START,
@@ -298,7 +298,7 @@ export default function SuperResolutionModal({
     setProgress(agT('superResolutionBatching'));
     setProgressPercent(null);
     try {
-      await savedFirst(paths);
+      await savesWritten();
       await ag('batch_super_resolution', { paths, scale, restore: restoreArg, shake, denoise: denoiseArg });
       await onLibraryRefresh();
       close();

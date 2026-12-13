@@ -25,7 +25,7 @@ import Text from '../ui/Text';
 import { normalizeHexColor, useParsedTextField } from '../ui/ColorField';
 import { TextVariants } from '../../types/typography';
 import { useModalGate } from '../../argentum/modalGate';
-import { savedFirst } from '../../argentum/savesInFlight';
+import { savesWritten } from '../../argentum/pendingSave';
 
 interface CollageModalProps {
   isOpen: boolean;
@@ -154,7 +154,7 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: 
       setError(null);
       try {
         const imagePromises = sourceImages.map(async (imageFile) => {
-          await savedFirst([imageFile.path]);
+          await savesWritten();
           const metadata: any = await invoke(Invokes.LoadMetadata, { path: imageFile.path });
           const adjustments = metadata.adjustments && !metadata.adjustments.is_null ? metadata.adjustments : {};
 

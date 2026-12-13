@@ -1,5 +1,6 @@
 // The saves that write to disk start from timers and nobody waits for them. Closing the window has
-// to: it flushes the timers, then waits here for the writes they started.
+// to, and so has anything about to act on a photo's files: they flush the timers (pendingSave.ts),
+// then wait here for the writes those started.
 const open = new Set<Promise<unknown>>();
 
 /** Remembers a write until it settles; hands the same promise back. */
@@ -13,6 +14,22 @@ export function trackSave<T>(write: Promise<T>): Promise<T> {
 /** Settles once every write remembered so far, and any started while waiting, has finished or failed. */
 export async function savesSettled(): Promise<void> {
   while (open.size > 0) await Promise.allSettled([...open]);
+}
+
+/**
+ * The same, for at most `waitMs`: true once every write has finished or failed, false when one is
+ * still going then. Only this wait is bounded: the writes themselves, and their order, are not.
+ */
+export async function savesSettledWithin(waitMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const bound = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), waitMs);
+  });
+  try {
+    return await Promise.race([savesSettled().then(() => true), bound]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // The save commands run on worker threads, so two sent one after the other could finish in either

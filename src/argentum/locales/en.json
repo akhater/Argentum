@@ -387,6 +387,7 @@
   "looksApplied": "Applied {name} to {count} photos.",
   "looksUndo": "Undo",
   "looksUndone": "Put back as it was.",
+  "saveNotAnswered": "An earlier save has not finished, so this was not done. Try again in a moment.",
   "looksSelectFirst": "Select photos in the grid first.",
   "looksHintGrid": "Click a look to put it on the selected photos. Open one (Enter) to preview.",
   "snapTitle": "Snapshots",
