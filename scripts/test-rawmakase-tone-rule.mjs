@@ -12,7 +12,19 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { FILES, fetchSource, recordedSource, regenerate, sourceLine } from './rawmakase-tone-rule.mjs';
+import {
+  BINARY_SOURCES,
+  binarySources,
+  FILES as ALL_FILES,
+  fetchSource,
+  recordedSource,
+  regenerate,
+  sha256Of,
+  sourceLine,
+} from './rawmakase-tone-rule.mjs';
+
+const FILES = ALL_FILES.filter((f) => !f.binary);
+const BINARIES = ALL_FILES.filter((f) => f.binary);
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const inCI = process.env.CI === 'true' || process.env.CI === '1';
@@ -101,6 +113,64 @@ for (const file of FILES) {
     }
   });
 }
+
+await test('a binary copy names its SHA-256 on its Source line, and it is read back', () => {
+  const sha = 'd'.repeat(40);
+  const hash = sha256Of(new Uint8Array([1, 2, 3]));
+  const line = sourceLine(BINARIES[0].source, { sha, tag: 'v1.2.3' }, hash);
+  assert.deepEqual(recordedSource(line), { sha, tag: 'v1.2.3', sha256: hash });
+});
+
+const NL = '\n';
+
+/** The Source lines of the binary copies, by RAWmakase path. */
+const binaryText = () => readFileSync(join(root, BINARY_SOURCES), 'utf8');
+
+await test('every binary copy has a Source line at the commit the text copies name', () => {
+  const text = binaryText();
+  const first = recordedSource(readFileSync(join(root, FILES.find((f) => !f.bare && !f.pinned).table), 'utf8'));
+  for (const file of BINARIES) {
+    const line = text.split(NL).find((l) => l.startsWith(`// Source: RAWmakase ${file.source} @ `));
+    assert.ok(line, `${BINARY_SOURCES} has no Source line for ${file.source}`);
+    const source = recordedSource(line);
+    assert.equal(
+      source.sha,
+      first.sha,
+      `${file.source} is at a different commit than the rest: copy them from one release`,
+    );
+    assert.ok(source.sha256, `${file.source} names no SHA-256`);
+  }
+});
+
+for (const file of BINARIES) {
+  await test(`${file.table} is RAWmakase's file, byte for byte, at the commit its Source line names`, async () => {
+    const line = binaryText()
+      .split(NL)
+      .find((l) => l.startsWith(`// Source: RAWmakase ${file.source} @ `));
+    const source = recordedSource(line ?? '');
+    assert.ok(source, `${BINARY_SOURCES} has no Source line for ${file.source}`);
+    const ours = readFileSync(join(root, file.table));
+    assert.equal(sha256Of(ours), source.sha256, `${file.table} no longer has the SHA-256 its Source line names`);
+    let theirs;
+    try {
+      theirs = await fetchSource(file, source.sha);
+    } catch (error) {
+      if (inCI) throw error;
+      return `could not fetch it: ${error.cause?.code ?? error.message}`;
+    }
+    assert.equal(
+      Buffer.compare(ours, Buffer.from(theirs)),
+      0,
+      `${file.table} differs from RAWmakase's at ${source.sha.slice(0, 8)} - regenerate it, never edit it`,
+    );
+  });
+}
+
+await test(`${BINARY_SOURCES} is what the script makes from the committed tables`, () => {
+  const first = recordedSource(binaryText());
+  const copies = BINARIES.map((file) => ({ file, bytes: readFileSync(join(root, file.table)) }));
+  assert.equal(binarySources(copies, first), binaryText());
+});
 
 console.log('');
 console.log(`  ${ran - failed}/${ran} passed`);

@@ -32,8 +32,9 @@
 //! FROM RAWMAKASE
 //!
 //! RAWmakase v0.12.1 (dadf8d0b, MIT), `crates/rawmakase-engine/src/develop/scene_tone/`:
-//! `white3.bin` and `white.bin` copied byte for byte (`rm_whites/`, their SHA-256
-//! pinned by a test below), and from `global.rs` their layout constants,
+//! `white3.bin` and `white.bin` copied byte for byte (`rm_whites/`; v0.13.1 has the same
+//! bytes, and their Source lines are in `rm_scene_tone.source`, written and checked by
+//! `scripts/rawmakase-tone-rule.mjs`; a test below pins their FNV-1a 64 hashes), and from `global.rs` their layout constants,
 //! `POS_WHITES_EXTRAP_ALPHA`, `bracket`, `evaluate`, and from `GlobalTone::new` the
 //! white rows (`white_row`, `neg_white_at`, `curve_at`, the positive rows and their
 //! monotone pass) and `sdr_white_at`; `rgb_tone` (RGBTone); from `measures.rs`
@@ -716,8 +717,9 @@ impl Whites {
 mod tests {
     use super::*;
 
-    /// The tables are RAWmakase v0.12.1's, byte for byte: their FNV-1a 64 hashes
-    /// (SHA-256 42ad51c6… and 73d0700c… for a check by hand).
+    /// The tables are RAWmakase's, byte for byte: their FNV-1a 64 hashes
+    /// (SHA-256 42ad51c6… and 73d0700c… for a check by hand; `rm_scene_tone.source`
+    /// names them in full, and the script's test compares the files with RAWmakase's).
     #[test]
     fn the_tables_are_rawmakases() {
         let fnv = |data: &[u8]| {
