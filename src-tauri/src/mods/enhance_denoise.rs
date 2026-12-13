@@ -108,7 +108,9 @@ pub fn denoise(
             .map_err(|error| format!("Denoise failed: {error}"))?
         }
         (DenoiseMethod::Ai, None) => return Err("Denoise's AI model is not loaded".to_string()),
-        (DenoiseMethod::Bm3d, _) => crate::denoising::run_bm3d(&input, step.intensity, app_handle)?,
+        (DenoiseMethod::Bm3d, _) => crate::denoising::run_bm3d(&input, step.intensity, &|done| {
+            progress(format!("Denoising… {:.0}%", done * 100.0))
+        })?,
         (DenoiseMethod::Raw9, _) => {
             return Err("Apple RAW 9 denoises while decoding, not afterwards".to_string());
         }

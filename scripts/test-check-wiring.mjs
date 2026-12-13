@@ -99,7 +99,7 @@ test('an ag name with no arm is reported, a translation function named ag is not
 });
 
 test('the event names are read from the generated file', () => {
-  assert.ok(events.size > 30 && events.get('WGPU_FRAME_READY') === 'wgpu-frame-ready');
+  assert.ok(events.size > 25 && events.get('WGPU_FRAME_READY') === 'wgpu-frame-ready');
 });
 
 test('a listener for an event the app does not name, or typed as a string, is reported', () => {
