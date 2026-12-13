@@ -32,6 +32,23 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.50.3',
+    date: '2026-12-13',
+    notes: [
+      'New: masks, AI masks, and Clone, Heal, Liquify and spot removal stay on what they were drawn on when you rotate, flip, straighten or crop the photo, or correct its lens or perspective afterwards.',
+      'Purple and blue LED light and other very saturated stage light keeps its colour in new edits instead of turning electric blue. Existing edits keep their look.',
+      'Denoise joins the Enhance window with Reduce shake, Restore and Enlarge, which now opens from a new Enhance button on the top bar and shows its progress. A batch tells you which photos were saved when one fails.',
+      'The Fit view is sharp on high-DPI screens: High-DPI Rendering is now on by default (Settings > Processing).',
+      'Escape in the Crop tool cancels the crop instead of applying it.',
+      'Saturated colours no longer show as clipped in the histogram and clipping warnings when they are not.',
+      "A mask's Shadows and Highlights follow Camera Raw's curve in new edits, so middle values do more.",
+      'Auto-Matched no longer turns a photo flat when lens correction is on, and Sony RAWs no longer have their vignetting corrected twice.',
+      'Duplicate, virtual copy, rename, move and delete right after a change always use that change.',
+      'Fixed a freeze when opening a photo with Dehaze, Blacks, Whites or Shadows and Highlights while many thumbnails were being made. Edits without masks and Shadows and Highlights respond faster.',
+      'Smaller fixes: a LUT export no longer depends on Blacks, Whites or Dehaze, an exported RAW no longer carries a comment made of hex digits, and Export waits until the photo has loaded.',
+    ],
+  },
+  {
     version: '26.50.2',
     date: '2026-12-09',
     notes: [
