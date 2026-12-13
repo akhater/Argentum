@@ -188,33 +188,27 @@ mod tests {
         );
     }
 
-    /// The two keys `lib.rs` built by hand for the editor preview: the same
-    /// values hashed in the same order, written out here as they stood there.
+    /// The editor preview's keys move with each thing they are made of: the
+    /// photo, its rule, its geometry or transform, and the preview size.
     #[test]
-    fn preview_keys_are_the_ones_lib_rs_built_by_hand() {
-        // `LoadedImage::path` is a `String`.
-        let path = String::from("/photos/a.raf");
-        for rule in [
-            Rule::LATEST,
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
-        ] {
-            for (hash, preview_dim) in [(0_u64, 1920_u32), (u64::MAX, 3840)] {
-                let mut hasher = DefaultHasher::new();
-                path.hash(&mut hasher);
-                rule.hash(&mut hasher);
-                hash.hash(&mut hasher);
-                preview_dim.hash(&mut hasher);
-                assert_eq!(
-                    transformed_key(&path, rule, hash, preview_dim),
-                    hasher.finish()
-                );
+    fn the_warped_and_transformed_keys_differ_by_what_they_are_made_of() {
+        let rule = Rule::LATEST;
+        let other_rule = Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone;
 
-                let mut hasher = DefaultHasher::new();
-                path.hash(&mut hasher);
-                rule.hash(&mut hasher);
-                hash.hash(&mut hasher);
-                assert_eq!(warped_key(&path, rule, hash), hasher.finish());
-            }
-        }
+        let warped = warped_key("/photos/a.raf", rule, 7);
+        assert_eq!(warped, warped_key("/photos/a.raf", rule, 7));
+        assert_ne!(warped, warped_key("/photos/b.raf", rule, 7));
+        assert_ne!(warped, warped_key("/photos/a.raf", other_rule, 7));
+        assert_ne!(warped, warped_key("/photos/a.raf", rule, 8));
+
+        let transformed = transformed_key("/photos/a.raf", rule, 7, 1920);
+        assert_eq!(transformed, transformed_key("/photos/a.raf", rule, 7, 1920));
+        assert_ne!(transformed, transformed_key("/photos/b.raf", rule, 7, 1920));
+        assert_ne!(
+            transformed,
+            transformed_key("/photos/a.raf", other_rule, 7, 1920)
+        );
+        assert_ne!(transformed, transformed_key("/photos/a.raf", rule, 8, 1920));
+        assert_ne!(transformed, transformed_key("/photos/a.raf", rule, 7, 3840));
     }
 }

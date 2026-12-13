@@ -380,7 +380,11 @@ const AG_DH_AIR_AT = 4u;
 const AG_DH_DENSITY_AT = 8u;
 /// Their t_dehaze is the slider over SCALES' 750; the rule takes it over 100.
 const AG_DH_SLIDER = 7.5;
-/// rm_haze.rs `luminance`: linear ProPhoto's Y.
+/// rm_haze.rs `luminance`: linear ProPhoto's Y, at RAWmakase's haze precision
+/// (7 digits). Dehaze keeps it so it matches their rule (parity_rm_haze). Two
+/// more ProPhoto Y weights exist, each at its own source's precision and kept
+/// apart so no pixel moves: AG_PROPHOTO_Y below (histogram) and `luminance` in
+/// engine/src/rm_camera_look/pairs.rs (alignment).
 const AG_DH_LW = vec3<f32>(0.2880402, 0.7118741, 0.0000857);
 
 /// Takes Dehaze (a mask's added in) from their apply_dehaze for a render that
@@ -1470,7 +1474,9 @@ fn ag_judged_srgb(encoded: vec3<f32>, judging: bool) -> vec3<f32> {
     return ag_melissa(AG_SRGB_TO_PROPHOTO * vec3<f32>(ag_srgb_decode(e.r), ag_srgb_decode(e.g), ag_srgb_decode(e.b)));
 }
 
-/// RAWmakase present.wgsl `luminance` in ProPhoto: the Y row of ProPhoto RGB to XYZ.
+/// RAWmakase present.wgsl `luminance` in ProPhoto: the Y row of ProPhoto RGB to XYZ,
+/// at that file's precision. It differs from AG_DH_LW (haze) in the fifth
+/// decimal on purpose: each follows its own RAWmakase source; see AG_DH_LW.
 const AG_PROPHOTO_Y = vec3<f32>(0.28807113, 0.7118432, 0.000085654);
 
 /// RAWmakase present.wgsl `count`: the judged pixel at `local` in the tile into

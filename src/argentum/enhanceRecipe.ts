@@ -87,3 +87,11 @@ export const restoreToggled = (scale: number, on: boolean, others: boolean, aiFr
  * needs a new Enhance.
  */
 export const maskNeedsNewEnhance = (scale: number, shake: boolean, denoise: boolean) => scale !== 1 || shake || denoise;
+
+/**
+ * Whether the result on screen was blended for the Mask on screen. Restore on
+ * its own re-blends a moment after the slider moves, and Save writes the
+ * blend the backend holds, so Save waits until they agree.
+ */
+export const previewMatchesMask = (restoreAlone: boolean, mask: number, previewMask: number | null) =>
+  !restoreAlone || previewMask === null || mask === previewMask;

@@ -28,7 +28,7 @@ import Input from '../ui/Input';
 import Slider from '../ui/Slider';
 import { useTranslation } from 'react-i18next';
 import { loggedReason } from '../../utils/errors';
-import { Invokes } from '../ui/AppProperties';
+import { FULL_DPI_RENDERING_DEFAULT, Invokes } from '../ui/AppProperties';
 import {
   formatKeyCode,
   getDefaultCombo,
@@ -481,7 +481,7 @@ export default function SettingsPanel({
     processingBackend: appSettings?.processingBackend || 'auto',
     linuxGpuOptimization: appSettings?.linuxGpuOptimization ?? false,
     highResZoomMultiplier: appSettings?.highResZoomMultiplier || 1.0,
-    useFullDpiRendering: appSettings?.useFullDpiRendering ?? true,
+    useFullDpiRendering: appSettings?.useFullDpiRendering ?? FULL_DPI_RENDERING_DEFAULT,
     useWgpuRenderer: appSettings?.useWgpuRenderer ?? osPlatform !== 'linux',
     thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
     decodedPhotoCacheMb: appSettings?.decodedPhotoCacheMb ?? DECODED_PHOTO_CACHE_FALLBACK_MB,
@@ -579,7 +579,7 @@ export default function SettingsPanel({
       processingBackend: appSettings?.processingBackend || 'auto',
       linuxGpuOptimization: appSettings?.linuxGpuOptimization ?? false,
       highResZoomMultiplier: appSettings?.highResZoomMultiplier || 1.0,
-      useFullDpiRendering: appSettings?.useFullDpiRendering ?? true,
+      useFullDpiRendering: appSettings?.useFullDpiRendering ?? FULL_DPI_RENDERING_DEFAULT,
       useWgpuRenderer: appSettings?.useWgpuRenderer ?? true,
       thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
       decodedPhotoCacheMb: appSettings?.decodedPhotoCacheMb ?? DECODED_PHOTO_CACHE_FALLBACK_MB,

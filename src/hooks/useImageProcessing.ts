@@ -9,7 +9,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { Adjustments, COPYABLE_ADJUSTMENT_KEYS } from '../utils/adjustments';
 import { takeFromPaste } from '../argentum/looks/providerLooksStore';
 import { zoomRenderResolution } from '../argentum/zoomResolution';
-import { Invokes, Panel } from '../components/ui/AppProperties';
+import { FULL_DPI_RENDERING_DEFAULT, Invokes, Panel } from '../components/ui/AppProperties';
 import { debouncedSave } from './useEditorActions';
 import { EDIT_QUEUE_AFTER_MS } from '../argentum/editTimings';
 import { globalImageCache } from '../utils/ImageLRUCache';
@@ -359,7 +359,7 @@ export function useImageProcessing(
     const sharpnessFactor = 1.25;
     const zoomMultiplier = appSettings?.highResZoomMultiplier || 1.0;
     // Fit at the screen's own pixels unless High-DPI Rendering is turned off.
-    const effectiveDpr = (appSettings?.useFullDpiRendering ?? true) ? dpr : 1;
+    const effectiveDpr = (appSettings?.useFullDpiRendering ?? FULL_DPI_RENDERING_DEFAULT) ? dpr : 1;
 
     let targetRes = Math.max(displaySize.width, displaySize.height) * effectiveDpr * sharpnessFactor * zoomMultiplier;
     targetRes = Math.max(targetRes, 512);
