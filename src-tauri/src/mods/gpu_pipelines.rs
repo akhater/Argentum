@@ -8,7 +8,7 @@
 //! allocates textures and buffers. Precision::High (16-bit TIFF export) has its
 //! own set, built on the first such export and kept for the next.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::mods::export_precision::Precision;
 
@@ -31,6 +31,13 @@ pub struct GpuPipelines {
     pub(crate) gf_pack_pipeline: wgpu::ComputePipeline,
     pub(crate) main_bgl: wgpu::BindGroupLayout,
     pub(crate) main_pipeline: wgpu::ComputePipeline,
+    /// Argentum: `main_pipeline` with its mask loops compiled out (`AG_MASKS` in shader.wgsl),
+    /// for the preview's renders without masks; set once it has compiled, on a thread of its
+    /// own, so no render waits for it. About a tenth off a 24 MP render on DirectX 12 and
+    /// Vulkan (sharpen_gpu.rs `what_the_pipeline_without_masks_saves`). Not for a 16-bit export, which
+    /// renders once; never on OpenGL, where the compile holds the one GL context, and the
+    /// preview with it, for longer than the variant saves (about 6% a render).
+    pub(crate) plain_pipeline: Arc<OnceLock<wgpu::ComputePipeline>>,
     pub(crate) dummy_blur_view: wgpu::TextureView,
     pub(crate) dummy_lut_view: wgpu::TextureView,
     pub(crate) dummy_lut_sampler: wgpu::Sampler,
@@ -70,7 +77,34 @@ impl PipelineCache {
     }
 }
 
+/// The main shader's pipeline constant that compiles its mask loops out (`AG_MASKS` in
+/// shader.wgsl).
+pub const MASKS_OVERRIDE: &str = "AG_MASKS";
+
 impl GpuPipelines {
+    /// The main pipeline a render with `mask_count` masks runs: the one without mask
+    /// loops when there are none and it has compiled.
+    pub(crate) fn main_for(&self, mask_count: u32) -> &wgpu::ComputePipeline {
+        match self.plain_pipeline.get() {
+            Some(plain) if mask_count == 0 => plain,
+            _ => &self.main_pipeline,
+        }
+    }
+
+    /// Waits until the pipeline without masks has compiled, for tests of a preview set;
+    /// false where it is never built (OpenGL).
+    #[cfg(test)]
+    pub(crate) fn wait_for_plain(&self, device: &wgpu::Device) -> bool {
+        if device.adapter_info().backend == wgpu::Backend::Gl {
+            return false;
+        }
+        let started = std::time::Instant::now();
+        while self.plain_pipeline.get().is_none() {
+            assert!(started.elapsed().as_secs() < 120, "still compiling");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        true
+    }
     // RapidRAW 2c1dca20: src-tauri/src/gpu_processing.rs - moved out of GpuProcessor::new.
     fn build(device: &wgpu::Device, precision: Precision) -> Result<Self, String> {
         const MAX_MASK_BINDINGS: u32 = 1;
@@ -533,20 +567,48 @@ impl GpuPipelines {
             immediate_size: 0,
         });
 
+        let main_constants = crate::mods::judge::shader_constants(
+            precision.shader_constants(),
+            &device.adapter_info(),
+        );
         let main_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("Compute Pipeline"),
             layout: Some(&pipeline_layout),
             module: &shader_module,
             entry_point: Some("main"),
             compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &crate::mods::judge::shader_constants(
-                    precision.shader_constants(),
-                    &device.adapter_info(),
-                ),
+                constants: &main_constants,
                 ..Default::default()
             },
             cache: None,
         });
+        let plain_pipeline = Arc::new(OnceLock::new());
+        if precision == Precision::Preview && device.adapter_info().backend != wgpu::Backend::Gl {
+            let (slot, device) = (Arc::clone(&plain_pipeline), device.clone());
+            let (layout, module) = (pipeline_layout.clone(), shader_module.clone());
+            let mut constants = main_constants.clone();
+            constants.push((MASKS_OVERRIDE, 0.0));
+            let spawned = std::thread::Builder::new()
+                .name("plain-pipeline-compile".into())
+                .spawn(move || {
+                    let pipeline =
+                        device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                            label: Some("Compute Pipeline without masks"),
+                            layout: Some(&layout),
+                            module: &module,
+                            entry_point: Some("main"),
+                            compilation_options: wgpu::PipelineCompilationOptions {
+                                constants: &constants,
+                                ..Default::default()
+                            },
+                            cache: None,
+                        });
+                    let _ = slot.set(pipeline);
+                });
+            if let Err(err) = spawned {
+                log::warn!("Renders without masks use the full pipeline: {err}");
+            }
+        }
 
         let dummy_texture_desc = wgpu::TextureDescriptor {
             label: Some("Dummy Texture"),
@@ -606,6 +668,7 @@ impl GpuPipelines {
             gf_pack_pipeline,
             main_bgl,
             main_pipeline,
+            plain_pipeline,
             dummy_blur_view,
             dummy_lut_view,
             dummy_lut_sampler,
@@ -613,5 +676,99 @@ impl GpuPipelines {
             laplacian: (precision == Precision::Preview)
                 .then(|| crate::mods::local_laplacian_gpu::Shared::start(device)),
         })
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use crate::gpu_processing::{GpuProcessor, RenderRequest};
+    use crate::image_processing::GpuContext;
+    use image::{DynamicImage, ImageBuffer, Rgb};
+
+    /// A photo-like picture at `w` x `h`, a processor of each kind for it, and what
+    /// a render reads.
+    pub(crate) struct Scene {
+        ctx: GpuContext,
+        input: wgpu::TextureView,
+        gf: wgpu::TextureView,
+        dehaze: wgpu::TextureView,
+        w: u32,
+        h: u32,
+    }
+
+    impl Scene {
+        pub(crate) fn new(ctx: GpuContext, w: u32, h: u32) -> (Self, GpuProcessor) {
+            let base = DynamicImage::ImageRgb32F(ImageBuffer::from_fn(w, h, |x, y| {
+                let v = 0.2
+                    + 0.1 * ((x as f32 * 0.7).sin() * (y as f32 * 0.4).cos())
+                    + 0.05 * (((x * 7919 + y * 104_729) % 97) as f32 / 97.0);
+                Rgb([v, v * 0.9, v * 1.1])
+            }));
+            let processor = GpuProcessor::new(ctx.clone(), (w + 255) & !255, (h + 255) & !255)
+                .expect("processor");
+            let input = crate::mods::gpu_upload::upload(
+                &ctx.device,
+                &ctx.queue,
+                &base,
+                "Input Texture",
+                wgpu::TextureUsages::TEXTURE_BINDING,
+            )
+            .create_view(&Default::default());
+            let (gf, dehaze) = processor.build_guided_coeffs(&input, w, h, 1);
+            let scene = Self {
+                ctx,
+                input,
+                gf,
+                dehaze,
+                w,
+                h,
+            };
+            (scene, processor)
+        }
+
+        /// A render without masks, read back unless `display`.
+        pub(crate) fn render(&self, processor: &GpuProcessor, display: bool) -> Vec<u8> {
+            let adjustments = crate::image_processing::get_all_adjustments_from_json(
+                &serde_json::json!({ "exposure": 0.3, "contrast": 20, "saturation": 10, "shadows": 30 }),
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            assert_eq!(adjustments.mask_count, 0);
+            let request = RenderRequest {
+                adjustments,
+                mask_bitmaps: &[],
+                lut: None,
+                roi: None,
+            };
+            let (pixels, ..) = processor
+                .run(
+                    &self.input,
+                    &self.gf,
+                    &self.dehaze,
+                    self.w,
+                    self.h,
+                    request,
+                    display,
+                )
+                .expect("renders");
+            pixels
+        }
+    }
+
+    /// A render without masks gives the same pixels on the variant compiled without them
+    /// as on the full pipeline.
+    #[test]
+    #[ignore = "needs a GPU; run with --ignored"]
+    fn gpu_the_pipeline_without_masks_renders_the_same() {
+        let ctx = crate::mods::render_check::device();
+        let (scene, plain) = Scene::new(ctx, 301, 203);
+        if !plain.pipelines().wait_for_plain(&scene.ctx.device) {
+            return;
+        }
+        let full = GpuProcessor::new(scene.ctx.clone(), 512, 256).expect("processor");
+        full.full_pipeline_only();
+        assert!(scene.render(&plain, false) == scene.render(&full, false));
     }
 }

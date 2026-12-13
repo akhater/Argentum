@@ -809,6 +809,8 @@ pub struct GpuProcessor {
     // Argentum: set by a test that wants this processor's maps filtered on the CPU
     // (mods/local_laplacian_gpu.rs).
     ag_laplacian_off: std::sync::atomic::AtomicBool,
+    // Argentum: set by a test that renders with the full main pipeline only (mods/gpu_pipelines.rs).
+    ag_full_pipeline_only: std::sync::atomic::AtomicBool,
     mask_cache: std::sync::Mutex<Option<MaskCache>>,
     lut_cache: std::sync::Mutex<Option<LutCache>>,
     ping_pong_view: wgpu::TextureView,
@@ -1198,6 +1200,7 @@ impl GpuProcessor {
             ag_blacks_held: std::sync::atomic::AtomicU64::new(0),
             ag_whites_held: std::sync::atomic::AtomicU64::new(0),
             ag_laplacian_off: std::sync::atomic::AtomicBool::new(false),
+            ag_full_pipeline_only: std::sync::atomic::AtomicBool::new(false),
             mask_cache: std::sync::Mutex::new(None),
             lut_cache: std::sync::Mutex::new(None),
             ping_pong_view,
@@ -1616,6 +1619,20 @@ impl GpuProcessor {
     /// without them the render takes RapidRAW's. `picture` names the picture as the
     /// GPU's image cache does, `None` for one that is not kept (mods/local_tone.rs,
     /// mods/dehaze.rs, mods/blacks.rs, mods/whites.rs).
+    /// Argentum: every later render on the full main pipeline, masks or not, for tests that
+    /// compare it with the variant without masks (mods/gpu_pipelines.rs).
+    #[cfg(test)]
+    pub(crate) fn full_pipeline_only(&self) {
+        self.ag_full_pipeline_only
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Argentum: this processor's pipelines, for tests.
+    #[cfg(test)]
+    pub(crate) fn pipelines(&self) -> &crate::mods::gpu_pipelines::GpuPipelines {
+        &self.pipelines
+    }
+
     pub(crate) fn hand_local_tone(
         &self,
         base_image: &DynamicImage,
@@ -2199,7 +2216,12 @@ impl GpuProcessor {
 
                 {
                     let mut compute_pass = main_encoder.begin_compute_pass(&Default::default());
-                    compute_pass.set_pipeline(&self.pipelines.main_pipeline);
+                    // Argentum: without masks, the variant compiled without them (mods/gpu_pipelines.rs).
+                    compute_pass.set_pipeline(if self.ag_full_pipeline_only.load(std::sync::atomic::Ordering::Relaxed) {
+                        &self.pipelines.main_pipeline
+                    } else {
+                        self.pipelines.main_for(adjustments.mask_count)
+                    });
                     compute_pass.set_bind_group(0, &bind_group, &[]);
                     compute_pass.dispatch_workgroups(
                         input_width.div_ceil(8),

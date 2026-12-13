@@ -1278,7 +1278,7 @@ fn ag_stage_grade(color: vec3<f32>, coord: vec2<u32>) -> vec3<f32> {
     if (marked.global != 0u) {
         linear = rm_grade(linear, 0u);
     }
-    for (var i = 0u; i < adjustments.mask_count; i = i + 1u) {
+    for (var i = 0u; AG_MASKS && i < adjustments.mask_count; i = i + 1u) {
         if (((marked.masks >> i) & 1u) == 0u) {
             continue;
         }

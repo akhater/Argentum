@@ -1561,7 +1561,7 @@ pub(crate) mod tests {
         Some(ctx)
     }
 
-    fn device_on(instance: wgpu::Instance, fallback: bool) -> Option<GpuContext> {
+    pub(crate) fn device_on(instance: wgpu::Instance, fallback: bool) -> Option<GpuContext> {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             force_fallback_adapter: fallback,
@@ -2173,6 +2173,54 @@ pub(crate) mod tests {
         (base, processor, input, gf, dehaze)
     }
 
+    /// What the variant without masks saves a render without masks, on each backend:
+    /// the two in turn, best and median of 25. Run by hand.
+    #[test]
+    #[ignore = "timing; run by hand"]
+    fn what_the_pipeline_without_masks_saves() {
+        for (name, backends) in [
+            ("DirectX 12", wgpu::Backends::DX12),
+            ("Vulkan", wgpu::Backends::VULKAN),
+            ("Metal", wgpu::Backends::METAL),
+        ] {
+            let mut desc = argentum_engine::gpu_instance::instance_descriptor();
+            desc.backends = backends;
+            let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
+                continue;
+            };
+            for (w, h) in [(3328, 2219), (6960, 4640)] {
+                let (scene, plain) =
+                    crate::mods::gpu_pipelines::tests::Scene::new(ctx.clone(), w, h);
+                plain.pipelines().wait_for_plain(&ctx.device);
+                let full = crate::gpu_processing::GpuProcessor::new(
+                    ctx.clone(),
+                    (w + 255) & !255,
+                    (h + 255) & !255,
+                )
+                .expect("processor");
+                full.full_pipeline_only();
+                let time = |processor: &crate::gpu_processing::GpuProcessor| {
+                    let started = Instant::now();
+                    scene.render(processor, true);
+                    let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+                    started.elapsed().as_secs_f32() * 1000.0
+                };
+                time(&plain);
+                time(&full);
+                let (mut a, mut b) = (Vec::new(), Vec::new());
+                for _ in 0..25 {
+                    a.push(time(&plain));
+                    b.push(time(&full));
+                }
+                a.sort_by(f32::total_cmp);
+                b.sort_by(f32::total_cmp);
+                println!(
+                    "{name} {w}x{h}: without masks best {:.1} ms (median {:.1}), full best {:.1} ms (median {:.1})",
+                    a[0], a[12], b[0], b[12]
+                );
+            }
+        }
+    }
     /// Where an editor render's time goes: their render alone, the auto
     /// contrast measurement, and sharpening the first time and once kept -
     /// each waited for on the GPU, which their log line is not. Every row is
