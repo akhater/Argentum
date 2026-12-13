@@ -76,6 +76,7 @@ pub mod engine_bridge;
 pub mod engine_frame;
 pub mod enhance_denoise;
 pub mod enhance_look;
+pub mod enhance_masks;
 pub mod error_chain;
 pub mod esam3;
 pub mod events;
