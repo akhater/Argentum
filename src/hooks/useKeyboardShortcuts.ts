@@ -18,6 +18,7 @@ import { useFocusPoints } from '../argentum/focusSwitch';
 import { ignoreKeyRepeat } from '../argentum/keyRepeat';
 import { deleteRemovesMask, enterAppliesCrop, keyFinishesCrop, keyIsTyped } from '../argentum/keyOwner';
 import { applyCrop } from '../argentum/cropFinish';
+import { cancelCrop } from '../argentum/cropCancel';
 import { useMaskOverlay } from '../argentum/maskOverlay';
 import {
   fitZoomPercent,
@@ -595,8 +596,8 @@ export const useKeyboardShortcuts = ({
           else if (s.editor.activeMaskId) s.editor.setEditor({ activeMaskId: null });
           else if (s.editor.activeMaskContainerId) s.editor.setEditor({ activeMaskContainerId: null });
           // RapidRAW 8e84c0aa3: src/hooks/useKeyboardShortcuts.ts. Crop stays the right panel in the Library;
-          // Escape there is the Library's, not a panel switch.
-          else if (keyFinishesCrop(s.ui.activeView, s.ui.activePanel)) applyCrop();
+          // Escape there is the Library's, not a panel switch. In the editor it cancels the crop (argentum/cropCancel.ts).
+          else if (keyFinishesCrop(s.ui.activeView, s.ui.activePanel)) cancelCrop(setAdjustments);
           else if (s.ui.isFullScreen) s.ui.toggleFullScreen();
           else if (s.ui.activeView === 'editor') handleBackToLibrary();
           else if (s.ui.activeView === 'library' && s.library.rootPaths?.length > 0) handleGoHome();

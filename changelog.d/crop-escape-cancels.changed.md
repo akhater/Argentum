@@ -1,0 +1,1 @@
+- Escape in the Crop tool now cancels instead of applying: it puts back the crop, aspect ratio, straighten, rotation, flips and perspective the photo had when Crop opened, as one Undo step, and leaves the tool. Enter or a double-click inside the crop still applies it. Lens corrections are left as they are. As in Lightroom (`src/argentum/cropCancel.ts`).
