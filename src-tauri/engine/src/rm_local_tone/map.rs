@@ -57,11 +57,28 @@ pub(crate) struct MapBase {
     pub(crate) og: Vec<f32>,
 }
 
+/// Another way to run [`laplacian_base`]'s filter, such as the app's GPU one: given
+/// `logs`, `w`, `h`, the pyramid's `levels` and `sym` (always `false` here: the
+/// symmetric full-depth filter is RAWmakase's positive Clarity, which Argentum does
+/// not take), the base level, or `None` to run it here on the CPU.
+///
+/// RAWmakase b7741a7d (MIT), `crates/rawmakase-engine/src/develop/local_tone.rs`
+/// (`LaplacianFn`, `laplacian_base_with`).
+/// `Send`, so the app can build the map on a pool of its own (`mods/gpu_side_pool.rs`).
+pub type LaplacianFn<'a> =
+    dyn FnMut(&[f32], usize, usize, usize, bool) -> Option<Vec<f32>> + Send + 'a;
+
 impl MapBase {
-    /// From scene luminance `lum` on a `width` × `height` grid.
-    pub(crate) fn new(lum: &[f32], width: usize, height: usize) -> Self {
+    /// From scene luminance `lum` on a `width` × `height` grid, the local Laplacian
+    /// filter run by `filter` when it gives one ([`LaplacianFn`]).
+    pub(crate) fn new(
+        lum: &[f32],
+        width: usize,
+        height: usize,
+        filter: Option<&mut LaplacianFn<'_>>,
+    ) -> Self {
         let logs: Vec<f32> = lum.iter().map(|y| level(*y)).collect();
-        let laplacian = laplacian_base(&logs, width, height);
+        let laplacian = laplacian_base_with(&logs, width, height, filter);
         let (a, b, sg, og) = guided(&logs, &laplacian, width, height);
         Self {
             width,
@@ -144,10 +161,32 @@ fn guided(
 /// coefficient of the output's Laplacian pyramid is that of the map remapped about
 /// the Gaussian pyramid's value there, interpolated between the reference levels the
 /// remapping is sampled at; the coarsest level is the map's own.
-fn laplacian_base(logs: &[f32], w: usize, h: usize) -> Vec<f32> {
-    let levels = (w.min(h).max(4).ilog2() as usize).saturating_sub(1).max(1);
+pub fn laplacian_base(logs: &[f32], w: usize, h: usize) -> Vec<f32> {
+    laplacian_base_with(logs, w, h, None)
+}
+
+/// The pyramid's depth for a `w` × `h` map: stopped at
+/// `ilog2(min(w, h).max(4)) − 1` levels (e.g. `4×3` on a `512×342` map).
+pub fn laplacian_levels(w: usize, h: usize) -> usize {
+    (w.min(h).max(4).ilog2() as usize).saturating_sub(1).max(1)
+}
+
+/// [`laplacian_base`], run by `filter` when it gives a result of the map's size.
+fn laplacian_base_with(
+    logs: &[f32],
+    w: usize,
+    h: usize,
+    filter: Option<&mut LaplacianFn<'_>>,
+) -> Vec<f32> {
+    let levels = laplacian_levels(w, h);
     if w == 0 || h == 0 {
         return logs.to_vec();
+    }
+    if let Some(f) = filter
+        && let Some(out) = f(logs, w, h, levels, false)
+        && out.len() == logs.len()
+    {
+        return out;
     }
     let pyramid = |data: Vec<f32>| {
         let mut p = vec![Plane { w, h, data }];
@@ -275,7 +314,7 @@ mod tests {
     #[test]
     fn a_flat_map_is_its_own_base() {
         let (w, h) = (64, 40);
-        let m = MapBase::new(&vec![0.18; w * h], w, h);
+        let m = MapBase::new(&vec![0.18; w * h], w, h, None);
         let l = level(0.18);
         assert!(m.laplacian.iter().all(|v| (v - l).abs() < 1e-5));
         assert!((m.base(10.3, 20.7, l) - l).abs() < 1e-5);
@@ -288,7 +327,7 @@ mod tests {
         lum[5] = f32::INFINITY;
         lum[6] = f32::NAN;
         lum[7] = -1.;
-        let m = MapBase::new(&lum, w, h);
+        let m = MapBase::new(&lum, w, h, None);
         assert!(m.laplacian.iter().all(|v| v.is_finite()));
     }
 }
