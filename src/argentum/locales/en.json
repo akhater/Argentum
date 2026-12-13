@@ -267,6 +267,8 @@
   "mwTabMasks": "Masks",
   "mwTabRetouch": "Retouch",
   "mwTabExport": "Export",
+  "mwExportFoot": "Export…",
+  "mwExportFootTip": "Export the selected photos, in the Export tab (E)",
   "mwNoPhoto": "No photo selected. The tools work on the photo you pick.",
   "mwReadOnlyShowing": "Showing",
   "mwReadOnlyHow": "read-only. Enter to edit.",

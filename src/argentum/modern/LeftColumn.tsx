@@ -11,8 +11,10 @@
  */
 
 import { type ReactNode, type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Share } from 'lucide-react';
 import { Orientation, Panel } from '../../components/ui/AppProperties';
+import { useEditorStore } from '../../store/useEditorStore';
+import { useLibraryStore } from '../../store/useLibraryStore';
 import Resizer from '../../components/ui/Resizer';
 import { useUIStore } from '../../store/useUIStore';
 import HistoryPanel from '../layout/HistoryPanel';
@@ -120,7 +122,36 @@ export default function LeftColumn({
           </div>
         )}
       </div>
+      <ExportFooter editing={editing} />
       <div className="agm-resize" onPointerDown={onResize} onDoubleClick={onResetWidth} />
+    </div>
+  );
+}
+
+/**
+ * Export… pinned at the column's foot: it opens the Export tab on the right.
+ * RAWmakase f648038f and 36effcf7: src/app/shell/workspace.rs (library_left_panel,
+ * sidebar_footer_button), a footer bar under a hairline with Import… and Export…;
+ * Argentum has no Import (photos are read where they are), so Export… alone. In the
+ * editor it waits until the open photo has loaded, so it exports that photo's edit.
+ */
+export function ExportFooter({ editing }: { editing: boolean }) {
+  const t = useAgTranslation();
+  const setUI = useUIStore((s) => s.setUI);
+  const ready = useEditorStore((s) => !!s.selectedImage?.isReady);
+  const chosen = useLibraryStore((s) => s.multiSelectedPaths.length > 0 || !!s.libraryActivePath);
+  const enabled = editing ? ready : chosen;
+  return (
+    <div className="agm-left-foot">
+      <button
+        className="agm-foot-btn"
+        disabled={!enabled}
+        onClick={() => setUI({ activePanel: Panel.Export })}
+        data-tooltip={t('mwExportFootTip')}
+      >
+        <Share size={13} />
+        {t('mwExportFoot')}
+      </button>
     </div>
   );
 }
