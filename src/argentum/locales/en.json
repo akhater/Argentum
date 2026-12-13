@@ -87,6 +87,7 @@
   "superResolutionEnhance": "Enhance",
   "superResolutionSaving": "Saving photo…",
   "superResolutionBatching": "Processing selected photos…",
+  "superResolutionBatchPartial": "Saved {saved} of {total} photos. Not processed: {failed}",
   "superResolutionOriginal": "Original",
   "superResolutionCompare": "Compare original and result",
   "superResolutionZoomIn": "Zoom in",

@@ -1082,7 +1082,7 @@ commands! {
     "restore_reblend" => (a: RestoreReblendArgs) -> String {
         crate::mods::super_resolution::restore_reblend(a.mask).await?
     }
-    "batch_super_resolution" => (a: SuperResolutionBatchArgs) -> Vec<String> {
+    "batch_super_resolution" => (a: SuperResolutionBatchArgs) -> Vec<crate::mods::super_resolution::BatchOutcome> {
         let recipe = crate::mods::super_resolution::Recipe::new(a.denoise, a.shake, a.restore, a.scale)
             .map_err(|e| e.to_string())?;
         crate::mods::super_resolution::batch(a.paths, recipe, app_handle)

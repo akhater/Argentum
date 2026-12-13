@@ -63,6 +63,11 @@ temperatureK: number,
 whiteBalance: WhiteBalance, };
 
 /**
+ * One photo of a batch: the path it was asked as, and the file written or why not.
+ */
+export type BatchOutcome = { path: string, saved: string | null, error: string | null, };
+
+/**
  * A box dragged on the photo, in the same frame as a click.
  */
 export type Bounds = { startX: number, startY: number, endX: number, endY: number, };
@@ -1030,7 +1035,7 @@ export type WhiteBalance = { temperature: number, tint: number, };
 /** Every `ag` command: what it takes and what it answers. */
 export interface AgCommands {
   add_recent_folder: { args: PathArgs; answer: Array<string> };
-  batch_super_resolution: { args: SuperResolutionBatchArgs; answer: Array<string> };
+  batch_super_resolution: { args: SuperResolutionBatchArgs; answer: Array<BatchOutcome> };
   black_white_auto: { args: OpenPhotoArgs; answer: AutoMix };
   builtin_presets: { args: Record<string, never>; answer: Array<PresetGroup> };
   camera_default_profile: { args: ModelArgs; answer: string | null };

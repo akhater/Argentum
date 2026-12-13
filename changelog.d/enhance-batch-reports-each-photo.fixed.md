@@ -1,0 +1,1 @@
+- **A batch Enhance that fails on one photo tells which photos were saved.** The photos before the failing one were saved but the window only showed an error, and the photos after it were not processed. Every photo is now tried; the window stays open with how many were saved and which were not, and why, and the library shows the new files.
