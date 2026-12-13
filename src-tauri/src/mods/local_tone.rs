@@ -182,6 +182,16 @@ pub fn prepare(
     picture: Option<u64>,
     adjustments: &AllAdjustments,
 ) -> Option<Arc<Prepared>> {
+    // Under the GPU turn, the processor and its image cache: all of it, the copy and the
+    // measures too, off rayon's global pool (mods/gpu_side_pool.rs).
+    super::gpu_side_pool::install(|| made(image, picture, adjustments))
+}
+
+fn made(
+    image: &DynamicImage,
+    picture: Option<u64>,
+    adjustments: &AllAdjustments,
+) -> Option<Arc<Prepared>> {
     let global = &adjustments.global;
     if global.ag_local_tone.on == 0 {
         return None;
@@ -444,6 +454,29 @@ mod tests {
             let v = i as f32 / 120.0;
             assert!((shader(v) * 1.2 - mask_tone(v * 1.2)).abs() < 1e-6, "{i}");
         }
+    }
+
+    /// Preparing Shadows and Highlights goes on while every worker of rayon's global pool waits on a
+    /// lock, as batch thumbnails do on the GPU turn: the caller holds the turn, the
+    /// processor and its image cache (mods/gpu_side_pool.rs).
+    #[test]
+    fn prepares_while_the_global_pool_waits() {
+        let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(96, 64, |x, y| {
+            let v = if (x / 8 + y / 8) % 2 == 0 { 0.6 } else { 0.03 };
+            image::Rgb([v, v * 0.9, v * 0.8])
+        }));
+        let all = crate::image_processing::get_all_adjustments_from_json(
+            &serde_json::json!({ "shadows": 50 }),
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        assert!(
+            crate::mods::gpu_side_pool::tests::finishes_while_the_global_pool_waits(move || {
+                assert!(prepare(&image, None, &all).is_some());
+            })
+        );
     }
 
     /// A dragged render reads the picture's last map when its own is not kept; the

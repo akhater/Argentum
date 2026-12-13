@@ -159,6 +159,18 @@ pub fn rendering_photo<R>(key: u64, render: impl FnOnce() -> R) -> R {
     result
 }
 
+/// Runs `work` on the GPU-side pool as the render it is called from: the photo a
+/// thumbnail render is of ([`rendering_photo`]) is this thread's, so it goes along.
+pub(super) fn on_side_pool<R: Send>(work: impl FnOnce() -> R + Send) -> R {
+    let photo = PHOTO.get();
+    super::gpu_side_pool::install(move || {
+        let previous = PHOTO.replace(photo);
+        let result = work();
+        PHOTO.set(previous);
+        result
+    })
+}
+
 /// The picture to measure `image` on: the full picture the editor's preview is a copy
 /// of, when `picture` is the preview's or the render is of the open photo
 /// ([`rendering_photo`]) and the kept one has its shape; else none, and `image`
@@ -253,6 +265,16 @@ pub(crate) fn measured(
 /// The shares a render of `image` with `adjustments` reads, when its
 /// `ag_local_tone.whites` is on.
 pub fn prepare(
+    image: &DynamicImage,
+    picture: Option<u64>,
+    adjustments: &AllAdjustments,
+) -> Option<Arc<Prepared>> {
+    // Under the GPU turn, the processor and its image cache: all of it, the copy and the
+    // measures too, off rayon's global pool (mods/gpu_side_pool.rs).
+    on_side_pool(|| made(image, picture, adjustments))
+}
+
+fn made(
     image: &DynamicImage,
     picture: Option<u64>,
     adjustments: &AllAdjustments,
@@ -366,6 +388,21 @@ pub(crate) mod tests {
         all.global.whites = 0.5;
         all.global.is_raw_image = 0;
         assert_eq!(of(&all, Rule::LATEST).whites, 0);
+    }
+
+    /// Preparing positive Whites goes on while every worker of rayon's global pool waits on a
+    /// lock, as batch thumbnails do on the GPU turn: the caller holds the turn, the
+    /// processor and its image cache (mods/gpu_side_pool.rs).
+    #[test]
+    fn prepares_while_the_global_pool_waits() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let image = picture(1);
+        let all = adjustments(serde_json::json!({ "whites": 60 }));
+        assert!(
+            crate::mods::gpu_side_pool::tests::finishes_while_the_global_pool_waits(move || {
+                assert!(prepare(&image, None, &all).is_some());
+            })
+        );
     }
 
     /// The measures are taken once per picture and profile, whatever size it renders
