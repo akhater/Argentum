@@ -274,7 +274,8 @@ earlier Dehaze.
 
 **Negative Blacks** in new edits follows RAWmakase's measurement of Camera Raw 18.7
 (v0.12.1 @ `dadf8d0b`; `crates/rawmakase-engine/src/develop/scene_tone/blacks.bin`
-and `default_black.bin`, copied byte for byte into `src-tauri/engine/src/rm_blacks/`,
+and `default_black.bin`, copied byte for byte into `src-tauri/engine/src/rm_blacks/` and
+kept current by `scripts/rawmakase-tone-rule.mjs`: v0.13.1 @ `0552795c` has the same bytes,
 with the layout and interpolation of `scene_tone/global.rs` and the photo's black and
 dark keys of `measures.rs` and `pipeline/tone.rs`): a black point that follows the
 photo's darkest level, applied as a gain per channel in `src-tauri/engine/src/rm_blacks.rs`.
@@ -285,7 +286,8 @@ render does before its Blacks reads it.
 
 **Positive Whites** in new edits on RAW files follows RAWmakase's measurement of Camera
 Raw 18.7 (v0.12.1 @ `dadf8d0b`; `crates/rawmakase-engine/src/develop/scene_tone/white3.bin`
-and `white.bin`, copied byte for byte into `src-tauri/engine/src/rm_whites/`, with the
+and `white.bin`, copied byte for byte into `src-tauri/engine/src/rm_whites/` and kept
+current by `scripts/rawmakase-tone-rule.mjs`: v0.13.1 @ `0552795c` has the same bytes, with the
 white curves, RGBTone and layout of `scene_tone/global.rs`, the stretch level and white
 point of `scene_tone/measures.rs`, and the photo's maximum and textured 99th percentile of
 `pipeline/tone.rs`): a stretch toward the photo's brightest level, applied as Camera Raw's
