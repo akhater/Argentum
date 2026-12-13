@@ -830,7 +830,13 @@ fn develop(
         _ => None,
     };
     let Some(model) = &models.enlarge else {
-        return result_without_enlargement(restored, steadied, denoised, framed.source.as_ref(), recipe.raw9_decode().is_some());
+        return result_without_enlargement(
+            restored,
+            steadied,
+            denoised,
+            framed.source.as_ref(),
+            recipe.raw9_decode().is_some(),
+        );
     };
     let native = restored.as_ref().unwrap_or(source);
     let captured = capture_before_enlarging(&framed.path, native, recipe.shake, app_handle);
@@ -853,10 +859,10 @@ fn result_without_enlargement(
     framed: &Rgb32FImage,
     decoded_with_raw9: bool,
 ) -> Result<Rgb32FImage> {
-    let _ = (framed, decoded_with_raw9); // TEST-FIRST STUB: old behaviour
     restored
         .or(steadied)
         .or(denoised)
+        .or_else(|| decoded_with_raw9.then(|| framed.clone()))
         .context("Nothing to do: choose Denoise, Reduce shake, Restore or an enlargement")
 }
 
