@@ -193,6 +193,7 @@ pub mod profiles_online;
 pub mod provider_look;
 pub mod raw_decoder;
 pub mod raw_tone;
+mod recent;
 pub mod recent_folders;
 pub mod recycle;
 pub mod redecode;
