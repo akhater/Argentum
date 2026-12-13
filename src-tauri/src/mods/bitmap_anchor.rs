@@ -48,17 +48,31 @@ pub const BITMAP_WARP: &str = "bitmapWarp";
 pub const REWARP: &str = "agRewarp";
 
 /// Nodes on each side of the [`Rewarp`] grid: a lens or perspective warp bends
-/// slowly, and 33 x 33 keeps a 24 MP photo within a tenth of a pixel.
+/// slowly. Measured on a 6000 x 4000 photo under a radial warp that moves the
+/// corners by 5% of the half-diagonal (a strong lens correction): 65 x 65
+/// stays within 0.09 px of the exact map, 33 x 33 only within 0.34 px. The
+/// error falls with the square of the node count; the grid's cost rises with it.
 pub const GRID: usize = 65;
 
+/// The quarter turns, flips and straightening: what moves a mask without the warp.
+/// The one list of them; [`turns`] and the anchor's keys are built from it.
+pub const FRAME_KEYS: [&str; 4] = [
+    "rotation",
+    "flipHorizontal",
+    "flipVertical",
+    "orientationSteps",
+];
+
 /// The turns a bitmap's parameters keep, with the values an edit without them has.
-fn turns() -> [(&'static str, Value); 4] {
-    [
-        ("rotation", json!(0.0)),
-        ("flipHorizontal", Value::Bool(false)),
-        ("flipVertical", Value::Bool(false)),
-        ("orientationSteps", json!(0)),
-    ]
+pub fn turns() -> [(&'static str, Value); 4] {
+    FRAME_KEYS.map(|key| {
+        let none = match key {
+            "rotation" => json!(0.0),
+            "orientationSteps" => json!(0),
+            _ => Value::Bool(false),
+        };
+        (key, none)
+    })
 }
 
 /// Moves an AI mask onto the edit's geometry: `point` carries a displayed
