@@ -40,8 +40,10 @@
 //! FROM RAWMAKASE
 //!
 //! RAWmakase v0.12.1 (dadf8d0b, MIT), `crates/rawmakase-engine/src/develop/scene_tone/`:
-//! `blacks.bin` and `default_black.bin` copied byte for byte (`rm_blacks/`, their
-//! SHA-256 pinned by a test below), and from `global.rs` their layout constants,
+//! `blacks.bin` and `default_black.bin` copied byte for byte (`rm_blacks/`; v0.13.1 has
+//! the same bytes, and their Source lines are in `rm_scene_tone.source`, written and
+//! checked by `scripts/rawmakase-tone-rule.mjs`; a test below pins their FNV-1a 64
+//! hashes), and from `global.rs` their layout constants,
 //! `bracket`, `bracket_in`, `evaluate`, `blacks_corners` and `default_black`, and the
 //! black key and dark key from `measures.rs` and `pipeline/tone.rs` (`photo_measures`:
 //! the minimum and the 0.1th percentile of the measured copy's luminance).
@@ -308,8 +310,9 @@ impl Blacks {
 mod tests {
     use super::*;
 
-    /// The tables are RAWmakase v0.12.1's, byte for byte: their FNV-1a 64 hashes
-    /// (SHA-256 947e6b1d… and db2f7ef0… for a check by hand).
+    /// The tables are RAWmakase's, byte for byte: their FNV-1a 64 hashes
+    /// (SHA-256 947e6b1d… and db2f7ef0… for a check by hand; `rm_scene_tone.source`
+    /// names them in full, and the script's test compares the files with RAWmakase's).
     #[test]
     fn the_tables_are_rawmakases() {
         let fnv = |data: &[u8]| {
