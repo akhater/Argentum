@@ -303,10 +303,24 @@ function FolderOptionsMenu({
   );
 }
 
-function SectionHeader({ title, isOpen, onToggle }: { title: string; isOpen: boolean; onToggle: () => void }) {
+function SectionHeader({
+  title,
+  isOpen,
+  onToggle,
+  spaced = false,
+}: {
+  title: string;
+  isOpen: boolean;
+  onToggle: () => void;
+  /** RAWmakase f648038f: src/app/library/sidebar.rs - space::L (12 px) above a section after the first. */
+  spaced?: boolean;
+}) {
   return (
     <div
-      className="flex items-center justify-between w-full px-1 py-1.5 cursor-pointer group rounded-md hover:bg-surface/30 transition-colors"
+      className={clsx(
+        'flex items-center justify-between w-full px-1 py-1.5 cursor-pointer group rounded-md hover:bg-surface/30 transition-colors',
+        spaced && 'mt-3',
+      )}
       onClick={onToggle}
     >
       <Text as="div" variant={TextVariants.small} weight={TextWeights.bold} className="flex items-center min-w-0">
@@ -726,6 +740,11 @@ export default function FolderTree({
               }}
               onRefresh={refreshModernTrees}
             />
+            {/* RAWmakase f648038f: src/app/library/sidebar.rs - Add Folder… as the
+                section header's right-aligned + instead of a full-width button. */}
+            <button className="agm-btn" onClick={onOpenFolder} data-tooltip={`${t('library.folders.addFolder')}…`}>
+              <Plus size={14} />
+            </button>
           </span>
         </div>
       )}
@@ -749,6 +768,13 @@ export default function FolderTree({
             data-tooltip={t('library.folders.tooltips.navForward')}
           >
             <ArrowRight size={16} />
+          </button>
+          <button
+            className="p-1.5 rounded-full hover:bg-surface transition-colors text-text-secondary hover:text-text-primary"
+            onClick={onOpenFolder}
+            data-tooltip={`${t('library.folders.addFolder')}…`}
+          >
+            <Plus size={16} />
           </button>
         </div>
       </div>
@@ -861,6 +887,7 @@ export default function FolderTree({
                 <div>
                   <SectionHeader
                     title={agT('modernRecent')}
+                    spaced
                     isOpen={!openSections.includes(RECENT_FOLDED)}
                     onToggle={() => toggleSection(RECENT_FOLDED)}
                   />
@@ -876,6 +903,7 @@ export default function FolderTree({
                 <div>
                   <SectionHeader
                     title={modern ? agT('modernThisComputer') : t('library.folders.sections.folders')}
+                    spaced={modern && !isSearching}
                     isOpen={isCurrentOpen}
                     onToggle={() => toggleSection('current')}
                   />
@@ -925,33 +953,6 @@ export default function FolderTree({
                               />
                             </motion.div>
                           ))}
-                        </AnimatePresence>
-
-                        <AnimatePresence initial={false}>
-                          {!modern && isHovering && !isSearching && (
-                            <motion.div
-                              layout="position"
-                              initial={{ opacity: 0, height: 0, overflow: 'hidden' }}
-                              animate={{ opacity: 1, height: 'auto', overflow: 'hidden' }}
-                              exit={{ opacity: 0, height: 0, overflow: 'hidden' }}
-                              transition={{ duration: 0.2 }}
-                            >
-                              <Text
-                                as="div"
-                                weight={TextWeights.medium}
-                                className="flex items-center gap-2 p-2 mt-1 rounded-md transition-colors transition-opacity opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary"
-                                onClick={(e: React.MouseEvent) => {
-                                  e.stopPropagation();
-                                  onOpenFolder();
-                                }}
-                              >
-                                <div className="relative w-4 h-4 ml-1 shrink-0 flex items-center justify-center">
-                                  <Plus size={16} />
-                                </div>
-                                <span className="select-none">{t('library.folders.addFolder')}</span>
-                              </Text>
-                            </motion.div>
-                          )}
                         </AnimatePresence>
                       </div>
                     </motion.div>

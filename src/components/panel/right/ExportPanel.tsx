@@ -870,7 +870,11 @@ export default function ExportPanel({
     }
   };
 
-  const canExport = numImages > 0 && isPadValid && isBorderValid && resizeCheck === 'ok';
+  // RAWmakase 36effcf7: src/app/shell/workspace.rs - in the editor, Export waits until the open
+  // photo has loaded: before that its edit may not be read yet, and the export would not be it.
+  const openPhotoLoading =
+    !isLibraryContext && !!selectedImage && !selectedImage.isReady && pathsToExport.includes(selectedImage.path);
+  const canExport = numImages > 0 && !openPhotoLoading && isPadValid && isBorderValid && resizeCheck === 'ok';
   const isLut = fileFormat === FileFormats.Cube;
   const itemLabel = isLut ? t('export.labels.lut') : t('export.labels.image');
   const itemLabelPlural = isLut ? t('export.labels.lut_plural') : t('export.labels.image_plural');
