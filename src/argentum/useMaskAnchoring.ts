@@ -14,6 +14,7 @@ import type { SubMask } from '../components/panel/right/Masks';
 import { useEditorStore } from '../store/useEditorStore';
 import type { Adjustments } from '../utils/adjustments';
 import { ag } from './ag';
+import { showInItsStep } from './historyOnRelease';
 import { BITMAP, CONTAINERS, geometryOf, isStale, sentGeometry } from './maskAnchor';
 
 /** How long the geometry stays still before the shown masks follow it. */
@@ -72,33 +73,31 @@ export function useMaskAnchoring(): void {
           return [subMask.id, [before, { ...subMask.parameters, ...bitmap }]];
         }),
       );
-      useEditorStore.getState().setEditor((state) => {
-        if (state.selectedImage?.path !== path) return {};
-        const moves = (subMask: SubMask) => {
-          const [before] = updates.get(subMask.id) ?? [];
-          return before !== undefined && subMask.parameters === before;
-        };
-        // Lists and containers with nothing moved stay the same objects.
-        const follow = <C extends Container>(containers: Array<C> | undefined) =>
-          containers?.some((container) => container.subMasks.some(moves))
-            ? containers.map((container) =>
-                container.subMasks.some(moves)
-                  ? {
-                      ...container,
-                      subMasks: container.subMasks.map((subMask) =>
-                        moves(subMask) ? { ...subMask, parameters: updates.get(subMask.id)![1] } : subMask,
-                      ),
-                    }
-                  : container,
-              )
-            : containers;
-        return {
-          adjustments: {
-            ...state.adjustments,
-            masks: follow(state.adjustments.masks) ?? [],
-            aiPatches: follow(state.adjustments.aiPatches) ?? [],
-          },
-        };
+      const state = useEditorStore.getState();
+      if (state.selectedImage?.path !== path) return;
+      const moves = (subMask: SubMask) => {
+        const [before] = updates.get(subMask.id) ?? [];
+        return before !== undefined && subMask.parameters === before;
+      };
+      // Lists and containers with nothing moved stay the same objects.
+      const follow = <C extends Container>(containers: Array<C> | undefined) =>
+        containers?.some((container) => container.subMasks.some(moves))
+          ? containers.map((container) =>
+              container.subMasks.some(moves)
+                ? {
+                    ...container,
+                    subMasks: container.subMasks.map((subMask) =>
+                      moves(subMask) ? { ...subMask, parameters: updates.get(subMask.id)![1] } : subMask,
+                    ),
+                  }
+                : container,
+            )
+          : containers;
+      // Part of the step that changed the geometry, not a change after it (historyOnRelease.ts).
+      showInItsStep({
+        ...state.adjustments,
+        masks: follow(state.adjustments.masks) ?? [],
+        aiPatches: follow(state.adjustments.aiPatches) ?? [],
       });
     }, SETTLE_MS);
     return () => {
