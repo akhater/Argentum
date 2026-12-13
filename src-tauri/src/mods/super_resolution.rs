@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context, Result, anyhow};
-use argentum_engine::colour::srgb_encode;
+use argentum_engine::colour::{srgb_decode, srgb_encode};
 use base64::{Engine as _, engine::general_purpose};
 use glam::DVec3;
 use image::imageops::FilterType;
@@ -703,15 +703,29 @@ fn load_source(
 /// enlargement that the carried look then applied a second time on top.
 /// Light above 1.0 is clipped: a 16-bit TIFF has nowhere to keep it.
 fn encode_for_reopening(image: &mut DynamicImage) {
+    let mut rgb = image.to_rgb32f();
+    encode_srgb_in_place(&mut rgb);
+    *image = DynamicImage::ImageRgb32F(rgb);
+}
+
+/// Every channel of `image` from linear light to the sRGB curve, clipped to
+/// 0..1 as `srgb_encode` does. The one place a raw is put into the form it is
+/// reopened in; `decode_srgb_in_place` is its inverse.
+pub(crate) fn encode_srgb_in_place(image: &mut image::Rgb32FImage) {
     use rayon::prelude::*;
 
-    let mut rgb = image.to_rgb32f();
-    rgb.par_chunks_mut(3).for_each(|pixel| {
-        for channel in pixel {
-            *channel = srgb_encode(*channel);
-        }
-    });
-    *image = DynamicImage::ImageRgb32F(rgb);
+    image
+        .par_iter_mut()
+        .for_each(|channel| *channel = srgb_encode(*channel));
+}
+
+/// Every channel of `image` from the sRGB curve back to linear light.
+pub(crate) fn decode_srgb_in_place(image: &mut image::Rgb32FImage) {
+    use rayon::prelude::*;
+
+    image
+        .par_iter_mut()
+        .for_each(|channel| *channel = srgb_decode(*channel));
 }
 
 /// The models a recipe needs, loaded (and downloaded, once) before any work.

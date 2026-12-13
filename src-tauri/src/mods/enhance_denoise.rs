@@ -15,10 +15,10 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use argentum_engine::colour::{srgb_decode, srgb_encode};
 use image::Rgb32FImage;
-use rayon::prelude::*;
 use serde::Deserialize;
+
+use super::super_resolution::{decode_srgb_in_place, encode_srgb_in_place};
 use tauri::{Emitter, Manager};
 
 use crate::mods::ai_provider::Model;
@@ -113,11 +113,11 @@ pub fn denoise(
         }
     }
     .into_rgb32f();
-    Ok(if raw {
-        mapped(&output, srgb_encode)
-    } else {
-        output
-    })
+    let mut output = output;
+    if raw {
+        encode_srgb_in_place(&mut output);
+    }
+    Ok(output)
 }
 
 /// What the denoiser reads: a RAW decoded to linear light, anything else as it
@@ -125,18 +125,12 @@ pub fn denoise(
 /// whole denoise.
 fn denoiser_input(framed: &Rgb32FImage, raw: bool) -> Cow<'_, Rgb32FImage> {
     if raw {
-        Cow::Owned(mapped(framed, srgb_decode))
+        let mut linear = framed.clone();
+        decode_srgb_in_place(&mut linear);
+        Cow::Owned(linear)
     } else {
         Cow::Borrowed(framed)
     }
-}
-
-/// Every channel of every pixel through `curve`.
-fn mapped(image: &Rgb32FImage, curve: fn(f32) -> f32) -> Rgb32FImage {
-    let mut out = image.clone();
-    out.par_iter_mut()
-        .for_each(|channel| *channel = curve(*channel));
-    out
 }
 
 #[cfg(test)]
@@ -175,9 +169,11 @@ mod tests {
         let mut image = Rgb32FImage::new(2, 1);
         image.put_pixel(0, 0, image::Rgb([0.0, 0.5, 1.0]));
         image.put_pixel(1, 0, image::Rgb([0.2, 0.04, 0.8]));
-        let linear = mapped(&image, srgb_decode);
+        let mut linear = image.clone();
+        decode_srgb_in_place(&mut linear);
         assert!((linear.get_pixel(0, 0)[1] - 0.214).abs() < 0.001);
-        let back = mapped(&linear, srgb_encode);
+        let mut back = linear.clone();
+        encode_srgb_in_place(&mut back);
         for (a, b) in image.iter().zip(back.iter()) {
             assert!((a - b).abs() < 1e-5, "{a} came back as {b}");
         }
