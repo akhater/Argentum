@@ -234,3 +234,18 @@ fn lens_parse_within_budget() {
     println!("lens database parse: {quickest:.0} ms");
     assert_none(&lens_parse_breach(quickest).into_iter().collect::<Vec<_>>());
 }
+
+/// Reading the masks of a 24 MP photo with one AI mask found under another
+/// warp than the edit's (`mask_anchor::mask_definitions`, which solves the
+/// mask's grid again at every render), the quickest of twenty: what a slider
+/// tick spends on it before its render starts. Measured on 2026-12-13 on the
+/// same laptop, ten runs in the `measure` profile: 0.54-0.56 ms, median 0.54
+/// (0.02 ms on the warp the mask was found under); the budget by the rule above.
+pub const MASK_REWARP_MS: u32 = 6;
+
+/// The line for a mask reading over its budget, or none.
+pub fn mask_rewarp_breach(measured_ms: f32) -> Option<String> {
+    (measured_ms > MASK_REWARP_MS as f32).then(|| {
+        format!("AI mask on another warp: {measured_ms:.2} ms, budget {MASK_REWARP_MS} ms")
+    })
+}
