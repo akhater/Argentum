@@ -486,7 +486,10 @@ pub(super) fn align(p: &Preview, proxy: &Proxy) -> Result<(Sampled, Alignment), 
     Ok((sampled, alignment))
 }
 
-/// Luminance (Y) of linear ProPhoto RGB.
+/// Luminance (Y) of linear ProPhoto RGB, with RAWmakase's pairs.rs weights (6
+/// digits). Not the same digits as `rm_haze::luminance` or the shader's
+/// AG_PROPHOTO_Y: each follows its own source, and they are not unified so the
+/// alignment search keeps the result it was fitted with.
 pub(super) fn luminance(p: Rgb) -> f32 {
     0.288_04 * p[0] + 0.711_874 * p[1] + 0.000_086 * p[2]
 }

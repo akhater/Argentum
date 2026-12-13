@@ -101,3 +101,11 @@ export function batchProblem(outcomes: BatchOutcome[], say: (key: AgKey) => stri
     .replace('{total}', String(outcomes.length))
     .replace('{failed}', failed.map((o) => `${name(o.path)} (${o.error})`).join('; '));
 }
+
+/**
+ * Whether the result on screen was blended for the Mask on screen. Restore on
+ * its own re-blends a moment after the slider moves, and Save writes the
+ * blend the backend holds, so Save waits until they agree.
+ */
+export const previewMatchesMask = (restoreAlone: boolean, mask: number, previewMask: number | null) =>
+  !restoreAlone || previewMask === null || mask === previewMask;

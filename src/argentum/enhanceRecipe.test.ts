@@ -7,6 +7,7 @@ import {
   type EnhanceChoice,
   batchProblem,
   maskNeedsNewEnhance,
+  previewMatchesMask,
   nothingChosen,
   recipeOf,
   restoreToggled,
@@ -108,5 +109,14 @@ describe('the window’s choice rules', () => {
     const failed = { path: 'C:\\p\\b.raf', saved: null, error: 'unreadable' };
     expect(batchProblem([saved, saved], say)).toBeNull();
     expect(batchProblem([saved, failed], say)).toBe('Saved 1 of 2 photos. Not processed: b.raf (unreadable)');
+  });
+
+  it('keeps Save off while Restore alone has not re-blended for the Mask on screen', () => {
+    // The kept blend is what Save writes, so it must be the one for this Mask.
+    expect(previewMatchesMask(true, 40, 40)).toBe(true);
+    expect(previewMatchesMask(true, 55, 40)).toBe(false);
+    // Nothing shown yet, or a recipe whose Mask change asks for a new Enhance anyway.
+    expect(previewMatchesMask(true, 55, null)).toBe(true);
+    expect(previewMatchesMask(false, 55, 40)).toBe(true);
   });
 });
