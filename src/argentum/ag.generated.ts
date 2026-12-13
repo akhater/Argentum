@@ -1135,7 +1135,6 @@ export const AG_EVENTS = {
   AI_MODEL_DOWNLOAD_START: 'ai-model-download-start',
   ANALYTICS_UPDATE: 'analytics-update',
   BATCH_EXPORT_PROGRESS: 'batch-export-progress',
-  DENOISE_PROGRESS: 'denoise-progress',
   EXPORT_CANCELLED: 'export-cancelled',
   EXPORT_CANCELLING: 'export-cancelling',
   EXPORT_COMPLETE: 'export-complete',
