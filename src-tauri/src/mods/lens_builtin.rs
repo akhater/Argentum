@@ -509,6 +509,57 @@ mod tests {
         assert_eq!(serde_json::Value::Object(lensfun.unwrap()), full);
     }
 
+    /// Shading the camera corrected in the RAW's own data (a Sony E-mount
+    /// body with Shading Compensation on Auto: the camera's part, with no
+    /// table, `rm_lens_builtin/sony.rs`) is not corrected again: the render
+    /// takes no vignetting from lensfun's profile, and its distortion as before.
+    #[test]
+    fn shading_corrected_in_the_raw_takes_no_profile_vignetting() {
+        let radial = |v: f32| Radial {
+            knots: vec![0., 1.],
+            values: vec![1., v],
+        };
+        let camera = |in_raw: bool| {
+            serde_json::to_value(LensCorrection {
+                source: "Sony built-in".into(),
+                default_on: true,
+                vignetting: (!in_raw).then(|| radial(1.2)),
+                distortion: Some(radial(0.98)),
+                chromatic: Some([radial(1.0005), radial(0.9996)]),
+                always: Some(Parts {
+                    chromatic: true,
+                    vignetting: in_raw,
+                    distortion: false,
+                }),
+                centre: None,
+            })
+            .unwrap()
+        };
+        let geometry = |in_raw: bool| {
+            let edit = json!({
+                "lensBuiltin": true,
+                "lensBuiltinParams": camera(in_raw),
+                "lensCorrectionMode": "auto",
+                "lensDistortionParams": {
+                    "k1": -0.02, "k2": 0.0, "k3": 0.0, "model": 0,
+                    "tca_vr": 1.0004, "tca_vb": 0.9997,
+                    "vig_k1": -0.4443, "vig_k2": 0.1443, "vig_k3": -0.1834,
+                },
+            });
+            crate::image_processing::get_geometry_params_from_json(&edit, Rule::LATEST)
+        };
+        let (before, after) = (geometry(false), geometry(true));
+        assert!(
+            before.vig_k1 < -0.4,
+            "the profile's vignetting: {}",
+            before.vig_k1
+        );
+        assert_eq!([after.vig_k1, after.vig_k2, after.vig_k3], [0.; 3]);
+        assert_eq!(after.lens_dist_k1, before.lens_dist_k1);
+        let builtin = after.lens_builtin.expect("the camera is correcting");
+        assert!(builtin.correction.vignetting.is_none());
+    }
+
     /// Sony's distortion standing in for a profile is framed as that profile
     /// in edits made since the framing rule (RAWmakase e5279390f): zoomed out
     /// for a barrel. An edit made before keeps the camera's framing and its

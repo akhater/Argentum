@@ -32,6 +32,22 @@
 //! - Not copied from 44b21d5: its rule that a profile's amounts leave an
 //!   always-applied correction in full (`Recipe::lens_amounts`); the app's
 //!   Lens Correction amounts scale every source.
+//!
+//! SHADING THE CAMERA CORRECTED IN THE RAW (ours)
+//!
+//! An E-mount body with Shading Compensation on Auto, its default, corrects
+//! the vignetting in the RAW's own data before writing it; the distortion
+//! never. Measured on a ZV-E10 II with the E PZ 16-50mm OSS II at 34 and
+//! 50 mm: the decoded RAW's corners are within 0.03 EV of the camera JPEG's,
+//! where the file's table says 0.24 to 0.29 EV at 0.85 of the half-diagonal
+//! and Lensfun's profile 0.53 to 0.56 EV. Lensfun's bug 78 reports the same
+//! of the Alpha 7 and 5000/6000 series, and leaves it to the caller
+//! (https://sourceforge.net/p/lensfun/bugs/78). So for those files the
+//! vignetting is a part the camera always corrects with nothing left to
+//! apply: `always` names it and the table is not kept, and neither it nor a
+//! lens profile brightens the corners a second time. No other project read
+//! does this: RAWmakase and Lightroom never apply Sony's vignetting, and
+//! darktable and RawTherapee leave the profile's switch to the user.
 
 use std::io::Cursor;
 
@@ -41,6 +57,10 @@ use rawler::tags::TiffCommonTag;
 use super::fit::{knots, spline};
 use super::{LensCorrection, Parts, Radial, SUB_IFDS};
 
+/// How Shading Compensation was set (ExifTool's VignettingCorrection): 256
+/// off, 257 and 272 Auto, 511 no table for the lens.
+pub(super) const SONY_SHADING_SETTING: u16 = 0x7031;
+const SHADING_AUTO: [f32; 2] = [257., 272.];
 pub(super) const SONY_VIGNETTING: u16 = 0x7032;
 pub(super) const SONY_CHROMATIC: u16 = 0x7035;
 pub(super) const SONY_DISTORTION: u16 = 0x7037;
@@ -52,6 +72,15 @@ pub(super) const SONY_DISTORTION: u16 = 0x7037;
 fn sony_applies_distortion(model: &str) -> bool {
     let m = (model.trim_matches(|c: char| c == '\0' || c.is_whitespace())).to_ascii_uppercase();
     (m.starts_with("DSC-") && m != "DSC-RX1" && !m.starts_with("DSC-RX1R")) || m.starts_with("ZV-1")
+}
+
+/// Sony bodies that correct the shading in the RAW's own data when Shading
+/// Compensation is on Auto: the E-mount bodies of the Alpha line (ILCE, the
+/// ZV-E series and the ILME cinema bodies built on them). Not claimed of the
+/// NEX series, A-mount bodies or the compacts, where nothing read shows it.
+fn sony_shades_the_raw(model: &str) -> bool {
+    let m = (model.trim_matches(|c: char| c == '\0' || c.is_whitespace())).to_ascii_uppercase();
+    ["ILCE-", "ILME-", "ZV-E"].iter().any(|p| m.starts_with(p))
 }
 
 /// Sony's tables are signed shorts led by the number of values and padded
@@ -140,17 +169,30 @@ pub(super) fn read(file: &[u8]) -> Option<LensCorrection> {
     // Adobe DNG Converter writes the lateral CA of every Sony body with
     // tables, and a compact's distortion, as opcodes, which Lightroom always
     // applies; never the vignetting.
-    Some(tables.always_correcting(Parts {
+    let mut c = tables.always_correcting(Parts {
         distortion: sony_applies_distortion(&model),
         chromatic: true,
         vignetting: false,
-    }))
+    });
+    // Ours: the shading the camera corrected in the RAW is the camera's part,
+    // with nothing left to apply (see the module's notes). Only beside a part
+    // the camera always corrects, so the correction still starts on.
+    let shaded_in_raw = c.vignetting.is_some()
+        && sony_shades_the_raw(&model)
+        && numbers(SONY_SHADING_SETTING)
+            .and_then(|v| v.first().copied())
+            .is_some_and(|setting| SHADING_AUTO.contains(&setting));
+    if shaded_in_raw && let Some(always) = c.always.as_mut() {
+        always.vignetting = true;
+        c.vignetting = None;
+    }
+    Some(c)
 }
 
 #[cfg(test)]
 mod tests {
     use crate::rm_lens_builtin::test_files::{
-        ZV1_CA, ZV1_DIST, ZV1_VIG, sony_file, sony_model_file,
+        ZV1_CA, ZV1_DIST, ZV1_VIG, sony_file, sony_model_file, sony_shading_file,
     };
     // The registry's `read`, as the app calls it.
     use crate::rm_lens_builtin::{LensCorrection, Parts, read};
@@ -236,6 +278,32 @@ mod tests {
             assert!(always.chromatic && !always.vignetting, "{model}");
             assert!(c.distortion.is_some() && c.vignetting.is_some(), "{model}");
         }
+    }
+
+    /// An E-mount body with Shading Compensation on Auto wrote a RAW whose
+    /// vignetting is already corrected: the camera's part, with no table for
+    /// anything to apply again. Off, or on a body nothing shows it of, the
+    /// table stands in for a profile as before.
+    #[test]
+    fn shading_the_camera_corrected_in_the_raw_is_not_corrected_again() {
+        for (model, setting, in_raw) in [
+            ("ZV-E10M2", 272, true),
+            ("ILCE-7M4", 257, true),
+            ("ILME-FX30", 257, true),
+            ("ILCE-7M4", 256, false),
+            ("ILCE-7M4", 511, false),
+            ("NEX-7", 257, false),
+            ("DSC-RX100M7", 257, false),
+        ] {
+            let c = read(&sony_shading_file(model, setting)).unwrap();
+            let always = c.always.unwrap();
+            assert_eq!(always.vignetting, in_raw, "{model} {setting}");
+            assert_eq!(c.vignetting.is_none(), in_raw, "{model} {setting}");
+            assert!(c.default_on && always.chromatic, "{model} {setting}");
+        }
+        // A file that does not say how the camera was set is read as before.
+        let c = read(&sony_model_file("ILCE-7M4", &ZV1_VIG, &ZV1_CA, &ZV1_DIST)).unwrap();
+        assert!(c.vignetting.is_some() && !c.always.unwrap().vignetting);
     }
 
     #[test]

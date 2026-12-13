@@ -230,7 +230,10 @@ pub struct LensCorrection {
     /// the file whatever its profile setting. A lens profile corrects the
     /// other parts, and the camera's own tables for them only stand in where
     /// the profile has none. `None`, as in every correction stored before this
-    /// field: all three, so no profile is ever used beside it.
+    /// field: all three, so no profile is ever used beside it. A part named
+    /// here with no table is one the camera corrected in the RAW's own data
+    /// (Sony's shading, `sony.rs`): nothing is left to apply, and no profile
+    /// corrects it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub always: Option<Parts>,
