@@ -352,24 +352,56 @@ mod tests {
         assert!(worst(&new_minus, &old_minus) > 0.02);
     }
 
-    /// A thumbnail, the preview and an export render the same picture at different
-    /// sizes: each measures its keys on a copy of 512 px at most, so all three read
-    /// the same black point.
+    /// A photo-like picture: a noisy dark ground with small deep shadows that sit on
+    /// no grid, under a sky.
+    fn noisy_picture(width: u32, height: u32) -> DynamicImage {
+        DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(width, height, |x, y| {
+            let noise = {
+                let h = (x.wrapping_mul(0x9E37_79B1) ^ y.wrapping_mul(0x85EB_CA6B))
+                    .wrapping_mul(0xC2B2_AE35);
+                (h >> 8) as f32 / (1u32 << 24) as f32
+            };
+            let (u, v) = (x as f32 / width as f32, y as f32 / height as f32);
+            let shadow = ((u * 37.3).sin() * (v * 23.7).cos()).powi(8);
+            let ground = if v < 0.3 {
+                0.6
+            } else {
+                0.05 + 0.2 * u - 0.046 * shadow
+            };
+            let value = ground * (0.9 + 0.2 * noise);
+            image::Rgb([value, value * 1.02, value * 0.97])
+        }))
+    }
+
+    /// The most two layouts of gains move a value apart, in stops, over the values
+    /// neither takes to black.
+    fn worst_stops(a: &[f32], b: &[f32]) -> f32 {
+        a.iter()
+            .zip(b)
+            .filter(|(a, b)| a.min(**b) > 1e-3)
+            .map(|(a, b)| (a / b).log2().abs())
+            .fold(0f32, f32::max)
+    }
+
+    /// A thumbnail and the preview are smaller copies of the picture an export
+    /// renders, and each measures its keys on its own picture: a minimum, which
+    /// moves with the size it is taken at. On a picture with a photo's noise and
+    /// detail the gains land within a tenth of a stop of the export's (0.09 EV for
+    /// the thumbnail, 0.06 EV for the preview), as on photos
+    /// (`scene_tone_measure::blacks_and_dehaze_across_sizes` measures those). They
+    /// do not read the same: a picture made larger by repeating its pixels would,
+    /// and would hide a measure that follows the size.
     #[test]
-    fn thumbnail_preview_and_export_read_the_same_gains() {
+    fn thumbnail_preview_and_export_read_close_gains() {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let all = adjustments(serde_json::json!({ "blacks": -80 }));
-        let gains: Vec<Vec<f32>> = [1, 4, 12]
-            .iter()
-            .map(|&scale| prepare(&picture(scale), None, &all).unwrap().data.clone())
-            .collect();
-        for g in &gains[1..] {
-            let worst = g
-                .iter()
-                .zip(&gains[0])
-                .map(|(a, b)| (a - b).abs())
-                .fold(0f32, f32::max);
-            assert!(worst < 1e-3, "{worst}");
+        let full = noisy_picture(3000, 2000);
+        let gains = |image: &DynamicImage| prepare(image, None, &all).unwrap().data.clone();
+        let export = gains(&full);
+        for (long, within) in [(720, 0.15), (1920, 0.1)] {
+            let small = crate::image_processing::downscale_f32_image(&full, long, long);
+            let worst = worst_stops(&gains(&small), &export);
+            assert!(worst < within, "{long} px: {worst} EV");
         }
     }
 }

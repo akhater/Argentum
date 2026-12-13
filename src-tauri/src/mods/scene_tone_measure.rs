@@ -37,6 +37,8 @@
 //!   Highlights at ±25, ±50 and ±75 with the global sliders at 0. Such a mask hands
 //!   the shader its value as the global slider would (influence 1), so it is rendered
 //!   as that global value before and as the curved value after.
+//! - `blacks_and_dehaze_across_sizes`: `AG_RAWS` as above, how far a thumbnail's and
+//!   the preview's Blacks keys and haze sit from the export's, and what that moves.
 //!
 //! ```bash
 //! AG_SLIDER=dehaze AG_RAWS="a.CR3;b.CR2" cargo test --lib scene_tone_measure -- --ignored --nocapture
@@ -920,6 +922,161 @@ fn mask_tone_against_todays_render() {
                     over * 100.0,
                 );
             }
+        }
+    }
+}
+
+/// What Blacks and Dehaze measure on `image` (`mods/blacks.rs`, `mods/dehaze.rs`):
+/// its copy at the anchor of `all`, linear ProPhoto at Exposure 0, with its size.
+fn measured_scene(image: &DynamicImage, all: &AllAdjustments) -> (Vec<[f32; 3]>, usize, usize) {
+    use argentum_engine::colour::{SRGB_TO_PROPHOTO, mul};
+    let to_anchor = super::local_tone::anchor(&all.global);
+    let key = (0, image.width(), image.height(), 0);
+    let copy = super::local_tone::copy_of(image, key, false).expect("a copy");
+    let scene = (0..copy.width * copy.height)
+        .map(|i| {
+            let rgb = glam::Vec3::new(copy.rgb[0][i], copy.rgb[1][i], copy.rgb[2][i]);
+            mul(SRGB_TO_PROPHOTO, (to_anchor * rgb).to_array())
+        })
+        .collect();
+    (scene, copy.width, copy.height)
+}
+
+/// How far a smaller render of a photo and its export read apart, for the two
+/// measures taken on the picture a render is handed: Blacks' keys and Dehaze's haze.
+///
+/// `AG_RAWS` (`;`-separated). For a thumbnail (720 px) and the editor's preview
+/// (1920 px), each a smaller copy of the full picture an export renders:
+///
+/// - the keys and the airlight each reads, against the export's, in stops;
+/// - what that moves: every pixel of the smaller picture through the engine's own
+///   Blacks −50 and −100 and Dehaze +50, once with its own measure and once with
+///   the export's. The difference in stops (the mean and the most over the darkest
+///   1% of pixels, the 99th percentile and the most over all), and in CIEDE2000
+///   with the scene values read as display values, no tone curve after them.
+///
+/// The two renders are not compared pixel by pixel: a render of a smaller picture
+/// is not a smaller render, and they differ by more than this with every slider at 0.
+///
+/// ```bash
+/// AG_RAWS="a.CR3;b.CR2" cargo test --lib scene_tone_measure::blacks_and_dehaze_across_sizes -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "reads RAW files; run by hand"]
+fn blacks_and_dehaze_across_sizes() {
+    use argentum_engine::colour::{PROPHOTO_TO_SRGB, SRGB_TO_PROPHOTO, mul};
+    use argentum_engine::rm_blacks::{Blacks, Keys};
+    use argentum_engine::rm_haze::{Dehazing, Haze, luminance};
+    use argentum_engine::rm_whites::DefaultWhite;
+    let raws = std::env::var("AG_RAWS").expect("set AG_RAWS");
+    let stops = |a: [f32; 3], b: [f32; 3]| {
+        f64::from(
+            (luminance(a).max(1e-9) / luminance(b).max(1e-9))
+                .log2()
+                .abs(),
+        )
+    };
+    for path in raws.split(';').map(str::trim).filter(|p| !p.is_empty()) {
+        let photo = open(path);
+        let name = Path::new(path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let all = |js: &Value| {
+            crate::image_processing::get_all_adjustments_from_json(
+                js,
+                true,
+                photo.shot,
+                Default::default(),
+                None,
+            )
+        };
+        let plain = all(&json!({ "blacks": -100 }));
+        let to_anchor = super::local_tone::anchor(&plain.global);
+        let (scene, w, h) = measured_scene(&photo.full, &plain);
+        let export_keys = Keys::of(&scene);
+        let export_haze = Haze::new(&scene, w, h, false);
+        // Camera Raw's default white curve under Blacks reads the full picture at
+        // every size already (`whites::measured`).
+        let measures = crate::mods::whites::measured(&photo.full, None, &plain).expect("measures");
+        let offset = crate::mods::whites::rendering_offset(&plain.global);
+        let white = DefaultWhite::new(measures, 0.0, offset);
+        println!(
+            "{name} ({}x{}): export black key {:.4}, dark key {:.4}, airlight {:?}",
+            photo.full.width(),
+            photo.full.height(),
+            export_keys.black,
+            export_keys.dark,
+            export_haze.air
+        );
+        for long in [720u32, 1920] {
+            let small = crate::image_processing::downscale_f32_image(&photo.full, long, long);
+            let (scene, w, h) = measured_scene(&small, &plain);
+            let keys = Keys::of(&scene);
+            let haze = Haze::new(&scene, w, h, false);
+            let air = (0..3)
+                .map(|c| (haze.air[c] / export_haze.air[c]).log2().abs())
+                .fold(0f32, f32::max);
+            println!(
+                "  {long} px: black key {:+.4} EV, dark key {:+.4} EV, airlight {air:.4} EV",
+                keys.black - export_keys.black,
+                keys.dark - export_keys.dark,
+            );
+            // The smaller picture's pixels at the anchor, darkest first.
+            let pixels: Vec<[f32; 3]> = small
+                .to_rgb32f()
+                .pixels()
+                .map(|p| {
+                    mul(
+                        SRGB_TO_PROPHOTO,
+                        (to_anchor * glam::Vec3::from(p.0)).to_array(),
+                    )
+                })
+                .collect();
+            let size = [small.width() as usize, small.height() as usize];
+            let at = |i: usize| [(i % size[0]) as f32, (i / size[0]) as f32];
+            let mut order: Vec<usize> = (0..pixels.len()).collect();
+            order.sort_by(|a, b| luminance(pixels[*a]).total_cmp(&luminance(pixels[*b])));
+            let report = |label: &str, pair: &dyn Fn(usize, [f32; 3]) -> [[f32; 3]; 2]| {
+                let moved = |i: &usize| {
+                    let [own, exports] = pair(*i, pixels[*i]);
+                    let seen =
+                        |p: [f32; 3]| lab(mul(PROPHOTO_TO_SRGB, p).map(|v| v.clamp(0.0, 1.0)));
+                    (stops(own, exports), delta_e2000(seen(own), seen(exports)))
+                };
+                let (mut ev, mut de): (Vec<f64>, Vec<f64>) = order.iter().map(moved).unzip();
+                let darkest = &ev[..ev.len() / 100];
+                let (dark_mean, dark_most) = (
+                    darkest.iter().sum::<f64>() / darkest.len() as f64,
+                    darkest.iter().copied().fold(0.0, f64::max),
+                );
+                let mean = de.iter().sum::<f64>() / de.len() as f64;
+                ev.sort_by(f64::total_cmp);
+                de.sort_by(f64::total_cmp);
+                println!(
+                    "    {label}: darkest 1% mean {dark_mean:.5} EV, most {dark_most:.5} EV; all pixels p99 {:.5} EV, most {:.5} EV; ΔE00 mean {mean:.4}, p99 {:.4}, most {:.4}",
+                    percentile(&ev, 0.99),
+                    ev[ev.len() - 1],
+                    percentile(&de, 0.99),
+                    de[de.len() - 1],
+                );
+            };
+            let (own, exports) = (
+                Blacks::rolled(keys, 0.0, offset, &white),
+                Blacks::rolled(export_keys, 0.0, offset, &white),
+            );
+            for s in [-0.5f32, -1.0] {
+                report(&format!("Blacks {:+}", s * 100.0), &|_, p| {
+                    [own.at(p, s), exports.at(p, s)]
+                });
+            }
+            let (own, exports) = (
+                Dehazing::new(&haze, size, 0.0),
+                Dehazing::new(&export_haze, size, 0.0),
+            );
+            report("Dehaze +50", &|i, p| {
+                [own.at(p, 0.5, at(i), 1.0), exports.at(p, 0.5, at(i), 1.0)]
+            });
         }
     }
 }
