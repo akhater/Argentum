@@ -448,20 +448,74 @@ mod tests {
         assert_eq!(mask_tone(1.5), 1.5);
     }
 
-    /// The shader's twin reads the same curve on its slider units (the slider over
-    /// 120): `ag_mask_tone` in modules.wgsl, written out here as the shader has it.
+    /// The shader's twin renders the same curve: a grey ramp through a full mask at a
+    /// slider value looks as the same ramp does through the rule before the curve
+    /// existed, with the value [`mask_tone`] gives (the shader reads the slider over
+    /// 120, and applies the curve to it times 1.2).
     #[test]
-    fn the_shaders_mask_curve_is_the_same() {
-        let wgsl = include_str!("../shaders/modules.wgsl");
-        assert!(wgsl.contains("fn ag_mask_tone(v: f32) -> f32"));
-        assert!(wgsl.contains("const AG_MASK_TONE_BOW = 0.35;"));
-        let shader = |v: f32| {
-            let s = v * 1.2;
-            s * (1.0 + 0.35 * (1.0 - s.abs()).max(0.0)) / 1.2
+    #[ignore = "needs a GPU; run with --ignored"]
+    fn gpu_the_shaders_mask_curve_is_the_same() {
+        use crate::gpu_processing::RenderRequest;
+        use crate::mods::highlight_rule::Rule;
+        let ctx = super::super::render_check::device();
+        let (w, h) = (64u32, 8u32);
+        let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(w, h, |x, _| {
+            let v = 2f32.powf(-8.0 + 8.0 * x as f32 / (w - 1) as f32);
+            image::Rgb([v, v * 0.9, v * 0.8])
+        }));
+        let full = Arc::new(image::GrayImage::from_pixel(w, h, image::Luma([255u8])));
+        let render = |rule: Rule, shadows: f32, highlights: f32| -> Vec<f32> {
+            let mut all = crate::image_processing::get_all_adjustments_from_json(
+                &serde_json::json!({}),
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            all.mask_count = 1;
+            all.mask_adjustments[0].shadows = shadows;
+            all.mask_adjustments[0].highlights = highlights;
+            all.global.ag_local_tone = Params::of(
+                rule,
+                &all.global,
+                &all.mask_adjustments[..all.mask_count as usize],
+            );
+            let out = crate::mods::export_precision::render_high_precision(
+                &ctx,
+                &image,
+                RenderRequest {
+                    adjustments: all,
+                    mask_bitmaps: std::slice::from_ref(&full),
+                    lut: None,
+                    roi: None,
+                },
+            )
+            .expect("renders")
+            .to_rgb32f();
+            (0..w).flat_map(|x| out.get_pixel(x, h / 2).0).collect()
         };
-        for i in -120..=120 {
-            let v = i as f32 / 120.0;
-            assert!((shader(v) * 1.2 - mask_tone(v * 1.2)).abs() < 1e-6, "{i}");
+        let worst = |a: &[f32], b: &[f32]| {
+            a.iter()
+                .zip(b)
+                .map(|(x, y)| (x - y).abs())
+                .fold(0f32, f32::max)
+        };
+        let before = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe;
+        for v in [0.3f32, 0.5, -0.4] {
+            let curved = mask_tone(v * 1.2) / 1.2;
+            for (shadows, highlights, by_rust) in [(v, 0.0, (curved, 0.0)), (0.0, v, (0.0, curved))]
+            {
+                let shader = render(Rule::LATEST, shadows, highlights);
+                let rust = render(before, by_rust.0, by_rust.1);
+                let raw = render(before, shadows, highlights);
+                assert!(
+                    worst(&shader, &rust) < 2e-3,
+                    "{v}: {}",
+                    worst(&shader, &rust)
+                );
+                // The curve moves the render, so agreeing is not the same as ignoring it.
+                assert!(worst(&shader, &raw) > 5e-3, "{v}: {}", worst(&shader, &raw));
+            }
         }
     }
 
