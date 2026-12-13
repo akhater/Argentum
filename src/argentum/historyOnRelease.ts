@@ -16,6 +16,10 @@
  * delay first, so Undo right after a click or a typed value undoes it rather
  * than the step before, and the first change of a photo can be undone at once.
  *
+ * A change that belongs to the step before it (masks moved onto the geometry
+ * that step set) is shown through showInItsStep: it takes that step's place,
+ * made or still waiting, and is no step of its own.
+ *
  * Installed at import by replacing the store's pushHistory, undo, redo and
  * goToHistoryIndex.
  */
@@ -24,30 +28,35 @@ import debounce from 'lodash.debounce';
 import { useEditorStore } from '../store/useEditorStore';
 import type { Adjustments } from '../utils/adjustments';
 import { HISTORY_STEP_AFTER_MS } from './editTimings';
+import { historyNames, keepNames, stepName } from './layout/historyNames';
 
 const { pushHistory: recordStep, undo, redo, goToHistoryIndex } = useEditorStore.getState();
 
-/** Whether a change is waiting in the HISTORY_STEP_AFTER_MS delay to become a step. */
-let pending = false;
+/** A step asked for, and the photo it belongs to. */
+type Asked = { path: string | undefined; adjustments: Adjustments };
+
+/** The change waiting in the HISTORY_STEP_AFTER_MS delay to become a step, if one is. */
+let waiting: Asked | null = null;
 
 // The step carries the photo it was asked on: after a switch it is dropped, not pushed onto the new photo.
-const stepSoon = debounce((adjustments: Adjustments, path: string | undefined) => {
-  pending = false;
-  if (useEditorStore.getState().selectedImage?.path !== path) return;
-  useEditorStore.getState().pushHistory(adjustments);
+const stepSoon = debounce(() => {
+  const asked = waiting;
+  waiting = null;
+  if (!asked || useEditorStore.getState().selectedImage?.path !== asked.path) return;
+  useEditorStore.getState().pushHistory(asked.adjustments);
 }, HISTORY_STEP_AFTER_MS);
 
 /** Their step after a change (HISTORY_STEP_AFTER_MS), moved here from useEditorActions.ts so this module knows one is waiting. */
 // RapidRAW 5720d633: src/store/useEditorStore.ts (the debounce moved where undo can flush it)
 export const debouncedSetHistory = Object.assign(
   (adjustments: Adjustments) => {
-    pending = true;
-    stepSoon(adjustments, useEditorStore.getState().selectedImage?.path);
+    waiting = { path: useEditorStore.getState().selectedImage?.path, adjustments };
+    stepSoon();
   },
   {
     flush: () => stepSoon.flush(),
     cancel: () => {
-      pending = false;
+      waiting = null;
       stepSoon.cancel();
     },
   },
@@ -67,10 +76,29 @@ export function asOwnStep(change: () => void): void {
 
 /** Whether Undo has something to undo: a step behind, or a change not yet a step. */
 // RapidRAW 5720d633: src/hooks/useKeyboardShortcuts.ts, useAppContextMenus.ts (undo enabled for a pending edit)
-export const canUndo = (state: { historyIndex: number }): boolean => state.historyIndex > 0 || pending;
+export const canUndo = (state: { historyIndex: number }): boolean => state.historyIndex > 0 || waiting !== null;
 
 /** The latest step asked for during the drag, and the photo it belongs to. */
-let held: { path: string | undefined; adjustments: Adjustments } | null = null;
+let held: Asked | null = null;
+
+/**
+ * Shows `to` in place of the edit shown, as part of the step that edit is: the step made, held
+ * during a drag or still waiting that holds the edit shown holds `to` instead, under the same
+ * name. No step is made, and none is asked for.
+ */
+export function showInItsStep(to: Adjustments): void {
+  const { adjustments: from, history, historyIndex } = useEditorStore.getState();
+  const isStep = history[historyIndex] === from;
+  const toBeStep = waiting?.adjustments === from || held?.adjustments === from;
+  if (isStep) keepNames([to], [historyNames(history)[historyIndex]]);
+  else if (toBeStep) keepNames([to], [stepName(history[historyIndex], from)]);
+  if (waiting?.adjustments === from) waiting = { ...waiting, adjustments: to };
+  if (held?.adjustments === from) held = { ...held, adjustments: to };
+  useEditorStore.setState({
+    adjustments: to,
+    ...(isStep && { history: history.map((state, i) => (i === historyIndex ? to : state)) }),
+  });
+}
 
 // RapidRAW 5720d633: src/store/useEditorStore.ts (undo, redo and history jumps flush the pending step)
 const afterPendingStep =
