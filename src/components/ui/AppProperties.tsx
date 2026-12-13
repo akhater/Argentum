@@ -30,6 +30,10 @@ export const GLOBAL_KEYS = [
 ];
 export const OPTION_SEPARATOR = 'separator';
 
+/** Render at the screen's full pixel density unless the setting says otherwise.
+ *  The same default as `AppSettings::default()` in app_settings.rs. */
+export const FULL_DPI_RENDERING_DEFAULT = true;
+
 export enum Invokes {
   AddTagForPaths = 'add_tag_for_paths',
   ApplyAdjustments = 'apply_adjustments',
@@ -188,7 +192,6 @@ export interface AppSettings {
   mediumThumbnailResolution?: number;
   enableZoomHifi?: boolean;
   useFullDpiRendering?: boolean;
-  fullDpiRenderingMigratedV1?: boolean;
   highResZoomMultiplier?: number;
   enableLivePreviews?: boolean;
   livePreviewQuality?: string;
