@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAVE_ANSWER_MS } from './editTimings';
-import { inSaveOrder, savedFirst, savesSettled, trackSave } from './savesInFlight';
+import { inSaveOrder, savedFirst, savesSettled, savesSettledWithin } from './savesInFlight';
 
 const held = () => {
   let finish = () => {};
@@ -49,63 +49,52 @@ describe('saves of one photo', () => {
   });
 });
 
-describe('a save that never answers', () => {
-  const never = () => new Promise<void>(() => {});
-  // The saves left unanswered are given up on before the next test, so none waits for them.
-  afterEach(async () => {
-    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(2 * SAVE_ANSWER_MS);
+describe('a save that takes longer than the bound', () => {
+  afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('is waited for SAVE_ANSWER_MS and no longer, and the wait says it did not answer', async () => {
+  it('ends a bounded wait at the bound, which says a save is still going', async () => {
     vi.useFakeTimers();
-    void trackSave(never());
+    const slow = held();
+    void inSaveOrder(['/p/a'], () => slow.promise);
     let answered: boolean | undefined;
-    void savesSettled().then((all) => (answered = all));
+    void savesSettledWithin(SAVE_ANSWER_MS).then((all) => (answered = all));
 
     await vi.advanceTimersByTimeAsync(SAVE_ANSWER_MS - 1);
     expect(answered).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
     expect(answered).toBe(false);
 
-    // It is given up on once: what comes later does not wait for it again.
-    expect(await savesSettled()).toBe(true);
+    slow.finish();
+    expect(await savesSettledWithin(SAVE_ANSWER_MS)).toBe(true);
   });
 
-  it('does not hold back the next save of that photo for longer', async () => {
+  it('still holds back the next save of that photo, and a read of it, until it has finished', async () => {
     vi.useFakeTimers();
     const started: string[] = [];
-    void inSaveOrder(['/p/a'], never);
-    const next = inSaveOrder(['/p/a'], async () => void started.push('next'));
-
-    await vi.advanceTimersByTimeAsync(SAVE_ANSWER_MS - 1);
-    expect(started).toEqual([]);
-    await vi.advanceTimersByTimeAsync(1);
-    await next;
-    expect(started).toEqual(['next']);
-    expect(await savesSettled()).toBe(true);
-  });
-
-  it('gives a save sent late its own full time to answer', async () => {
-    vi.useFakeTimers();
     const slow = held();
-    void inSaveOrder(['/p/a'], never);
     void inSaveOrder(['/p/a'], () => slow.promise);
-    await vi.advanceTimersByTimeAsync(SAVE_ANSWER_MS);
+    const next = inSaveOrder(['/p/a'], async () => void started.push('next'));
+    let read = false;
+    void savedFirst(['/p/a']).then(() => (read = true));
 
-    let answered: boolean | undefined;
-    void savesSettled().then((all) => (answered = all));
-    await vi.advanceTimersByTimeAsync(SAVE_ANSWER_MS - 1);
+    await vi.advanceTimersByTimeAsync(3 * SAVE_ANSWER_MS);
+    expect(started).toEqual([]);
+    expect(read).toBe(false);
+
     slow.finish();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(answered).toBe(true);
+    await next;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual(['next']);
+    expect(read).toBe(true);
   });
 
-  it('says every save answered when they all did, failed ones included', async () => {
+  it('answers a bounded wait at once when every save has finished, failed ones included', async () => {
     const failing = held();
     const failed = inSaveOrder(['/p/a'], () => failing.promise);
     failing.fail();
     await expect(failed).rejects.toThrow('not saved');
-    expect(await savesSettled()).toBe(true);
+    expect(await savesSettledWithin(SAVE_ANSWER_MS)).toBe(true);
   });
 });

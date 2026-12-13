@@ -7,24 +7,18 @@
 import { useEffect } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { flushPendingWrites } from './pendingSave';
-import { savesSettled } from './savesInFlight';
+import { savesSettledWithin } from './savesInFlight';
 import { CLOSE_WAIT_MS } from './editTimings';
 import { savePresetsSoon } from '../hooks/usePresets';
 
 /** Flushes what is pending and waits for the writes, at most `waitMs`. Never throws. */
 export async function settlePendingWrites(waitMs = CLOSE_WAIT_MS) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     flushPendingWrites();
     savePresetsSoon.flush();
-    const bound = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, waitMs);
-    });
-    await Promise.race([savesSettled(), bound]);
+    await savesSettledWithin(waitMs);
   } catch (err) {
     console.error('Saving before close failed:', err);
-  } finally {
-    clearTimeout(timer);
   }
 }
 

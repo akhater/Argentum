@@ -231,8 +231,9 @@ describe('an action on the open photo right after a change', () => {
     });
   });
 
-  it('a file action fails with a message, and is not sent, when a save never answers', async () => {
-    void inSaveOrder([photo], () => new Promise<void>(() => {}));
+  it('a file action fails with a message, and is not sent, when a save does not answer in time', async () => {
+    let finish = () => {};
+    void inSaveOrder([photo], () => new Promise<void>((resolve) => (finish = resolve)));
     let over = false;
     void files()
       .executeDelete([photo])
@@ -242,6 +243,7 @@ describe('an action on the open photo right after a change', () => {
     expect(over, 'the delete is still waiting').toBe(true);
     expect(backend.calls).not.toContain('delete_files_from_disk');
     expect(toast.error).toHaveBeenCalled();
+    finish();
   });
 });
 

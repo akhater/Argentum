@@ -12,7 +12,8 @@ import type { Adjustments } from '../utils/adjustments';
 import { flushHistoryWrite } from './history/historyKeeper';
 import { debouncedSetHistory } from './historyOnRelease';
 import { agText } from './locales';
-import { savesSettled } from './savesInFlight';
+import { SAVE_ANSWER_MS } from './editTimings';
+import { savesSettledWithin } from './savesInFlight';
 
 /** What the timer last queued: the photo and the edit it was queued for. */
 export interface QueuedEdit {
@@ -60,10 +61,10 @@ export function flushPendingWrites(): void {
  * Writes what is pending and waits for every save in flight. Await it before a command that reads,
  * copies, moves or deletes a photo's files, its virtual copies' included: the command would take the
  * edit from before the last change, or a write landing afterwards would put a sidecar back where the
- * photo no longer is. Rejects when a save has not answered in SAVE_ANSWER_MS: the command is then
+ * photo no longer is. Rejects when a save is still going after SAVE_ANSWER_MS: the command is then
  * not sent, and its own error message says why.
  */
 export async function savesWritten(): Promise<void> {
   flushPendingWrites();
-  if (!(await savesSettled())) throw new Error(agText('saveNotAnswered'));
+  if (!(await savesSettledWithin(SAVE_ANSWER_MS))) throw new Error(agText('saveNotAnswered'));
 }
