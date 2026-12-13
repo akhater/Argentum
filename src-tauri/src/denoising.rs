@@ -3,12 +3,11 @@ use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering as AtomicOrdering};
-use tauri::{AppHandle, Emitter};
 
 struct ProgressReporter<'a> {
     counter: &'a Arc<AtomicUsize>,
     total_work: usize,
-    app_handle: &'a AppHandle,
+    on_progress: &'a (dyn Fn(f32) + Sync),
 }
 
 const BLOCK_SIZE: usize = 8;
@@ -41,7 +40,7 @@ impl Bm3dParams {
 pub(crate) fn run_bm3d(
     rgb_img: &Rgb32FImage,
     intensity: f32,
-    app_handle: &AppHandle,
+    on_progress: &(dyn Fn(f32) + Sync),
 ) -> Result<DynamicImage, String> {
     let (width, height) = rgb_img.dimensions();
     let params = Bm3dParams::from_intensity(intensity);
@@ -57,18 +56,15 @@ pub(crate) fn run_bm3d(
     let total_work_units = (patches_x * patches_y) * 2;
     let progress_counter = Arc::new(AtomicUsize::new(0));
 
-    let _ = app_handle.emit("denoise-progress", "Processing (Step 1/2)...");
-
     let progress = ProgressReporter {
         counter: &progress_counter,
         total_work: total_work_units,
-        app_handle,
+        on_progress,
     };
     let mut denoised_channels =
         bm3d_process_joint(&channels, width, height, &params, &dct_tables, &progress);
 
     {
-        let _ = app_handle.emit("denoise-progress", "Blending detail...");
         let blurred_y = gaussian_blur_1ch(&original_y, width as usize, height as usize, 3.0);
         let detail_strength = (intensity * 0.5_f32).clamp(0.0_f32, 0.5_f32);
         let y_ch = &mut denoised_channels[0];
@@ -184,10 +180,7 @@ fn run_bm3d_step_joint(
     ref_patches.par_iter().for_each(|&(rx, ry)| {
         let c = progress.counter.fetch_add(1, AtomicOrdering::Relaxed);
         if c.is_multiple_of(200) {
-            let pct = (c as f32 / progress.total_work as f32) * 100.0;
-            let step_str = if is_step_1 { "Step 1/2" } else { "Step 2/2" };
-            let msg = format!("{} - {:.0}%", step_str, pct);
-            let _ = progress.app_handle.emit("denoise-progress", msg);
+            (progress.on_progress)(c as f32 / progress.total_work as f32);
         }
 
         let mut group_locs_buf = [(0, 0); MAX_GROUP_SIZE];
@@ -709,4 +702,26 @@ fn gaussian_blur_1ch(data: &[f32], width: usize, height: usize, sigma: f32) -> V
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[test]
+    fn bm3d_reports_its_progress_through_the_callback() {
+        let image = Rgb32FImage::from_fn(128, 128, |x, y| {
+            let v = ((x * 7 + y * 13) % 255) as f32;
+            Rgb([v, 255.0 - v, (x + y) as f32])
+        });
+        let seen = Mutex::new(Vec::new());
+        run_bm3d(&image, 0.3, &|done| seen.lock().unwrap().push(done)).unwrap();
+        let mut seen = seen.into_inner().unwrap();
+        assert!(seen.len() > 1, "no progress reported: {seen:?}");
+        assert!(seen.iter().all(|v| (0.0..=1.0).contains(v)), "{seen:?}");
+        seen.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        assert!(seen[0] < 0.1, "starts near 0: {seen:?}");
+        assert!(*seen.last().unwrap() > 0.5, "reaches past half: {seen:?}");
+    }
 }
