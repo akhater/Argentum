@@ -119,6 +119,7 @@ pub(super) fn read(
         distortion,
         chromatic,
         always: None,
+        in_raw: None,
         centre: Some(centre),
     };
     (!lens.is_empty()).then_some(lens)

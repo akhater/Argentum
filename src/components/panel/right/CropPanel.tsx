@@ -3,7 +3,12 @@ import { putLensOn } from '../../../argentum/lensPick';
 import { typingInto } from '../../../argentum/typingInto';
 import { TYPED_VALUE_KEYS, claimKey } from '../../../argentum/keyOwner';
 import LensBuiltinSwitch from '../../../argentum/LensBuiltinSwitch'; // Argentum: the camera's own lens correction
-import { LENS_BUILTIN_RESET, LENSFUN_UNUSED, builtinInUse } from '../../../argentum/lensBuiltin';
+import {
+  LENS_BUILTIN_RESET,
+  LENSFUN_UNUSED,
+  builtinCorrectsVignetting,
+  builtinInUse,
+} from '../../../argentum/lensBuiltin';
 import { isLensShown, withLensShown } from '../../../argentum/lensEye'; // Argentum: the Lens Correction eye
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -724,7 +729,7 @@ export default function CropPanel() {
     : Math.abs((adjustments.lensDistortionParams?.tca_vr || 1) - 1) > 1e-5 ||
       Math.abs((adjustments.lensDistortionParams?.tca_vb || 1) - 1) > 1e-5;
   const hasVignetting = builtin
-    ? builtin.vignetting != null
+    ? builtinCorrectsVignetting(builtin)
     : Math.abs(adjustments.lensDistortionParams?.vig_k1 || 0) > 1e-6 ||
       Math.abs(adjustments.lensDistortionParams?.vig_k2 || 0) > 1e-6 ||
       Math.abs(adjustments.lensDistortionParams?.vig_k3 || 0) > 1e-6;

@@ -234,6 +234,13 @@ pub struct LensCorrection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub always: Option<Parts>,
+    /// The parts the camera corrected in the RAW's own data before writing it
+    /// (Sony's shading, `sony.rs`). Their tables say what the camera applied:
+    /// nothing applies them again, and no lens profile corrects those parts.
+    /// `None`, as in every correction stored before this field: no part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub in_raw: Option<Parts>,
     /// The optical centre the radial functions are measured from, in
     /// fractions of the developed image's width and height: where the
     /// camera's data places it, the image centre where it records none

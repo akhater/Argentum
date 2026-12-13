@@ -1,6 +1,6 @@
 // How an open photo's edit gets the camera's lens tables (filled in argentum/lensBuiltin.ts).
 import { describe, expect, it } from 'vitest';
-import { filled, type LensCorrection } from './lensBuiltin';
+import { builtinCorrectsVignetting, filled, type LensCorrection } from './lensBuiltin';
 import type { Adjustments } from '../utils/adjustments';
 
 const tables = (corner: number): LensCorrection => ({
@@ -11,6 +11,16 @@ const tables = (corner: number): LensCorrection => ({
   chromatic: null,
 });
 const asEdit = (keys: object) => ({ exposure: 0.5, ...keys }) as unknown as Adjustments;
+
+describe('the vignetting the camera’s correction applies', () => {
+  it('is its table, unless the camera corrected the vignetting in the RAW', () => {
+    expect(builtinCorrectsVignetting(tables(1.5))).toBe(true);
+    expect(builtinCorrectsVignetting({ ...tables(1.5), vignetting: null })).toBe(false);
+    const in_raw = { distortion: false, chromatic: false, vignetting: true };
+    expect(builtinCorrectsVignetting({ ...tables(1.5), in_raw })).toBe(false);
+    expect(builtinCorrectsVignetting({ ...tables(1.5), in_raw: { ...in_raw, vignetting: false } })).toBe(true);
+  });
+});
 
 describe('the camera tables an edit gets', () => {
   it('fills a photo with no edit yet, the switch at the photo’s default', () => {

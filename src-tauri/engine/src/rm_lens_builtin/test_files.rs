@@ -9,7 +9,7 @@
 
 use super::fuji::{FUJI_CHROMATIC, FUJI_DISTORTION, FUJI_IFD, FUJI_VIGNETTING, RAF_TIFF_POINTER};
 use super::nikon::NEF_INFO;
-use super::sony::{SONY_CHROMATIC, SONY_DISTORTION, SONY_VIGNETTING};
+use super::sony::{SONY_CHROMATIC, SONY_DISTORTION, SONY_SHADING_SETTING, SONY_VIGNETTING};
 use super::{Amounts, DevelopedFrame, LensCorrection, SUB_IFDS};
 
 /// (tag, type, count, data)
@@ -148,6 +148,26 @@ pub(super) fn sony_model_file(model: &str, vig: &[i16], ca: &[i16], dist: &[i16]
             entry(SONY_VIGNETTING, vig),
             entry(SONY_CHROMATIC, ca),
             entry(SONY_DISTORTION, dist),
+        ],
+    ])
+}
+
+/// As `sony_model_file` with a ZV-1's tables, saying how the camera's
+/// Shading Compensation was set (`SONY_SHADING_SETTING`).
+pub(super) fn sony_shading_file(model: &str, setting: u16) -> Vec<u8> {
+    let entry = |tag, v: &[i16]| (tag, 8, v.len() as u32, shorts(v));
+    let model = [model.as_bytes(), b"\0"].concat();
+    let [lo, hi] = setting.to_le_bytes();
+    tiff(&[
+        vec![
+            (SUB_IFDS, 4, 1, vec![0; 4]),
+            (0x0110, 2, model.len() as u32, model),
+        ],
+        vec![
+            (SONY_SHADING_SETTING, 3, 1, vec![lo, hi, 0, 0]),
+            entry(SONY_VIGNETTING, &ZV1_VIG),
+            entry(SONY_CHROMATIC, &ZV1_CA),
+            entry(SONY_DISTORTION, &ZV1_DIST),
         ],
     ])
 }

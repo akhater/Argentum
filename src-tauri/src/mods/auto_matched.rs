@@ -218,8 +218,9 @@ mod tests {
 
     /// The old fit and the new on real RAWs, against the camera's JPEG: ΔE00
     /// of the GPU's Auto-Matched render, old curve then new, for the photo
-    /// as it decodes, with the Lensfun profile Auto finds for it, and behind
-    /// a lens that loses `AG_SHADE_EV` (1.5) at the corner whose shading the
+    /// as it decodes, with its lens corrected as Auto lens correction opens
+    /// it (the camera's own correction where that starts on, and the Lensfun
+    /// profile found for it), and behind a lens that loses `AG_SHADE_EV` (1.5) at the corner whose shading the
     /// camera took out of its JPEG: the lens corrected in the render, then
     /// left in. Last, the shading the new fit measured in the photo as it
     /// decodes.
@@ -247,7 +248,7 @@ mod tests {
             data: Vec::new(),
         });
         println!(
-            "ΔE00 to the JPEG, Auto-Matched, old then new | as decoded | Lensfun on | a lens losing {lens_ev} EV, corrected | left in | shading measured"
+            "ΔE00 to the JPEG, Auto-Matched, old then new | as decoded | lens corrected as Auto opens it | a lens losing {lens_ev} EV, corrected | left in | shading measured"
         );
         for path in raws.split(';').filter(|p| !p.is_empty()) {
             let name = std::path::Path::new(path)
@@ -313,12 +314,13 @@ mod tests {
                 (cells, fit.shading_ev)
             };
             let rule = crate::mods::highlight_rule::rule_for(Some(path));
-            let lensfun = lensfun_edit(&db, path, &bytes).map(|(_, edit)| {
+            let opened = lensfun_edit(&db, path, &bytes).map(|(_, edit)| {
+                let edit = render_tier::merged(&render_tier::opening_edit(&bytes), &edit);
                 let geometry = crate::image_processing::get_geometry_params_from_json(&edit, rule);
                 crate::image_processing::warp_image_geometry(&decoded, geometry)
             });
             let mut shown = vec![&decoded];
-            shown.extend(lensfun.as_ref());
+            shown.extend(opened.as_ref());
             let (as_shot, ev) = de(&decoded, &shown);
             let behind = DynamicImage::ImageRgb32F(shaded(&decoded.to_rgb32f(), lens_ev));
             let (simulated, _) = de(&behind, &[&decoded, &behind]);
@@ -335,7 +337,9 @@ mod tests {
     /// How much of the lens shading the camera took out of its JPEG is left
     /// in the photo, at 0.85 of the half-diagonal, in EV (the fit's
     /// `shading_ev`): as it decodes, with the Lensfun profile Auto finds for
-    /// it, and with the camera's own correction where the file carries one.
+    /// it, with the camera's own correction where the file carries one, and
+    /// as Auto lens correction opens it (the camera's own where that starts
+    /// on, the profile for the rest).
     /// Above zero, the photo's edge is darker than the JPEG's.
     ///
     /// ```text
@@ -373,6 +377,12 @@ mod tests {
                 }
             };
             let (lens, lensfun) = lensfun_edit(&db, path, &bytes).unzip();
+            let opened = crate::mods::look_check::render_tier::merged(
+                &crate::mods::look_check::render_tier::opening_edit(&bytes),
+                lensfun
+                    .as_ref()
+                    .unwrap_or(&json!({"lensCorrectionMode": "auto"})),
+            );
             let builtin = argentum_engine::rm_lens_builtin::read(&bytes).map(|c| {
                 json!({
                     "lensCorrectionMode": "auto",
@@ -381,11 +391,12 @@ mod tests {
                 })
             });
             println!(
-                "{name} | Lensfun: {} | shading left against the JPEG: as decoded {}, Lensfun {}, the camera's own {}",
+                "{name} | Lensfun: {} | shading left against the JPEG: as decoded {}, Lensfun {}, the camera's own {}, as Auto opens it {}",
                 lens.unwrap_or_else(|| "no profile".into()),
                 left(Some(json!({}))),
                 left(lensfun),
                 left(builtin),
+                left(Some(opened)),
             );
         }
     }

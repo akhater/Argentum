@@ -114,8 +114,9 @@ const LENSFUN_PARTS: [(&[&str], f64); 3] = [
 /// own data for a part it always corrects (`LensCorrection::always`, all
 /// three for every correction stored before that field), else lensfun's
 /// profile, else the camera's data standing in for a profile while the edit
-/// asks for one (Auto) and the profile has none for that part. Nothing is
-/// corrected twice. Under `rule` (the photo's), a camera distortion standing
+/// asks for one (Auto) and the profile has none for that part. A part the
+/// camera corrected in the RAW's own data (`LensCorrection::in_raw`) comes
+/// from no source at all. Nothing is corrected twice. Under `rule` (the photo's), a camera distortion standing
 /// in for the profile's is framed as the profile's (`Builtin::stands_in`).
 pub fn with_lensfun(
     adjustments: &serde_json::Value,
@@ -132,29 +133,41 @@ pub fn with_lensfun(
         return (None, lensfun);
     };
     let always = builtin.correction.always.unwrap_or(Parts::ALL);
+    let in_raw = builtin.correction.in_raw.unwrap_or_default();
     let auto = adjustments["lensCorrectionMode"].as_str() == Some("auto");
     let c = &builtin.correction;
     let parts = [
         (
             always.distortion,
+            in_raw.distortion,
             c.distortion.is_some(),
             &mut builtin.amounts.distortion,
         ),
         (
             always.chromatic,
+            in_raw.chromatic,
             c.chromatic.is_some(),
             &mut builtin.amounts.chromatic,
         ),
         (
             always.vignetting,
+            in_raw.vignetting,
             c.vignetting.is_some(),
             &mut builtin.amounts.vignetting,
         ),
     ];
     let mut stands_in = [false; 3];
-    for (((owned, camera_has, amount), (keys, neutral)), stands_in) in
+    for (((owned, done, camera_has, amount), (keys, neutral)), stands_in) in
         parts.into_iter().zip(LENSFUN_PARTS).zip(&mut stands_in)
     {
+        if done {
+            // Corrected in the RAW: neither the camera's table nor the profile.
+            *amount = 0.;
+            if let Some(p) = lensfun.as_mut() {
+                keys.iter().for_each(|k| drop(p.remove(*k)));
+            }
+            continue;
+        }
         let profile_has = lensfun.as_ref().is_some_and(|p| {
             keys.iter().any(|k| {
                 p.get(*k)
@@ -314,6 +327,7 @@ mod tests {
                 distortion: Some(radial(vec![1.077, 1.04, 0.93])),
                 chromatic: Some([radial(vec![1., 1., 1.0006]), radial(vec![1., 1., 0.9995])]),
                 always: None,
+                in_raw: None,
                 centre,
             })
             .unwrap()
@@ -451,6 +465,7 @@ mod tests {
                 distortion: Some(radial(0.98)),
                 chromatic: Some([radial(1.0005), radial(0.9996)]),
                 always,
+                in_raw: None,
                 centre: None,
             })
             .unwrap()
@@ -507,6 +522,69 @@ mod tests {
         let (builtin, lensfun) = with_lensfun(&off, Rule::LATEST);
         assert!(builtin.is_none());
         assert_eq!(serde_json::Value::Object(lensfun.unwrap()), full);
+    }
+
+    /// Shading the camera corrected in the RAW's own data (a Sony E-mount
+    /// body with Shading Compensation on Auto, `rm_lens_builtin/sony.rs`) is
+    /// not corrected again: the render takes no vignetting from lensfun's
+    /// profile nor from the camera's table, with a profile or without, and
+    /// its distortion as before.
+    #[test]
+    fn shading_corrected_in_the_raw_is_corrected_by_no_source() {
+        let radial = |v: f32| Radial {
+            knots: vec![0., 1.],
+            values: vec![1., v],
+        };
+        let camera = |in_raw: bool| {
+            serde_json::to_value(LensCorrection {
+                source: "Sony built-in".into(),
+                default_on: true,
+                vignetting: Some(radial(1.2)),
+                distortion: Some(radial(0.98)),
+                chromatic: Some([radial(1.0005), radial(0.9996)]),
+                always: Some(Parts {
+                    chromatic: true,
+                    ..Parts::default()
+                }),
+                in_raw: in_raw.then_some(Parts {
+                    vignetting: true,
+                    ..Parts::default()
+                }),
+                centre: None,
+            })
+            .unwrap()
+        };
+        let geometry = |in_raw: bool, profile: bool| {
+            let mut edit = json!({
+                "lensBuiltin": true,
+                "lensBuiltinParams": camera(in_raw),
+                "lensCorrectionMode": "auto",
+            });
+            if profile {
+                edit["lensDistortionParams"] = json!({
+                    "k1": -0.02, "k2": 0.0, "k3": 0.0, "model": 0,
+                    "tca_vr": 1.0004, "tca_vb": 0.9997,
+                    "vig_k1": -0.4443, "vig_k2": 0.1443, "vig_k3": -0.1834,
+                });
+            }
+            crate::image_processing::get_geometry_params_from_json(&edit, Rule::LATEST)
+        };
+        let camera_amount = |g: &crate::image_processing::GeometryParams| {
+            let builtin = g.lens_builtin.as_ref().expect("the camera is correcting");
+            builtin.amounts.vignetting
+        };
+        // Not said of the file: the profile's vignetting, else the camera's table.
+        let before = geometry(false, true);
+        assert!(before.vig_k1 < -0.4, "the profile's: {}", before.vig_k1);
+        assert_eq!(camera_amount(&before), 0.);
+        assert_eq!(camera_amount(&geometry(false, false)), 1.);
+        // Corrected in the RAW: neither.
+        for profile in [true, false] {
+            let after = geometry(true, profile);
+            assert_eq!([after.vig_k1, after.vig_k2, after.vig_k3], [0.; 3]);
+            assert_eq!(camera_amount(&after), 0.);
+            assert_eq!(after.lens_dist_k1, geometry(false, profile).lens_dist_k1);
+        }
     }
 
     /// Sony's distortion standing in for a profile is framed as that profile
