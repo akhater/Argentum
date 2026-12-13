@@ -36,6 +36,12 @@
 //! that finds it kept) were measured on 2026-12-07 the same way as the local tone
 //! rows, one run of three rounds, each budget 1.5 x the fastest.
 //!
+//! "blacks first", "blacks tick", "whites first" and "whites tick" (negative Blacks
+//! and positive Whites by Camera Raw's response, blacks.rs and whites.rs: a photo's
+//! first render with the slider, which measures the photo, and a tick that finds the
+//! measures kept) were measured on 2026-12-13 the same way as the Dehaze rows, one
+//! run of three rounds in the measure profile, each budget 1.5 x the fastest.
+//!
 //! "judged tick" (a tick with the clipping view on and the histogram counted:
 //! the second pass that judges the picture in Melissa RGB, judge.rs) was
 //! measured on 2026-12-12 the same way as the local tone rows, one run of three
@@ -55,7 +61,7 @@
 pub mod full_speed;
 
 /// What `where_the_time_goes` times, in this order everywhere below.
-pub const ROWS: [&str; 20] = [
+pub const ROWS: [&str; 24] = [
     "theirs alone",
     "measure first",
     "measure again",
@@ -73,6 +79,10 @@ pub const ROWS: [&str; 20] = [
     "local tone drag",
     "dehaze first",
     "dehaze tick",
+    "blacks first",
+    "blacks tick",
+    "whites first",
+    "whites tick",
     "judged tick",
     "noise reduction moved",
     "noise reduction drag",
@@ -81,16 +91,16 @@ pub const ROWS: [&str; 20] = [
 /// Milliseconds per row of `ROWS`, by backend and photo size.
 #[rustfmt::skip]
 const BUDGETS_MS: [(&str, [u32; 2], [u32; ROWS.len()]); 8] = [
-    //                            their  measure  sharpening   mask view    pan   masks:             local tone:               dehaze:      judged noise red.
-    //                            alone   1st again  1st   kept   on    off   step  eyes  frame grain first moved  kept  drag  first  tick  tick  moved  drag
-    ("Auto",       [3328, 2219], [   41,    36,   5,   197,    23,    21,    21,    21,   213,   224,    54,    98,    74,    21,    23,    42,    20,    33,    197,     9]),
-    ("Auto",       [6960, 4640], [  186,   150,   5,   929,   107,   159,   186,    93,   909,   962,   219,   204,   153,    87,    89,   123,    83,   138,    857,    21]),
-    ("DirectX 12", [3328, 2219], [   32,    36,   5,   462,    26,    27,    24,    24,   218,   234,    52,    99,    78,    24,    26,    48,    23,    35,    233,     9]),
-    ("DirectX 12", [6960, 4640], [  162,   152,   5,   962,   119,   210,   197,   105,   963,  1023,   198,   191,   158,   102,   101,   132,    90,   147,   1003,    23]),
-    ("OpenGL",     [3328, 2219], [   75,    36,   5,   290,    44,    54,    39,    41,   254,   284,    54,    98,    77,    24,    23,    47,    23,    35,    243,    10]),
-    ("OpenGL",     [6960, 4640], [  342,   152,   5,  1047,   165,   239,   167,   165,  1089,  1193,   230,   204,   158,    96,    98,   137,    95,   141,   1013,    26]),
-    ("Vulkan",     [3328, 2219], [   38,    36,   5,   207,    23,    21,    21,    21,   218,   225,    56,   101,    86,    23,    21,    42,    20,    33,    196,     9]),
-    ("Vulkan",     [6960, 4640], [  174,   152,   5,   906,   105,   158,   189,    93,   906,   965,   254,   182,   152,    90,    90,   129,    83,   140,    864,    21]),
+    //                            their  measure  sharpening   mask view    pan   masks:             local tone:               dehaze:      blacks:      whites:      judged noise red.
+    //                            alone   1st again  1st   kept   on    off   step  eyes  frame grain first moved  kept  drag  first  tick  first tick  first tick  tick  moved  drag
+    ("Auto",       [3328, 2219], [   41,    36,     5,   197,    23,    21,    21,    21,   213,   224,    54,    98,    74,    21,    23,    42,    20,    27,    20,    51,    20,    33,   197,     9]),
+    ("Auto",       [6960, 4640], [  186,   150,     5,   929,   107,   159,   186,    93,   909,   962,   219,   204,   153,    87,    89,   123,    83,   105,    78,   132,    78,   138,   857,    21]),
+    ("DirectX 12", [3328, 2219], [   32,    36,     5,   462,    26,    27,    24,    24,   218,   234,    52,    99,    78,    24,    26,    48,    23,    39,    26,    66,    26,    35,   233,     9]),
+    ("DirectX 12", [6960, 4640], [  162,   152,     5,   962,   119,   210,   197,   105,   963,  1023,   198,   191,   158,   102,   101,   132,    90,   144,   108,   179,   102,   147,  1003,    23]),
+    ("OpenGL",     [3328, 2219], [   75,    36,     5,   290,    44,    54,    39,    41,   254,   284,    54,    98,    77,    24,    23,    47,    23,    32,    23,    68,    23,    35,   243,    10]),
+    ("OpenGL",     [6960, 4640], [  342,   152,     5,  1047,   165,   239,   167,   165,  1089,  1193,   230,   204,   158,    96,    98,   137,    95,   117,    92,   141,    98,   141,  1013,    26]),
+    ("Vulkan",     [3328, 2219], [   38,    36,     5,   207,    23,    21,    21,    21,   218,   225,    56,   101,    86,    23,    21,    42,    20,    29,    18,    53,    18,    33,   196,     9]),
+    ("Vulkan",     [6960, 4640], [  174,   152,     5,   906,   105,   158,   189,    93,   906,   965,   254,   182,   152,    90,    90,   129,    83,   119,    80,   128,    77,   140,   864,    21]),
 ];
 
 /// RapidRAW's demosaic on a 32 MP mosaic, all threads, the quickest of five

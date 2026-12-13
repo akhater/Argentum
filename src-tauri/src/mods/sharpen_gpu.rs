@@ -2348,13 +2348,20 @@ pub(crate) mod tests {
                     "{name} {w}x{h}: local tone first {tone_first:.0} ms, Exposure moved {tone_moved:.0} ms, kept {tone_kept:.0} ms, Exposure dragged {tone_drag:.0} ms"
                 );
 
-                // Theirs with Dehaze by RAWmakase's model (dehaze.rs): a tick
-                // that measures the photo's haze from its picture, and a Dehaze
-                // tick that finds it kept.
-                let dehazed = |picture: u64, amount: f32| {
+                // Theirs with one of the sliders that render by a rule of their own:
+                // Dehaze by RAWmakase's model (dehaze.rs), negative Blacks (blacks.rs)
+                // and positive Whites (whites.rs) by Camera Raw's response. A tick that
+                // measures the photo from its picture, and a tick of the slider that
+                // finds the measures kept.
+                let slid = |slider: &str, picture: u64, amount: f32| {
                     let mut adjustments = adjustments();
-                    adjustments.global.dehaze = amount;
-                    adjustments.global.ag_local_tone.dehaze = 1;
+                    let global = &mut adjustments.global;
+                    match slider {
+                        "dehaze" => (global.dehaze, global.ag_local_tone.dehaze) = (amount, 1),
+                        "blacks" => (global.blacks, global.ag_local_tone.blacks) = (amount, 1),
+                        "whites" => (global.whites, global.ag_local_tone.whites) = (amount, 1),
+                        other => panic!("no rule of its own for {other}"),
+                    }
                     let mut request = crate::gpu_processing::RenderRequest {
                         adjustments,
                         mask_bitmaps: &[],
@@ -2363,71 +2370,35 @@ pub(crate) mod tests {
                     };
                     let started = Instant::now();
                     processor.hand_local_tone(&base, Some(picture), &mut request);
-                    assert_eq!(request.adjustments.global.ag_local_tone.dehaze, 1);
+                    let tone = &request.adjustments.global.ag_local_tone;
+                    assert_eq!(
+                        match slider {
+                            "dehaze" => tone.dehaze,
+                            "blacks" => tone.blacks,
+                            _ => tone.whites,
+                        },
+                        1
+                    );
                     processor
                         .run(&input, &gf, &dehaze, w, h, request, true)
                         .expect("renders");
                     gpu_ms(&ctx, started)
                 };
                 photo += 1;
-                let dehaze_first = dehazed(photo, 0.04);
-                let dehaze_tick = dehazed(photo, 0.05);
+                let dehaze_first = slid("dehaze", photo, 0.04);
+                let dehaze_tick = slid("dehaze", photo, 0.05);
                 eprintln!(
                     "{name} {w}x{h}: dehaze first {dehaze_first:.0} ms, tick {dehaze_tick:.0} ms"
                 );
-
-                // Theirs with negative Blacks by Camera Raw's response (blacks.rs):
-                // a tick that measures the photo's keys from its picture, and a
-                // Blacks tick that finds them kept.
-                let blackened = |picture: u64, amount: f32| {
-                    let mut adjustments = adjustments();
-                    adjustments.global.blacks = amount;
-                    adjustments.global.ag_local_tone.blacks = 1;
-                    let mut request = crate::gpu_processing::RenderRequest {
-                        adjustments,
-                        mask_bitmaps: &[],
-                        lut: None,
-                        roi: None,
-                    };
-                    let started = Instant::now();
-                    processor.hand_local_tone(&base, Some(picture), &mut request);
-                    assert_eq!(request.adjustments.global.ag_local_tone.blacks, 1);
-                    processor
-                        .run(&input, &gf, &dehaze, w, h, request, true)
-                        .expect("renders");
-                    gpu_ms(&ctx, started)
-                };
                 photo += 1;
-                let blacks_first = blackened(photo, -1.0);
-                let blacks_tick = blackened(photo, -1.25);
+                let blacks_first = slid("blacks", photo, -1.0);
+                let blacks_tick = slid("blacks", photo, -1.25);
                 eprintln!(
                     "{name} {w}x{h}: blacks first {blacks_first:.0} ms, tick {blacks_tick:.0} ms"
                 );
-
-                // Theirs with positive Whites by Camera Raw's response (whites.rs): a
-                // tick that measures the photo from its picture, and a Whites tick that
-                // finds the measures kept.
-                let whitened = |picture: u64, amount: f32| {
-                    let mut adjustments = adjustments();
-                    adjustments.global.whites = amount;
-                    adjustments.global.ag_local_tone.whites = 1;
-                    let mut request = crate::gpu_processing::RenderRequest {
-                        adjustments,
-                        mask_bitmaps: &[],
-                        lut: None,
-                        roi: None,
-                    };
-                    let started = Instant::now();
-                    processor.hand_local_tone(&base, Some(picture), &mut request);
-                    assert_eq!(request.adjustments.global.ag_local_tone.whites, 1);
-                    processor
-                        .run(&input, &gf, &dehaze, w, h, request, true)
-                        .expect("renders");
-                    gpu_ms(&ctx, started)
-                };
                 photo += 1;
-                let whites_first = whitened(photo, 1.0);
-                let whites_tick = whitened(photo, 1.25);
+                let whites_first = slid("whites", photo, 1.0);
+                let whites_tick = slid("whites", photo, 1.25);
                 eprintln!(
                     "{name} {w}x{h}: whites first {whites_first:.0} ms, tick {whites_tick:.0} ms"
                 );
@@ -2576,6 +2547,10 @@ pub(crate) mod tests {
                     tone_drag,
                     dehaze_first,
                     dehaze_tick,
+                    blacks_first,
+                    blacks_tick,
+                    whites_first,
+                    whites_tick,
                     judged_tick,
                     // Noise Reduction's, measured below.
                     0.0,
