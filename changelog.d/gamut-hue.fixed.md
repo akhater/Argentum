@@ -5,3 +5,4 @@
   `51416770` (`crates/rawmakase-model/src/camera_profiles/mod.rs`, `clamp_gamut_hue_preserving`,
   MIT). Every other colour, and highlights at or past the sensor's clip, are unchanged, and edits
   made before keep their look (rule mark `...-mask-tone-gamut`).
+  Thumbnails of photos never opened are drawn again once, so they match the editor's colours.

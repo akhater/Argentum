@@ -34,6 +34,9 @@
 
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+use crate::mods::highlight_rule::Rule;
+
 /// Bump this whenever a change in `mods/` alters how a photo renders.
 ///
 /// Not the app version: this tracks the *pixels*, and most releases do not
@@ -109,7 +112,56 @@ use std::path::{Path, PathBuf};
 ///     (`mods/decode.rs`, `mods/highlight_rule.rs`).
 /// 26. Photos with no sidecar yet take Dehaze by RAWmakase's haze model
 ///     (`mods/dehaze.rs`); edits saved before keep RapidRAW's.
-pub const PIPELINE: u32 = 26;
+/// 27. Photos with no sidecar yet keep the hue of a measured colour the camera
+///     matrix puts outside ProPhoto, pulled toward grey instead of clipped per
+///     channel (`mods/gamut_hue.rs`, `raw_processing.rs`); edits saved before
+///     keep theirs (`mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 27;
+
+/// What covers the thumbnail of a photo with no sidecar, for each rule added
+/// since 26: the `PIPELINE` that draws it again, or `None` and why none is
+/// needed. Such a photo takes `Rule::LATEST` and `highlight_rule::
+/// thumbnail_key` adds nothing to its cache key, so a rule that changes how it
+/// renders must bump `PIPELINE` and be entered here; the test below fails for
+/// a latest rule that is not.
+#[cfg(test)]
+const RULE_COVERAGE: &[(Rule, Option<u32>, &str)] = &[
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacks,
+        None,
+        "negative Blacks: the slider is 0 on a photo with no edit",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFraming,
+        None,
+        "frames the camera's built-in lens correction, which a photo switches on only when opened (newPhotoDefaults.ts)",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhites,
+        None,
+        "positive Whites: the slider is 0 on a photo with no edit",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRoll,
+        None,
+        "negative Blacks again: the slider is 0 on a photo with no edit",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringe,
+        None,
+        "manual Chromatic Aberration: the sliders are 0 on a photo with no edit",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone,
+        None,
+        "a mask's Shadows and Highlights: a photo with no edit has no mask",
+    ),
+    (
+        Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut,
+        Some(27),
+        "decode: a colour outside ProPhoto keeps its hue instead of clipping per channel",
+    ),
+];
 
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";
@@ -172,6 +224,23 @@ fn is_cached_thumbnail(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A photo with no sidecar is drawn again only by `PIPELINE`, so the
+    /// latest rule must say which bump covers it, or why none is needed.
+    #[test]
+    fn the_latest_rule_says_how_its_thumbnails_are_redrawn() {
+        let (_, covered_by, why) = RULE_COVERAGE
+            .iter()
+            .find(|(rule, ..)| *rule == Rule::LATEST)
+            .expect("Rule::LATEST has no entry in RULE_COVERAGE: does it change a photo with no edit? bump PIPELINE");
+        assert!(!why.is_empty());
+        if let Some(version) = covered_by {
+            assert!(
+                *version <= PIPELINE,
+                "covered by v{version}, PIPELINE is v{PIPELINE}"
+            );
+        }
+    }
 
     fn scratch(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("argentum-cache-version-{label}"));
