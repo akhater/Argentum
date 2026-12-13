@@ -86,5 +86,4 @@ export const restoreToggled = (scale: number, on: boolean, others: boolean, aiFr
  * Denoise or Reduce shake before it or an enlargement after it, a new Mask
  * needs a new Enhance.
  */
-export const maskNeedsNewEnhance = (scale: number, shake: boolean, denoise: boolean) =>
-  scale !== 1 || shake || denoise;
+export const maskNeedsNewEnhance = (scale: number, shake: boolean, denoise: boolean) => scale !== 1 || shake || denoise;
