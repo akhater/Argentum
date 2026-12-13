@@ -11,7 +11,7 @@
 //! modules (one of them the engine's, from its contract).
 //!
 //! Older files of the app still pass their names as literals
-//! (`app.emit("denoise-progress", ..)`). They are in the list too: the tests
+//! (`app.emit("export-complete", ..)`). They are in the list too: the tests
 //! fail when such a literal is not listed, or a listed name is emitted
 //! nowhere.
 
@@ -32,7 +32,6 @@ events! {
     AI_MODEL_DOWNLOAD_START = "ai-model-download-start";
     ANALYTICS_UPDATE = "analytics-update";
     BATCH_EXPORT_PROGRESS = "batch-export-progress";
-    DENOISE_PROGRESS = "denoise-progress";
     EXPORT_CANCELLED = "export-cancelled";
     EXPORT_CANCELLING = "export-cancelling";
     EXPORT_COMPLETE = "export-complete";
@@ -121,6 +120,11 @@ mod tests {
         for (id, name) in ALL {
             assert_eq!(*id, name.to_uppercase().replace('-', "_"), "{name}");
         }
+    }
+
+    #[test]
+    fn the_retired_denoise_dialog_event_is_gone() {
+        assert!(ALL.iter().all(|(_, name)| *name != "denoise-progress"));
     }
 
     #[test]

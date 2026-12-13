@@ -4,7 +4,8 @@ import { HISTORY_STEP_AFTER_MS } from './editTimings';
 import { debouncedSetHistory } from '../hooks/useEditorActions';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
 import type { SelectedImage } from '../components/ui/AppProperties';
-import { asOwnStep, canUndo } from './historyOnRelease';
+import { asOwnStep, canUndo, showInItsStep } from './historyOnRelease';
+import { historyNames } from './layout/historyNames';
 
 const photo = (path: string) => ({ path }) as SelectedImage;
 const withExposure = (exposure: number): Adjustments => ({ ...INITIAL_ADJUSTMENTS, exposure });
@@ -150,5 +151,68 @@ describe('a whole action as its own step', () => {
     vi.advanceTimersByTime(HISTORY_STEP_AFTER_MS);
     expect(steps()).toBe(2);
     expect(useEditorStore.getState().history[1].exposure).toBe(0.9);
+  });
+});
+
+describe('a change shown as part of the step before it', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useEditorStore.setState({ selectedImage: photo('a.raf'), isSliderDragging: false });
+    useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS);
+  });
+  afterEach(() => {
+    debouncedSetHistory.cancel();
+    vi.useRealTimers();
+  });
+
+  /** What follows a change by itself: the masks moved onto the geometry it set. */
+  const follow = () => {
+    const mask = { id: 'mask', subMasks: [] } as unknown as Adjustments['masks'][number];
+    const followed = { ...useEditorStore.getState().adjustments, masks: [mask] };
+    showInItsStep(followed);
+    return followed;
+  };
+  /** The step the History is at is the edit shown: nothing is left to become a step. */
+  const expectShownIsItsStep = (followed: Adjustments) => {
+    const { adjustments, history, historyIndex } = useEditorStore.getState();
+    expect(adjustments).toBe(followed);
+    expect(history[historyIndex]).toBe(followed);
+    // Named for the change it follows, not for what followed.
+    if (historyIndex > 0) expect(historyNames(history)[historyIndex]).toBe('Exposure');
+  };
+
+  it('takes the place of a step already made', () => {
+    change(0.3);
+    vi.advanceTimersByTime(HISTORY_STEP_AFTER_MS);
+    const followed = follow();
+    expect(steps()).toBe(1);
+    expectShownIsItsStep(followed);
+  });
+
+  it('takes the place of a step still waiting, which is made when it was due', () => {
+    change(0.3);
+    vi.advanceTimersByTime(80);
+    const followed = follow();
+    expect(steps()).toBe(0);
+    vi.advanceTimersByTime(HISTORY_STEP_AFTER_MS - 80);
+    expect(steps()).toBe(1);
+    expectShownIsItsStep(followed);
+  });
+
+  it('takes the place of a step held during a drag', () => {
+    drag(true);
+    change(0.3);
+    vi.advanceTimersByTime(2000);
+    const followed = follow();
+    drag(false);
+    expect(steps()).toBe(1);
+    expectShownIsItsStep(followed);
+  });
+
+  it('asks for no step when the edit shown is one', () => {
+    follow();
+    vi.advanceTimersByTime(2000);
+    expect(steps()).toBe(0);
+    expect(canUndo(useEditorStore.getState())).toBe(false);
   });
 });

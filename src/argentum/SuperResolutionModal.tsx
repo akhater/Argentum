@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
-import { useTranslation } from 'react-i18next';
 import { Invokes } from '../components/ui/AppProperties';
 import { Eye, EyeOff, Loader2, Sparkles, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { ag } from './ag';
@@ -86,7 +85,6 @@ export default function SuperResolutionModal({
   const [denoise, setDenoise] = useState(start.denoise);
   const [denoiseMethod, setDenoiseMethod] = useState<DenoiseMethod>(start.method);
   const [denoiseLevel, setDenoiseLevel] = useState(start.level);
-  const { t } = useTranslation();
   // Apple RAW 9 is listed where the photos can take it (macOS, a supported
   // camera), by the check the Denoise dialog used.
   const [raw9Available, setRaw9Available] = useState(false);
@@ -497,7 +495,7 @@ export default function SuperResolutionModal({
                   </option>
                   <option value="bm3d">{agT('denoiseMethodClassic')}</option>
                   {/* Not AI: offered in AI-Free mode too. */}
-                  {raw9Available && <option value="raw9">{t('modals.denoise.methodRaw9')}</option>}
+                  {raw9Available && <option value="raw9">{agT('denoiseMethodRaw9')}</option>}
                 </select>
                 {/* The AI's slider picks its quality (tile size), BM3D's its strength. */}
                 <span title={denoiseMethod === 'ai' ? agT('denoiseQualityHelp') : undefined}>

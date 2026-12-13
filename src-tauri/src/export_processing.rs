@@ -1388,23 +1388,16 @@ fn export_masks_for_image(
     Ok(())
 }
 
-fn export_adjustments_as_lut(
+/// The edit a LUT export renders on the identity cube: what is the same for every photo.
+/// Stages that need the picture (effects, noise, and the measured ones in `ag_local_tone`)
+/// are off, since on the cube they would measure the cube.
+fn lut_adjustments(
     js_adjustments: &Value,
-    source_path_str: &str,
-    context: &Arc<GpuContext>,
-    state: &tauri::State<AppState>,
-    app_handle: &tauri::AppHandle,
-    cancellation_token: &AtomicBool,
-) -> Result<Vec<u8>, String> {
-    ensure_export_not_cancelled(cancellation_token)?;
-    let lut_size = 33;
-    let identity_image = generate_identity_lut_image(lut_size);
-
-    let render = RenderOptions {
-        ..resolve_render_options_from_handle(app_handle, false)
-    };
-    let mut all_adjustments =
-        get_all_adjustments_from_json(js_adjustments, false, as_shot(source_path_str), render, Some(source_path_str));
+    as_shot: crate::as_shot::AsShot,
+    render: RenderOptions,
+    photo: Option<&str>,
+) -> AllAdjustments {
+    let mut all_adjustments = get_all_adjustments_from_json(js_adjustments, false, as_shot, render, photo);
 
     all_adjustments.global.show_clipping = 0;
     all_adjustments.global.vignette_amount = 0.0;
@@ -1421,6 +1414,33 @@ fn export_adjustments_as_lut(
     all_adjustments.global.color_noise_reduction = 0.0;
     all_adjustments.global.chromatic_aberration_red_cyan = 0.0;
     all_adjustments.global.chromatic_aberration_blue_yellow = 0.0;
+    // The measured stages (Blacks and Whites by rule, Dehaze, Shadows/Highlights map) read the
+    // picture; here the picture is the cube. A LUT holds only what is the same for every photo.
+    all_adjustments.global.ag_local_tone = Default::default();
+    all_adjustments
+}
+
+fn export_adjustments_as_lut(
+    js_adjustments: &Value,
+    source_path_str: &str,
+    context: &Arc<GpuContext>,
+    state: &tauri::State<AppState>,
+    app_handle: &tauri::AppHandle,
+    cancellation_token: &AtomicBool,
+) -> Result<Vec<u8>, String> {
+    ensure_export_not_cancelled(cancellation_token)?;
+    let lut_size = 33;
+    let identity_image = generate_identity_lut_image(lut_size);
+
+    let render = RenderOptions {
+        ..resolve_render_options_from_handle(app_handle, false)
+    };
+    let all_adjustments = lut_adjustments(
+        js_adjustments,
+        as_shot(source_path_str),
+        render,
+        Some(source_path_str),
+    );
 
     let lut = lut_of_edit(state, js_adjustments, source_path_str);
     let unique_hash = calculate_full_job_hash(source_path_str, js_adjustments);
@@ -2837,5 +2857,19 @@ mod export_size_limit_tests {
         let mut none = settings("longEdge", 1, false);
         none.resize = None;
         assert!(check_export_size(6000, 4000, &none).is_ok());
+    }
+
+    #[test]
+    fn a_lut_export_carries_no_measured_stage() {
+        let edit = serde_json::json!({
+            "blacks": -40.0, "whites": 30.0, "dehaze": 25.0, "shadows": 35.0, "highlights": -20.0
+        });
+        let all = lut_adjustments(
+            &edit,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        assert_eq!(all.global.ag_local_tone, Default::default());
     }
 }
