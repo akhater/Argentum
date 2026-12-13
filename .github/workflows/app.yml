@@ -86,6 +86,7 @@ jobs:
       - name: Golden photos - samples
         id: look-samples
         if: steps.look-scope.outputs.run == 'true'
+        timeout-minutes: 15
         uses: ./.github/actions/golden-samples
 
       # A check that was due must not pass by not running: with a sample
@@ -202,6 +203,7 @@ jobs:
       # and Mesa's software Vulkan, so start-up's GPU set-up runs as on a PC.
       - name: Launch check - build
         if: steps.launch-scope.outputs.run == 'true'
+        timeout-minutes: 20
         run: |
           sudo apt-get install -y xvfb dbus mesa-vulkan-drivers libvulkan1
           npm ci

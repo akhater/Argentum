@@ -53,6 +53,7 @@ jobs:
 
       - name: Golden photos - samples
         id: look-samples
+        timeout-minutes: 15
         uses: ./.github/actions/golden-samples
 
       - name: Bless
