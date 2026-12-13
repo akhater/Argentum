@@ -110,6 +110,7 @@
   "denoiseMethod": "Denoise method",
   "denoiseMethodAi": "AI (NIND), best for RAW",
   "denoiseMethodClassic": "Classic (BM3D), any photo",
+  "denoiseMethodRaw9": "Apple RAW 9 (Neural Engine)",
   "denoiseStrength": "Strength",
   "denoiseQuality": "Quality",
   "denoiseQualityHelp": "Higher is slower and cleaner: it picks the size of the tiles the AI works in.",
