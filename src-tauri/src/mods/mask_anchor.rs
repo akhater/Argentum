@@ -43,20 +43,13 @@ use serde_json::{Map, Value, json};
 
 use crate::cache_utils::GEOMETRY_KEYS;
 use crate::mask_generation::{AiPatchDefinition, MaskDefinition};
-use crate::mods::bitmap_anchor::{self, BITMAP_WARP, BITMAPS, REWARP};
+use crate::mods::bitmap_anchor::{self, BITMAP_WARP, BITMAPS, FRAME_KEYS, REWARP};
 use crate::mods::geometry_point::{Frame, Point, ToRaw};
 use crate::mods::highlight_rule::Rule;
 
 /// The sub-mask parameter that holds its anchor.
 pub const ANCHOR: &str = "anchor";
 
-/// The quarter turns, flips and straightening: what moves a mask without the warp.
-const FRAME_KEYS: [&str; 4] = [
-    "rotation",
-    "flipHorizontal",
-    "flipVertical",
-    "orientationSteps",
-];
 /// The camera's own lens correction switch (`mods/lens_builtin.rs`).
 const BUILTIN_SWITCH: &str = crate::mods::lens_builtin::KEYS[0];
 /// The Lens Correction eye: closed, the warp is undone.
@@ -670,6 +663,27 @@ mod tests {
     use image::GrayImage;
 
     const RULE: Rule = Rule::LATEST;
+
+    /// A sixth AI mask kind added to `BITMAPS` must follow the photo too.
+    #[test]
+    fn every_ai_mask_kind_follows_the_photo() {
+        for kind in BITMAPS {
+            assert!(KINDS.contains(&kind), "{kind} is not in KINDS");
+        }
+    }
+
+    /// The turns a bitmap keeps are exactly the anchor's frame keys, with the
+    /// values an edit without them has.
+    #[test]
+    fn the_turns_a_bitmap_keeps_are_the_frame_keys() {
+        let turns = bitmap_anchor::turns();
+        let keys: Vec<&str> = turns.iter().map(|(key, _)| *key).collect();
+        assert_eq!(keys, FRAME_KEYS);
+        assert_eq!(turns[0].1, json!(0.0));
+        assert_eq!(turns[1].1, json!(false));
+        assert_eq!(turns[3].1, json!(0));
+    }
+
     /// The photo, before its turns.
     const RAW: (u32, u32) = (1200, 800);
 

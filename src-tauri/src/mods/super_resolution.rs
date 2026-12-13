@@ -1618,7 +1618,7 @@ fn carry_masks(adjustments: &mut Value, frame: &Frame) {
                     }
                 }
             }
-            "ai-subject" | "ai-foreground" | "ai-sky" | "ai-depth" | "quick-eraser" => {
+            kind if super::bitmap_anchor::BITMAPS.contains(&kind) => {
                 rerender_ai_mask(params, frame);
                 move_point(params, "startX", "startY", frame);
                 move_point(params, "endX", "endY", frame);
