@@ -1637,6 +1637,9 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                     &path_to_process,
                     &manager_clone.processing_now,
                     || {
+                        // The setting is the most at once; the free memory can lower it
+                        // (mods/worker_budget.rs).
+                        let _place = manager_clone.room.enter(thread_count as usize);
                         let gpu_context =
                             crate::gpu_processing::get_or_init_gpu_context(&state, &app_clone).ok();
 
