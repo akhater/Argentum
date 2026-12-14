@@ -151,9 +151,11 @@ fn no_command_on_the_ui_thread_touches_a_render() {
 
 /// The commands that read or write a drive: a folder's photos, a photo's edit,
 /// its rating, flag, label and tags, and the ones that copy, move, rename, delete
-/// or duplicate files. A drive that stopped answering keeps them waiting, so they
+/// or duplicate files, import or parse a LUT, and the two that work on the open
+/// photo's pixels (a mask overlay, the auto adjustments). A drive that stopped
+/// answering keeps them waiting, and pixel work keeps the window still, so they
 /// wait off the UI thread (`worker_thread.rs`).
-const WAIT_FOR_A_DRIVE: [&str; 19] = [
+const WAIT_FOR_A_DRIVE: [&str; 23] = [
     "list_images_in_dir",
     "list_images_recursive",
     "load_metadata",
@@ -173,6 +175,10 @@ const WAIT_FOR_A_DRIVE: [&str; 19] = [
     "delete_files_with_associated",
     "clear_all_sidecars",
     "clear_thumbnail_cache",
+    "import_luts",
+    "load_and_parse_lut",
+    "generate_mask_overlay",
+    "calculate_auto_adjustments",
 ];
 
 #[test]

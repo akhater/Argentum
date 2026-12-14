@@ -14,6 +14,7 @@ use mozjpeg_rs::{Encoder, Preset};
 use tauri::{AppHandle, Manager, State};
 
 use crate::AppState;
+use crate::mods::worker_thread::on_worker_thread;
 use crate::cache_utils::calculate_transform_hash;
 use crate::image_processing::{
     RenderRequest, get_all_adjustments_from_json, mark_baseline_exposure,
@@ -802,7 +803,15 @@ pub fn set_lut_library(
 }
 
 #[tauri::command]
-pub fn import_luts(
+pub async fn import_luts(
+    app_handle: AppHandle,
+    source_paths: Vec<String>,
+    library_id: Option<String>,
+) -> Result<Vec<LutEntry>, String> {
+    on_worker_thread(move || import_luts_blocking(app_handle, source_paths, library_id)).await
+}
+
+fn import_luts_blocking(
     app_handle: AppHandle,
     source_paths: Vec<String>,
     library_id: Option<String>,
@@ -1002,14 +1011,21 @@ fn render_lut_previews(
 }
 
 #[tauri::command]
-pub fn load_and_parse_lut(path: String, state: State<AppState>) -> Result<LutParseResult, String> {
-    let lut = parse_lut_file(&path).map_err(|e| e.to_string())?;
-    let lut_size = lut.size;
+pub async fn load_and_parse_lut(
+    path: String,
+    app_handle: AppHandle,
+) -> Result<LutParseResult, String> {
+    on_worker_thread(move || {
+        let state = app_handle.state::<AppState>();
+        let lut = parse_lut_file(&path).map_err(|e| e.to_string())?;
+        let lut_size = lut.size;
 
-    let mut cache = state.lut_cache.lock().unwrap();
-    cache.insert(path, Arc::new(lut));
+        let mut cache = state.lut_cache.lock().unwrap();
+        cache.insert(path, Arc::new(lut));
 
-    Ok(LutParseResult { size: lut_size })
+        Ok(LutParseResult { size: lut_size })
+    })
+    .await
 }
 
 #[cfg(test)]

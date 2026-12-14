@@ -3712,7 +3712,17 @@ pub fn auto_results_to_json(results: &AutoAdjustmentResults) -> serde_json::Valu
 }
 
 #[tauri::command]
-pub fn calculate_auto_adjustments(
+pub async fn calculate_auto_adjustments(
+    app_handle: tauri::AppHandle,
+) -> Result<serde_json::Value, String> {
+    crate::mods::worker_thread::on_worker_thread(move || {
+        use tauri::Manager as _;
+        auto_adjustments_for_open_image(app_handle.state::<AppState>())
+    })
+    .await
+}
+
+fn auto_adjustments_for_open_image(
     state: tauri::State<AppState>,
 ) -> Result<serde_json::Value, String> {
     let loaded_image = state
