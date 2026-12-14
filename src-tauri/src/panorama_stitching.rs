@@ -7,14 +7,11 @@ use image::{DynamicImage, GenericImageView, GrayImage, Rgb32FImage};
 use nalgebra::Matrix3;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::fs;
 use std::io::Cursor;
 use std::path::Path;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 
-use crate::formats::is_raw_file;
-use crate::image_processing::apply_cpu_default_raw_processing;
 use crate::panorama_utils::{processing, stitching};
 
 pub const BRIEF_DESCRIPTOR_SIZE: usize = 256;
@@ -200,71 +197,10 @@ fn stitch_images(image_paths: Vec<String>, app_handle: AppHandle) -> Result<Dyna
 
     let start_time = Instant::now();
     let _ = app_handle.emit("panorama-progress", "Loading and preparing images...");
-    println!("Loading and preparing images (in parallel)...");
-    let brief_pairs = processing::generate_brief_pairs();
-
-    let image_data_results: Vec<Result<ImageInfo, String>> = image_paths
-        .par_iter()
-        .enumerate()
-        .map(|(i, filename)| {
-            let _ = app_handle.emit(
-                "panorama-progress",
-                format!(
-                    "Processing '{}'",
-                    Path::new(filename)
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                ),
-            );
-            println!("  - Processing '{}'", filename);
-
-            let file_bytes = fs::read(filename)
-                .map_err(|e| format!("Failed to read image {}: {}", filename, e))?;
-
-            let mut dynamic_image = crate::image_loader::load_base_image_from_bytes(
-                &file_bytes,
-                filename,
-                false,
-                &settings,
-                None,
-            )
-            .map_err(|e| format!("Failed to load image {}: {}", filename, e))?;
-
-            if is_raw_file(filename) {
-                apply_cpu_default_raw_processing(&mut dynamic_image);
-            }
-
-            let image_f32 = dynamic_image.to_rgb32f();
-
-            let color_full_u8 = dynamic_image.to_rgb8();
-            let gray_full = image::imageops::colorops::grayscale(&color_full_u8);
-
-            let (w, h) = gray_full.dimensions();
-            let (new_w, new_h, scale_factor) = processing::calculate_downscale_dimensions(w, h);
-
-            let gray_small = image::imageops::resize(
-                &gray_full,
-                new_w,
-                new_h,
-                image::imageops::FilterType::Triangle,
-            );
-
-            let low_detail_mask = processing::generate_low_detail_mask(&gray_full);
-
-            let features = processing::find_features(&gray_small, &brief_pairs);
-            println!("    Found {} features in '{}'", features.len(), filename);
-
-            Ok(ImageInfo {
-                id: i,
-                filename: filename.to_string(),
-                image: image_f32,
-                low_detail_mask,
-                scale_factor,
-                features,
-            })
-        })
-        .collect();
+    println!("Loading and preparing images...");
+    let image_data_results = crate::mods::panorama_load::load_frames(&image_paths, &settings, &|message| {
+        let _ = app_handle.emit("panorama-progress", message);
+    });
 
     let mut image_data = Vec::new();
     for result in image_data_results {

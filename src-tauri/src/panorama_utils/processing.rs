@@ -354,17 +354,24 @@ fn convert_gray_u8_to_f32(img: &GrayImage) -> ImageBuffer<Luma<f32>, Vec<f32>> {
     })
 }
 
-fn build_integral_images(gray: &GrayImage) -> (Vec<u64>, Vec<u128>) {
+/// Summed-area tables of the gray values and of their squares.
+///
+/// Both fit `u64`: a pixel is at most 255, so the table of squares tops out at
+/// 255 * 255 * width * height = 65025 * pixels, which stays under 2^64 up to
+/// 2.8e14 pixels (a 100 MP photo is 1e8, 61 MP gives 4e12). The sums of the
+/// window (`a + b - c - d` in the caller) stay under the same bound. The
+/// squares were `u128` before: 8 bytes a pixel more, the same integers.
+fn build_integral_images(gray: &GrayImage) -> (Vec<u64>, Vec<u64>) {
     let (width, height) = gray.dimensions();
     let mut sat = vec![0u64; (width * height) as usize];
-    let mut sat_sq = vec![0u128; (width * height) as usize];
+    let mut sat_sq = vec![0u64; (width * height) as usize];
 
     for y in 0..height {
         let mut row_sum = 0u64;
-        let mut row_sum_sq = 0u128;
+        let mut row_sum_sq = 0u64;
         for x in 0..width {
             let pixel_val = gray.get_pixel(x, y)[0] as u64;
-            let pixel_val_sq = pixel_val as u128 * pixel_val as u128;
+            let pixel_val_sq = pixel_val * pixel_val;
             row_sum += pixel_val;
             row_sum_sq += pixel_val_sq;
 
@@ -406,7 +413,7 @@ pub fn generate_low_detail_mask(gray_full: &GrayImage) -> GrayImage {
             s[(y as u32 * width + x as u32) as usize]
         }
     };
-    let get_sat_sq_val = |s: &Vec<u128>, x: i32, y: i32| -> u128 {
+    let get_sat_sq_val = |s: &Vec<u64>, x: i32, y: i32| -> u64 {
         if x < 0 || y < 0 {
             0
         } else {

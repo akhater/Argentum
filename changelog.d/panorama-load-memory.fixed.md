@@ -1,0 +1,1 @@
+- Panorama: loading the photos now takes two at a time instead of one per processor core, and keeps one fewer copy of each, so stitching a long row of large photos no longer runs a computer short of memory. The stitched picture is unchanged.
