@@ -728,8 +728,9 @@ fn persist_through_placeholder(
 mod tests {
     use super::*;
     use crate::file_management::{
-        copy_files, duplicate_file_on_disk, files_to_delete_from_disk, find_all_associated_files,
-        move_files_on_disk, rename_files_on_disk, sync_metadata_from_xmp, sync_metadata_to_xmp,
+        copy_files_on_disk, duplicate_file_on_disk, files_to_delete_from_disk,
+        find_all_associated_files, move_files_on_disk, rename_files_on_disk,
+        sync_metadata_from_xmp, sync_metadata_to_xmp,
     };
     use crate::image_processing::ImageMetadata;
 
@@ -1066,7 +1067,7 @@ mod tests {
         write(&folder.join(WITH_OPTION), "look");
         fs::create_dir_all(&target).unwrap();
 
-        copy_files(vec![text(&folder.join("IMG.CR2"))], text(&target)).unwrap();
+        copy_files_on_disk(&[text(&folder.join("IMG.CR2"))], &text(&target)).unwrap();
 
         assert_eq!(names_in(&target), ["IMG.CR2", WITH_OPTION]);
         assert_eq!(read(&target.join(WITH_OPTION)), "look");
@@ -1297,7 +1298,7 @@ mod tests {
         }
         fs::create_dir_all(&target).unwrap();
 
-        copy_files(vec![text(&folder.join("IMG.CR2"))], text(&target)).unwrap();
+        copy_files_on_disk(&[text(&folder.join("IMG.CR2"))], &text(&target)).unwrap();
 
         assert_eq!(names_in(&target), ["IMG.CR2", "IMG.CR2.cam1.x.lut.png"]);
         assert_eq!(
@@ -1316,7 +1317,7 @@ mod tests {
         // A leftover of a deleted first copy: its name is taken.
         write(&folder.join("IMG_copy_1.CR2.cam1.x.lut.png"), "leftover");
 
-        copy_files(vec![text(&folder.join("IMG.CR2"))], text(folder)).unwrap();
+        copy_files_on_disk(&[text(&folder.join("IMG.CR2"))], &text(folder)).unwrap();
 
         assert_eq!(read(&folder.join("IMG_copy_2.CR2.cam1.x.lut.png")), "look");
         assert_eq!(read(&folder.join("IMG.CR2.cam1.x.lut.png")), "look");
@@ -1608,7 +1609,7 @@ mod tests {
         write(&dir.path().join("b").join("IMG.CR2.agdata"), "edits b");
         fs::create_dir_all(&target).unwrap();
 
-        let result = copy_files(vec![text(&a), text(&b)], text(&target));
+        let result = copy_files_on_disk(&[text(&a), text(&b)], &text(&target));
 
         let error = result.unwrap_err();
         assert!(error.contains("would both be written to"), "{error}");
@@ -1643,7 +1644,7 @@ mod tests {
         write(&photo, "new");
         write(&target.join("IMG.CR2"), "already there");
 
-        let copied = copy_files(vec![text(&photo)], text(&target));
+        let copied = copy_files_on_disk(&[text(&photo)], &text(&target));
         let moved = move_files_on_disk(&[text(&photo)], &text(&target));
 
         assert!(
@@ -1757,7 +1758,7 @@ mod tests {
         // A leftover sidecar of a deleted first copy: its name is taken.
         write(&folder.join("IMG_copy_1.CR2.agdata"), "leftover");
 
-        copy_files(vec![text(&folder.join("IMG.CR2"))], text(folder)).unwrap();
+        copy_files_on_disk(&[text(&folder.join("IMG.CR2"))], &text(folder)).unwrap();
 
         assert_eq!(read(&folder.join("IMG_copy_2.CR2")), "raw");
         assert_eq!(read(&folder.join("IMG_copy_2.CR2.agdata")), "edits");

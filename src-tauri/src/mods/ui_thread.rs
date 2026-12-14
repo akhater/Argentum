@@ -150,9 +150,10 @@ fn no_command_on_the_ui_thread_touches_a_render() {
 }
 
 /// The commands that read or write a drive: a folder's photos, a photo's edit,
-/// its rating, flag, label and tags. A drive that stopped answering keeps them
-/// waiting, so they wait off the UI thread (`worker_thread.rs`).
-const WAIT_FOR_A_DRIVE: [&str; 9] = [
+/// its rating, flag, label and tags, and the ones that copy, move, rename, delete
+/// or duplicate files. A drive that stopped answering keeps them waiting, so they
+/// wait off the UI thread (`worker_thread.rs`).
+const WAIT_FOR_A_DRIVE: [&str; 19] = [
     "list_images_in_dir",
     "list_images_recursive",
     "load_metadata",
@@ -162,6 +163,16 @@ const WAIT_FOR_A_DRIVE: [&str; 9] = [
     "add_tag_for_paths",
     "remove_tag_for_paths",
     "save_metadata_and_update_thumbnail",
+    "copy_files",
+    "move_files",
+    "rename_files",
+    "duplicate_file",
+    "delete_folder",
+    "delete_permanently",
+    "delete_files_from_disk",
+    "delete_files_with_associated",
+    "clear_all_sidecars",
+    "clear_thumbnail_cache",
 ];
 
 #[test]
