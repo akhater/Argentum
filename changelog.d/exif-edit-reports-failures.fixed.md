@@ -1,0 +1,1 @@
+- Editing EXIF fields (lens, date and so on) in the Metadata panel now says which photos could not be saved instead of reporting success, and a photo whose original cannot be read (a drive that went offline) is left as it was instead of having its stored EXIF replaced by only the typed fields.

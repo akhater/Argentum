@@ -1523,7 +1523,32 @@ pub fn generate_mask_bitmap_from(
 }
 
 #[tauri::command]
-pub fn generate_mask_overlay(
+pub async fn generate_mask_overlay(
+    mask_def: serde_json::Value,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    js_adjustments: Option<serde_json::Value>,
+    app_handle: tauri::AppHandle,
+) -> Result<String, String> {
+    crate::mods::worker_thread::on_worker_thread(move || {
+        use tauri::Manager as _;
+        let state = app_handle.state::<AppState>();
+        mask_overlay_data_url(
+            mask_def,
+            width,
+            height,
+            scale,
+            crop_offset,
+            js_adjustments,
+            state,
+        )
+    })
+    .await
+}
+
+fn mask_overlay_data_url(
     mut mask_def: serde_json::Value,
     width: u32,
     height: u32,

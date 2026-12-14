@@ -1,0 +1,1 @@
+- A crash in one background task no longer leaves later actions in the app failing until you restart it: thumbnails, AI tools, exports and tethering carry on after a worker hits an error.

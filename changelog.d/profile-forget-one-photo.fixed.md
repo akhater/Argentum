@@ -1,0 +1,1 @@
+- The camera profile on the photo you have open no longer stops applying after the app reads another photo that has no colour data of its own, for example while thumbnails load.

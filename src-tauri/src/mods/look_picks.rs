@@ -489,25 +489,40 @@ fn path(dir: &Path) -> PathBuf {
     dir.join(FILE)
 }
 
-/// The picks kept in `dir`; none when the file is missing or unreadable.
-pub fn load(dir: &Path) -> Book {
-    std::fs::read_to_string(path(dir))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+/// The picks kept in `dir`. A missing file is an empty book. A file that
+/// cannot be read is an error. One that does not parse is moved to
+/// `look-picks.json.bad` and reported, so the next pick starts a new book
+/// without erasing the damaged file's bytes.
+pub fn load(dir: &Path) -> Result<Book, String> {
+    let file = path(dir);
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Book::default()),
+        Err(e) => return Err(format!("The look picks could not be read: {e}")),
+    };
+    serde_json::from_str(&text).map_err(|e| {
+        let bad = dir.join(format!("{FILE}.bad"));
+        match std::fs::rename(&file, &bad) {
+            Ok(()) => format!(
+                "The look picks file was damaged ({e}); it was kept as {}",
+                bad.display()
+            ),
+            Err(m) => {
+                format!("The look picks file was damaged ({e}) and could not be set aside: {m}")
+            }
+        }
+    })
 }
 
-/// Change the picks kept in `dir` and write them back, whole: a new file
-/// renamed over the old, so a crash leaves one or the other, never half.
+/// Change the picks kept in `dir` and write them back, whole: through
+/// `write_atomic`, so a crash leaves the old file or the new one, never half.
 pub fn change<T>(dir: &Path, change: impl FnOnce(&mut Book) -> T) -> Result<T, String> {
     let _one_at_a_time = WRITING.lock().map_err(|e| e.to_string())?;
-    let mut book = load(dir);
+    let mut book = load(dir)?;
     let out = change(&mut book);
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string(&book).map_err(|e| e.to_string())?;
-    let fresh = dir.join(format!("{FILE}.tmp"));
-    std::fs::write(&fresh, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&fresh, path(dir)).map_err(|e| e.to_string())?;
+    crate::mods::atomic_write::write_atomic(&path(dir), text).map_err(|e| e.to_string())?;
     Ok(out)
 }
 
@@ -764,20 +779,28 @@ mod tests {
     }
 
     #[test]
-    fn the_picks_survive_the_file_and_a_bad_file_starts_empty() {
+    fn the_picks_survive_the_file() {
         let dir = scratch("file");
-        assert_eq!(load(&dir), Book::default());
+        assert_eq!(load(&dir).expect("missing is empty"), Book::default());
         let here = print(Light::Daylight, 0.2, 0.3, 0.1);
         change(&dir, |book| book.record("a", "Velvia", here)).expect("write");
-        let read = load(&dir);
+        let read = load(&dir).expect("read");
         assert_eq!(read.picks.len(), 1);
         assert_eq!(read.picks[0].fingerprint, here);
-        assert!(!dir.join(format!("{FILE}.tmp")).exists());
+    }
 
+    #[test]
+    fn a_damaged_file_is_kept_aside_and_reported_not_erased() {
+        let dir = scratch("damaged");
+        let bad = dir.join(format!("{FILE}.bad"));
+        std::fs::create_dir_all(&dir).expect("dir");
         std::fs::write(path(&dir), "not json").expect("write");
-        assert_eq!(load(&dir), Book::default());
-        change(&dir, |book| book.learning = false).expect("write over it");
-        assert!(!load(&dir).learning);
+        let err = change(&dir, |book| book.learning = false).expect_err("must report");
+        assert!(err.contains("damaged"), "{err}");
+        assert_eq!(std::fs::read(&bad).expect("copy"), b"not json");
+        assert!(!path(&dir).exists(), "nothing written over the damage");
+        change(&dir, |book| book.learning = false).expect("works after");
+        assert!(!load(&dir).expect("read").learning);
     }
 }
 

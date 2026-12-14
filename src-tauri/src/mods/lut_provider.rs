@@ -55,6 +55,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
+use super::lock_recover::LockRecover;
+
 use image::{ImageFormat, ImageReader};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -1059,10 +1061,6 @@ impl State {
 /// Told when a photo's look file is written: its LUT replaces any in memory.
 type Placed = Box<dyn Fn(&str, &Path, Arc<Lut>) + Send + Sync>;
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 /// The work for one program.
 pub struct Queue {
     exe: PathBuf,
@@ -1096,7 +1094,7 @@ impl Queue {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        lock(&self.state)
+        self.state.lock_or_recover()
     }
 
     /// Whether crashes turned the provider off until the app closes.
@@ -1355,7 +1353,7 @@ impl Queue {
             preview: false,
             job,
             report: Arc::new(move |progress| {
-                let _ = lock(&tell).send(progress.outcome);
+                let _ = tell.lock_or_recover().send(progress.outcome);
             }),
         });
         loop {
@@ -1664,7 +1662,7 @@ fn provider(app: &AppHandle) -> Option<&'static Provider> {
     if let Some(provider) = READY.get() {
         return ready(provider);
     }
-    let _one = lock(&CHECKING);
+    let _one = CHECKING.lock_or_recover();
     if let Some(provider) = READY.get() {
         return ready(provider);
     }
@@ -1673,7 +1671,10 @@ fn provider(app: &AppHandle) -> Option<&'static Provider> {
     let handle = app.clone();
     let placed = Box::new(move |photo: &str, file: &Path, lut: Arc<Lut>| {
         let state = handle.state::<AppState>();
-        lock(&state.lut_cache).insert(file.to_string_lossy().into_owned(), lut);
+        state
+            .lut_cache
+            .lock_or_recover()
+            .insert(file.to_string_lossy().into_owned(), lut);
         refresh_thumbnail(&handle, photo, file);
     });
     Some(READY.get_or_init(|| Provider {
@@ -2049,7 +2050,7 @@ pub fn grain_ready(app: &AppHandle, look: &str) -> bool {
     if look_grain::loaded(look).is_some() {
         return true;
     }
-    if lock(&provider.no_grain).contains(look) {
+    if provider.no_grain.lock_or_recover().contains(look) {
         return false;
     }
     let Ok(cache) = app.path().app_cache_dir() else {
@@ -2061,7 +2062,7 @@ pub fn grain_ready(app: &AppHandle, look: &str) -> bool {
         Ok(()) => true,
         Err(failure) => {
             if failure.is_final() || failure == Failure::BadFile {
-                lock(&provider.no_grain).insert(look.to_string());
+                provider.no_grain.lock_or_recover().insert(look.to_string());
             }
             false
         }

@@ -1,3 +1,4 @@
+use crate::mods::lock_recover::LockRecover;
 use memmap2::{Mmap, MmapOptions};
 use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
@@ -158,13 +159,13 @@ fn enqueue_metadata(
     let state = app_handle.state::<crate::AppState>();
     let manager = &state.metadata_manager;
 
-    let mut pending = manager.pending.lock().unwrap();
+    let mut pending = manager.pending.lock_or_recover();
     if !pending.insert(sidecar_path.clone()) {
         return;
     }
     drop(pending);
 
-    manager.queue.lock().unwrap().push_back(PendingMetadata {
+    manager.queue.lock_or_recover().push_back(PendingMetadata {
         virtual_path,
         image_path,
         sidecar_path,
@@ -188,7 +189,7 @@ pub fn start_metadata_workers(app_handle: tauri::AppHandle) {
         std::thread::spawn(move || {
             loop {
                 let item = {
-                    let mut queue = manager_clone.queue.lock().unwrap();
+                    let mut queue = manager_clone.queue.lock_or_recover();
                     while queue.is_empty() {
                         queue = manager_clone.cvar.wait(queue).unwrap();
                     }
@@ -216,8 +217,7 @@ pub fn start_metadata_workers(app_handle: tauri::AppHandle) {
 
                 manager_clone
                     .pending
-                    .lock()
-                    .unwrap()
+                    .lock_or_recover()
                     .remove(&item.sidecar_path);
             }
         });
@@ -485,46 +485,16 @@ pub async fn read_exif_for_paths(
     .unwrap_or_else(|e| Err(format!("Task failed: {}", e)))
 }
 
+/// Each photo is its own outcome: the ones saved, and the ones that were not
+/// with why (mods/exif_edit.rs).
 #[tauri::command]
 pub async fn update_exif_fields(
     paths: Vec<String>,
     updates: HashMap<String, String>,
-) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        paths.par_iter().for_each(|path| {
-            let original_path = Path::new(&path);
-            let primary_path = crate::file_management::sidecar_for(original_path, None);
-            let temp_metadata = crate::exif_processing::load_sidecar(&primary_path);
-
-            let mut exif_data = temp_metadata.exif.unwrap_or_else(|| {
-                if let Some(existing) = crate::exif_processing::read_rrexif_sidecar(original_path) {
-                    existing
-                } else if let Ok(mmap) = read_file_mapped(original_path) {
-                    crate::exif_processing::read_exif_data_from_bytes(path, &mmap)
-                } else if let Ok(bytes) = fs::read(original_path) {
-                    crate::exif_processing::read_exif_data_from_bytes(path, &bytes)
-                } else {
-                    HashMap::new()
-                }
-            });
-
-            for (k, v) in &updates {
-                let trimmed = v.trim();
-                if trimmed.is_empty() {
-                    exif_data.remove(k);
-                } else {
-                    exif_data.insert(k.clone(), trimmed.to_string());
-                }
-            }
-
-            let _ = crate::mods::write_locks::update_sidecar(&primary_path, original_path, |metadata| {
-                metadata.exif = Some(exif_data);
-            });
-        });
-        Ok(())
-    })
-    .await
-    .map_err(|e| format!("Task failed: {}", e))?
+) -> Result<Vec<crate::mods::super_resolution::BatchOutcome>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::mods::exif_edit::apply(&paths, &updates))
+        .await
+        .map_err(|e| format!("Task failed: {}", e))
 }
 
 fn match_disk_kind(disks: &Disks, canonical: &Path) -> Option<bool> {
@@ -552,7 +522,7 @@ fn update_rotational_disk_flag(path: &str, app_handle: &AppHandle) {
     };
 
     let cached_match = {
-        let cache = state.disks_cache.lock().unwrap();
+        let cache = state.disks_cache.lock_or_recover();
         cache
             .as_ref()
             .and_then(|disks| match_disk_kind(disks, &canonical))
@@ -571,7 +541,7 @@ fn update_rotational_disk_flag(path: &str, app_handle: &AppHandle) {
                 thread::spawn(move || {
                     let disks = Disks::new_with_refreshed_list();
                     let state = refresh_app_handle.state::<crate::AppState>();
-                    *state.disks_cache.lock().unwrap() = Some(disks);
+                    *state.disks_cache.lock_or_recover() = Some(disks);
                     state.disks_cache_refreshing.store(false, Ordering::Relaxed);
                 });
             }
@@ -1278,7 +1248,7 @@ pub fn generate_thumbnail_data(
         let crop_data: Option<Crop> = serde_json::from_value(meta.adjustments["crop"].clone()).ok();
 
         let cached_base: Option<(Arc<DynamicImage>, f32)> = {
-            let mut cache = state.thumbnail_geometry_cache.lock().unwrap();
+            let mut cache = state.thumbnail_geometry_cache.lock_or_recover();
             if let Some((cached_hash, img, scale)) = cache.get(path_str) {
                 let mut sufficient_resolution = true;
                 if let Some(c) = &crop_data
@@ -1398,7 +1368,7 @@ pub fn generate_thumbnail_data(
 
             let total_scale = gpu_scale * raw_scale_factor;
 
-            let mut cache = state.thumbnail_geometry_cache.lock().unwrap();
+            let mut cache = state.thumbnail_geometry_cache.lock_or_recover();
             let base_arc = Arc::new(base);
             cache.insert(
                 path_str.to_string(),
@@ -1645,13 +1615,13 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
         std::thread::spawn(move || {
             loop {
                 let path_to_process: String = {
-                    let mut queue = manager_clone.queue.lock().unwrap();
+                    let mut queue = manager_clone.queue.lock_or_recover();
                     while queue.is_empty() {
                         queue = manager_clone.cvar.wait(queue).unwrap();
                     }
                     let path = queue.pop_back().unwrap();
 
-                    let mut processing = manager_clone.processing_now.lock().unwrap();
+                    let mut processing = manager_clone.processing_now.lock_or_recover();
                     if processing.contains(&path) {
                         let state = app_clone.state::<crate::AppState>();
                         increment_thumbnail_progress(&state, &app_clone);
@@ -1667,6 +1637,9 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                     &path_to_process,
                     &manager_clone.processing_now,
                     || {
+                        // The setting is the most at once; the free memory can lower it
+                        // (mods/worker_budget.rs).
+                        let _place = manager_clone.room.enter(thread_count as usize);
                         let gpu_context =
                             crate::gpu_processing::get_or_init_gpu_context(&state, &app_clone).ok();
 
@@ -1676,8 +1649,7 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                             if manager_clone.rotational_disk.load(Ordering::Relaxed) {
                                 let _io_permit = manager_clone
                                     .io_gate
-                                    .lock()
-                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                    .lock_or_recover();
                                 prefetch_source_file(&path_to_process);
                             }
 
@@ -1721,11 +1693,11 @@ pub fn update_thumbnail_queue(
 ) -> Result<(), String> {
     let state = app_handle.state::<crate::AppState>();
 
-    let mut queue = state.thumbnail_manager.queue.lock().unwrap();
+    let mut queue = state.thumbnail_manager.queue.lock_or_recover();
 
     if paths.is_empty() {
         queue.clear();
-        let mut tracker = state.thumbnail_progress.lock().unwrap();
+        let mut tracker = state.thumbnail_progress.lock_or_recover();
         tracker.total = 0;
         tracker.completed = 0;
         drop(tracker);
@@ -1768,7 +1740,7 @@ pub fn update_thumbnail_queue(
     let queue_len = queue.len();
     drop(queue);
 
-    let mut tracker = state.thumbnail_progress.lock().unwrap();
+    let mut tracker = state.thumbnail_progress.lock_or_recover();
     tracker.total = tracker.completed + queue_len;
 
     let current = tracker.completed;
@@ -1785,7 +1757,7 @@ pub fn update_thumbnail_queue(
 }
 
 pub fn add_to_thumbnail_queue(state: &AppState, count: usize, app_handle: &AppHandle) {
-    let mut tracker = state.thumbnail_progress.lock().unwrap();
+    let mut tracker = state.thumbnail_progress.lock_or_recover();
     tracker.total += count;
     let current = tracker.completed;
     let total = tracker.total;
@@ -1798,7 +1770,7 @@ pub fn add_to_thumbnail_queue(state: &AppState, count: usize, app_handle: &AppHa
 }
 
 pub fn increment_thumbnail_progress(state: &AppState, app_handle: &AppHandle) {
-    let mut tracker = state.thumbnail_progress.lock().unwrap();
+    let mut tracker = state.thumbnail_progress.lock_or_recover();
     tracker.completed += 1;
     let current = tracker.completed;
     let total = tracker.total;
@@ -2322,7 +2294,7 @@ fn save_edit_and_redraw_thumbnail(
         sync_metadata_to_xmp(&source_path, &sidecar_path, &metadata, create_if_missing);
     }
 
-    let loaded_image_lock = state.original_image.lock().unwrap();
+    let loaded_image_lock = state.original_image.lock_or_recover();
     let preloaded_image_option = if let Some(loaded_image) = loaded_image_lock.as_ref() {
         if loaded_image.path == path {
             Some(loaded_image.image.clone())

@@ -1,0 +1,1 @@
+- Importing or loading a LUT, drawing a mask overlay and the automatic adjustments no longer freeze the window while they run: the work happens off the interface thread, with the same result as before.

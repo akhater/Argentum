@@ -1,0 +1,1 @@
+- Enhance > Denoise (BM3D) now checks that your computer has enough free memory before it starts, and says so with a clear message instead of slowing the computer down or closing the app on a very large photo. It also holds about a quarter less memory while it runs, with exactly the same result.

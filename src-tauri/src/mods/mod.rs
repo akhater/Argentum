@@ -80,6 +80,7 @@ pub mod enhance_masks;
 pub mod error_chain;
 pub mod esam3;
 pub mod events;
+pub mod exif_edit;
 pub mod exit_trace;
 pub mod export_at_size;
 pub mod export_batch;
@@ -110,6 +111,7 @@ pub mod gpu_size_limit;
 #[cfg(test)]
 mod gpu_tests;
 pub mod gpu_upload;
+pub mod hdr_merge;
 pub mod hdr_transfer;
 pub mod headless_gpu;
 pub mod heic;
@@ -149,6 +151,7 @@ pub mod local_laplacian_gpu;
 pub mod local_tone;
 #[cfg(test)]
 mod local_tone_refit_measure;
+pub mod lock_recover;
 #[cfg(test)]
 mod lock_recovery_scan;
 #[cfg(test)]
@@ -240,6 +243,7 @@ pub mod warped_photo;
 pub mod wb_legacy;
 pub mod whites;
 pub mod window_build;
+pub mod worker_budget;
 pub mod worker_thread;
 pub mod write_locks;
 pub mod xmp_packet;

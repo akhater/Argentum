@@ -1,3 +1,4 @@
+use crate::mods::worker_budget::{format_bytes, free_memory_bytes, over_headroom};
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use rayon::prelude::*;
 use std::cmp::Ordering;
@@ -16,6 +17,27 @@ const MAX_GROUP_SIZE: usize = 16;
 const STRIDE: usize = 6;
 const SEARCH_WINDOW: usize = 19;
 const FIXED_POINT_SCALE: f32 = 100_000.0;
+/// The most bytes per pixel one run holds beyond its input, measured by
+/// `bm3d_holds_no_more_than_its_counted_bytes_per_pixel`. The widest moment is
+/// the second step: the noisy channels (12), the Y copy (4), the first step's
+/// estimate (12) and six `AtomicI64` accumulators (48), with the result (12).
+const BM3D_BYTES_PER_PIXEL: u64 = 84;
+/// Refuses a run the machine has no room for, in words a user can act on,
+/// instead of letting the allocator abort. `available` of 0 means the system
+/// could not say, and the run goes ahead.
+fn check_memory(width: u32, height: u32, available: u64) -> Result<(), String> {
+    let needed = u64::from(width)
+        .saturating_mul(u64::from(height))
+        .saturating_mul(BM3D_BYTES_PER_PIXEL);
+    if over_headroom(needed, available) {
+        return Err(format!(
+            "Denoise (BM3D) needs about {} of memory for this photo, but only {} RAM is currently available. Close other programs, crop the photo, or use the AI denoise.",
+            format_bytes(needed),
+            format_bytes(available)
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Clone, Copy)]
 struct Bm3dParams {
@@ -46,8 +68,12 @@ pub(crate) fn run_bm3d(
     let params = Bm3dParams::from_intensity(intensity);
     let dct_tables = Arc::new(DctTables::new());
 
-    let rgb_channels = split_channels(rgb_img);
-    let (y, cb, cr) = rgb_to_ycbcr(&rgb_channels[0], &rgb_channels[1], &rgb_channels[2]);
+    check_memory(width, height, free_memory_bytes())?;
+
+    let (y, cb, cr) = {
+        let rgb_channels = split_channels(rgb_img);
+        rgb_to_ycbcr(&rgb_channels[0], &rgb_channels[1], &rgb_channels[2])
+    };
     let original_y = y.clone();
     let channels = vec![y, cb, cr];
 
@@ -63,6 +89,7 @@ pub(crate) fn run_bm3d(
     };
     let mut denoised_channels =
         bm3d_process_joint(&channels, width, height, &params, &dct_tables, &progress);
+    drop(channels);
 
     {
         let blurred_y = gaussian_blur_1ch(&original_y, width as usize, height as usize, 3.0);
@@ -79,6 +106,7 @@ pub(crate) fn run_bm3d(
         &denoised_channels[1],
         &denoised_channels[2],
     );
+    drop(denoised_channels);
 
     let out_img_buffer = merge_channels(&[r, g, b], width, height);
     Ok(DynamicImage::ImageRgb32F(out_img_buffer))
@@ -246,15 +274,14 @@ fn run_bm3d_step_joint(
         }
     });
 
+    // Each channel's accumulators are freed as soon as its result is made.
     let mut results = Vec::new();
-    for ch in 0..num_channels {
-        let num_vec = numerators[ch].to_vec();
-        let den_vec = denominators[ch].to_vec();
-        let final_ch = num_vec
-            .iter()
-            .zip(den_vec.iter())
+    for (ch, (numerator, denominator)) in numerators.into_iter().zip(denominators).enumerate() {
+        let final_ch = numerator
+            .values()
+            .zip(denominator.values())
             .zip(noisy[ch].iter())
-            .map(|((&n, &d), &orig)| if d > 1e-6 { n / d } else { orig })
+            .map(|((n, d), &orig)| if d > 1e-6 { n / d } else { orig })
             .collect();
         results.push(final_ch);
     }
@@ -489,11 +516,10 @@ impl AtomicAccumulator {
             self.data[index].fetch_add(fixed, AtomicOrdering::Relaxed);
         }
     }
-    fn to_vec(&self) -> Vec<f32> {
+    fn values(&self) -> impl Iterator<Item = f32> + '_ {
         self.data
             .iter()
             .map(|a| a.load(AtomicOrdering::Relaxed) as f32 / FIXED_POINT_SCALE)
-            .collect()
     }
 }
 
@@ -708,6 +734,67 @@ fn gaussian_blur_1ch(data: &[f32], width: usize, height: usize, sigma: f32) -> V
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    const GOLDEN: u64 = 8572125110610095570;
+
+    /// A noisy gradient, the same every run.
+    fn synthetic(width: u32, height: u32) -> Rgb32FImage {
+        Rgb32FImage::from_fn(width, height, |x, y| {
+            let noise = ((x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503)) % 997) as f32;
+            let base = (x + y) as f32 / (width + height) as f32;
+            Rgb([
+                base + noise / 20_000.0,
+                1.0 - base + noise / 30_000.0,
+                (x * y % 255) as f32 / 255.0 + noise / 25_000.0,
+            ])
+        })
+    }
+
+    fn fingerprint(image: &DynamicImage) -> u64 {
+        image
+            .to_rgb32f()
+            .as_raw()
+            .iter()
+            .fold(0xcbf29ce484222325, |hash, v| {
+                (hash ^ u64::from(v.to_bits())).wrapping_mul(0x100000001b3)
+            })
+    }
+
+    #[test]
+    fn bm3d_output_is_bit_identical_to_before_the_memory_work() {
+        let out = run_bm3d(&synthetic(96, 80), 0.4, &|_| {}).unwrap();
+        assert_eq!(fingerprint(&out), GOLDEN);
+    }
+
+    #[test]
+    fn a_photo_that_does_not_fit_is_refused_with_a_message() {
+        let gb = 1024 * 1024 * 1024;
+        // 61 MP counted at the constant, against 6 GB free: refused.
+        let error = check_memory(9504, 6336, 6 * gb).unwrap_err();
+        assert!(error.contains("RAM is currently available"), "{error}");
+        // The same photo with plenty free, or with nothing known: runs.
+        assert!(check_memory(9504, 6336, 64 * gb).is_ok());
+        assert!(check_memory(9504, 6336, 0).is_ok());
+        // The counted bytes decide it: just under and just over 70% of free.
+        let pixels = 1_000_000_u64;
+        let free = pixels * BM3D_BYTES_PER_PIXEL * 10 / 7;
+        assert!(check_memory(1000, 1000, free).is_ok());
+        assert!(check_memory(1000, 1000, free - 1000).is_err());
+    }
+
+    #[test]
+    fn bm3d_holds_no_more_than_its_counted_bytes_per_pixel() {
+        let image = synthetic(512, 512);
+        let (out, peak) =
+            crate::mods::mem_probe::peak_bytes(|| run_bm3d(&image, 0.4, &|_| {}).unwrap());
+        drop(out);
+        let per_pixel = peak as f64 / (512.0 * 512.0);
+        eprintln!("bm3d peak: {peak} bytes, {per_pixel:.1} per pixel");
+        assert!(
+            per_pixel <= BM3D_BYTES_PER_PIXEL as f64,
+            "{per_pixel} bytes per pixel held, counted {BM3D_BYTES_PER_PIXEL}"
+        );
+    }
 
     #[test]
     fn bm3d_reports_its_progress_through_the_callback() {

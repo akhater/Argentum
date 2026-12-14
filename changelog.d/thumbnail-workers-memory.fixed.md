@@ -1,0 +1,1 @@
+- Opening a folder of large edited RAW photos no longer asks for more memory than the computer has free: the thumbnail workers you set in Settings are now the most that run at once, and fewer run while free memory is short (never fewer than one). Thumbnails and their look are unchanged.
