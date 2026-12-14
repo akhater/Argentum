@@ -738,14 +738,10 @@ pub struct DisplayTextures {
     pub output_texture_view: wgpu::TextureView,
 }
 
-const GF_SHORT_EDGE: u32 = 1080;
-const GF_CLARITY_RADIUS: f32 = 8.0;
-const GF_STRUCTURE_RADIUS: f32 = 40.0;
-const GF_CLARITY_EPS: f32 = 0.25;
-const GF_STRUCTURE_EPS: f32 = 0.5;
-const GF_COARSE_DIV: u32 = 4;
-const GF_TONAL_RADIUS: f32 = 10.0;
-const GF_TONAL_EPS: f32 = 0.25;
+use argentum_engine::reference::{
+    GF_CLARITY_EPS, GF_CLARITY_RADIUS_PX, GF_COARSE_DIV, GF_STRUCTURE_EPS, GF_STRUCTURE_RADIUS_PX,
+    GF_TONAL_EPS, GF_TONAL_RADIUS_PX, REFERENCE_DIMENSION_PX,
+};
 
 #[repr(C)]
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
@@ -1424,7 +1420,7 @@ impl GpuProcessor {
         let queue = &self.context.queue;
 
         let short = width.min(height).max(1);
-        let k = (GF_SHORT_EDGE as f32 / short as f32).min(1.0);
+        let k = (REFERENCE_DIMENSION_PX as f32 / short as f32).min(1.0);
         let lw = ((width as f32 * k).round() as u32).max(1);
         let lh = ((height as f32 * k).round() as u32).max(1);
         let low_short = lw.min(lh) as f32;
@@ -1452,7 +1448,7 @@ impl GpuProcessor {
         };
 
         let make_params = |base_radius: f32, eps: f32, div: f32| {
-            let radius = (base_radius * low_short / 1080.0 / div).ceil().max(1.0) as u32;
+            let radius = (base_radius * low_short / REFERENCE_DIMENSION_PX as f32 / div).ceil().max(1.0) as u32;
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Guided Filter Params"),
                 contents: bytemuck::bytes_of(&GfParams {
@@ -1475,10 +1471,10 @@ impl GpuProcessor {
         let c_blurred = make_view("GF Coarse Blurred", cw, ch);
         let c_ab = make_view("GF Coarse Coeffs", cw, ch);
 
-        let params_clarity = make_params(GF_CLARITY_RADIUS, GF_CLARITY_EPS, 1.0);
-        let params_tonal = make_params(GF_TONAL_RADIUS, GF_TONAL_EPS, 1.0);
+        let params_clarity = make_params(GF_CLARITY_RADIUS_PX, GF_CLARITY_EPS, 1.0);
+        let params_tonal = make_params(GF_TONAL_RADIUS_PX, GF_TONAL_EPS, 1.0);
         let params_coarse =
-            make_params(GF_STRUCTURE_RADIUS, GF_STRUCTURE_EPS, GF_COARSE_DIV as f32);
+            make_params(GF_STRUCTURE_RADIUS_PX, GF_STRUCTURE_EPS, GF_COARSE_DIV as f32);
 
         let mut encoder = device.create_command_encoder(&Default::default());
 
@@ -1752,7 +1748,7 @@ impl GpuProcessor {
     ) -> Result<(Vec<u8>, u32, u32, u32, u32), String> {
         let device = &self.context.device;
         let queue = &self.context.queue;
-        let scale = (width.min(height) as f32) / 1080.0;
+        let scale = (width.min(height) as f32) / REFERENCE_DIMENSION_PX as f32;
         const MAX_MASK_BINDINGS: u32 = 1;
 
         let bounds = request.roi.unwrap_or(Roi {

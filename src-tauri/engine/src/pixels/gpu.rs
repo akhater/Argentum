@@ -12,21 +12,15 @@ use super::Shader;
 use crate::contract::RenderTicket;
 use crate::frame::{Frame, Layout};
 use crate::gpu::{band_rows, read_rows, wait};
+use crate::reference::{
+    GF_COARSE_DIV, GF_STRUCTURE_EPS, GF_STRUCTURE_RADIUS_PX, GF_TONAL_EPS, GF_TONAL_RADIUS_PX,
+    REFERENCE_DIMENSION_PX,
+};
 use crate::{Error, Gpu, Result, Rgb};
 
 /// The app's guided filter, used in place: its passes are the app's own
 /// file, not a copy.
 const GUIDED: &str = include_str!("../../../src/shaders/guided.wgsl");
-
-// The sizes and strengths `build_guided_coeffs` gives the filter,
-// src-tauri/src/gpu_processing.rs @ c786c146: the tonal scale and the coarse
-// one the tone sliders read.
-const GF_SHORT_EDGE_PX: u32 = 1080;
-const GF_COARSE_DIV: u32 = 4;
-const GF_STRUCTURE_RADIUS_PX: f32 = 40.0;
-const GF_STRUCTURE_EPS: f32 = 0.5;
-const GF_TONAL_RADIUS_PX: f32 = 10.0;
-const GF_TONAL_EPS: f32 = 0.25;
 
 const WORKGROUP: u32 = 8;
 
@@ -524,7 +518,7 @@ impl Guided {
     ) -> (wgpu::TextureView, wgpu::TextureView) {
         let device = &gpu.device;
         let short = width.min(height).max(1);
-        let k = (GF_SHORT_EDGE_PX as f32 / short as f32).min(1.0);
+        let k = (REFERENCE_DIMENSION_PX as f32 / short as f32).min(1.0);
         let lw = ((width as f32 * k).round() as u32).max(1);
         let lh = ((height as f32 * k).round() as u32).max(1);
         let low_short = lw.min(lh) as f32;
@@ -542,7 +536,9 @@ impl Guided {
             .create_view(&Default::default())
         };
         let make_params = |base_radius: f32, eps: f32, div: f32| {
-            let radius = (base_radius * low_short / 1080.0 / div).ceil().max(1.0) as u32;
+            let radius = (base_radius * low_short / REFERENCE_DIMENSION_PX as f32 / div)
+                .ceil()
+                .max(1.0) as u32;
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("guided filter params"),
                 contents: bytemuck::bytes_of(&GfParams {
