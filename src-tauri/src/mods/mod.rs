@@ -182,6 +182,7 @@ pub mod modern_start;
 pub mod move_files;
 pub mod nind_slice;
 pub mod override_ai;
+pub mod panorama_load;
 pub mod photo_cache_budget;
 pub mod photo_frame;
 pub mod preload;
