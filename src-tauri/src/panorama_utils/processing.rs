@@ -15,8 +15,8 @@ const MATCH_RATIO_THRESHOLD: f32 = 0.8;
 const RANSAC_ITERATIONS: usize = 2500;
 const RANSAC_INLIER_THRESHOLD: f64 = 5.0;
 pub const MIN_INLIERS_FOR_CONNECTION: usize = 15;
-const LOW_DETAIL_WINDOW_RADIUS: u32 = 16;
-const LOW_DETAIL_VARIANCE_THRESHOLD: f64 = 60.0;
+pub(crate) const LOW_DETAIL_WINDOW_RADIUS: u32 = 16;
+pub(crate) const LOW_DETAIL_VARIANCE_THRESHOLD: f64 = 60.0;
 
 pub fn calculate_downscale_dimensions(width: u32, height: u32) -> (u32, u32, f64) {
     calculate_downscale_dimensions_capped(width, height, MAX_PROCESSING_DIMENSION)

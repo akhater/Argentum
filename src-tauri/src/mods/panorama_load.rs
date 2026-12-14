@@ -118,7 +118,6 @@ fn load_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::hash::{Hash, Hasher};
 
     /// Frames of a scene with flat and textured patches, as files, shifted along x.
     fn write_frames(dir: &Path, count: usize, w: u32, h: u32) -> Vec<String> {
@@ -146,30 +145,98 @@ mod tests {
             .collect()
     }
 
-    /// One number for everything a loaded frame holds.
-    fn fingerprint(frames: &[Result<ImageInfo, String>]) -> u64 {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        for frame in frames {
-            let f = frame.as_ref().expect("a frame loads");
-            f.id.hash(&mut hasher);
-            f.filename.hash(&mut hasher);
-            f.image.dimensions().hash(&mut hasher);
-            for v in f.image.as_raw() {
-                v.to_bits().hash(&mut hasher);
-            }
-            f.low_detail_mask.as_raw().hash(&mut hasher);
-            f.scale_factor.to_bits().hash(&mut hasher);
-            f.features.len().hash(&mut hasher);
-            for feat in &f.features {
-                (feat.keypoint.x, feat.keypoint.y).hash(&mut hasher);
-                feat.descriptor.hash(&mut hasher);
-            }
+    /// A frame as the loader built it before the memory change: the colour
+    /// picture copied with `to_rgb32f`, and the low-detail mask from integral
+    /// images held as `u64` sums and `u128` squares.
+    fn old_frame(path: &str, brief_pairs: &BriefPairs) -> ImageInfo {
+        let bytes = fs::read(path).unwrap();
+        let dynamic = crate::image_loader::load_base_image_from_bytes(
+            &bytes,
+            path,
+            false,
+            &AppSettings::default(),
+            None,
+        )
+        .unwrap();
+        let image = dynamic.to_rgb32f();
+        let gray_full = image::imageops::colorops::grayscale(&dynamic.to_rgb8());
+        let (w, h) = gray_full.dimensions();
+        let (new_w, new_h, scale_factor) = processing::calculate_downscale_dimensions(w, h);
+        let gray_small = image::imageops::resize(
+            &gray_full,
+            new_w,
+            new_h,
+            image::imageops::FilterType::Triangle,
+        );
+        ImageInfo {
+            id: 0,
+            filename: path.to_string(),
+            image,
+            low_detail_mask: old_low_detail_mask(&gray_full),
+            scale_factor,
+            features: processing::find_features(&gray_small, brief_pairs),
         }
-        hasher.finish()
     }
 
-    /// Numbers taken from the code before the memory change (same frames):
-    /// the loaded frames, the mask and the features must not move.
+    fn old_low_detail_mask(gray: &image::GrayImage) -> image::GrayImage {
+        let (width, height) = gray.dimensions();
+        let at = |x: u32, y: u32| (y * width + x) as usize;
+        let mut sat = vec![0u64; (width * height) as usize];
+        let mut sat_sq = vec![0u128; sat.len()];
+        for y in 0..height {
+            let (mut row, mut row_sq) = (0u64, 0u128);
+            for x in 0..width {
+                let v = gray.get_pixel(x, y)[0] as u64;
+                row += v;
+                row_sq += v as u128 * v as u128;
+                sat[at(x, y)] = row + if y > 0 { sat[at(x, y - 1)] } else { 0 };
+                sat_sq[at(x, y)] = row_sq + if y > 0 { sat_sq[at(x, y - 1)] } else { 0 };
+            }
+        }
+        let r = processing::LOW_DETAIL_WINDOW_RADIUS as i32;
+        let get = |t: &[u64], x: i32, y: i32| {
+            if x < 0 || y < 0 {
+                0
+            } else {
+                t[at(x as u32, y as u32)]
+            }
+        };
+        let get_sq = |t: &[u128], x: i32, y: i32| {
+            if x < 0 || y < 0 {
+                0
+            } else {
+                t[at(x as u32, y as u32)]
+            }
+        };
+        let mut mask = image::GrayImage::new(width, height);
+        for y in 0..height as i32 {
+            for x in 0..width as i32 {
+                let (x1, y1) = (x - r - 1, y - r - 1);
+                let (x2, y2) = (
+                    (x + r).min(width as i32 - 1),
+                    (y + r).min(height as i32 - 1),
+                );
+                let n = ((x2 - x1) * (y2 - y1)) as f64;
+                let sum =
+                    get(&sat, x2, y2) + get(&sat, x1, y1) - get(&sat, x2, y1) - get(&sat, x1, y2);
+                let sum_sq = get_sq(&sat_sq, x2, y2) + get_sq(&sat_sq, x1, y1)
+                    - get_sq(&sat_sq, x2, y1)
+                    - get_sq(&sat_sq, x1, y2);
+                let mean = sum as f64 / n;
+                let variance = (sum_sq as f64 / n) - mean.powi(2);
+                let flat = variance < processing::LOW_DETAIL_VARIANCE_THRESHOLD;
+                mask.put_pixel(
+                    x as u32,
+                    y as u32,
+                    image::Luma([if flat { 255 } else { 0 }]),
+                );
+            }
+        }
+        mask
+    }
+
+    /// Frames, masks and features are exactly what the code before the memory
+    /// change made of the same files.
     #[test]
     fn loaded_frames_are_what_they_were() {
         let dir = std::env::temp_dir().join("argentum-pano-load-golden");
@@ -179,20 +246,38 @@ mod tests {
         let (frames, _) = crate::mods::mem_probe::peak_bytes(|| {
             load_frames(&paths, &AppSettings::default(), &|_| {})
         });
+        let brief_pairs = processing::generate_brief_pairs();
+        let mut flat = 0;
+        for (i, (frame, path)) in frames.iter().zip(&paths).enumerate() {
+            let new = frame.as_ref().unwrap();
+            let old = old_frame(path, &brief_pairs);
+            assert_eq!(new.id, i);
+            assert_eq!(&new.filename, path);
+            assert_eq!(new.image.dimensions(), old.image.dimensions());
+            assert!(
+                new.image
+                    .as_raw()
+                    .iter()
+                    .zip(old.image.as_raw())
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "colour picture of frame {i}"
+            );
+            assert_eq!(
+                new.low_detail_mask.as_raw(),
+                old.low_detail_mask.as_raw(),
+                "mask of frame {i}"
+            );
+            assert_eq!(new.scale_factor.to_bits(), old.scale_factor.to_bits());
+            assert_eq!(new.features.len(), old.features.len());
+            for (a, b) in new.features.iter().zip(&old.features) {
+                assert_eq!((a.keypoint.x, a.keypoint.y), (b.keypoint.x, b.keypoint.y));
+                assert_eq!(a.descriptor, b.descriptor);
+            }
+            flat += new.low_detail_mask.pixels().filter(|p| p[0] == 255).count();
+        }
         let _ = fs::remove_dir_all(&dir);
-        let flat: usize = frames
-            .iter()
-            .map(|f| {
-                f.as_ref()
-                    .unwrap()
-                    .low_detail_mask
-                    .pixels()
-                    .filter(|p| p[0] == 255)
-                    .count()
-            })
-            .sum();
-        assert_eq!(flat, 119905);
-        assert_eq!(fingerprint(&frames), 5412037443412767623);
+        // The test scene has both flat and textured parts.
+        assert!(flat > 0 && flat < 4 * 600 * 400);
     }
 
     /// Four frames are held when it ends; while loading, no more than two
