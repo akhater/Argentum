@@ -9,15 +9,21 @@ use crate::panorama_stitching::ImageInfo;
 use crate::panorama_utils::processing;
 use image::Rgb32FImage;
 use nalgebra::Point2;
-use rayon::prelude::*;
 use std::fs;
 use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Frames decoded at once. Each one in flight holds the decode, its 8-bit and
 /// gray copies and the mask's integral images, several times the photo, so
-/// the count is fixed, not one per core. Same bound as the full decodes of
-/// `file_management.rs` (`FULL_DECODE_WORKER_THREADS`).
+/// the count is fixed, not one per core. Two loader threads take the frames;
+/// each frame's own parallel work still runs on the global pool. (A two-thread
+/// rayon pool, as `file_management.rs` uses for full decodes, also confined
+/// that inner work to two threads: loading four RAWs took 21.9 s against 9.8 s.)
 const FRAME_LOAD_WORKERS: usize = 2;
+
+/// A loader thread decodes RAWs: room for the decoders' stack use.
+const LOADER_STACK_BYTES: usize = 16 << 20;
 
 type BriefPairs = [(Point2<i32>, Point2<i32>)];
 
@@ -30,6 +36,9 @@ pub fn load_frames(
     load_frames_with(FRAME_LOAD_WORKERS, image_paths, settings, progress)
 }
 
+/// `workers` loader threads of our own take the frames in turn; each frame's
+/// inner parallel work (decode, demosaic, mask) runs on the global pool, so a
+/// frame keeps every core while no more than `workers` are in flight.
 fn load_frames_with(
     workers: usize,
     image_paths: &[String],
@@ -37,15 +46,41 @@ fn load_frames_with(
     progress: &(dyn Fn(String) + Sync),
 ) -> Vec<Result<ImageInfo, String>> {
     let brief_pairs = processing::generate_brief_pairs();
-    let load =
-        |(i, filename): (usize, &String)| load_frame(i, filename, settings, &brief_pairs, progress);
-    let builder = rayon::ThreadPoolBuilder::new().num_threads(workers);
-    #[cfg(test)]
-    let builder = builder.start_handler(|_| crate::mods::mem_probe::count_this_thread());
-    match builder.build() {
-        Ok(pool) => pool.install(|| image_paths.par_iter().enumerate().map(load).collect()),
-        Err(_) => image_paths.iter().enumerate().map(load).collect(),
-    }
+    let next = AtomicUsize::new(0);
+    let slots: Vec<Mutex<Option<Result<ImageInfo, String>>>> =
+        image_paths.iter().map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..workers.min(image_paths.len()) {
+            let worker = || {
+                #[cfg(test)]
+                crate::mods::mem_probe::count_this_thread();
+                loop {
+                    let i = next.fetch_add(1, Ordering::SeqCst);
+                    let Some(path) = image_paths.get(i) else {
+                        break;
+                    };
+                    let result = load_frame(i, path, settings, &brief_pairs, progress);
+                    *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+                }
+            };
+            let spawned = std::thread::Builder::new()
+                .stack_size(LOADER_STACK_BYTES)
+                .spawn_scoped(scope, worker);
+            if spawned.is_err() {
+                break;
+            }
+        }
+    });
+    // A frame no thread could be started for is loaded here, in order.
+    image_paths
+        .iter()
+        .enumerate()
+        .zip(slots)
+        .map(|((i, path), slot)| {
+            let done = slot.into_inner().unwrap_or_else(|e| e.into_inner());
+            done.unwrap_or_else(|| load_frame(i, path, settings, &brief_pairs, progress))
+        })
+        .collect()
 }
 
 fn load_frame(
@@ -308,5 +343,33 @@ mod tests {
             "PEAK alone {alone} transient {transient} two {peak} four {unbounded} budget {budget}"
         );
         assert!(peak <= budget, "{peak} bytes held, allowed {budget}");
+    }
+
+    /// Time and peak of loading real RAWs at a bound of two and of every core:
+    /// `AG_RAWS=a.CR3;b.CR3;c.CR3;d.CR3 cargo test --lib panorama_load::tests::load_timing -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn load_timing() {
+        let Ok(raws) = std::env::var("AG_RAWS") else {
+            eprintln!("set AG_RAWS");
+            return;
+        };
+        let paths: Vec<String> = raws.split(';').map(str::to_string).collect();
+        let settings = AppSettings::default();
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+        for round in 0..2 {
+            for workers in [cores, 3, FRAME_LOAD_WORKERS] {
+                let started = std::time::Instant::now();
+                let (frames, peak) = crate::mods::mem_probe::peak_bytes(|| {
+                    load_frames_with(workers, &paths, &settings, &|_| {})
+                });
+                let secs = started.elapsed().as_secs_f64();
+                assert!(frames.iter().all(|f| f.is_ok()));
+                eprintln!(
+                    "TIMING round {round} {workers} at once: {secs:.2} s, peak {} MB",
+                    peak >> 20
+                );
+            }
+        }
     }
 }
