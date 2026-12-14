@@ -178,6 +178,8 @@ pub struct ThumbnailManager {
     pub processing_now: Mutex<HashSet<String>>,
     pub rotational_disk: AtomicBool,
     pub io_gate: Mutex<()>,
+    /// Thumbnail workers running, held to what the free memory has room for.
+    pub room: crate::mods::worker_budget::ThumbnailRoom,
 }
 
 impl ThumbnailManager {
@@ -188,6 +190,7 @@ impl ThumbnailManager {
             processing_now: Mutex::new(HashSet::new()),
             rotational_disk: AtomicBool::new(false),
             io_gate: Mutex::new(()),
+            room: Default::default(),
         })
     }
 }
