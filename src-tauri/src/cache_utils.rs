@@ -1,3 +1,4 @@
+use crate::mods::lock_recover::LockRecover;
 use crate::AppState;
 use crate::app_settings::AppSettings;
 use image::DynamicImage;
@@ -602,24 +603,19 @@ impl DecodedImageCache {
 pub fn clear_preview_stage_caches(state: &AppState) {
     *state
         .patched_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+        .lock_or_recover() = None;
     *state
         .patched_warped_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+        .lock_or_recover() = None;
     *state
         .working_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+        .lock_or_recover() = None;
     *state
         .effects_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+        .lock_or_recover() = None;
     *state
         .full_transformed_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+        .lock_or_recover() = None;
 }
 
 // Argentum: off the UI thread, a render holds these locks - see mods/ui_thread.rs
@@ -633,18 +629,15 @@ pub async fn clear_image_caches(app_handle: tauri::AppHandle) -> Result<(), Stri
         // (mods/lock_recovery_scan.rs).
         state
             .decoded_image_cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .lock_or_recover()
             .clear();
         crate::mods::gl_turn::clear_image_cache(&state);
         *state
             .cached_preview
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            .lock_or_recover() = None;
         *state
             .full_warped_cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            .lock_or_recover() = None;
         clear_preview_stage_caches(&state);
     })
     .await

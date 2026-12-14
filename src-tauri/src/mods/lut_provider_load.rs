@@ -6,6 +6,7 @@
 //! The numbers: `cargo test --lib lut_provider::load::numbers -- --ignored --nocapture`,
 //! with `LOAD_DETAIL=1` for the log's line per run and each slow click's runs.
 
+use crate::mods::lock_recover::LockRecover;
 use std::sync::mpsc::{Receiver, channel};
 
 use super::tests::{ROOMY, fake, numbered, preview_args, subject};
@@ -159,7 +160,7 @@ fn timed_queue(exe: &Path) -> (Arc<Queue>, Report, Receiver<(LookProgress, u128)
     let (tell, told) = channel();
     let tell = Mutex::new(tell);
     let report: Report = Arc::new(move |progress| {
-        let _ = lock(&tell).send((progress, now_ms()));
+        let _ = tell.lock_or_recover().send((progress, now_ms()));
     });
     (queue, report, told)
 }
