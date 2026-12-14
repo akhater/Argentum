@@ -51,6 +51,10 @@ pub struct Stats {
     pub blown: f64,
     /// The mean CIELAB chroma C* over that share; 0 when there is none.
     pub blown_chroma: f64,
+    /// `edge_energy` of the sRGB-encoded luminance: how much fine detail the
+    /// render holds, which sharpening raises and denoising lowers. None in a
+    /// reference blessed before it was kept.
+    pub edge: Option<f64>,
 }
 
 /// The render's mean colour over a grid of cells: each cell's mean in linear
@@ -81,6 +85,7 @@ pub fn measure(image: &Rgba32FImage) -> Look {
     let pixels: Vec<[f32; 3]> = image.pixels().map(|p| [p[0], p[1], p[2]]).collect();
 
     let mut lumas: Vec<f32> = Vec::with_capacity(n);
+    let mut encoded: Vec<f32> = Vec::with_capacity(n);
     let mut sums = [0.0f64; 3];
     let mut clipped = [0usize; 3];
     let mut top = [0usize; TOP_BINS];
@@ -89,6 +94,7 @@ pub fn measure(image: &Rgba32FImage) -> Look {
         let linear = shown.map(srgb_decode);
         let y = luma(linear);
         lumas.push(y);
+        encoded.push(srgb_encode(y.clamp(0.0, 1.0)));
         for c in 0..3 {
             sums[c] += shown[c] as f64;
             if shown[c] > CLIP_HIGH {
@@ -123,9 +129,30 @@ pub fn measure(image: &Rgba32FImage) -> Look {
             } else {
                 0.0
             },
+            edge: Some(edge_energy(&encoded, width as usize, height as usize)),
         },
         thumb: thumbnail(&pixels, width, height),
     }
+}
+
+/// The mean absolute 4-neighbour Laplacian over the interior of a `width` x
+/// `height` plane. The thumbnail's cells average fine detail away and the
+/// quantiles never see where it sits, so a sharpening 17 to 20 percent weaker
+/// moved neither; this moves with the sharpening.
+pub fn edge_energy(plane: &[f32], width: usize, height: usize) -> f64 {
+    if width < 3 || height < 3 {
+        return 0.0;
+    }
+    let mut sum = 0.0f64;
+    for y in 1..height - 1 {
+        let row = y * width;
+        for i in row + 1..row + width - 1 {
+            let laplacian =
+                4.0 * plane[i] - plane[i - 1] - plane[i + 1] - plane[i - width] - plane[i + width];
+            sum += laplacian.abs() as f64;
+        }
+    }
+    sum / ((width - 2) * (height - 2)) as f64
 }
 
 /// Steps a thumbnail cell is kept in, per channel: tenths of an 8-bit level.
@@ -203,6 +230,17 @@ mod tests {
         assert_eq!(top_bin(0.126), Some(11));
         assert_eq!(top_bin(0.124), None, "below the top three stops");
         assert_eq!(top_bin(0.0), None);
+    }
+
+    #[test]
+    fn edge_energy_sees_detail_and_ignores_ramps() {
+        let ramp: Vec<f32> = (0..64 * 48).map(|i| (i % 64) as f32 / 64.0).collect();
+        assert!(edge_energy(&ramp, 64, 48) < 1e-6, "a ramp has no edges");
+        let checker: Vec<f32> = (0..64 * 48)
+            .map(|i| ((i % 64 + i / 64) % 2) as f32)
+            .collect();
+        assert!((edge_energy(&checker, 64, 48) - 4.0).abs() < 1e-6);
+        assert_eq!(edge_energy(&checker, 2, 2), 0.0);
     }
 
     #[test]
