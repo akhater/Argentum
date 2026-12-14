@@ -1,6 +1,6 @@
+use crate::mods::worker_budget::{format_bytes, free_memory_bytes, over_headroom};
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use rayon::prelude::*;
-use crate::mods::worker_budget::{format_bytes, free_memory_bytes, over_headroom};
 use std::cmp::Ordering;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering as AtomicOrdering};
