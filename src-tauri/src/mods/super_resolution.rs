@@ -36,7 +36,6 @@ use ort::session::Session;
 use ort::value::Tensor;
 use serde::Serialize;
 use serde_json::{Value, json};
-use sysinfo::System;
 use tauri::{Emitter, Manager};
 use tokio::sync::Mutex as TokioMutex;
 
@@ -47,6 +46,7 @@ use super::enhance_masks::{Frame, carry_masks};
 use super::gpu_runtime::{self, Device};
 use super::model_catalog::{self, File};
 use super::model_download;
+use super::worker_budget::{format_bytes, free_memory_bytes, over_headroom};
 
 const TILE_SIZES: [u32; 7] = [512, 384, 256, 192, 128, 96, 64];
 const MIN_TILE_OVERLAP: u32 = 8;
@@ -56,8 +56,6 @@ const MIN_TILE_OVERLAP: u32 = 8;
 // Halving it cuts a 32 MP photo from 187 tiles to 150.
 const TILE_OVERLAP_NUMERATOR: u32 = 3;
 const TILE_OVERLAP_DENOMINATOR: u32 = 32;
-const MEMORY_HEADROOM_NUMERATOR: u64 = 7;
-const MEMORY_HEADROOM_DENOMINATOR: u64 = 10;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum ModelKind {
@@ -400,21 +398,6 @@ fn edge_weight(index: u32, length: u32, at_start: bool, at_end: bool, overlap: u
     ramp.max(0.05)
 }
 
-fn format_bytes(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= 1024.0 && unit < UNITS.len() - 1 {
-        value /= 1024.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{} {}", bytes, UNITS[unit])
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
-    }
-}
-
 /// What the merge holds per output pixel: the accumulator (3 x f32) and the
 /// seam weights (1 x f32). The result is the accumulator itself, divided in
 /// place, so it adds nothing.
@@ -570,14 +553,9 @@ fn adaptive_tile_size(scale: u32, output_pixels: u64) -> Result<(u32, u64)> {
     let output_memory = output_pixels
         .checked_mul(HELD_BYTES_PER_OUTPUT_PIXEL)
         .context("The requested image is too large to address")?;
-    let mut system = System::new();
-    system.refresh_memory();
-    let available_memory = system.available_memory();
+    let available_memory = free_memory_bytes();
 
-    if available_memory > 0
-        && output_memory
-            > available_memory * MEMORY_HEADROOM_NUMERATOR / MEMORY_HEADROOM_DENOMINATOR
-    {
+    if over_headroom(output_memory, available_memory) {
         return Err(anyhow!(
             "This result needs about {} for its output buffers, but only {} RAM is currently available. Reduce the source dimensions or use a smaller scale.",
             format_bytes(output_memory),
