@@ -149,9 +149,9 @@ pub mod local_laplacian_gpu;
 pub mod local_tone;
 #[cfg(test)]
 mod local_tone_refit_measure;
+pub mod lock_recover;
 #[cfg(test)]
 mod lock_recovery_scan;
-pub mod lock_recover;
 #[cfg(test)]
 mod look_check;
 pub mod look_grain;
