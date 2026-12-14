@@ -1,0 +1,1 @@
+- Copying, moving, renaming, duplicating and deleting photos, and clearing the thumbnail cache or every edit file of a folder, no longer freeze the window while they run: the work happens off the interface thread, with the same result as before.

@@ -1976,23 +1976,26 @@ pub fn rename_folder(path: String, new_name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn delete_folder(path: String) -> Result<DeleteOutcome, String> {
+pub async fn delete_folder(path: String) -> Result<DeleteOutcome, String> {
     // A folder the bin refuses is left alone: the interface asks, then calls
     // `delete_permanently` (mods/recycle.rs).
-    Ok(recycle::recycle_with_system_bin(&[PathBuf::from(&path)]))
+    on_worker_thread(move || Ok(recycle::recycle_with_system_bin(&[PathBuf::from(&path)]))).await
 }
 
 /// Deletes `files` for good, which the interface asks for only after the Recycle
 /// Bin refused them and the person said yes.
 #[tauri::command]
-pub fn delete_permanently(files: Vec<String>) -> Result<(), String> {
-    let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
-    recycle::remove_permanently(&files)
+pub async fn delete_permanently(files: Vec<String>) -> Result<(), String> {
+    on_worker_thread(move || {
+        let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
+        recycle::remove_permanently(&files)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn duplicate_file(path: String) -> Result<String, String> {
-    duplicate_file_on_disk(&path)
+pub async fn duplicate_file(path: String) -> Result<String, String> {
+    on_worker_thread(move || duplicate_file_on_disk(&path)).await
 }
 
 /// Argentum: `duplicate_file`'s work, which tests run.
@@ -2104,8 +2107,19 @@ pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<
 }
 
 #[tauri::command]
-pub fn copy_files(source_paths: Vec<String>, destination_folder: String) -> Result<(), String> {
-    let dest_path = Path::new(&destination_folder);
+pub async fn copy_files(
+    source_paths: Vec<String>,
+    destination_folder: String,
+) -> Result<(), String> {
+    on_worker_thread(move || copy_files_on_disk(&source_paths, &destination_folder)).await
+}
+
+/// Argentum: `copy_files`' work, which tests run.
+pub(crate) fn copy_files_on_disk(
+    source_paths: &[String],
+    destination_folder: &str,
+) -> Result<(), String> {
+    let dest_path = Path::new(destination_folder);
     if !dest_path.is_dir() {
         return Err(format!(
             "Destination is not a folder: {}",
@@ -2165,9 +2179,15 @@ pub fn copy_files(source_paths: Vec<String>, destination_folder: String) -> Resu
 }
 
 #[tauri::command]
-pub fn move_files(source_paths: Vec<String>, destination_folder: String) -> Result<(), String> {
-    let (_, result) = plan_move(&source_paths, &destination_folder)?.carry_out();
-    result
+pub async fn move_files(
+    source_paths: Vec<String>,
+    destination_folder: String,
+) -> Result<(), String> {
+    on_worker_thread(move || {
+        let (_, result) = plan_move(&source_paths, &destination_folder)?.carry_out();
+        result
+    })
+    .await
 }
 
 /// Argentum: `move_files`, for tests.
@@ -3153,8 +3173,8 @@ pub fn save_community_preset(
 /// Moves every sidecar and EXIF cache in the open folder and its subfolders to
 /// the Recycle Bin (mods/clear_scope.rs). Never a disk's root.
 #[tauri::command]
-pub fn clear_all_sidecars(root_path: String) -> Result<usize, String> {
-    Ok(clear_sidecars_in(&root_path, clear_scope::system_bin)?)
+pub async fn clear_all_sidecars(root_path: String) -> Result<usize, String> {
+    on_worker_thread(move || Ok(clear_sidecars_in(&root_path, clear_scope::system_bin)?)).await
 }
 
 /// [`clear_all_sidecars`], with the bin given.
@@ -3178,15 +3198,18 @@ pub(crate) fn clear_sidecars_in(
 }
 
 #[tauri::command]
-pub fn clear_thumbnail_cache(app_handle: AppHandle) -> Result<(), String> {
-    let thumb_cache_dir = get_thumb_cache_dir(&app_handle)?;
-    fs::remove_dir_all(&thumb_cache_dir)
-        .map_err(|e| format!("Failed to remove thumbnail cache: {}", e))?;
+pub async fn clear_thumbnail_cache(app_handle: AppHandle) -> Result<(), String> {
+    on_worker_thread(move || {
+        let thumb_cache_dir = get_thumb_cache_dir(&app_handle)?;
+        fs::remove_dir_all(&thumb_cache_dir)
+            .map_err(|e| format!("Failed to remove thumbnail cache: {}", e))?;
 
-    fs::create_dir_all(&thumb_cache_dir)
-        .map_err(|e| format!("Failed to recreate thumbnail cache directory: {}", e))?;
+        fs::create_dir_all(&thumb_cache_dir)
+            .map_err(|e| format!("Failed to recreate thumbnail cache directory: {}", e))?;
 
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -3270,30 +3293,36 @@ pub(crate) fn files_to_delete_from_disk(paths: &[String]) -> Vec<PathBuf> {
 }
 
 #[tauri::command]
-pub fn delete_files_from_disk(paths: Vec<String>) -> Result<DeleteOutcome, String> {
-    let final_paths_to_delete = files_to_delete_from_disk(&paths);
+pub async fn delete_files_from_disk(paths: Vec<String>) -> Result<DeleteOutcome, String> {
+    on_worker_thread(move || {
+        let final_paths_to_delete = files_to_delete_from_disk(&paths);
 
-    if final_paths_to_delete.is_empty() {
-        return Ok(DeleteOutcome::Done);
-    }
+        if final_paths_to_delete.is_empty() {
+            return Ok(DeleteOutcome::Done);
+        }
 
-    Ok(recycle::recycle_with_system_bin(&final_paths_to_delete))
+        Ok(recycle::recycle_with_system_bin(&final_paths_to_delete))
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn delete_files_with_associated(paths: Vec<String>) -> Result<DeleteOutcome, String> {
-    if paths.is_empty() {
-        return Ok(DeleteOutcome::Done);
-    }
+pub async fn delete_files_with_associated(paths: Vec<String>) -> Result<DeleteOutcome, String> {
+    on_worker_thread(move || {
+        if paths.is_empty() {
+            return Ok(DeleteOutcome::Done);
+        }
 
-    // Argentum: names matched folder by folder (mods/file_ops.rs).
-    let final_paths_to_delete = file_ops::files_to_delete_with_associated(&paths);
+        // Argentum: names matched folder by folder (mods/file_ops.rs).
+        let final_paths_to_delete = file_ops::files_to_delete_with_associated(&paths);
 
-    if final_paths_to_delete.is_empty() {
-        return Ok(DeleteOutcome::Done);
-    }
+        if final_paths_to_delete.is_empty() {
+            return Ok(DeleteOutcome::Done);
+        }
 
-    Ok(recycle::recycle_with_system_bin(&final_paths_to_delete))
+        Ok(recycle::recycle_with_system_bin(&final_paths_to_delete))
+    })
+    .await
 }
 
 /// The thumbnails' folder in the app's cache folder. `tauri.conf.json`'s
@@ -3349,8 +3378,11 @@ pub fn generate_filename_from_template(
 }
 
 #[tauri::command]
-pub fn rename_files(paths: Vec<String>, name_template: String) -> Result<Vec<String>, String> {
-    Ok(rename_files_on_disk(&paths, &name_template)?.0)
+pub async fn rename_files(
+    paths: Vec<String>,
+    name_template: String,
+) -> Result<Vec<String>, String> {
+    on_worker_thread(move || Ok(rename_files_on_disk(&paths, &name_template)?.0)).await
 }
 
 /// Argentum: `rename_files`' work, which tests run: the new paths, and each
