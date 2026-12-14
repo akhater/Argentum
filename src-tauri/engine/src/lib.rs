@@ -24,6 +24,7 @@ pub mod gpu_instance;
 mod image;
 pub mod pipeline;
 mod pixels;
+pub mod reference;
 pub mod registry;
 pub mod rm_black_white;
 pub mod rm_blacks;

@@ -16,6 +16,7 @@ mod common;
 
 use std::sync::Arc;
 
+use argentum_engine::reference::{GF_COARSE_DIV, REFERENCE_DIMENSION_PX};
 use argentum_engine::tools::rr_basic_tone::RrBasicTone;
 use argentum_engine::{Gpu, Rgb, Source};
 use common::app_shader::{AppShader, Job};
@@ -230,14 +231,16 @@ impl AppGuided {
         let (width, height) = (rgb.width as u32, rgb.height as u32);
         // build_guided_coeffs, its sizes and radii.
         let short = width.min(height).max(1);
-        let k = (1080.0 / short as f32).min(1.0);
+        let k = (REFERENCE_DIMENSION_PX as f32 / short as f32).min(1.0);
         let lw = ((width as f32 * k).round() as u32).max(1);
         let lh = ((height as f32 * k).round() as u32).max(1);
         let low_short = lw.min(lh) as f32;
-        let cw = lw.div_ceil(4).max(1);
+        let cw = lw.div_ceil(GF_COARSE_DIV).max(1);
         let ch = lh.div_ceil(4).max(1);
         let params = |base_radius: f32, eps: f32, div: f32| {
-            let radius = (base_radius * low_short / 1080.0 / div).ceil().max(1.0) as u32;
+            let radius = (base_radius * low_short / REFERENCE_DIMENSION_PX as f32 / div)
+                .ceil()
+                .max(1.0) as u32;
             let mut bytes = Vec::new();
             bytes.extend(radius.to_le_bytes());
             bytes.extend(1u32.to_le_bytes());
