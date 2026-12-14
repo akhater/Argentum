@@ -29,7 +29,10 @@ pub const FILM_LOOK: &str = "K-Portra 400.cube";
 pub const NO_RECOVERY: &str = "no-recovery-exposure-2";
 
 /// The states every sample is rendered in, in order: the name, and the keys
-/// each adds to the edit the photo opens with.
+/// each adds to the edit the photo opens with. The first four hold the
+/// exposure and tone pipeline and the film look; the rest are the edits a
+/// user makes with the other tools, one state a family, so a change to a
+/// tool that no other state touches moves a pixel somewhere.
 pub fn states(film_look: &Path) -> Vec<(&'static str, Value)> {
     vec![
         // DNG Standard, as a photo nobody has edited opens.
@@ -51,6 +54,103 @@ pub fn states(film_look: &Path) -> Vec<(&'static str, Value)> {
                 "lutIntensity": 100,
                 "lutIsSceneReferred": true,
                 crate::mods::film_lut::KEY: true,
+            }),
+        ),
+        // The tone curve: an S for contrast, a lifted black point, and the
+        // blue curve pulled down a little through the mid-tones.
+        (
+            "tone-curve",
+            json!({
+                "curves": {
+                    "luma": [
+                        { "x": 0, "y": 12 },
+                        { "x": 64, "y": 50 },
+                        { "x": 192, "y": 212 },
+                        { "x": 255, "y": 255 },
+                    ],
+                    "blue": [
+                        { "x": 0, "y": 0 },
+                        { "x": 128, "y": 116 },
+                        { "x": 255, "y": 255 },
+                    ],
+                },
+            }),
+        ),
+        // Colour: HSL on skin, foliage and sky, and a Color Grading that
+        // tints the shadows cool and the highlights warm, marked as the app
+        // marks a new grading (src/argentum/colorGrading.ts).
+        (
+            "hsl-grading",
+            json!({
+                "hsl": {
+                    "oranges": { "hue": -12, "saturation": -25, "luminance": 12 },
+                    "greens": { "hue": -20, "saturation": -40, "luminance": -10 },
+                    "blues": { "hue": 14, "saturation": 40, "luminance": -20 },
+                },
+                "colorGrading": {
+                    "shadows": { "hue": 220, "saturation": 30, "luminance": -5 },
+                    "midtones": { "hue": 30, "saturation": 8, "luminance": 0 },
+                    "highlights": { "hue": 45, "saturation": 25, "luminance": 5 },
+                    "global": { "hue": 0, "saturation": 0, "luminance": 0 },
+                    "blending": 50,
+                    "balance": 10,
+                    crate::mods::color_grade::LIGHTROOM_KEY: 1,
+                },
+            }),
+        ),
+        // One local adjustment on a mask that needs no model: a linear
+        // gradient over the top of the frame, darkening and calming it.
+        (
+            "gradient-mask",
+            json!({
+                "masks": [{
+                    "id": "golden-gradient",
+                    "name": "Sky",
+                    "visible": true,
+                    "invert": false,
+                    "opacity": 100,
+                    "adjustments": {
+                        "exposure": -1.0,
+                        "highlights": -40,
+                        "saturation": 15,
+                    },
+                    "subMasks": [{
+                        "id": "golden-gradient-part",
+                        "type": "linear",
+                        "visible": true,
+                        "invert": false,
+                        "opacity": 100,
+                        "mode": "additive",
+                        "parameters": {
+                            "startX": 800, "startY": 120,
+                            "endX": 800, "endY": 520,
+                            "range": 260,
+                        },
+                    }],
+                }],
+            }),
+        ),
+        // Detail: sharpening with luminance and colour noise reduction.
+        (
+            "sharpen-denoise",
+            json!({
+                "sharpness": 70,
+                "lumaNoiseReduction": 50,
+                "colorNoiseReduction": 50,
+            }),
+        ),
+        // Effects: dehaze, a darkening vignette and grain.
+        (
+            "dehaze-vignette-grain",
+            json!({
+                "dehaze": 30,
+                "vignetteAmount": -40,
+                "vignetteMidpoint": 50,
+                "vignetteRoundness": 0,
+                "vignetteFeather": 50,
+                "grainAmount": 60,
+                "grainSize": 30,
+                "grainRoughness": 50,
             }),
         ),
     ]
@@ -206,6 +306,32 @@ pub fn request(
         lut: edit["lutPath"].is_string().then(|| lut.clone()),
         roi: None,
     }
+}
+
+/// A mask's bitmap as the render takes it.
+pub type MaskBitmap = Arc<image::ImageBuffer<image::Luma<u8>, Vec<u8>>>;
+
+/// The bitmaps of the masks in `edit`, as the app makes them for a render
+/// `width` x `height`: each mask on the edit's geometry, its parameters in
+/// the render's own pixels (no crop, so no offset).
+pub fn mask_bitmaps(edit: &Value, path: &str, width: u32, height: u32) -> Vec<MaskBitmap> {
+    let rule = crate::mods::highlight_rule::rule_for(Some(path));
+    crate::mods::mask_anchor::mask_definitions(edit, rule)
+        .iter()
+        .filter_map(|def| {
+            crate::mask_generation::generate_mask_bitmap(def, width, height, 1.0, (0.0, 0.0), None)
+        })
+        .map(Arc::new)
+        .collect::<Vec<_>>()
+}
+
+/// `request` with the bitmaps of its edit's masks.
+pub fn with_masks<'a>(
+    mut request: RenderRequest<'a>,
+    bitmaps: &'a [MaskBitmap],
+) -> RenderRequest<'a> {
+    request.mask_bitmaps = bitmaps;
+    request
 }
 
 pub fn render(
