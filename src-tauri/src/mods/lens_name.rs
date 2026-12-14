@@ -120,11 +120,14 @@ pub async fn recover_lens_name(path: String) -> Result<Option<String>, String> {
             "[lens] recovered LensModel {name:?} for {}",
             source.display()
         );
-        crate::file_management::update_exif_fields(
+        let outcomes = crate::file_management::update_exif_fields(
             vec![source.to_string_lossy().to_string()],
             HashMap::from([("LensModel".to_string(), name.clone())]),
         )
         .await?;
+        if let Some(error) = outcomes.into_iter().find_map(|o| o.error) {
+            return Err(error);
+        }
     }
     Ok(name)
 }

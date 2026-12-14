@@ -15,6 +15,7 @@ import { showFilterExitToast, snapshotMetadata } from '../argentum/filterExitUnd
 import { nearestThatStays } from '../argentum/nearestPhoto';
 import { physicalPathOf } from '../argentum/paths';
 import { errorReason } from '../utils/errors';
+import type { BatchOutcome } from '../argentum/ag.generated';
 
 const resolveTargetPaths = (paths?: string[]) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();
@@ -248,16 +249,27 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const physicalPathsArray = Array.from(physicalPathsSet);
 
     try {
-      await invoke(Invokes.UpdateExifFields, { paths: physicalPathsArray, updates });
+      const outcomes = await invoke<BatchOutcome[]>(Invokes.UpdateExifFields, { paths: physicalPathsArray, updates });
+      const failed = outcomes.filter((o) => o.error !== null);
+      if (failed.length > 0) {
+        const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
+        toast.error(
+          `Metadata was not saved for ${failed.length} of ${outcomes.length} photos: ${failed
+            .map((o) => `${name(o.path)} (${o.error})`)
+            .join('; ')}`,
+        );
+      }
+      // What the screens show changes only for the photos that were saved.
+      const savedPaths = new Set(outcomes.filter((o) => o.error === null).map((o) => o.path));
 
       setEditor((state) => {
-        if (!state.selectedImage || !physicalPathsSet.has(physicalPathOf(state.selectedImage.path))) return state;
+        if (!state.selectedImage || !savedPaths.has(physicalPathOf(state.selectedImage.path))) return state;
         return { selectedImage: { ...state.selectedImage, exif: { ...(state.selectedImage.exif || {}), ...updates } } };
       });
 
       setLibrary((state) => ({
         imageList: state.imageList.map((img) => {
-          if (physicalPathsSet.has(physicalPathOf(img.path))) {
+          if (savedPaths.has(physicalPathOf(img.path))) {
             return { ...img, exif: { ...(img.exif || {}), ...updates } };
           }
           return img;
@@ -266,7 +278,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
       pathsToUpdate.forEach((p) => {
         const cached = globalImageCache.get(p);
-        if (cached && cached.selectedImage) {
+        if (cached && cached.selectedImage && savedPaths.has(physicalPathOf(p))) {
           globalImageCache.set(p, {
             ...cached,
             selectedImage: { ...cached.selectedImage, exif: { ...(cached.selectedImage.exif || {}), ...updates } },

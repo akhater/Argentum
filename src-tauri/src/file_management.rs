@@ -485,46 +485,16 @@ pub async fn read_exif_for_paths(
     .unwrap_or_else(|e| Err(format!("Task failed: {}", e)))
 }
 
+/// Each photo is its own outcome: the ones saved, and the ones that were not
+/// with why (mods/exif_edit.rs).
 #[tauri::command]
 pub async fn update_exif_fields(
     paths: Vec<String>,
     updates: HashMap<String, String>,
-) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        paths.par_iter().for_each(|path| {
-            let original_path = Path::new(&path);
-            let primary_path = crate::file_management::sidecar_for(original_path, None);
-            let temp_metadata = crate::exif_processing::load_sidecar(&primary_path);
-
-            let mut exif_data = temp_metadata.exif.unwrap_or_else(|| {
-                if let Some(existing) = crate::exif_processing::read_rrexif_sidecar(original_path) {
-                    existing
-                } else if let Ok(mmap) = read_file_mapped(original_path) {
-                    crate::exif_processing::read_exif_data_from_bytes(path, &mmap)
-                } else if let Ok(bytes) = fs::read(original_path) {
-                    crate::exif_processing::read_exif_data_from_bytes(path, &bytes)
-                } else {
-                    HashMap::new()
-                }
-            });
-
-            for (k, v) in &updates {
-                let trimmed = v.trim();
-                if trimmed.is_empty() {
-                    exif_data.remove(k);
-                } else {
-                    exif_data.insert(k.clone(), trimmed.to_string());
-                }
-            }
-
-            let _ = crate::mods::write_locks::update_sidecar(&primary_path, original_path, |metadata| {
-                metadata.exif = Some(exif_data);
-            });
-        });
-        Ok(())
-    })
-    .await
-    .map_err(|e| format!("Task failed: {}", e))?
+) -> Result<Vec<crate::mods::super_resolution::BatchOutcome>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::mods::exif_edit::apply(&paths, &updates))
+        .await
+        .map_err(|e| format!("Task failed: {}", e))
 }
 
 fn match_disk_kind(disks: &Disks, canonical: &Path) -> Option<bool> {
