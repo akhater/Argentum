@@ -197,25 +197,8 @@ fn load_library_manifest(luts_dir: &Path) -> anyhow::Result<LutLibraryManifest> 
 }
 
 fn save_library_manifest(luts_dir: &Path, manifest: &LutLibraryManifest) -> anyhow::Result<()> {
-    let path = library_manifest_path(luts_dir);
-    let suffix = Uuid::new_v4();
-    let temp_path = luts_dir.join(format!("library.json.tmp.{}", suffix));
-    let backup_path = luts_dir.join(format!("library.json.bak.{}", suffix));
     let json = serde_json::to_string_pretty(manifest)?;
-    std::fs::write(&temp_path, json)?;
-
-    if path.exists() {
-        std::fs::rename(&path, &backup_path)?;
-        if let Err(rename_error) = std::fs::rename(&temp_path, &path) {
-            let _ = std::fs::rename(&backup_path, &path);
-            let _ = std::fs::remove_file(&temp_path);
-            return Err(rename_error.into());
-        }
-        let _ = std::fs::remove_file(&backup_path);
-    } else if let Err(rename_error) = std::fs::rename(&temp_path, &path) {
-        let _ = std::fs::remove_file(&temp_path);
-        return Err(rename_error.into());
-    }
+    crate::mods::atomic_write::write_atomic(&library_manifest_path(luts_dir), json)?;
     Ok(())
 }
 
@@ -887,7 +870,9 @@ pub fn remove_lut(app_handle: AppHandle, path: String) -> Result<Vec<LutEntry>, 
                 .assignments
                 .insert(assignment_key, previous_assignment);
         }
-        let _ = save_library_manifest(&luts_dir, &manifest);
+        if let Err(restore_error) = save_library_manifest(&luts_dir, &manifest) {
+            log::error!("Could not restore the LUT library manifest: {restore_error}");
+        }
         return Err(format!(
             "Failed to move LUT to the recycle bin: {}",
             delete_error
@@ -1095,6 +1080,10 @@ mod path_tests {
 
 #[cfg(test)]
 mod size_tests {
+    use super::{
+        default_library_manifest, library_manifest_path, load_library_manifest,
+        save_library_manifest,
+    };
     use super::{parse_3dl, parse_cube};
 
     fn cube_with_size(size: u32) -> String {
@@ -1148,5 +1137,39 @@ mod size_tests {
         let lut = parse_cube(cube_with_size(33).as_bytes()).expect("valid 33^3 cube");
         assert_eq!(lut.size, 33);
         assert_eq!(lut.data.len(), 33 * 33 * 33 * 3);
+    }
+
+    fn names(dir: &std::path::Path) -> Vec<String> {
+        let mut found: Vec<String> = std::fs::read_dir(dir)
+            .expect("list")
+            .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+            .collect();
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn the_manifest_is_replaced_whole_and_leaves_no_stray_files() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut manifest = default_library_manifest();
+        save_library_manifest(dir.path(), &manifest).expect("first save");
+        manifest.assignments.insert("a.cube".into(), "uncategorized".into());
+        save_library_manifest(dir.path(), &manifest).expect("second save");
+        let read = load_library_manifest(dir.path()).expect("read");
+        assert_eq!(read.assignments.len(), 1);
+        assert_eq!(names(dir.path()), ["library.json"]);
+    }
+
+    #[test]
+    fn a_manifest_write_that_fails_reports_it_and_leaves_what_was_there() {
+        let dir = tempfile::tempdir().expect("dir");
+        // Something the new manifest cannot replace sits where it goes.
+        let blocker = library_manifest_path(dir.path());
+        std::fs::create_dir_all(&blocker).expect("blocker");
+        std::fs::write(blocker.join("keep"), b"old").expect("old");
+        let result = save_library_manifest(dir.path(), &default_library_manifest());
+        assert!(result.is_err(), "a failed write must be reported");
+        assert_eq!(std::fs::read(blocker.join("keep")).expect("old"), b"old");
+        assert_eq!(names(dir.path()), ["library.json"], "no temporary file left");
     }
 }
