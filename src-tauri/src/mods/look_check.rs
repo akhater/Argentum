@@ -71,7 +71,7 @@ use render_tier::{NO_RECOVERY, RENDER_LONG};
 /// How long a run may take, on the adapter it was measured on: twice the
 /// measurement (CLAUDE.md rule 5). First 113 s on CI's lavapipe on 2026-10-25
 /// (ten samples, 41 renders, and one more on an export's own processor);
-/// 131 s on 2026-12-13, and about 235 s with the five states for Curves,
+/// 131 s on 2026-12-13, and 246 s with the five states for Curves,
 /// HSL and Colour Grading, a mask, detail and effects (91 renders).
 const TIME_BUDGET: (&str, f64) = ("llvmpipe", 470.0);
 
