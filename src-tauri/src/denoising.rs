@@ -1,5 +1,6 @@
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use rayon::prelude::*;
+use crate::mods::worker_budget::{format_bytes, free_memory_bytes, over_headroom};
 use std::cmp::Ordering;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering as AtomicOrdering};
@@ -21,19 +22,6 @@ const FIXED_POINT_SCALE: f32 = 100_000.0;
 /// the second step: the noisy channels (12), the Y copy (4), the first step's
 /// estimate (12) and six `AtomicI64` accumulators (48), with the result (12).
 const BM3D_BYTES_PER_PIXEL: u64 = 84;
-const MEMORY_HEADROOM_NUMERATOR: u64 = 7;
-const MEMORY_HEADROOM_DENOMINATOR: u64 = 10;
-
-fn available_memory() -> u64 {
-    let mut system = sysinfo::System::new();
-    system.refresh_memory();
-    system.available_memory()
-}
-
-fn format_bytes(bytes: u64) -> String {
-    format!("{:.1} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
-}
-
 /// Refuses a run the machine has no room for, in words a user can act on,
 /// instead of letting the allocator abort. `available` of 0 means the system
 /// could not say, and the run goes ahead.
@@ -41,8 +29,7 @@ fn check_memory(width: u32, height: u32, available: u64) -> Result<(), String> {
     let needed = u64::from(width)
         .saturating_mul(u64::from(height))
         .saturating_mul(BM3D_BYTES_PER_PIXEL);
-    if available > 0 && needed > available / MEMORY_HEADROOM_DENOMINATOR * MEMORY_HEADROOM_NUMERATOR
-    {
+    if over_headroom(needed, available) {
         return Err(format!(
             "Denoise (BM3D) needs about {} of memory for this photo, but only {} RAM is currently available. Close other programs, crop the photo, or use the AI denoise.",
             format_bytes(needed),
@@ -81,7 +68,7 @@ pub(crate) fn run_bm3d(
     let params = Bm3dParams::from_intensity(intensity);
     let dct_tables = Arc::new(DctTables::new());
 
-    check_memory(width, height, available_memory())?;
+    check_memory(width, height, free_memory_bytes())?;
 
     let (y, cb, cr) = {
         let rgb_channels = split_channels(rgb_img);

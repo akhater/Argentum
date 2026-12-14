@@ -29,6 +29,33 @@ pub fn free_memory_bytes() -> u64 {
     system.available_memory()
 }
 
+/// How much of the free memory one piece of work may count on: 70%, the rest
+/// stays for the system and the editor.
+const MEMORY_HEADROOM_NUMERATOR: u64 = 7;
+const MEMORY_HEADROOM_DENOMINATOR: u64 = 10;
+
+/// Whether `needed` bytes are more than the free memory can give, headroom
+/// kept. A free figure of 0 means the system could not say: nothing is refused.
+pub fn over_headroom(needed: u64, available: u64) -> bool {
+    available > 0 && needed > available * MEMORY_HEADROOM_NUMERATOR / MEMORY_HEADROOM_DENOMINATOR
+}
+
+/// Bytes in words for a message: "1.5 KB", "6.4 GB".
+pub fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{} {}", bytes, UNITS[unit])
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
 /// How many workers of `bytes_per_worker` fit in `free_bytes`, rounded down.
 /// 0 when none does; callers keep at least one worker.
 pub fn workers_that_fit(free_bytes: u64, bytes_per_worker: u64) -> usize {
