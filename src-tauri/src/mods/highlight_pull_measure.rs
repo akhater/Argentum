@@ -842,7 +842,12 @@ fn gamut_rule_as_the_golden_photos_see_it() {
                 .iter()
                 .map(|(_, keys)| {
                     let edit = render_tier::merged(&opening, keys);
-                    let asked = render_tier::request(&edit, &bytes, &path, &settings, &lut);
+                    let masks =
+                        render_tier::mask_bitmaps(&edit, &path, small.width(), small.height());
+                    let asked = render_tier::with_masks(
+                        render_tier::request(&edit, &bytes, &path, &settings, &lut),
+                        &masks,
+                    );
                     render_tier::render(&renderer, &small, asked).expect("render")
                 })
                 .collect();

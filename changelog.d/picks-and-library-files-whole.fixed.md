@@ -1,0 +1,1 @@
+- A damaged look-picks file is no longer read as "no picks" and then overwritten by the next pick: it is kept aside as a `.bad` copy and the problem is reported. The picks file and the LUT library list are now saved whole or not at all.
