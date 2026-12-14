@@ -16,7 +16,7 @@
 //! TWO TIERS
 //!
 //! - Decode (`decode_tier`, no GPU, exact), run first for every sample.
-//! - Render (`render_tier`, GPU): four states a sample, and for an X-Trans
+//! - Render (`render_tier`, GPU): the states of `render_tier::states` a sample, and for an X-Trans
 //!   sample Exposure -2 with recovery off too. Each is held to
 //!   `gate::limits`: robust statistics, never a single pixel.
 //!
@@ -69,10 +69,11 @@ use reference::{Blessing, Case, SampleRef};
 use render_tier::{NO_RECOVERY, RENDER_LONG};
 
 /// How long a run may take, on the adapter it was measured on: twice the
-/// first measurement (CLAUDE.md rule 5), 113 s on CI's lavapipe on
-/// 2026-10-25 (ten samples, 41 renders, and one more on an export's own
-/// processor).
-const TIME_BUDGET: (&str, f64) = ("llvmpipe", 226.0);
+/// measurement (CLAUDE.md rule 5). First 113 s on CI's lavapipe on 2026-10-25
+/// (ten samples, 41 renders, and one more on an export's own processor);
+/// 131 s on 2026-12-13, and 246 s with the five states for Curves,
+/// HSL and Colour Grading, a mask, detail and effects (91 renders).
+const TIME_BUDGET: (&str, f64) = ("llvmpipe", 470.0);
 
 /// One sample: where it is and what it should be.
 struct Sample {
@@ -320,7 +321,13 @@ impl Run {
             let mut with_recovery = None;
             for (state, keys) in render_tier::states(&film_look) {
                 let edit = render_tier::merged(&opening, &keys);
-                let asked = || render_tier::request(&edit, &bytes, path, &settings, &lut);
+                let masks = render_tier::mask_bitmaps(&edit, path, small.width(), small.height());
+                let asked = || {
+                    render_tier::with_masks(
+                        render_tier::request(&edit, &bytes, path, &settings, &lut),
+                        &masks,
+                    )
+                };
                 let t = Instant::now();
                 let out = match render_tier::render(renderer, &small, asked()) {
                     Ok(out) => out,
