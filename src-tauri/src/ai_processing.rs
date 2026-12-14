@@ -1,3 +1,4 @@
+use crate::mods::lock_recover::LockRecover;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -287,8 +288,7 @@ pub async fn get_or_init_ai_models(
     ai_init_lock: &TokioMutex<()>,
 ) -> Result<Arc<AiModels>> {
     if let Some(models) = ai_state_mutex
-        .lock()
-        .unwrap()
+        .lock_or_recover()
         .as_ref()
         .and_then(|state| state.models.clone())
     {
@@ -298,8 +298,7 @@ pub async fn get_or_init_ai_models(
     let _guard = ai_init_lock.lock().await;
 
     if let Some(models) = ai_state_mutex
-        .lock()
-        .unwrap()
+        .lock_or_recover()
         .as_ref()
         .and_then(|state| state.models.clone())
     {
@@ -334,7 +333,7 @@ pub async fn get_or_init_ai_models(
         depth_anything: Mutex::new(depth_anything),
     });
 
-    let mut ai_state_lock = ai_state_mutex.lock().unwrap();
+    let mut ai_state_lock = ai_state_mutex.lock_or_recover();
     if let Some(state) = ai_state_lock.as_mut() {
         state.models = Some(models.clone());
     } else {
@@ -357,8 +356,7 @@ pub async fn get_or_init_denoise_model(
     ai_init_lock: &TokioMutex<()>,
 ) -> Result<Arc<AiModel>> {
     if let Some(denoise_model) = ai_state_mutex
-        .lock()
-        .unwrap()
+        .lock_or_recover()
         .as_ref()
         .and_then(|state| state.denoise_model.clone())
     {
@@ -368,8 +366,7 @@ pub async fn get_or_init_denoise_model(
     let _guard = ai_init_lock.lock().await;
 
     if let Some(denoise_model) = ai_state_mutex
-        .lock()
-        .unwrap()
+        .lock_or_recover()
         .as_ref()
         .and_then(|state| state.denoise_model.clone())
     {
@@ -387,7 +384,7 @@ pub async fn get_or_init_denoise_model(
 
     crate::register_exit_handler();
 
-    let mut ai_state_lock = ai_state_mutex.lock().unwrap();
+    let mut ai_state_lock = ai_state_mutex.lock_or_recover();
     if let Some(state) = ai_state_lock.as_mut() {
         state.denoise_model = Some(denoise_model.clone());
     } else {
@@ -410,8 +407,7 @@ pub async fn get_or_init_lama_model(
     ai_init_lock: &TokioMutex<()>,
 ) -> Result<Arc<Mutex<Session>>> {
     if let Some(lama_model) = ai_state_mutex
-        .lock()
-        .unwrap()
+        .lock_or_recover()
         .as_ref()
         .and_then(|state| state.lama_model.clone())
     {
@@ -421,8 +417,7 @@ pub async fn get_or_init_lama_model(
     let _guard = ai_init_lock.lock().await;
 
     if let Some(lama_model) = ai_state_mutex
-        .lock()
-        .unwrap()
+        .lock_or_recover()
         .as_ref()
         .and_then(|state| state.lama_model.clone())
     {
@@ -437,7 +432,7 @@ pub async fn get_or_init_lama_model(
 
     crate::register_exit_handler();
 
-    let mut ai_state_lock = ai_state_mutex.lock().unwrap();
+    let mut ai_state_lock = ai_state_mutex.lock_or_recover();
     if let Some(state) = ai_state_lock.as_mut() {
         state.lama_model = Some(lama_model.clone());
     } else {
@@ -460,8 +455,7 @@ pub async fn get_or_init_normal_model(
     ai_init_lock: &TokioMutex<()>,
 ) -> Result<Arc<Mutex<Session>>> {
     if let Some(normal_model) = ai_state_mutex
-        .lock()
-        .unwrap()
+        .lock_or_recover()
         .as_ref()
         .and_then(|state| state.normal_model.clone())
     {
@@ -471,8 +465,7 @@ pub async fn get_or_init_normal_model(
     let _guard = ai_init_lock.lock().await;
 
     if let Some(normal_model) = ai_state_mutex
-        .lock()
-        .unwrap()
+        .lock_or_recover()
         .as_ref()
         .and_then(|state| state.normal_model.clone())
     {
@@ -487,7 +480,7 @@ pub async fn get_or_init_normal_model(
 
     crate::register_exit_handler();
 
-    let mut ai_state_lock = ai_state_mutex.lock().unwrap();
+    let mut ai_state_lock = ai_state_mutex.lock_or_recover();
     if let Some(state) = ai_state_lock.as_mut() {
         state.normal_model = Some(normal_model.clone());
     } else {
@@ -951,7 +944,7 @@ pub fn run_lama_inpainting(
     let t_msk = Tensor::from_array(msk_tensor.into_dyn().as_standard_layout().into_owned())?;
 
     let output_tensor = {
-        let mut session = lama_session.lock().unwrap();
+        let mut session = lama_session.lock_or_recover();
         let outputs = session.run(ort::inputs!["image" => t_img, "mask" => t_msk])?;
         outputs[0].try_extract_array::<f32>()?.to_owned()
     };
@@ -1111,7 +1104,7 @@ pub fn generate_image_embeddings(
     let input_tensor_dyn = input_tensor.into_dyn();
     let input_values = input_tensor_dyn.as_standard_layout();
     let input_tensor_ort = Tensor::from_array(input_values.into_owned())?;
-    let mut session = encoder.lock().unwrap();
+    let mut session = encoder.lock_or_recover();
     let outputs = session.run(ort::inputs![input_tensor_ort])?;
 
     let embeddings = outputs[0].try_extract_array::<f32>()?.to_owned();
@@ -1197,7 +1190,7 @@ pub fn run_sam_decoder(
             Tensor::from_array(orig_im_size.clone().as_standard_layout().into_owned())?;
 
         let mask_tensor = {
-            let mut session = decoder.lock().unwrap();
+            let mut session = decoder.lock_or_recover();
             let outputs = session.run(ort::inputs![
                 t_embeddings,
                 t_point_coords,
@@ -1426,7 +1419,7 @@ pub fn run_sky_seg_model(
     let input_tensor_dyn = input_tensor.into_dyn();
     let t_input = Tensor::from_array(input_tensor_dyn.as_standard_layout().into_owned())?;
 
-    let mut session = sky_seg_session.lock().unwrap();
+    let mut session = sky_seg_session.lock_or_recover();
     let outputs = session.run(ort::inputs![t_input])?;
     let output_tensor = outputs[0].try_extract_array::<f32>()?.to_owned();
     let out_slice = output_tensor.as_slice().unwrap();
@@ -1507,7 +1500,7 @@ pub fn run_u2netp_model(
     let input_tensor_dyn = input_tensor.into_dyn();
     let t_input = Tensor::from_array(input_tensor_dyn.as_standard_layout().into_owned())?;
 
-    let mut session = u2netp_session.lock().unwrap();
+    let mut session = u2netp_session.lock_or_recover();
     let outputs = session.run(ort::inputs![t_input])?;
     let output_tensor = outputs[0].try_extract_array::<f32>()?.to_owned();
     let out_slice = output_tensor.as_slice().unwrap();
@@ -1586,7 +1579,7 @@ pub fn run_depth_anything_model(
     let input_tensor_dyn = input_tensor.into_dyn();
     let t_input = Tensor::from_array(input_tensor_dyn.as_standard_layout().into_owned())?;
 
-    let mut session = depth_session.lock().unwrap();
+    let mut session = depth_session.lock_or_recover();
     let outputs = session.run(ort::inputs![t_input])?;
     let output_tensor = outputs[0].try_extract_array::<f32>()?.to_owned();
     let out_slice = output_tensor.as_slice().unwrap();
@@ -1697,7 +1690,7 @@ pub fn run_normal_model(
     let t_image = Tensor::from_array(input_tensor.into_dyn())?;
     let t_num_tokens = Tensor::from_array(ndarray::arr0(NORMAL_NUM_TOKENS))?;
 
-    let mut session = normal_session.lock().unwrap();
+    let mut session = normal_session.lock_or_recover();
     let outputs = session.run(ort::inputs![
         "image" => t_image,
         "num_tokens" => t_num_tokens,

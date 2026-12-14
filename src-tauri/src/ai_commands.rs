@@ -1,3 +1,4 @@
+use crate::mods::lock_recover::LockRecover;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hasher;
 use std::io::Cursor;
@@ -18,7 +19,7 @@ use crate::get_cached_full_warped_image;
 
 #[tauri::command]
 pub fn cancel_ai_task(task_id: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let tasks = state.active_ai_tasks.lock().unwrap();
+    let tasks = state.active_ai_tasks.lock_or_recover();
     if let Some(token) = tasks.get(&task_id) {
         token.cancel();
     }
@@ -185,7 +186,7 @@ pub async fn generate_ai_depth_mask(
     }
 
     let cached_depth = {
-        let mut ai_state_lock = state.ai_state.lock().unwrap();
+        let mut ai_state_lock = state.ai_state.lock_or_recover();
         let ai_state = ai_state_lock.as_mut().unwrap();
 
         if let Some(cached) = &ai_state.depth_map {
@@ -209,7 +210,7 @@ pub async fn generate_ai_depth_mask(
                     original_size: (warped_image.width(), warped_image.height()),
                 };
 
-                let mut ai_state_lock = state.ai_state.lock().unwrap();
+                let mut ai_state_lock = state.ai_state.lock_or_recover();
                 let ai_state = ai_state_lock.as_mut().unwrap();
                 ai_state.depth_map = Some(new_cache.clone());
                 new_cache
@@ -231,7 +232,7 @@ pub async fn generate_ai_depth_mask(
                 original_size: (warped_image.width(), warped_image.height()),
             };
 
-            let mut ai_state_lock = state.ai_state.lock().unwrap();
+            let mut ai_state_lock = state.ai_state.lock_or_recover();
             let ai_state = ai_state_lock.as_mut().unwrap();
             ai_state.depth_map = Some(new_cache.clone());
             new_cache
@@ -318,8 +319,7 @@ pub async fn generate_relight_normal_map(
 fn get_loaded_image(state: &tauri::State<'_, AppState>) -> Result<crate::LoadedImage, String> {
     state
         .original_image
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .lock_or_recover()
         .clone()
         .ok_or_else(|| "No original image loaded".to_string())
 }
@@ -373,7 +373,7 @@ pub async fn generate_ai_subject_mask(
     }
 
     let embeddings = {
-        let mut ai_state_lock = state.ai_state.lock().unwrap();
+        let mut ai_state_lock = state.ai_state.lock_or_recover();
         let ai_state = ai_state_lock.as_mut().unwrap();
 
         if let Some(cached_embeddings) = &ai_state.embeddings {
@@ -387,7 +387,7 @@ pub async fn generate_ai_subject_mask(
 
                 new_embeddings.path_hash = path_hash.clone();
 
-                let mut ai_state_lock = state.ai_state.lock().unwrap();
+                let mut ai_state_lock = state.ai_state.lock_or_recover();
                 let ai_state = ai_state_lock.as_mut().unwrap();
                 ai_state.embeddings = Some(new_embeddings.clone());
                 new_embeddings
@@ -400,7 +400,7 @@ pub async fn generate_ai_subject_mask(
 
             new_embeddings.path_hash = path_hash.clone();
 
-            let mut ai_state_lock = state.ai_state.lock().unwrap();
+            let mut ai_state_lock = state.ai_state.lock_or_recover();
             let ai_state = ai_state_lock.as_mut().unwrap();
             ai_state.embeddings = Some(new_embeddings.clone());
             new_embeddings
@@ -536,7 +536,7 @@ pub async fn precompute_ai_subject_mask(
     };
 
     {
-        let ai_state_lock = state.ai_state.lock().unwrap();
+        let ai_state_lock = state.ai_state.lock_or_recover();
         if let Some(ai_state) = ai_state_lock.as_ref()
             && let Some(cached_embeddings) = &ai_state.embeddings
             && cached_embeddings.path_hash == path_hash
@@ -551,7 +551,7 @@ pub async fn precompute_ai_subject_mask(
 
     new_embeddings.path_hash = path_hash.clone();
 
-    let mut ai_state_lock = state.ai_state.lock().unwrap();
+    let mut ai_state_lock = state.ai_state.lock_or_recover();
     if let Some(ai_state) = ai_state_lock.as_mut() {
         ai_state.embeddings = Some(new_embeddings);
     }

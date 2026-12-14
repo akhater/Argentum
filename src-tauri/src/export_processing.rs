@@ -1,3 +1,4 @@
+use crate::mods::lock_recover::LockRecover;
 use std::borrow::Cow;
 use std::fs;
 use std::io::Cursor;
@@ -872,7 +873,7 @@ impl ExportTaskGuard {
 fn register_export_task(
     task_token: &Mutex<Option<Arc<AtomicBool>>>,
 ) -> Result<Arc<AtomicBool>, String> {
-    let mut active_token = task_token.lock().unwrap();
+    let mut active_token = task_token.lock_or_recover();
     if active_token.is_some() {
         return Err("An export is already in progress.".to_string());
     }
@@ -889,7 +890,7 @@ fn request_export_cancellation<F>(
 where
     F: FnOnce(),
 {
-    let active_token = task_token.lock().unwrap();
+    let active_token = task_token.lock_or_recover();
     let Some(cancellation_token) = active_token.as_ref() else {
         return ExportCancellationRequest::NoActiveTask;
     };
@@ -910,7 +911,7 @@ fn finish_export_task<F>(
 where
     F: FnOnce(bool),
 {
-    let mut active_token = task_token.lock().unwrap();
+    let mut active_token = task_token.lock_or_recover();
     let Some(current_token) = active_token.as_ref() else {
         return false;
     };
@@ -1698,7 +1699,7 @@ pub(crate) async fn export_images_impl(
                 let extension = output_format.to_lowercase();
 
                 if !(is_explicit_file_path && total_paths == 1) {
-                    let mut used = used_paths_clone.lock().unwrap();
+                    let mut used = used_paths_clone.lock_or_recover();
                     let parent_dir = output_path
                         .parent()
                         .unwrap_or(std::path::Path::new(""))
@@ -1736,8 +1737,7 @@ pub(crate) async fn export_images_impl(
                     let loaded_image = if is_current_edit {
                         state
                             .original_image
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
+                            .lock_or_recover()
                             .clone()
                             .filter(|loaded| {
                                 parse_virtual_path(&loaded.path).0
@@ -2240,8 +2240,7 @@ pub async fn estimate_export_sizes(
         {
             let loaded_image = state
                 .original_image
-                .lock()
-                .unwrap()
+                .lock_or_recover()
                 .clone()
                 .filter(|image| image.path == *first_path);
             match loaded_image {
@@ -2267,8 +2266,7 @@ pub async fn estimate_export_sizes(
         );
         let cached_preview_lock = state
             .cached_preview
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            .lock_or_recover();
         let preview_dim = settings
             .editor_preview_resolution
             .unwrap_or(DEFAULT_EDITOR_PREVIEW_PX);

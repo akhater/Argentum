@@ -151,6 +151,7 @@ pub mod local_tone;
 mod local_tone_refit_measure;
 #[cfg(test)]
 mod lock_recovery_scan;
+pub mod lock_recover;
 #[cfg(test)]
 mod look_check;
 pub mod look_grain;
