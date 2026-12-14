@@ -80,6 +80,7 @@ pub mod enhance_masks;
 pub mod error_chain;
 pub mod esam3;
 pub mod events;
+pub mod exif_edit;
 pub mod exit_trace;
 pub mod export_at_size;
 pub mod export_batch;
