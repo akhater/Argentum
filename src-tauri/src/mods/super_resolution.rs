@@ -30,7 +30,7 @@ use anyhow::{Context, Result, anyhow};
 use argentum_engine::colour::{srgb_decode, srgb_encode};
 use base64::{Engine as _, engine::general_purpose};
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageFormat, Rgb, Rgb32FImage};
+use image::{DynamicImage, ImageFormat, Rgb32FImage};
 use ndarray::{Array4, Ix4};
 use ort::session::Session;
 use ort::value::Tensor;
@@ -415,10 +415,160 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
+/// What the merge holds per output pixel: the accumulator (3 x f32) and the
+/// seam weights (1 x f32). The result is the accumulator itself, divided in
+/// place, so it adds nothing.
+const MERGE_BYTES_PER_OUTPUT_PIXEL: u64 = size_of::<f32>() as u64 * 4;
+/// The result as it waits to be saved: Rgb32F.
+const RESULT_BYTES_PER_OUTPUT_PIXEL: u64 = size_of::<f32>() as u64 * 3;
+/// The extra copy the save makes while the result is still held: Rgb16.
+const SAVE_BYTES_PER_OUTPUT_PIXEL: u64 = size_of::<u16>() as u64 * 3;
+/// The most any step holds per output pixel, which is what the memory check
+/// counts: the merge, or the save with the result held.
+const HELD_BYTES_PER_OUTPUT_PIXEL: u64 =
+    if MERGE_BYTES_PER_OUTPUT_PIXEL > RESULT_BYTES_PER_OUTPUT_PIXEL + SAVE_BYTES_PER_OUTPUT_PIXEL {
+        MERGE_BYTES_PER_OUTPUT_PIXEL
+    } else {
+        RESULT_BYTES_PER_OUTPUT_PIXEL + SAVE_BYTES_PER_OUTPUT_PIXEL
+    };
+
+/// A zeroed buffer of `length` that reports failure instead of aborting.
+fn zeroed<T: Copy + Default>(length: usize, what: &str) -> Result<Vec<T>> {
+    let mut buffer = Vec::new();
+    buffer
+        .try_reserve_exact(length)
+        .map_err(|_| anyhow!("Could not allocate memory for {what}"))?;
+    buffer.resize(length, T::default());
+    Ok(buffer)
+}
+
+/// The enlarged tiles blended into one image, tile by tile.
+struct TileMerge {
+    width: u32,
+    height: u32,
+    accumulator: Vec<f32>,
+    weights: Vec<f32>,
+}
+
+impl TileMerge {
+    fn new(width: u32, height: u32) -> Result<Self> {
+        let pixels = usize::try_from(u64::from(width) * u64::from(height))
+            .ok()
+            .filter(|pixels| pixels.checked_mul(3).is_some())
+            .context("The result is too large for this system")?;
+        Ok(Self {
+            width,
+            height,
+            accumulator: zeroed(pixels * 3, "the super-resolution output")?,
+            weights: zeroed(pixels, "the super-resolution seams")?,
+        })
+    }
+
+    /// Adds one enlarged tile whose input corner is (`x0`, `y0`).
+    fn add_tile(
+        &mut self,
+        output: &Array4<f32>,
+        x0: u32,
+        y0: u32,
+        tile_size: u32,
+        scale: u32,
+        overlap: u32,
+    ) {
+        let (width, height) = (self.width, self.height);
+        let tile_output_width = output.shape()[3] as u32;
+        let tile_output_height = output.shape()[2] as u32;
+        let at_start_x = x0 == 0;
+        let at_end_x = x0 + tile_size >= width / scale;
+        let at_start_y = y0 == 0;
+        let at_end_y = y0 + tile_size >= height / scale;
+        for local_y in 0..tile_output_height {
+            let global_y = y0.saturating_mul(scale) + local_y;
+            if global_y >= height {
+                continue;
+            }
+            let input_y = local_y / scale;
+            let y_weight = edge_weight(input_y, tile_size, at_start_y, at_end_y, overlap);
+            for local_x in 0..tile_output_width {
+                let global_x = x0.saturating_mul(scale) + local_x;
+                if global_x >= width {
+                    continue;
+                }
+                let input_x = local_x / scale;
+                let weight =
+                    y_weight * edge_weight(input_x, tile_size, at_start_x, at_end_x, overlap);
+                let output_index = (global_y as usize * width as usize) + global_x as usize;
+                let base = output_index * 3;
+                self.accumulator[base] +=
+                    output[[0, 0, local_y as usize, local_x as usize]] * weight;
+                self.accumulator[base + 1] +=
+                    output[[0, 1, local_y as usize, local_x as usize]] * weight;
+                self.accumulator[base + 2] +=
+                    output[[0, 2, local_y as usize, local_x as usize]] * weight;
+                self.weights[output_index] += weight;
+            }
+        }
+    }
+
+    /// Divides each pixel by its weight where it lies and hands the same
+    /// buffer back as the image: no second copy of the result.
+    fn finish(self) -> Result<Rgb32FImage> {
+        let Self {
+            width,
+            height,
+            mut accumulator,
+            weights,
+        } = self;
+        for (pixel, weight) in accumulator.as_chunks_mut::<3>().0.iter_mut().zip(&weights) {
+            let divisor = weight.max(0.0001);
+            for channel in pixel {
+                *channel = (*channel / divisor).clamp(0.0, 1.0);
+            }
+        }
+        drop(weights);
+        Rgb32FImage::from_raw(width, height, accumulator)
+            .context("The enlarged image does not fit its buffer")
+    }
+}
+
+/// Rows converted at a time by the save's conversions.
+const CONVERT_BAND_ROWS: u32 = 256;
+
+/// `convert` applied to the image a band of rows at a time, into one buffer
+/// reserved up front, so a result too big for memory is an error and the only
+/// allocations made without a check are one band's.
+fn converted_in_bands<S: Copy + Default>(
+    image: &DynamicImage,
+    channels: usize,
+    convert: impl Fn(&DynamicImage) -> Vec<S>,
+) -> Result<Vec<S>> {
+    let (width, height) = (image.width(), image.height());
+    let mut out = Vec::new();
+    out.try_reserve_exact(width as usize * height as usize * channels)
+        .map_err(|_| anyhow!("Could not allocate memory for saving the enlarged image"))?;
+    for y in (0..height).step_by(CONVERT_BAND_ROWS as usize) {
+        let rows = CONVERT_BAND_ROWS.min(height - y);
+        out.extend(convert(&image.crop_imm(0, y, width, rows)));
+    }
+    Ok(out)
+}
+
+/// `image.to_rgb16()` that reports a failed allocation.
+fn to_rgb16_checked(image: &DynamicImage) -> Result<image::ImageBuffer<image::Rgb<u16>, Vec<u16>>> {
+    let samples = converted_in_bands(image, 3, |band| band.to_rgb16().into_raw())?;
+    image::ImageBuffer::from_raw(image.width(), image.height(), samples)
+        .context("The enlarged image does not fit its buffer")
+}
+
+/// `image.to_rgb8()` that reports a failed allocation.
+fn to_rgb8_checked(image: &DynamicImage) -> Result<image::RgbImage> {
+    let samples = converted_in_bands(image, 3, |band| band.to_rgb8().into_raw())?;
+    image::RgbImage::from_raw(image.width(), image.height(), samples)
+        .context("The enlarged image does not fit its buffer")
+}
+
 fn adaptive_tile_size(scale: u32, output_pixels: u64) -> Result<(u32, u64)> {
-    let bytes_per_output_pixel = (size_of::<f32>() as u64 * 4) + 3;
     let output_memory = output_pixels
-        .checked_mul(bytes_per_output_pixel)
+        .checked_mul(HELD_BYTES_PER_OUTPUT_PIXEL)
         .context("The requested image is too large to address")?;
     let mut system = System::new();
     system.refresh_memory();
@@ -475,7 +625,7 @@ fn run_model(
         .checked_mul(scale)
         .context("Output height overflow")?;
     let output_pixels = u64::from(output_width) * u64::from(output_height);
-    let (adaptive_tile, output_memory) = adaptive_tile_size(scale, output_pixels)?;
+    let (adaptive_tile, _) = adaptive_tile_size(scale, output_pixels)?;
     let tile_size = model.kind.fixed_tile().unwrap_or(adaptive_tile);
     let overlap = tile_overlap(tile_size);
     let verb = model.kind.verb();
@@ -483,27 +633,7 @@ fn run_model(
     let positions_x = tile_positions(width, tile_size, overlap);
     let positions_y = tile_positions(height, tile_size, overlap);
     let total_tiles = positions_x.len() * positions_y.len();
-    let accumulator_len = output_pixels
-        .checked_mul(3)
-        .and_then(|length| usize::try_from(length).ok())
-        .context("The result is too large for this system")?;
-    let weights_len =
-        usize::try_from(output_pixels).context("The result is too large for this system")?;
-    let mut accumulator = Vec::new();
-    accumulator
-        .try_reserve_exact(accumulator_len)
-        .map_err(|_| {
-            anyhow!(
-                "Could not allocate {} for super-resolution output",
-                format_bytes(output_memory)
-            )
-        })?;
-    accumulator.resize(accumulator_len, 0.0f32);
-    let mut weights = Vec::new();
-    weights
-        .try_reserve_exact(weights_len)
-        .map_err(|_| anyhow!("Could not allocate memory for super-resolution seams"))?;
-    weights.resize(weights_len, 0.0f32);
+    let mut merge = TileMerge::new(output_width, output_height)?;
 
     for (tile_index, y0) in positions_y.iter().enumerate() {
         for (x_index, x0) in positions_x.iter().enumerate() {
@@ -547,51 +677,11 @@ fn run_model(
                 ));
             }
 
-            let at_start_x = *x0 == 0;
-            let at_end_x = *x0 + tile_size >= width;
-            let at_start_y = *y0 == 0;
-            let at_end_y = *y0 + tile_size >= height;
-            for local_y in 0..tile_output_height {
-                let global_y = y0.saturating_mul(scale) + local_y;
-                if global_y >= output_height {
-                    continue;
-                }
-                let input_y = local_y / scale;
-                let y_weight = edge_weight(input_y, tile_size, at_start_y, at_end_y, overlap);
-                for local_x in 0..tile_output_width {
-                    let global_x = x0.saturating_mul(scale) + local_x;
-                    if global_x >= output_width {
-                        continue;
-                    }
-                    let input_x = local_x / scale;
-                    let weight =
-                        y_weight * edge_weight(input_x, tile_size, at_start_x, at_end_x, overlap);
-                    let output_index =
-                        (global_y as usize * output_width as usize) + global_x as usize;
-                    let base = output_index * 3;
-                    accumulator[base] +=
-                        output[[0, 0, local_y as usize, local_x as usize]] * weight;
-                    accumulator[base + 1] +=
-                        output[[0, 1, local_y as usize, local_x as usize]] * weight;
-                    accumulator[base + 2] +=
-                        output[[0, 2, local_y as usize, local_x as usize]] * weight;
-                    weights[output_index] += weight;
-                }
-            }
+            merge.add_tile(&output, *x0, *y0, tile_size, scale, overlap);
         }
     }
 
-    let mut result = Rgb32FImage::new(output_width, output_height);
-    for (index, pixel) in result.pixels_mut().enumerate() {
-        let base = index * 3;
-        let divisor = weights[index].max(0.0001);
-        *pixel = Rgb([
-            (accumulator[base] / divisor).clamp(0.0, 1.0),
-            (accumulator[base + 1] / divisor).clamp(0.0, 1.0),
-            (accumulator[base + 2] / divisor).clamp(0.0, 1.0),
-        ]);
-    }
-    Ok(result)
+    merge.finish()
 }
 
 /// Runs on the model's device, and once more on the CPU if the GPU fails
@@ -1140,9 +1230,9 @@ fn save_image(
     };
     let output_stem = enlarged.recipe.file_stem(stem);
     let to_save = if format == ImageFormat::Tiff {
-        DynamicImage::ImageRgb16(image.to_rgb16())
+        DynamicImage::ImageRgb16(to_rgb16_checked(image)?)
     } else {
-        DynamicImage::ImageRgb8(image.to_rgb8())
+        DynamicImage::ImageRgb8(to_rgb8_checked(image)?)
     };
     let output_path = super::generated_image::save(
         parent,
@@ -1352,6 +1442,7 @@ async fn batch_photos(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::Rgb;
 
     /// A photo that cannot be processed leaves the ones around it saved and told.
     #[test]
@@ -1880,5 +1971,154 @@ mod tests {
         let tiles =
             tile_positions(6960, 512, overlap).len() * tile_positions(4640, 512, overlap).len();
         assert_eq!(tiles, 150);
+    }
+
+    /// The merge as it was before it shared one buffer with its result: the
+    /// reference the new one must match bit for bit.
+    fn merge_as_it_was(
+        tiles: &[(u32, u32, Array4<f32>)],
+        (width, height): (u32, u32),
+        scale: u32,
+        tile_size: u32,
+        overlap: u32,
+    ) -> Rgb32FImage {
+        let (output_width, output_height) = (width * scale, height * scale);
+        let pixels = output_width as usize * output_height as usize;
+        let mut accumulator = vec![0.0f32; pixels * 3];
+        let mut weights = vec![0.0f32; pixels];
+        for (x0, y0, output) in tiles {
+            let at_start_x = *x0 == 0;
+            let at_end_x = *x0 + tile_size >= width;
+            let at_start_y = *y0 == 0;
+            let at_end_y = *y0 + tile_size >= height;
+            for local_y in 0..(tile_size * scale) {
+                let global_y = y0.saturating_mul(scale) + local_y;
+                if global_y >= output_height {
+                    continue;
+                }
+                let y_weight =
+                    edge_weight(local_y / scale, tile_size, at_start_y, at_end_y, overlap);
+                for local_x in 0..(tile_size * scale) {
+                    let global_x = x0.saturating_mul(scale) + local_x;
+                    if global_x >= output_width {
+                        continue;
+                    }
+                    let weight = y_weight
+                        * edge_weight(local_x / scale, tile_size, at_start_x, at_end_x, overlap);
+                    let index = (global_y as usize * output_width as usize) + global_x as usize;
+                    for channel in 0..3 {
+                        accumulator[index * 3 + channel] +=
+                            output[[0, channel, local_y as usize, local_x as usize]] * weight;
+                    }
+                    weights[index] += weight;
+                }
+            }
+        }
+        let mut result = Rgb32FImage::new(output_width, output_height);
+        for (index, pixel) in result.pixels_mut().enumerate() {
+            let base = index * 3;
+            let divisor = weights[index].max(0.0001);
+            *pixel = Rgb([
+                (accumulator[base] / divisor).clamp(0.0, 1.0),
+                (accumulator[base + 1] / divisor).clamp(0.0, 1.0),
+                (accumulator[base + 2] / divisor).clamp(0.0, 1.0),
+            ]);
+        }
+        result
+    }
+
+    /// What a model returns for the tile at (`x0`, `y0`): deterministic, and
+    /// spilling past 0..1 so the clamp is exercised.
+    fn fake_tile(x0: u32, y0: u32, tile_size: u32, scale: u32) -> Array4<f32> {
+        let side = (tile_size * scale) as usize;
+        Array4::from_shape_fn((1, 3, side, side), |(_, c, y, x)| {
+            let seed = (x0 as usize * 31 + y0 as usize * 17 + c * 7 + x * 13 + y * 29) % 251;
+            seed as f32 / 200.0 - 0.1
+        })
+    }
+
+    fn merged(
+        size: (u32, u32),
+        scale: u32,
+        tile_size: u32,
+        mut each: impl FnMut(&TileMerge),
+    ) -> Rgb32FImage {
+        let overlap = tile_overlap(tile_size);
+        let mut merge = TileMerge::new(size.0 * scale, size.1 * scale).unwrap();
+        for y0 in tile_positions(size.1, tile_size, overlap) {
+            for x0 in tile_positions(size.0, tile_size, overlap) {
+                merge.add_tile(
+                    &fake_tile(x0, y0, tile_size, scale),
+                    x0,
+                    y0,
+                    tile_size,
+                    scale,
+                    overlap,
+                );
+                each(&merge);
+            }
+        }
+        merge.finish().unwrap()
+    }
+
+    #[test]
+    fn the_merge_is_bit_identical_to_the_one_with_a_second_buffer() {
+        // Several tiles each way, and a frame smaller than one tile.
+        for (size, scale, tile_size) in [((100, 70), 2, 64), ((30, 20), 4, 64), ((90, 90), 3, 32)] {
+            let overlap = tile_overlap(tile_size);
+            let mut tiles = Vec::new();
+            for y0 in tile_positions(size.1, tile_size, overlap) {
+                for x0 in tile_positions(size.0, tile_size, overlap) {
+                    tiles.push((x0, y0, fake_tile(x0, y0, tile_size, scale)));
+                }
+            }
+            let before = merge_as_it_was(&tiles, size, scale, tile_size, overlap);
+            let after = merged(size, scale, tile_size, |_| {});
+            assert_eq!(before.dimensions(), after.dimensions());
+            let same = before
+                .as_raw()
+                .iter()
+                .zip(after.as_raw())
+                .all(|(a, b)| a.to_bits() == b.to_bits());
+            assert!(same, "{size:?} at {scale}x differs");
+        }
+    }
+
+    #[test]
+    fn the_merge_holds_no_more_than_its_bytes_per_pixel_and_one_tile() {
+        let (size, scale, tile_size) = ((200, 150), 2, 64);
+        let output_pixels = u64::from(size.0 * scale) * u64::from(size.1 * scale);
+        let (result, peak) =
+            crate::mods::mem_probe::peak_bytes(|| merged(size, scale, tile_size, |_| {}));
+        assert_eq!(result.dimensions(), (400, 300));
+        // A tile out of the model, and the margin for small bookkeeping.
+        let one_tile = u64::from(tile_size * scale).pow(2) * 3 * size_of::<f32>() as u64;
+        let allowed = output_pixels * MERGE_BYTES_PER_OUTPUT_PIXEL + 2 * one_tile;
+        assert!(
+            peak as u64 <= allowed,
+            "{peak} bytes held, allowed {allowed}"
+        );
+    }
+
+    #[test]
+    fn the_memory_check_counts_what_the_merge_and_the_save_hold() {
+        assert_eq!(MERGE_BYTES_PER_OUTPUT_PIXEL, 16);
+        // The save's Rgb16 copy beside the Rgb32F result is the larger of the two.
+        assert_eq!(HELD_BYTES_PER_OUTPUT_PIXEL, 12 + 6);
+        let (_, counted) = adaptive_tile_size(2, 1_000_000).unwrap();
+        assert_eq!(counted, 1_000_000 * HELD_BYTES_PER_OUTPUT_PIXEL);
+    }
+
+    #[test]
+    fn the_save_conversions_match_the_image_crates_own() {
+        let photo = DynamicImage::ImageRgb32F(Rgb32FImage::from_fn(37, 300, |x, y| {
+            Rgb([
+                x as f32 / 36.0,
+                y as f32 / 299.0,
+                (x * y % 13) as f32 / 12.0,
+            ])
+        }));
+        assert_eq!(to_rgb16_checked(&photo).unwrap(), photo.to_rgb16());
+        assert_eq!(to_rgb8_checked(&photo).unwrap(), photo.to_rgb8());
     }
 }
