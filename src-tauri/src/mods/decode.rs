@@ -191,7 +191,7 @@ fn apply_camera_profile(raw: &mut RawImage, photo_path: Option<&str>) {
             );
         }
         // Nothing to correct against; a profile will simply not apply.
-        None => super::profile_correction::forget_built_in(),
+        None => super::profile_correction::forget_built_in(photo_path),
     }
 }
 

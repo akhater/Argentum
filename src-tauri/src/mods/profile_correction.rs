@@ -191,7 +191,24 @@ fn touch(known: &mut Vec<BuiltInMatrix>, at: usize) {
     known.push(entry);
 }
 
-pub fn forget_built_in() {
+/// Drop what one photo remembered, because its decode found no matrix.
+///
+/// Only that photo: another photo's decode (a thumbnail worker, say) must not
+/// take the open photo's matrix with it.
+pub fn forget_built_in(path: Option<&str>) {
+    let Some(path) = path else {
+        return;
+    };
+    if let Ok(mut slot) = BUILT_IN.lock()
+        && let Some(known) = slot.as_mut()
+    {
+        known.retain(|e| e.path != path);
+    }
+}
+
+/// Empty the whole table.
+#[cfg(test)]
+fn forget_all_built_in() {
     if let Ok(mut slot) = BUILT_IN.lock() {
         *slot = None;
     }
@@ -350,7 +367,7 @@ mod tests {
     #[test]
     fn a_profile_for_another_camera_is_left_out() {
         let _guard = serialised();
-        forget_built_in();
+        forget_all_built_in();
         remember_built_in(Some("A.CR2"), BUILT_IN_5D2);
         remember_camera(Some("A.CR2"), "Canon", "EOS 5D Mark II");
         assert!(fits_this_photo(Some("Canon EOS 5D Mark II"), Some("A.CR2")));
@@ -361,11 +378,26 @@ mod tests {
             Some("Sony ILCE-7RM5"),
             Some("never-decoded.CR2")
         ));
-        forget_built_in();
+        forget_all_built_in();
+    }
+
+    /// Decoding a photo with no matrix of its own must not drop another
+    /// photo's remembered one (a thumbnail worker decoding while a photo is
+    /// open).
+    #[test]
+    fn forgetting_one_photo_keeps_the_others() {
+        let _guard = serialised();
+        forget_all_built_in();
+        remember_built_in(Some("A.CR2"), BUILT_IN_5D2);
+        forget_built_in(Some("B.CR2"));
+        assert!(correction_for(Some("A.CR2"), &BUILT_IN_5D2).is_some());
+        forget_built_in(Some("A.CR2"));
+        assert!(correction_for(Some("A.CR2"), &BUILT_IN_5D2).is_none());
+        forget_all_built_in();
     }
 
     /// These tests all write the same global, and Rust runs tests in parallel,
-    /// so one calling `forget_built_in` can empty the table another is halfway
+    /// so one calling `forget_all_built_in` can empty the table another is halfway
     /// through using. They pass alone and fail together, which is the most
     /// annoying way for a test to be wrong. One at a time.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -403,7 +435,7 @@ mod tests {
                 assert!((c[i][j] - want).abs() < 1e-3, "not the identity: {c:?}");
             }
         }
-        forget_built_in();
+        forget_all_built_in();
     }
 
     /// Neutral must stay neutral. Both matrices map white to white by
@@ -426,7 +458,7 @@ mod tests {
             (out[0] - out[1]).abs() < 0.02 && (out[1] - out[2]).abs() < 0.02,
             "white became {out:?}"
         );
-        forget_built_in();
+        forget_all_built_in();
     }
 
     /// And it has to actually do something, or this is an elaborate identity.
@@ -446,7 +478,7 @@ mod tests {
             (red[0] - 1.0).abs() > 0.1 || (red[2] - 0.2).abs() > 0.1,
             "a swapped profile left red alone: {red:?}"
         );
-        forget_built_in();
+        forget_all_built_in();
     }
 
     /// Choosing a profile counts as editing the photo.
@@ -478,7 +510,7 @@ mod tests {
     #[test]
     fn a_virtual_copy_asks_about_the_file_on_disk() {
         let _guard = serialised();
-        forget_built_in();
+        forget_all_built_in();
         remember_built_in(Some("photo.CR2"), BUILT_IN_5D2);
 
         assert!(
@@ -489,17 +521,17 @@ mod tests {
             correction_for(Some("photo.CR2?vc=1"), &BUILT_IN_5D2).is_none(),
             "a virtual path was never recorded, so asking with one finds nothing"
         );
-        forget_built_in();
+        forget_all_built_in();
     }
 
     /// Naming no photo means no correction, not a guess at the open one.
     #[test]
     fn naming_no_photo_corrects_nothing() {
         let _guard = serialised();
-        forget_built_in();
+        forget_all_built_in();
         remember_built_in(Some("photo.CR2"), BUILT_IN_5D2);
         assert!(correction_for(None, &BUILT_IN_5D2).is_none());
-        forget_built_in();
+        forget_all_built_in();
     }
 
     /// Two photos decoded in turn: the second decode must not overwrite the
@@ -510,7 +542,7 @@ mod tests {
     #[test]
     fn a_second_photo_does_not_take_the_first_ones_matrix() {
         let _guard = serialised();
-        forget_built_in();
+        forget_all_built_in();
         // A deliberately different matrix, so using the wrong one cannot
         // accidentally give the right answer.
         const OTHER: [f32; 9] = [0.9, -0.2, -0.05, -0.4, 1.3, 0.1, -0.1, 0.2, 0.7];
@@ -544,7 +576,7 @@ mod tests {
                 );
             }
         }
-        forget_built_in();
+        forget_all_built_in();
     }
 
     /// A render takes the photo as an argument, so a caller cannot forget to
@@ -552,7 +584,7 @@ mod tests {
     #[test]
     fn a_render_gets_its_own_photos_matrix_whatever_was_decoded_last() {
         let _guard = serialised();
-        forget_built_in();
+        forget_all_built_in();
         const OTHER: [f32; 9] = [0.9, -0.2, -0.05, -0.4, 1.3, 0.1, -0.1, 0.2, 0.7];
 
         remember_built_in(Some("OPEN.CR2"), BUILT_IN_5D2);
@@ -569,7 +601,7 @@ mod tests {
                 );
             }
         }
-        forget_built_in();
+        forget_all_built_in();
     }
 
     /// The eviction bug, as a test.
@@ -581,7 +613,7 @@ mod tests {
     #[test]
     fn a_long_export_does_not_evict_the_photo_being_edited() {
         let _guard = serialised();
-        forget_built_in();
+        forget_all_built_in();
         remember_built_in(Some("OPEN.CR2"), BUILT_IN_5D2);
 
         for n in 0..1000 {
@@ -600,7 +632,7 @@ mod tests {
             correction_for(Some("OPEN.CR2"), &BUILT_IN_5D2).is_some(),
             "the open photo was thrown away by the end of the export"
         );
-        forget_built_in();
+        forget_all_built_in();
     }
 
     fn entry(path: &str, matrix: [f32; 9]) -> BuiltInMatrix {
@@ -656,7 +688,7 @@ mod tests {
     #[test]
     fn every_edit_takes_the_dng_colour() {
         let _guard = serialised();
-        forget_built_in();
+        forget_all_built_in();
         remember_built_in(Some("T.CR2"), BUILT_IN_5D2);
         remember_colour(
             Some("T.CR2"),
@@ -687,7 +719,7 @@ mod tests {
         assert_eq!(rows_for(&new, Some("other.CR2")), identity);
         remember_built_in(Some("T.CR2"), BUILT_IN_5D2);
         assert_eq!(rows_for(&new, Some("T.CR2")), identity);
-        forget_built_in();
+        forget_all_built_in();
     }
 
     /// A render whose photo was never decoded gets no correction at all.
@@ -696,10 +728,10 @@ mod tests {
     #[test]
     fn a_render_of_an_unknown_photo_corrects_nothing() {
         let _guard = serialised();
-        forget_built_in();
+        forget_all_built_in();
         remember_built_in(Some("A.CR2"), BUILT_IN_5D2);
         assert!(correction_for(Some("never-decoded.CR2"), &BUILT_IN_5D2).is_none());
-        forget_built_in();
+        forget_all_built_in();
     }
 
     /// With nothing decoded there is nothing to correct against, and that must
@@ -707,7 +739,7 @@ mod tests {
     #[test]
     fn without_a_decode_there_is_no_correction() {
         let _guard = serialised();
-        forget_built_in();
+        forget_all_built_in();
         assert!(correction_for(Some("A.CR2"), &BUILT_IN_5D2).is_none());
     }
 }
