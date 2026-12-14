@@ -314,7 +314,7 @@ pub fn look_suggestions(
     loaded: &LoadedImage,
 ) -> Result<look_picks::Suggested, String> {
     let here = look_picks::fingerprint(loaded);
-    Ok(look_picks::load(crate::mods::profiles::library_ready()?).suggested(photo, &here))
+    Ok(look_picks::load(crate::mods::profiles::library_ready()?)?.suggested(photo, &here))
 }
 
 /// A LUT was put on the open photo: remember it, and say what is shown now.
