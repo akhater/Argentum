@@ -110,6 +110,7 @@ pub mod gpu_size_limit;
 #[cfg(test)]
 mod gpu_tests;
 pub mod gpu_upload;
+pub mod hdr_merge;
 pub mod hdr_transfer;
 pub mod headless_gpu;
 pub mod heic;

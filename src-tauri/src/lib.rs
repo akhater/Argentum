@@ -91,8 +91,6 @@ use std::time::Duration;
 use base64::{Engine as _, engine::general_purpose};
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, GenericImageView, ImageBuffer, ImageFormat, Luma, RgbImage};
-use image_hdr::hdr_merge_images;
-use image_hdr::input::HDRInput;
 use imgref::ImgRef;
 use mozjpeg_rs::{Encoder, Preset};
 use rgb::{FromSlice, RGBA8};
@@ -113,7 +111,7 @@ use crate::hdr_deghosting::{align_hdr_frames, assert_uniform_dimensions, load_hd
 use crate::image_loader::{composite_patches_on_image, load_and_composite};
 use crate::image_processing::{
     Crop, RenderRequest, apply_coarse_rotation, apply_flip, apply_geometry_warp,
-    apply_linear_to_srgb, downscale_f32_image, get_all_adjustments_from_json,
+    downscale_f32_image, get_all_adjustments_from_json,
     get_or_init_gpu_context, process_and_get_dynamic_image, resolve_render_options,
     resolve_render_options_from_handle, warp_image_geometry,
 };
@@ -1460,20 +1458,7 @@ async fn merge_hdr(
     assert_uniform_dimensions(&frames)?;
     align_hdr_frames(&mut frames, &app_handle);
 
-    let images: Vec<HDRInput> = frames
-        .iter()
-        .map(|(path, img, exposure, gains)| {
-            HDRInput::with_image(img, *exposure, *gains)
-                .map_err(|e| format!("Failed to prepare HDR input for {}: {}", path, e))
-        })
-        .collect::<Result<Vec<HDRInput>, String>>()?;
-
-    log::info!("Starting HDR merge of {} images", images.len());
-    let mut hdr_merged = hdr_merge_images(&mut images.into()).map_err(|e| e.to_string())?;
-    hdr_merged =
-        image_hdr::stretch::apply_histogram_stretch(&hdr_merged).map_err(|e| e.to_string())?;
-    hdr_merged = apply_linear_to_srgb(hdr_merged);
-    log::info!("HDR merge completed");
+    let hdr_merged = crate::mods::hdr_merge::merge_frames(frames)?;
 
     let mut buf = Cursor::new(Vec::new());
     if let Err(e) = hdr_merged.to_rgb8().write_to(&mut buf, ImageFormat::Png) {
