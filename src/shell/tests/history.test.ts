@@ -112,7 +112,7 @@ describe('patches and undo', () => {
     s().setSetting('ag_exposure', 'exposure_ev', -20);
     expect(s().doc.tools.ag_exposure.settings.exposure_ev).toBe(-20);
     await settle();
-    expect(s().doc.tools.ag_exposure.settings.exposure_ev).toBe(-5);
+    expect(s().doc.tools.ag_exposure.settings.exposure_ev).toBe(-6.25);
     expect(s().confirmed).toEqual(s().doc);
   });
 

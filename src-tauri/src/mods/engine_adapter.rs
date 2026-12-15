@@ -112,6 +112,15 @@ mod tests {
         assert_eq!(ev_of(&edit_of(&json!({ "exposure": -2.0 }))), -2.5);
     }
 
+    /// The app's Exposure slider reaches 5 (Basic.tsx): its ends are not clamped.
+    #[test]
+    fn the_sliders_ends_are_not_clamped() {
+        for (slider, ev) in [(-5.0, -6.25), (5.0, 6.25)] {
+            assert_eq!(ev_of(&edit_of(&json!({ "exposure": slider }))), ev);
+        }
+        assert_eq!(argentum_engine::tools::ag_exposure::MAX_EV, 6.25);
+    }
+
     #[test]
     fn no_exposure_is_an_empty_edit() {
         for adjustments in [
