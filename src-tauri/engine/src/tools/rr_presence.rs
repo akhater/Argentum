@@ -12,7 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Context, Field, Pixel, Section, Stage, Tool};
+use crate::{Context, Field, Masks, Pixel, Section, Stage, Tool};
 
 /// The app's slider value that means a factor of 1 (`SCALES`).
 const SLIDER_SCALE: f32 = 100.0;
@@ -52,6 +52,7 @@ impl Tool for RrPresence {
         wgsl: WGSL,
         params: 1,
         detail: false,
+        masks: Masks::Additive,
     });
     type Settings = Settings;
 

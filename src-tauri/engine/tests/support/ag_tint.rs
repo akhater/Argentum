@@ -5,7 +5,7 @@
 //! It scales red and blue, each by one plus its setting: zeros leave the
 //! colour alone, as every per-pixel tool's must.
 
-use argentum_engine::{Context, Field, Pixel, Section, Stage, Tool};
+use argentum_engine::{Context, Field, Masks, Pixel, Section, Stage, Tool};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -43,6 +43,7 @@ impl Tool for AgTint {
         wgsl: WGSL,
         params: 1,
         detail: false,
+        masks: Masks::None,
     });
     type Settings = Settings;
 

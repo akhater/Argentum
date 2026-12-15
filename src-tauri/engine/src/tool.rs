@@ -163,6 +163,23 @@ pub struct Pixel {
     pub params: usize,
     /// Whether it reads the guided filter of the pass's input.
     pub detail: bool,
+    /// Whether the app's masks may add its parameters: see [`Masks`].
+    pub masks: Masks,
+}
+
+/// How a mask's adjustment of a tool combines with the global one.
+///
+/// The app turns each slider into `global + sum(mask * influence)` before
+/// the tool runs. `Additive` says the tool's packed parameters are linear in
+/// its sliders, with zeros for the slider at rest: one mask's packed
+/// parameters, weighted by its influence, can be added to the global
+/// ones, and the tool called once on the sum. A tool whose parameters
+/// include constants or a nonlinear function of a slider stays `None`.
+/// `tests/additive_masks.rs` measures which is which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Masks {
+    None,
+    Additive,
 }
 
 /// One tool.

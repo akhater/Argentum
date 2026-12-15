@@ -219,11 +219,13 @@ mod tests {
         wgsl: "fn ag_a(c: vec3<f32>, px: Px) -> vec3<f32> { return c; }",
         params: 2,
         detail: false,
+        masks: crate::Masks::None,
     };
     const B: Pixel = Pixel {
         wgsl: "fn ag_b(c: vec3<f32>, px: Px) -> vec3<f32> { return c; }",
         params: 3,
         detail: true,
+        masks: crate::Masks::None,
     };
 
     #[test]
@@ -271,6 +273,7 @@ mod tests {
                     ),
                     params: $params,
                     detail: false,
+                    masks: crate::Masks::None,
                 });
                 type Settings = Nothing;
             }

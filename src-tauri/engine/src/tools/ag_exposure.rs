@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Context, Field, Pixel, Section, Stage, Tool};
+use crate::{Context, Field, Masks, Pixel, Section, Stage, Tool};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -43,6 +43,7 @@ impl Tool for AgExposure {
         wgsl: WGSL,
         params: 1,
         detail: false,
+        masks: Masks::Additive,
     });
     type Settings = Settings;
 
