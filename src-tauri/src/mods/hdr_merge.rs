@@ -108,27 +108,39 @@ mod tests {
         assert!(err.contains("frame1.tif"), "{err}");
     }
 
-    /// Peak over building three frames and merging them. The old way keeps the
-    /// frames alive to the end; this way each is released as its input is
-    /// built, so the peak drops by the frames (12 B/px each) and the inputs,
-    /// the library's own working copies and the result remain. The library
-    /// merges on several threads, so one run's peak depends on timing: the
-    /// lowest of three runs is compared.
+    /// Runs `work` with every parallel loop in it on one thread, so the peak
+    /// it holds is the same on every run (the library merges with `rayon`,
+    /// and how many working copies exist at once otherwise depends on timing).
+    /// Its thread is counted like `peak_bytes`'s own.
+    fn on_one_thread(work: impl FnOnce() -> DynamicImage + Send) -> DynamicImage {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .start_handler(|_| crate::mods::mem_probe::count_this_thread())
+            .build()
+            .unwrap();
+        pool.install(work)
+    }
+
+    /// Peak over building three frames and merging them, on one thread. The
+    /// old way keeps the frames alive to the end (`before`); this way each is
+    /// released as its input is built (`after`), so the peak drops by the
+    /// three frames (12 B/px each) and the inputs, the library's own working
+    /// copies and the result remain. Both numbers are exact, run to run.
     #[test]
     fn merging_does_not_hold_the_frames_beside_their_inputs() {
         let px = (W * H) as usize;
         let frame_bytes = 12 * px;
-        let lowest = |work: &(dyn Fn() -> DynamicImage + Sync)| {
-            (0..3)
-                .map(|_| crate::mods::mem_probe::peak_bytes(work).1)
-                .min()
-                .unwrap()
-        };
-        let before = lowest(&|| merge_keeping_frames(&frames()));
-        let after = lowest(&|| merge_frames(frames()).unwrap());
+        let (_, before) = crate::mods::mem_probe::peak_bytes(|| {
+            on_one_thread(|| merge_keeping_frames(&frames()))
+        });
+        let (_, after) = crate::mods::mem_probe::peak_bytes(|| {
+            on_one_thread(|| merge_frames(frames()).unwrap())
+        });
         println!("PEAK before {before} after {after}");
+        // Three frames are no longer held beside their inputs; a frame of
+        // slack for the allocator's bookkeeping.
         assert!(
-            after + frame_bytes <= before,
+            after + 2 * frame_bytes <= before,
             "{after} bytes held, the frames kept gave {before}"
         );
         assert!(

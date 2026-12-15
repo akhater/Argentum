@@ -116,6 +116,13 @@ unsafe impl GlobalAlloc for Counting {
     }
 }
 
+/// Marks the calling thread as part of the measurement in progress: a pool the
+/// measured work builds itself calls this from its `start_handler`, so its
+/// threads count like `peak_bytes`'s own.
+pub fn count_this_thread() {
+    MARKED.with(|m| m.set(true));
+}
+
 /// Runs `work` and returns its result with the most bytes it held at once,
 /// beyond what was held before it began (its result included while it is
 /// alive). See the module comment for what is counted.
