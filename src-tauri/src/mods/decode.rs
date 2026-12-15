@@ -73,10 +73,9 @@ pub fn on_raw_decoded_watched(
     // RapidRAW 3bb441705: src-tauri/src/decode/raw_processing.rs (`is_floating_point`)
     // A float RAW (an HDR or panorama merge saved as a float DNG) was never
     // clipped by a sensor: its values above white are light, not a ceiling.
-    // Read before anything below can turn integers into floats. An edit saved
-    // before the float rule keeps its float RAW judged as clipped.
-    let keeps_float_highlights = rule.keeps_float_highlights()
-        && matches!(raw.data, rawler::rawimage::RawImageData::Float(_));
+    // Read before anything below can turn integers into floats. Every edit
+    // takes this: the rule that kept it for later edits is retired.
+    let is_float = matches!(raw.data, rawler::rawimage::RawImageData::Float(_));
 
     // Canon sRAW / mRAW: black already subtracted, white level in the file.
     // Must be first — it decides what every pixel value means.
@@ -103,7 +102,7 @@ pub fn on_raw_decoded_watched(
     // Where each colour stopped being data. Judged once, on the photosites as
     // decoded, before recovery rewrites the ones it is judged on, so recovery
     // and the step after it agree on what is clipped.
-    let ceilings = if keeps_float_highlights {
+    let ceilings = if is_float {
         None
     } else {
         super::highlights::ceilings(raw)
@@ -360,24 +359,11 @@ mod tests {
     }
 
     // RapidRAW 3bb441705: src-tauri/src/decode/raw_processing.rs (`is_floating_point`)
-    /// Float data is not sensor-clipped: in an edit made since the float rule
-    /// nothing is judged clipped, rebuilt or settled.
+    /// Float data is not sensor-clipped: nothing is judged clipped, rebuilt or
+    /// settled, whatever rule the edit was stored under (the float rule is
+    /// retired, so edits made before it get this too).
     #[test]
-    fn a_float_raw_keeps_its_highlights_as_merged() {
-        use crate::mods::highlight_rule::Rule;
-        let rule = Rule::LATEST;
-        assert!(rule.keeps_float_highlights());
-        let mut raw = float_merge();
-        let before = raw.data.as_f32().into_owned();
-        let report = on_raw_decoded(&mut raw, &[], None, rule);
-        assert_eq!(report.ceilings, None);
-        assert_eq!(raw.data.as_f32().into_owned(), before);
-    }
-
-    /// An edit saved before the float rule keeps the look it was made with:
-    /// its float RAW is judged, rebuilt and settled as it always was.
-    #[test]
-    fn a_float_raw_edited_before_the_float_rule_keeps_its_old_highlights() {
+    fn a_float_raw_keeps_its_highlights_as_merged_under_every_rule() {
         use crate::mods::highlight_rule::Rule;
         let judged = super::super::highlights::ceilings(&float_merge());
         assert!(judged.is_some(), "the float merge has ceilings to judge");
@@ -386,19 +372,15 @@ mod tests {
             Rule::Pull,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreen,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
+            Rule::LATEST,
         ] {
-            assert!(!rule.keeps_float_highlights(), "{rule:?}");
             let mut raw = float_merge();
+            let before = raw.data.as_f32().into_owned();
             let report = on_raw_decoded(&mut raw, &[], None, rule);
-            assert_eq!(report.ceilings, judged, "{rule:?}");
+            assert_eq!(report.ceilings, None, "{rule:?}");
+            assert!(!report.rebuilt, "{rule:?}");
+            assert_eq!(raw.data.as_f32().into_owned(), before, "{rule:?}");
         }
-        let mut raw = float_merge();
-        let before = raw.data.as_f32().into_owned();
-        let report = on_raw_decoded(&mut raw, &[], None, Rule::Rebuild);
-        assert!(
-            report.rebuilt || raw.data.as_f32().into_owned() != before,
-            "the rebuild still rewrites what it judged clipped"
-        );
     }
 
     fn profile(i1: u16, m1: f32, i2: Option<u16>, m2: Option<f32>) -> Profile {

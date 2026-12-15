@@ -136,7 +136,7 @@ mod tests {
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).dehaze, 1);
         // Shadows and Highlights stay off: Dehaze alone is not a tone.
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).on, 0);
-        let before = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloats;
+        let before = Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies;
         assert_eq!(Params::of(before, &all.global, &[]).dehaze, 0);
         all.global.dehaze = 0.0;
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[]).dehaze, 0);
