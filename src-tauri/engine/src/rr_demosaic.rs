@@ -51,8 +51,7 @@
 //! - `v1.7.2` @ ffaa8793 (`demosaic.wgsl`, `decode/demosaic/cpu.rs`): RCD's
 //!   green no longer comes out too dark near black. The cardinal ratio gets
 //!   back the eps its denominator has, in flat areas only (`cardinal_eps`),
-//!   as Hanno Schwalm found for darktable. Only when the caller asks
-//!   (`Mosaic::dark_green_fixed`), so a picture made before keeps its pixels.
+//!   as Hanno Schwalm found for darktable.
 
 use std::ops::{Add, AddAssign, Div, Mul, Sub};
 use std::sync::Mutex;
@@ -132,8 +131,6 @@ pub struct Mosaic<'a> {
     black: [f32; 4],
     scale: f32,
     wb: [f32; 3],
-    /// RapidRAW ffaa8793's near-black green (`cardinal_eps`).
-    dark_green_fixed: bool,
 }
 
 // RapidRAW 00379017: src-tauri/src/decode/demosaic.rs (dcraw's `xtrans_interpolate` tables).
@@ -239,16 +236,7 @@ impl<'a> Mosaic<'a> {
             black,
             scale: 1.0 / (white - black[0]).max(1.0),
             wb,
-            dark_green_fixed: false,
         })
-    }
-
-    /// RCD's green near black as RapidRAW 1.7.2 makes it (ffaa8793), not
-    /// too dark in flat areas, when `fixed`; as 1.7.0 made it otherwise,
-    /// which is what `new` gives. Bayer only: X-Trans has no RCD.
-    pub fn dark_green_fixed(mut self, fixed: bool) -> Self {
-        self.dark_green_fixed = fixed;
-        self
     }
 
     pub fn pattern(&self) -> Pattern {
@@ -723,7 +711,6 @@ fn bayer(t: &Tile, s: &mut Scratch, out: &mut [&mut [[f32; 3]]]) {
     });
 
     // rcd_green
-    let dark_green_fixed = t.m.dark_green_fixed;
     let refine = |center: f32, around: f32| {
         clamp(
             if (0.5 - center).abs() < (0.5 - around).abs() {
@@ -766,11 +753,7 @@ fn bayer(t: &Tile, s: &mut Scratch, out: &mut [&mut [[f32; 3]]]) {
         let lowpass = |j: usize| b0[j * 2 + 1];
         let l = lowpass(i);
         // RapidRAW ffaa8793: the numerator's missing eps, in flat areas.
-        let num = if dark_green_fixed {
-            l + l + cardinal_eps(n_grad.max(s_grad).max(w_grad.max(e_grad)))
-        } else {
-            l + l
-        };
+        let num = l + l + cardinal_eps(n_grad.max(s_grad).max(w_grad.max(e_grad)));
         let n_est = cfa[i - w1] * num / (EPS + l + lowpass(i - w2));
         let s_est = cfa[i + w1] * num / (EPS + l + lowpass(i + w2));
         let w_est = cfa[i - 1] * num / (EPS + l + lowpass(i - 2));
@@ -1399,7 +1382,6 @@ mod tests {
             black: [0.0; 4],
             scale: 1.0,
             wb: [1.0; 3],
-            dark_green_fixed: false,
         }
     }
 
@@ -1549,21 +1531,15 @@ mod tests {
         let (w, h) = (120, 120);
         for level in [0.1f32 / 16383.0, 0.25 / 16383.0] {
             let data = vec![level; w * h];
-            let green = |fixed: bool| {
-                let out = mosaic_of(&data, w, h, colors, Pattern::Bayer)
-                    .dark_green_fixed(fixed)
-                    .develop();
+            let green = || {
+                let out = mosaic_of(&data, w, h, colors, Pattern::Bayer).develop();
                 let at_red_and_blue: Vec<f64> = (0..w * h)
                     .filter(|&i| colors[(i / w) % 6][(i % w) % 6] != 1)
                     .map(|i| out[i][1] as f64)
                     .collect();
                 at_red_and_blue.iter().sum::<f64>() / at_red_and_blue.len() as f64 / level as f64
             };
-            let (before, after) = (green(false), green(true));
-            assert!(
-                before < 0.99,
-                "level {level}: 1.7.0's green {before} of the grey"
-            );
+            let after = green();
             assert!(
                 (after - 1.0).abs() < 1e-4,
                 "level {level}: 1.7.2's green {after} of the grey"

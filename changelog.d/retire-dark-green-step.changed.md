@@ -1,0 +1,1 @@
+- A Bayer RAW edited before 26.49.1 now gets RapidRAW 1.7.2's fix to the demosaic's green near black too, like photos edited since: flat deep shadows are no longer slightly too dark. The change is far below what the eye can see (CIEDE2000 under 0.01 on the test photos). Thumbnails are made again once.
