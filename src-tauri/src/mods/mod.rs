@@ -72,6 +72,7 @@ pub mod dng_standard;
 pub mod drives;
 pub mod edit_status;
 pub mod editor_layout;
+pub mod engine_adapter;
 pub mod engine_bridge;
 pub mod engine_frame;
 pub mod enhance_denoise;

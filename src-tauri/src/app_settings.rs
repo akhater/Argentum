@@ -73,7 +73,11 @@ pub struct MyLens {
     pub maker: String,
     pub model: String,
     /// Argentum: new photos from this lens open corrected (argentum/newPhotoDefaults.ts).
-    #[serde(default, rename = "correctNew", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "correctNew",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub correct_new: Option<bool>,
 }
 
@@ -171,7 +175,10 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "cameraProfile", // Argentum: our keys that Copy settings carries, mods/copy_keys.rs
         "rawToneRendering",
         "agSharpen",
-        "whiteBalanceAuto", "agBlackWhite", "agLutDeclaredInput", "agProviderLook",
+        "whiteBalanceAuto",
+        "agBlackWhite",
+        "agLutDeclaredInput",
+        "agProviderLook",
     ]
     .iter()
     .map(|s| s.to_string())
@@ -446,7 +453,8 @@ pub fn migrate_panel_widths(settings: &mut AppSettings) -> bool {
         return false;
     }
     let workspace = &mut settings.workspace;
-    if (workspace.left_panel_width, workspace.right_panel_width) == LEGACY_FRESH_WORKSPACE_WIDTHS_PX {
+    if (workspace.left_panel_width, workspace.right_panel_width) == LEGACY_FRESH_WORKSPACE_WIDTHS_PX
+    {
         workspace.left_panel_width = DEFAULT_LEFT_PANEL_WIDTH_PX;
         workspace.right_panel_width = DEFAULT_RIGHT_PANEL_WIDTH_PX;
     }
@@ -751,10 +759,8 @@ pub fn load_settings(app_handle: AppHandle) -> Result<AppSettings, String> {
     );
 
     // A key this release retired is not kept for a newer one (mods/retired_keys.rs).
-    settings_modified |= crate::mods::retired_keys::strip(
-        &mut settings.extra,
-        crate::mods::retired_keys::SETTINGS,
-    );
+    settings_modified |=
+        crate::mods::retired_keys::strip(&mut settings.extra, crate::mods::retired_keys::SETTINGS);
 
     let all_current_keys = all_available_adjustments();
     let default_included = default_included_adjustments();
@@ -840,13 +846,9 @@ pub fn save_settings(settings: AppSettings, app_handle: AppHandle) -> Result<(),
     crate::mods::atomic_write::write_atomic(&path, json_string).map_err(|e| e.to_string())?;
 
     let state = app_handle.state::<AppState>();
-    state
-        .decoded_image_cache
-        .lock()
-        .unwrap()
-        .set_budget_bytes(crate::mods::photo_cache_budget::budget_bytes(
-            settings.decoded_photo_cache_mb,
-        ));
+    state.decoded_image_cache.lock().unwrap().set_budget_bytes(
+        crate::mods::photo_cache_budget::budget_bytes(settings.decoded_photo_cache_mb),
+    );
     Ok(())
 }
 
@@ -957,7 +959,8 @@ mod tests {
 
     /// The number after `export const <name> =` in src/store/useUIStore.ts.
     fn interface_constant(name: &str) -> u32 {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/store/useUIStore.ts");
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/store/useUIStore.ts");
         let source = std::fs::read_to_string(path).unwrap();
         let prefix = format!("export const {name} =");
         let line = source.lines().find(|l| l.starts_with(&prefix)).unwrap();
@@ -974,8 +977,14 @@ mod tests {
     #[test]
     fn default_panel_widths_equal_the_ones_in_the_interface() {
         let workspace = WorkspaceState::default();
-        assert_eq!(interface_constant("DEFAULT_LEFT_PANEL_WIDTH_PX"), workspace.left_panel_width);
-        assert_eq!(interface_constant("DEFAULT_RIGHT_PANEL_WIDTH_PX"), workspace.right_panel_width);
+        assert_eq!(
+            interface_constant("DEFAULT_LEFT_PANEL_WIDTH_PX"),
+            workspace.left_panel_width
+        );
+        assert_eq!(
+            interface_constant("DEFAULT_RIGHT_PANEL_WIDTH_PX"),
+            workspace.right_panel_width
+        );
         assert_eq!(workspace.left_panel_width, DEFAULT_LEFT_PANEL_WIDTH_PX);
         assert_eq!(workspace.right_panel_width, DEFAULT_RIGHT_PANEL_WIDTH_PX);
     }
@@ -1032,10 +1041,19 @@ mod tests {
         let mut settings = shipped_26_44_1_settings();
         assert_eq!(settings.panel_widths_migrated_v1, None);
         // The shipped file's own widths are the user's: they stay.
-        let (left, right) = (settings.workspace.left_panel_width, settings.workspace.right_panel_width);
+        let (left, right) = (
+            settings.workspace.left_panel_width,
+            settings.workspace.right_panel_width,
+        );
         assert!(migrate_panel_widths(&mut settings));
         assert_eq!(settings.panel_widths_migrated_v1, Some(true));
-        assert_eq!((settings.workspace.left_panel_width, settings.workspace.right_panel_width), (left, right));
+        assert_eq!(
+            (
+                settings.workspace.left_panel_width,
+                settings.workspace.right_panel_width
+            ),
+            (left, right)
+        );
         assert!(!migrate_panel_widths(&mut settings));
     }
 

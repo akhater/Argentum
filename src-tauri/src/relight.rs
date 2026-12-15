@@ -409,10 +409,11 @@ pub fn apply_relight<'a>(
     let mut cache = match cached {
         Some(cache) => cache,
         None => {
-            let normal_map = match crate::effect_maps::resolve_rgba_map(normal_b64, adjustments, rule) {
-                Some(map) => map,
-                None => return Cow::Owned(DynamicImage::ImageRgb32F(out)),
-            };
+            let normal_map =
+                match crate::effect_maps::resolve_rgba_map(normal_b64, adjustments, rule) {
+                    Some(map) => map,
+                    None => return Cow::Owned(DynamicImage::ImageRgb32F(out)),
+                };
             let (nw, nh) = (normal_map.width() as usize, normal_map.height() as usize);
             if nw < 2 || nh < 2 {
                 return Cow::Owned(DynamicImage::ImageRgb32F(out));

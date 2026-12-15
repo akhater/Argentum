@@ -121,13 +121,13 @@ pub fn releases() -> Vec<String> {
     found.into_iter().map(|(_, name)| name).collect()
 }
 
-fn read(release: &str, file: &str) -> String {
+pub(crate) fn read(release: &str, file: &str) -> String {
     let path = root().join(release).join(file);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
 /// Every edit a sidecar holds: the photo's, then each snapshot's.
-fn edits_of(metadata: &ImageMetadata) -> Vec<(String, &Value)> {
+pub(crate) fn edits_of(metadata: &ImageMetadata) -> Vec<(String, &Value)> {
     let mut edits = vec![("edit".to_string(), &metadata.adjustments)];
     for (i, snapshot) in metadata.ag_snapshots.iter().flatten().enumerate() {
         edits.push((
