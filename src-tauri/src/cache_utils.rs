@@ -1,6 +1,6 @@
+use crate::mods::lock_recover::LockRecover;
 use crate::AppState;
 use crate::app_settings::AppSettings;
-use crate::mods::lock_recover::LockRecover;
 use image::DynamicImage;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -601,11 +601,21 @@ impl DecodedImageCache {
 }
 
 pub fn clear_preview_stage_caches(state: &AppState) {
-    *state.patched_cache.lock_or_recover() = None;
-    *state.patched_warped_cache.lock_or_recover() = None;
-    *state.working_cache.lock_or_recover() = None;
-    *state.effects_cache.lock_or_recover() = None;
-    *state.full_transformed_cache.lock_or_recover() = None;
+    *state
+        .patched_cache
+        .lock_or_recover() = None;
+    *state
+        .patched_warped_cache
+        .lock_or_recover() = None;
+    *state
+        .working_cache
+        .lock_or_recover() = None;
+    *state
+        .effects_cache
+        .lock_or_recover() = None;
+    *state
+        .full_transformed_cache
+        .lock_or_recover() = None;
 }
 
 // Argentum: off the UI thread, a render holds these locks - see mods/ui_thread.rs
@@ -617,10 +627,17 @@ pub async fn clear_image_caches(app_handle: tauri::AppHandle) -> Result<(), Stri
         let state = app_handle.state::<AppState>();
         // A render that panicked may have poisoned these: they are emptied all the same
         // (mods/lock_recovery_scan.rs).
-        state.decoded_image_cache.lock_or_recover().clear();
+        state
+            .decoded_image_cache
+            .lock_or_recover()
+            .clear();
         crate::mods::gl_turn::clear_image_cache(&state);
-        *state.cached_preview.lock_or_recover() = None;
-        *state.full_warped_cache.lock_or_recover() = None;
+        *state
+            .cached_preview
+            .lock_or_recover() = None;
+        *state
+            .full_warped_cache
+            .lock_or_recover() = None;
         clear_preview_stage_caches(&state);
     })
     .await
@@ -907,10 +924,7 @@ mod tests {
         assert_eq!(cache.held_bytes(), 21_600);
 
         put(&mut cache, "c", &fp, 30);
-        assert!(
-            cache.get("a", &fp).is_none(),
-            "dropped once two more arrived"
-        );
+        assert!(cache.get("a", &fp).is_none(), "dropped once two more arrived");
         assert!(cache.get("b", &fp).is_some());
         assert!(cache.get("c", &fp).is_some());
 
@@ -943,10 +957,7 @@ mod tests {
         let budget = 50_000_000;
         let (cache, peak) = crate::mods::mem_probe::peak_bytes(|| {
             let mut cache = DecodedImageCache::new(budget);
-            for (i, side) in [1000u32, 1500, 1000, 1500, 1000, 1500]
-                .into_iter()
-                .enumerate()
-            {
+            for (i, side) in [1000u32, 1500, 1000, 1500, 1000, 1500].into_iter().enumerate() {
                 put(&mut cache, &format!("p{i}"), &fp, side);
             }
             cache

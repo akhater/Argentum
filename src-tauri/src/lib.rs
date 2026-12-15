@@ -111,9 +111,9 @@ use crate::hdr_deghosting::{align_hdr_frames, assert_uniform_dimensions, load_hd
 use crate::image_loader::{composite_patches_on_image, load_and_composite};
 use crate::image_processing::{
     Crop, RenderRequest, apply_coarse_rotation, apply_flip, apply_geometry_warp,
-    downscale_f32_image, get_all_adjustments_from_json, get_or_init_gpu_context,
-    process_and_get_dynamic_image, resolve_render_options, resolve_render_options_from_handle,
-    warp_image_geometry,
+    downscale_f32_image, get_all_adjustments_from_json,
+    get_or_init_gpu_context, process_and_get_dynamic_image, resolve_render_options,
+    resolve_render_options_from_handle, warp_image_geometry,
 };
 use crate::mask_generation::{
     MaskDefinition, WarpedSource, build_full_warped_image, build_warped_image_for_masks,
@@ -257,12 +257,7 @@ fn compute_transformed_preview(
     let transform_hash =
         crate::mods::cache_key::preview_transform_hash(&loaded_image.path, adjustments);
     crate::mods::input_stage::keep_full_picture(&loaded_image.path, transform_hash, || {
-        match crate::adjustment_utils::apply_spatial_transformations(
-            Cow::Borrowed(warped.as_ref()),
-            adjustments,
-        )
-        .0
-        {
+        match crate::adjustment_utils::apply_spatial_transformations(Cow::Borrowed(warped.as_ref()), adjustments).0 {
             Cow::Borrowed(_) => Arc::clone(&warped),
             Cow::Owned(img) => Arc::new(img),
         }
@@ -312,8 +307,7 @@ fn compute_transformed_preview(
     crate::cache_utils::calculate_effects_hash(adjustments).hash(&mut hasher);
 
     let effected = get_or_compute_stage(&state.effects_cache, hasher.finish(), || {
-        let relit =
-            crate::relight::apply_relight(Cow::Borrowed(working.as_ref()), adjustments, rule);
+        let relit = crate::relight::apply_relight(Cow::Borrowed(working.as_ref()), adjustments, rule);
         let fogged = crate::fog::apply_fog(relit, adjustments, rule);
         let blurred = crate::lens_blur::apply_lens_blur(fogged, adjustments, rule);
         Ok(match blurred {
@@ -466,13 +460,8 @@ pub fn get_cached_full_warped_image_for_path(
     }
 
     let warped_arc = Arc::new(
-        build_full_warped_image(
-            &loaded_image.image,
-            loaded_image.is_raw,
-            js_adjustments,
-            rule,
-        )
-        .into_owned(),
+        build_full_warped_image(&loaded_image.image, loaded_image.is_raw, js_adjustments, rule)
+            .into_owned(),
     );
 
     {
@@ -711,8 +700,7 @@ fn process_preview_job(
     // Argentum: a dragged render may read the picture's last Shadows and Highlights map
     // (mods/local_tone.rs); the render that ends the drag reads its own.
     final_adjustments.global.ag_local_tone.drag = u32::from(is_interactive);
-    let lut =
-        crate::mods::provider_look::lut_of_edit(&state, &adjustments_clone, &loaded_image.path);
+    let lut = crate::mods::provider_look::lut_of_edit(&state, &adjustments_clone, &loaded_image.path);
 
     let wants_analytics = !(is_interactive && pixel_roi.is_some()) && request_analytics;
     let channel_filter = if is_interactive {
@@ -853,10 +841,7 @@ fn start_analytics_worker(app_handle: tauri::AppHandle) {
 
             // Argentum: the histogram of the picture judged in Melissa RGB, counted on
             // the GPU (mods/judge.rs).
-            let histogram_data = job
-                .counts
-                .as_ref()
-                .map(image_processing::histogram_of_counts);
+            let histogram_data = job.counts.as_ref().map(image_processing::histogram_of_counts);
 
             // RapidRAW cc8200a9: src-tauri/src/lib.rs - read where the frame is.
             let waveform_data = match &job.frame {
@@ -1006,8 +991,7 @@ async fn generate_uncropped_preview(
                     Cow::Borrowed(loaded_image.image.as_ref())
                 };
 
-                let relit_image =
-                    crate::relight::apply_relight(patched_image, &adjustments_clone, rule);
+                let relit_image = crate::relight::apply_relight(patched_image, &adjustments_clone, rule);
                 let fogged_image = crate::fog::apply_fog(relit_image, &adjustments_clone, rule);
                 let blurred_image =
                     crate::lens_blur::apply_lens_blur(fogged_image, &adjustments_clone, rule);
@@ -1032,8 +1016,7 @@ async fn generate_uncropped_preview(
         // corrected at its full amount here too. The old 0.4 / 0.8 damping was for a
         // gamma-baked base this preview no longer uses (issue #529).
         // RapidRAW f9d95eaa7: src-tauri/src/lib.rs (same removal upstream).
-        let params =
-            crate::image_processing::get_geometry_params_from_json(&adjustments_clone, rule);
+        let params = crate::image_processing::get_geometry_params_from_json(&adjustments_clone, rule);
 
         let warped_image = warp_image_geometry(&pre_geometry_base, params);
         let orientation_steps = adjustments_clone["orientationSteps"].as_u64().unwrap_or(0) as u8;
@@ -1163,10 +1146,8 @@ fn render_preset_preview(
     let (img_w, img_h) = preview_image.dimensions();
 
     // Argentum: each mask on the edit's geometry (mods/mask_anchor.rs).
-    let mask_definitions: Vec<MaskDefinition> = crate::mods::mask_anchor::mask_definitions(
-        &js_adjustments,
-        crate::mods::highlight_rule::rule_for(Some(&loaded_image.path)),
-    );
+    let mask_definitions: Vec<MaskDefinition> =
+        crate::mods::mask_anchor::mask_definitions(&js_adjustments, crate::mods::highlight_rule::rule_for(Some(&loaded_image.path)));
 
     let scaled_crop_offset = (
         unscaled_crop_offset.0 * scale_for_gpu,
@@ -1262,8 +1243,7 @@ async fn generate_all_community_previews(
 
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
-    let mut base_thumbnails: Vec<(DynamicImage, bool, crate::as_shot::AsShot, f32, String)> =
-        Vec::new(); // Argentum: and which photo each came from
+    let mut base_thumbnails: Vec<(DynamicImage, bool, crate::as_shot::AsShot, f32, String)> = Vec::new(); // Argentum: and which photo each came from
     for image_path in image_paths.iter() {
         let (source_path, _) = parse_virtual_path(image_path);
         let source_path_str = source_path.to_string_lossy().to_string();
@@ -1636,13 +1616,8 @@ async fn generate_preview_for_path(
         let mask_definitions: Vec<MaskDefinition> =
             crate::mods::mask_anchor::mask_definitions(&js_adjustments, rule);
 
-        let warped_image = build_warped_image_for_masks(
-            &base_image,
-            is_raw,
-            &js_adjustments,
-            &mask_definitions,
-            rule,
-        );
+        let warped_image =
+            build_warped_image_for_masks(&base_image, is_raw, &js_adjustments, &mask_definitions, rule);
         let mask_bitmaps: Vec<Arc<ImageBuffer<Luma<u8>, Vec<u8>>>> = mask_definitions
             .iter()
             .filter_map(|def| {
@@ -1667,8 +1642,7 @@ async fn generate_preview_for_path(
             Some(source_path_str.as_str()),
         );
         all_adjustments.global.show_clipping = 0;
-        let lut =
-            crate::mods::provider_look::lut_of_edit(&state, &js_adjustments, &source_path_str);
+        let lut = crate::mods::provider_look::lut_of_edit(&state, &js_adjustments, &source_path_str);
         let unique_hash = calculate_full_job_hash(&source_path_str, &js_adjustments);
 
         let final_image = process_and_get_dynamic_image(

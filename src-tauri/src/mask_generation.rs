@@ -1568,12 +1568,7 @@ fn mask_overlay_data_url(
 
     // Argentum: the mask on the edit's geometry (mods/mask_anchor.rs).
     if let Some(adj) = &js_adjustments {
-        let open = state
-            .original_image
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map(|l| l.path.clone());
+        let open = state.original_image.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.path.clone());
         let rule = crate::mods::highlight_rule::rule_for(open.as_deref());
         crate::mods::mask_anchor::anchored_container(&mut mask_def, adj, rule);
     }
@@ -1642,11 +1637,7 @@ pub fn build_full_warped_image<'a>(
     adjustments: &serde_json::Value,
     rule: crate::mods::highlight_rule::Rule,
 ) -> Cow<'a, DynamicImage> {
-    apply_geometry_warp(
-        build_full_source_image(base_image, is_raw),
-        adjustments,
-        rule,
-    )
+    apply_geometry_warp(build_full_source_image(base_image, is_raw), adjustments, rule)
 }
 
 pub fn build_warped_image_for_masks<'a>(
@@ -1657,12 +1648,7 @@ pub fn build_warped_image_for_masks<'a>(
     rule: crate::mods::highlight_rule::Rule,
 ) -> Option<Cow<'a, DynamicImage>> {
     if masks.iter().any(|m| m.requires_warped_image()) {
-        Some(build_full_warped_image(
-            base_image,
-            is_raw,
-            adjustments,
-            rule,
-        ))
+        Some(build_full_warped_image(base_image, is_raw, adjustments, rule))
     } else {
         None
     }

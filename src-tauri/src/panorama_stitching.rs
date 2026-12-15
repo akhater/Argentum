@@ -198,10 +198,9 @@ fn stitch_images(image_paths: Vec<String>, app_handle: AppHandle) -> Result<Dyna
     let start_time = Instant::now();
     let _ = app_handle.emit("panorama-progress", "Loading and preparing images...");
     println!("Loading and preparing images...");
-    let image_data_results =
-        crate::mods::panorama_load::load_frames(&image_paths, &settings, &|message| {
-            let _ = app_handle.emit("panorama-progress", message);
-        });
+    let image_data_results = crate::mods::panorama_load::load_frames(&image_paths, &settings, &|message| {
+        let _ = app_handle.emit("panorama-progress", message);
+    });
 
     let mut image_data = Vec::new();
     for result in image_data_results {
@@ -497,13 +496,8 @@ mod tests {
     #[test]
     fn a_match_that_cannot_be_inverted_is_an_error() {
         let images = [image(0), image(1)];
-        let matches = HashMap::from([(
-            (0, 1),
-            MatchInfo {
-                homography: Matrix3::zeros(),
-                inliers: 40,
-            },
-        )]);
+        let matches =
+            HashMap::from([((0, 1), MatchInfo { homography: Matrix3::zeros(), inliers: 40 })]);
         assert!(build_stitching_order(&images, &matches).is_err());
     }
 }

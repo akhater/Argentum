@@ -418,9 +418,8 @@ fn has_virtual_copy_sidecars(source_path: &Path) -> bool {
         return true;
     };
     let file_name = file_name.to_string_lossy();
-    file_management::virtual_copy_sidecars_in(parent).map_or(true, |copies| {
-        copies.iter().any(|(photo, _)| *photo == file_name)
-    })
+    file_management::virtual_copy_sidecars_in(parent)
+        .map_or(true, |copies| copies.iter().any(|(photo, _)| *photo == file_name))
 }
 
 fn is_default_sidecar(sidecar_path: &Path, source_path: &Path, metadata: &ImageMetadata) -> bool {
@@ -1233,7 +1232,9 @@ fn copy_full_exif_from_source(
             // carries all of it) would be wrong in the exported file, so it is
             // skipped here instead of skipping TIFF sources whole. So are the
             // source's own profile, XMP, IPTC and Photoshop blocks (Argentum).
-            if !tag.is_writable() || crate::mods::export_metadata::is_never_copied(tag.as_u16()) {
+            if !tag.is_writable()
+                || crate::mods::export_metadata::is_never_copied(tag.as_u16())
+            {
                 continue;
             }
             metadata.set_tag(tag.clone());
@@ -2195,8 +2196,7 @@ pub fn read_exif_data_from_bytes(path: &str, file_bytes: &[u8]) -> HashMap<Strin
 /// The photo's EXIF as its file holds it, with what only its maker note or
 /// raw frame records. Reads only: `read_exif_data` also keeps it.
 pub fn extract_exif(path: &str, file_bytes: &[u8]) -> HashMap<String, String> {
-    let mut exif_map =
-        crate::mods::lens_name::with_lens(read_exif_data_from_bytes(path, file_bytes), file_bytes);
+    let mut exif_map = crate::mods::lens_name::with_lens(read_exif_data_from_bytes(path, file_bytes), file_bytes);
     // Argentum: a Canon crop mode, which only the maker note records (mods/canon_crop_mode.rs).
     crate::mods::canon_crop_mode::fill(&mut exif_map, file_bytes);
     // Argentum: a raw's frame, for choosing its lens (mods/photo_frame.rs).
@@ -2219,10 +2219,9 @@ pub fn read_exif_data(path: &str, file_bytes: &[u8]) -> HashMap<String, String> 
     // RapidRAW 922fb901 + ad1dc9b9: src-tauri/src/metadata/sidecar.rs (read_exif_data):
     // under the sidecar's lock, so a save made at the same moment is kept.
     if !exif_map.is_empty()
-        && let Ok(false) =
-            crate::mods::write_locks::update_own_sidecar(source_path, false, |metadata| {
-                metadata.exif = Some(exif_map.clone());
-            })
+        && let Ok(false) = crate::mods::write_locks::update_own_sidecar(source_path, false, |metadata| {
+            metadata.exif = Some(exif_map.clone());
+        })
     {
         save_exif_to_rrcache(source_path, exif_map.clone());
     }
@@ -2241,11 +2240,9 @@ pub fn persist_exif_if_missing(source_path: &Path, source_path_str: &str, file_b
     }
 
     // RapidRAW 922fb901 + ad1dc9b9: src-tauri/src/metadata/sidecar.rs (persist_exif_if_missing)
-    if let Ok(false) =
-        crate::mods::write_locks::update_own_sidecar(source_path, false, |metadata| {
-            metadata.exif.get_or_insert_with(|| exif_map.clone());
-        })
-    {
+    if let Ok(false) = crate::mods::write_locks::update_own_sidecar(source_path, false, |metadata| {
+        metadata.exif.get_or_insert_with(|| exif_map.clone());
+    }) {
         save_exif_to_rrcache(source_path, exif_map);
     }
 }
@@ -2443,10 +2440,7 @@ mod raw_export_user_comment_tests {
         let exif = exif::Reader::new()
             .read_from_container(&mut Cursor::new(&jpeg))
             .ok()?;
-        match &exif
-            .get_field(exif::Tag::UserComment, exif::In::PRIMARY)?
-            .value
-        {
+        match &exif.get_field(exif::Tag::UserComment, exif::In::PRIMARY)?.value {
             exif::Value::Undefined(bytes, _) => Some(bytes.clone()),
             _ => None,
         }

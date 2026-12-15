@@ -516,8 +516,7 @@ mod tests {
         let items: String = (0..30)
             .map(|i| format!("<rdf:li>{}, {}</rdf:li>", i * 8, i * 8))
             .collect();
-        let xmp =
-            format!("<crs:ToneCurvePV2012Red><rdf:Seq>{items}</rdf:Seq></crs:ToneCurvePV2012Red>");
+        let xmp = format!("<crs:ToneCurvePV2012Red><rdf:Seq>{items}</rdf:Seq></crs:ToneCurvePV2012Red>");
         let points = extract_tone_curve_points(&xmp, "ToneCurvePV2012Red").unwrap();
         assert_eq!(points.len(), crate::mods::curve_limit::MAX_CURVE_POINTS);
         assert_eq!(points[0]["x"], 0);

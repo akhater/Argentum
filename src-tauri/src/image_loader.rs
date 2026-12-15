@@ -7,7 +7,8 @@ use crate::file_management::{parse_virtual_path, read_file_mapped};
 use crate::formats::is_raw_file;
 use crate::image_processing::ImageMetadata;
 use crate::image_processing::{
-    apply_orientation, apply_srgb_to_linear, remove_raw_artifacts_and_enhance,
+    apply_orientation, apply_srgb_to_linear,
+    remove_raw_artifacts_and_enhance,
 };
 use crate::mask_generation::{MaskDefinition, SubMask, generate_mask_bitmap};
 use crate::mods::folder_walk::{System, THIS_SYSTEM};
@@ -74,11 +75,7 @@ pub fn load_and_composite(
     let use_fast_raw_dev = use_fast_raw_dev && adjustments["aiPatches"][0].is_null(); // Argentum
     let base_image =
         load_base_image_from_bytes(base_image, path, use_fast_raw_dev, settings, cancel_token)?;
-    composite_patches_on_image(
-        &base_image,
-        adjustments,
-        crate::mods::highlight_rule::rule_for(Some(path)),
-    )
+    composite_patches_on_image(&base_image, adjustments, crate::mods::highlight_rule::rule_for(Some(path)))
 }
 
 pub fn load_base_image_from_bytes(
@@ -572,11 +569,8 @@ pub fn composite_patches_on_image(
                     generate_mask_bitmap(&mask_def, trans_w, trans_h, 1.0, (0.0, 0.0), None)
                         .context("Failed to generate mask from sub_masks for compositing")?;
 
-                gen_mask = crate::image_processing::inverse_transform_mask(
-                    gen_mask,
-                    current_adjustments,
-                    rule,
-                );
+                gen_mask =
+                    crate::image_processing::inverse_transform_mask(gen_mask, current_adjustments, rule);
 
                 if let (Some(ox), Some(oy)) = (offset_x, offset_y) {
                     let w = patch_data
@@ -1169,14 +1163,10 @@ mod decode_limit_tests {
         DynamicImage::ImageRgb8(source.clone())
             .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
-        let loaded = load_image_with_orientation(
-            &png,
-            None,
-            Rule::Rebuild,
-            crate::mods::heic::Purpose::Open,
-        )
-        .unwrap()
-        .to_rgb8();
+        let loaded =
+            load_image_with_orientation(&png, None, Rule::Rebuild, crate::mods::heic::Purpose::Open)
+            .unwrap()
+            .to_rgb8();
         assert_eq!(loaded, source);
     }
 

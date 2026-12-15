@@ -43,12 +43,8 @@ fn prepare_source_image(
     };
 
     let (base_image, _) = crate::get_original_image(state)?;
-    let composited = composite_patches_on_image(
-        &base_image,
-        &source_image_adjustments,
-        open_photo_rule(state),
-    )
-    .map_err(|e| format!("Failed to prepare source image: {}", e))?;
+    let composited = composite_patches_on_image(&base_image, &source_image_adjustments, open_photo_rule(state))
+        .map_err(|e| format!("Failed to prepare source image: {}", e))?;
 
     let source_image = if is_raw {
         apply_linear_to_srgb(composited)
@@ -436,11 +432,8 @@ pub async fn invoke_generative_replace_with_mask_def(
     )
     .ok_or("Failed to generate mask bitmap for AI replace")?;
 
-    let mask_bitmap = crate::image_processing::inverse_transform_mask(
-        mask_bitmap,
-        &current_adjustments,
-        rule_for(Some(&path)),
-    );
+    let mask_bitmap =
+        crate::image_processing::inverse_transform_mask(mask_bitmap, &current_adjustments, rule_for(Some(&path)));
 
     let (min_x, max_x, min_y, max_y) = calculate_mask_bounds(&mask_bitmap)?;
 
