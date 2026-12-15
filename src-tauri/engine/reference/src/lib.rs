@@ -90,10 +90,6 @@ pub mod mods {
                 false
             }
 
-            pub fn fixes_dark_green(self) -> bool {
-                false
-            }
-
             /// The engine's develop clips each channel after the camera
             /// matrix, so the reference does too.
             pub fn keeps_gamut_hue(self) -> bool {
@@ -119,7 +115,6 @@ pub mod mods {
             _raw: &mut rawler::rawimage::RawImage,
             _white: f32,
             _keep_colour_below_black: bool,
-            _dark_green_fixed: bool,
         ) -> bool {
             false
         }

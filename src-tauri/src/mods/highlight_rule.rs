@@ -13,9 +13,10 @@
 //! made since the linear rule read an EXR, a Radiance HDR or a float TIFF
 //! with no profile (or a linear one) as the linear light it holds
 //! (`icc_input::convert_linear_to_srgb`), where those before read its
-//! numbers as sRGB-encoded. Edits made since the dark-green rule take
-//! RapidRAW 1.7.2's fix to the demosaic's green near black (ffaa8793),
-//! where those before keep 1.7.0's. Edits made since the tone rule take
+//! numbers as sRGB-encoded. The demosaic's green near black is
+//! RapidRAW 1.7.2's fix (ffaa8793) in every edit: the dark-green rule is
+//! retired, and its mark reads as the rule before it (`RETIRED`). Edits made
+//! since the tone rule take
 //! Shadows and Highlights by RAWmakase's rule (`local_tone.rs`), where those
 //! before take RapidRAW's. Edits made since the lens rule take RapidRAW
 //! f9d95eaa7's lens geometry (`lens_radial.rs`, `lens_auto_crop.rs`), where
@@ -132,9 +133,6 @@ pub enum Rule {
     /// All of the above, and an EXR, Radiance HDR or float TIFF with no
     /// profile, or a linear one, read as linear light (`icc_input.rs`).
     PullShadowsDemosaicProfilesLinear,
-    /// All of the above, and the demosaic's green near black as RapidRAW
-    /// 1.7.2 fixed it (ffaa8793): no longer too dark in flat deep shadows.
-    PullShadowsDemosaicProfilesLinearDarkGreen,
     /// All of the above, and Shadows and Highlights by RAWmakase's rule
     /// (`local_tone.rs`), where those before take RapidRAW's. It renders in
     /// the shader, not in the decode.
@@ -209,10 +207,6 @@ const MARKS: [(Rule, &str); Rule::LATEST as usize + 1] = [
         "pull-shadows-demosaic-profiles-linear",
     ),
     (
-        Rule::PullShadowsDemosaicProfilesLinearDarkGreen,
-        "pull-shadows-demosaic-profiles-linear-dark-green",
-    ),
-    (
         Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
         "pull-shadows-demosaic-profiles-linear-dark-green-tone",
     ),
@@ -265,10 +259,16 @@ const MARKS: [(Rule, &str); Rule::LATEST as usize + 1] = [
 /// Marks of rules that are retired, each read as the rule before it: that rule
 /// plus the fix the retired one made, which every edit has now. Old sidecars
 /// still hold these words; nothing writes them.
-const RETIRED: [(&str, &str); 1] = [(
-    "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats",
-    "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies",
-)];
+const RETIRED: [(&str, &str); 2] = [
+    (
+        "pull-shadows-demosaic-profiles-linear-dark-green",
+        "pull-shadows-demosaic-profiles-linear",
+    ),
+    (
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies-floats",
+        "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines-skies",
+    ),
+];
 
 impl From<Rule> for &'static str {
     fn from(rule: Rule) -> Self {
@@ -313,11 +313,6 @@ impl Rule {
     /// is read as linear light (`icc_input::convert_linear_to_srgb`).
     pub fn reads_linear_floats(self) -> bool {
         self >= Rule::PullShadowsDemosaicProfilesLinear
-    }
-
-    /// The demosaic's green near black is RapidRAW 1.7.2's (ffaa8793).
-    pub fn fixes_dark_green(self) -> bool {
-        self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreen
     }
 
     /// Shadows and Highlights are RAWmakase's (`local_tone.rs`).
@@ -394,7 +389,7 @@ impl Rule {
         if self.keeps_gamut_hue() {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut
         } else {
-            self.min(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
+            self.min(Rule::PullShadowsDemosaicProfilesLinear)
         }
     }
 
@@ -672,7 +667,6 @@ mod tests {
             (Rule::PullShadowsDemosaic, "pull-shadows-demosaic"),
             (Rule::PullShadowsDemosaicProfiles, "pull-shadows-demosaic-profiles"),
             (Rule::PullShadowsDemosaicProfilesLinear, "pull-shadows-demosaic-profiles-linear"),
-            (Rule::PullShadowsDemosaicProfilesLinearDarkGreen, "pull-shadows-demosaic-profiles-linear-dark-green"),
             (Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone, "pull-shadows-demosaic-profiles-linear-dark-green-tone"),
             (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens"),
             (Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines, "pull-shadows-demosaic-profiles-linear-dark-green-tone-lens-baselines"),
@@ -738,7 +732,6 @@ mod tests {
                 && Rule::LATEST.demosaics_rapidraw()
                 && Rule::LATEST.reads_colour_profiles()
                 && Rule::LATEST.reads_linear_floats()
-                && Rule::LATEST.fixes_dark_green()
                 && Rule::LATEST.tones_by_rule()
                 && Rule::LATEST.exact_lens_geometry()
                 && Rule::LATEST.takes_new_baselines()
@@ -771,16 +764,16 @@ mod tests {
                     .dehazes_by_rule()
         );
         // The gamut rule is the decode's: it has a decode key of its own,
-        // while the shader's rules before it decode as dark-green.
+        // while the shader's rules before it decode as the linear rule.
         assert_eq!(Rule::LATEST.decode(), Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskToneGamut);
-        // The rules from dehaze to mask tone render in the shader: they decode as dark-green.
+        // The rules from dehaze to mask tone render in the shader: they decode as the linear rule.
         assert_eq!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehazeBlacksFramingWhitesWhiteRollFringeMaskTone.decode(),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+            Rule::PullShadowsDemosaicProfilesLinear
         );
         assert_eq!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies.decode(),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+            Rule::PullShadowsDemosaicProfilesLinear
         );
         assert!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines.tones_by_rule()
@@ -791,20 +784,13 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens.exact_lens_geometry()
                 && !Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens.takes_new_baselines()
         );
-        assert!(
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreen.fixes_dark_green()
-                && !Rule::PullShadowsDemosaicProfilesLinearDarkGreen.tones_by_rule()
-        );
         // The tone rule renders in the shader: the decode reads the rule before it.
         assert_eq!(
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone.decode(),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+            Rule::PullShadowsDemosaicProfilesLinear
         );
         assert_eq!(Rule::PullShadows.decode(), Rule::PullShadows);
-        assert!(
-            Rule::PullShadowsDemosaicProfilesLinear.reads_linear_floats()
-                && !Rule::PullShadowsDemosaicProfilesLinear.fixes_dark_green()
-        );
+        assert!(Rule::PullShadowsDemosaicProfilesLinear.reads_linear_floats());
         assert!(
             Rule::PullShadowsDemosaicProfiles.reads_colour_profiles()
                 && !Rule::PullShadowsDemosaicProfiles.reads_linear_floats()
@@ -898,7 +884,7 @@ mod tests {
             stamped(&sidecar).unwrap(),
             word(Rule::PullShadowsDemosaicProfilesLinear)
         );
-        // And one made since the dark-green rule keeps that.
+        // And one made at the retired dark-green rule reads as the linear rule, its own word kept.
         std::fs::write(
             &sidecar,
             r#"{"version":1,"agHighlights":"pull-shadows-demosaic-profiles-linear-dark-green"}"#,
@@ -906,11 +892,13 @@ mod tests {
         .unwrap();
         assert_eq!(
             rule_for(Some(&path)),
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreen
+            Rule::PullShadowsDemosaicProfilesLinear
         );
         assert_eq!(
             stamped(&sidecar).unwrap(),
-            word(Rule::PullShadowsDemosaicProfilesLinearDarkGreen)
+            Some(Value::from(
+                "pull-shadows-demosaic-profiles-linear-dark-green"
+            ))
         );
         // And one made since the tone rule keeps that.
         std::fs::write(
@@ -1364,7 +1352,6 @@ mod tests {
             Rule::PullShadowsDemosaic,
             Rule::PullShadowsDemosaicProfiles,
             Rule::PullShadowsDemosaicProfilesLinear,
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreen,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLens,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselines,

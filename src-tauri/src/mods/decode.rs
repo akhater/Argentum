@@ -370,7 +370,7 @@ mod tests {
         for rule in [
             Rule::Rebuild,
             Rule::Pull,
-            Rule::PullShadowsDemosaicProfilesLinearDarkGreen,
+            Rule::PullShadowsDemosaicProfilesLinear,
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
             Rule::LATEST,
         ] {

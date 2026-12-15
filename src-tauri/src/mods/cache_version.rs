@@ -119,7 +119,11 @@ use crate::mods::highlight_rule::Rule;
 /// 28. Edits saved before the float rule leave a float RAW's highlights as
 ///     merged too, as photos with no edit yet do: the float rule is retired
 ///     (`mods/decode.rs`, `mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 28;
+/// 29. Edits saved before the dark-green rule take RapidRAW 1.7.2's fix to the
+///     demosaic's green near black too, as photos with no edit yet do: the
+///     dark-green rule is retired (`mods/rr_demosaic.rs`,
+///     `engine/src/rr_demosaic.rs`, `mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 29;
 
 /// What covers the thumbnail of a photo with no sidecar, for each rule added
 /// since 26: the `PIPELINE` that draws it again, or `None` and why none is
