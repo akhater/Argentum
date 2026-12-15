@@ -1,1 +1,0 @@
-- Enhance (super resolution) now counts all the memory it really uses before it starts, so a large enlargement on a machine without enough free memory is refused with a clear message instead of slowing the computer down or closing the app. It also needs a third less memory while it blends the tiles, and the same result as before.

@@ -1,1 +1,0 @@
-- HDR merge: each photo is released as soon as it has been prepared for the merge, instead of being kept alongside its prepared copy until the end, so merging several large photos needs far less memory. The merged picture is unchanged.

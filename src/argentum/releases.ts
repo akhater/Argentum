@@ -32,6 +32,19 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.51.1',
+    date: '2026-12-15',
+    notes: [
+      'The window no longer freezes while photos are copied, moved, renamed or deleted, while a LUT is imported, while a mask overlay is drawn or while Auto Adjust runs.',
+      'Large photos need less memory: Enlarge, Denoise (BM3D), HDR merge and panorama hold less while they work, and Enlarge and Denoise tell you up front when the computer does not have enough free memory instead of slowing it down or closing.',
+      'Opening a folder of large edited RAWs no longer asks for more memory than is free: fewer thumbnails are made at once while memory is short.',
+      'Editing EXIF fields now says which photos could not be saved instead of reporting success.',
+      'A damaged look-picks file is kept aside and reported instead of being read as empty and overwritten.',
+      'A crash in one background task no longer leaves thumbnails, AI tools or exports failing until you restart.',
+      'The camera profile on the open photo no longer stops applying while thumbnails of other photos load.',
+    ],
+  },
+  {
     version: '26.50.3',
     date: '2026-12-13',
     notes: [
