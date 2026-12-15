@@ -169,7 +169,7 @@ jobs:
   metal-retry-1:
     name: Shaders on Metal (retry 1)
     needs: [changes, metal]
-    if: !cancelled() && needs.changes.outputs.run == 'true' && needs.metal.result == 'cancelled'
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' && needs.metal.result == 'cancelled' }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -178,7 +178,7 @@ jobs:
   metal-retry-2:
     name: Shaders on Metal (retry 2)
     needs: [changes, metal-retry-1]
-    if: !cancelled() && needs.changes.outputs.run == 'true' && needs.metal-retry-1.result == 'cancelled'
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' && needs.metal-retry-1.result == 'cancelled' }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -187,7 +187,7 @@ jobs:
   metal-retry-3:
     name: Shaders on Metal (retry 3)
     needs: [changes, metal-retry-2]
-    if: !cancelled() && needs.changes.outputs.run == 'true' && needs.metal-retry-2.result == 'cancelled'
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' && needs.metal-retry-2.result == 'cancelled' }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
