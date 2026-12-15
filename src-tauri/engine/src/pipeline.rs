@@ -520,7 +520,7 @@ impl Pipeline {
                 let info = &self.registry.infos()[i];
                 let fits = match info.stage {
                     Stage::Raw => input.as_raw().is_some(),
-                    Stage::SceneLinear => input.as_rgb().is_some(),
+                    _ => input.as_rgb().is_some(),
                 };
                 if !fits {
                     return Err(Error::Tool {

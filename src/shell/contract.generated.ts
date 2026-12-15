@@ -24,10 +24,13 @@ export type Origin = "dt" | "rt" | "rr" | "rm" | "ag";
 
 /**
  * Where in the pipeline a tool runs: on the sensor data before demosaic, or
- * on linear light after it. A stage for the picture shaped for a screen
- * comes with the first tool that needs one.
+ * on linear light after it. After `SceneLinear` come the app's own anchor
+ * points, in the order the app's shader reaches them: `Tone`, `Color`,
+ * `Grade` and `Display`. The app's generated shader (`pixels::app_source`)
+ * gathers each anchor's tools into one function; the engine's own pipeline
+ * does not run a pixel tool at any of them yet.
  */
-export type Stage = "raw" | "scene";
+export type Stage = "raw" | "scene" | "tone" | "color" | "grade" | "display";
 
 /**
  * The panel a tool is shown in. More can be added; `SECTIONS` says their
