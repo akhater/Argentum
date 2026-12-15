@@ -1977,6 +1977,12 @@ pub(crate) mod tests {
             let info = ctx.device.adapter_info();
             eprintln!("{name}: {} ({:?})", info.name, info.backend);
             all_checks(&ctx);
+            // Argentum: the same checks through the engine's path (mods/engine_params.rs).
+            ctx.pipelines
+                .select(crate::mods::engine_params::ProcessingEngine::Argentum);
+            all_checks(&ctx);
+            ctx.pipelines
+                .select(crate::mods::engine_params::ProcessingEngine::Classic);
             ran.push(name);
         }
         eprintln!("passed on: {}", ran.join(", "));
@@ -2256,6 +2262,11 @@ pub(crate) mod tests {
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;
             };
+            // Argentum: AG_ENGINE=argentum measures the engine path (mods/engine_params.rs).
+            if std::env::var("AG_ENGINE").as_deref() == Ok("argentum") {
+                ctx.pipelines
+                    .select(crate::mods::engine_params::ProcessingEngine::Argentum);
+            }
             for &[w, h] in &sizes {
                 let (base, processor, input, gf, dehaze) = speed_photo(&ctx, w, h);
                 let adjustments = || {

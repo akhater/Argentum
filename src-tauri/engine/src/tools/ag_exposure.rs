@@ -58,8 +58,9 @@ impl Tool for AgExposure {
 
 const WGSL: &str = r#"
 // apply_linear_exposure, src-tauri/src/shaders/shader.wgsl @ c786c146
-// (RapidRAW), as written there.
-fn apply_linear_exposure(color_in: vec3<f32>, exposure_adj: f32) -> vec3<f32> {
+// (RapidRAW), as written there, under a name of its own: the app's shader keeps
+// its copy, and the generated app shader holds both.
+fn ag_exposure_apply(color_in: vec3<f32>, exposure_adj: f32) -> vec3<f32> {
     if (exposure_adj == 0.0) {
         return color_in;
     }
@@ -67,6 +68,6 @@ fn apply_linear_exposure(color_in: vec3<f32>, exposure_adj: f32) -> vec3<f32> {
 }
 
 fn ag_exposure(c: vec3<f32>, px: Px) -> vec3<f32> {
-    return apply_linear_exposure(c, ag_params[px.p].x);
+    return ag_exposure_apply(c, ag_params[px.p].x);
 }
 "#;
