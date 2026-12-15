@@ -1667,6 +1667,10 @@ struct AdjustmentScales {
     flares: f32,
 }
 
+/// The exposure in EV is the Exposure slider over this (a slider unit is 1.25 stops):
+/// `get_val` divides by it. The engine adapter takes it from here.
+pub(crate) const EXPOSURE_SCALE: f32 = SCALES.exposure;
+
 const SCALES: AdjustmentScales = AdjustmentScales {
     exposure: 0.8,
     brightness: 0.8,
@@ -2159,7 +2163,7 @@ pub fn is_image_edited(
 // Argentum: which section's eye turns an adjustment off follows the Edit panel
 // (src/argentum/editSections.ts): white balance, saturation, vibrance, clarity,
 // dehaze, structure and centré are in Basic there, so Basic's eye gates them.
-fn is_section_visible(adjustments: &serde_json::Value, section: &str) -> bool {
+pub(crate) fn is_section_visible(adjustments: &serde_json::Value, section: &str) -> bool {
     adjustments
         .get("sectionVisibility")
         .and_then(|v| v.get(section))
