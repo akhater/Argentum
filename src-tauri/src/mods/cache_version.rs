@@ -116,7 +116,10 @@ use crate::mods::highlight_rule::Rule;
 ///     matrix puts outside ProPhoto, pulled toward grey instead of clipped per
 ///     channel (`mods/gamut_hue.rs`, `raw_processing.rs`); edits saved before
 ///     keep theirs (`mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 27;
+/// 28. Edits saved before the float rule leave a float RAW's highlights as
+///     merged too, as photos with no edit yet do: the float rule is retired
+///     (`mods/decode.rs`, `mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 28;
 
 /// What covers the thumbnail of a photo with no sidecar, for each rule added
 /// since 26: the `PIPELINE` that draws it again, or `None` and why none is
