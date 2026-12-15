@@ -44,7 +44,7 @@ jobs:
 
       - name: Install a software GPU
         timeout-minutes: 10
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+        run: bash scripts/ci-apt-install.sh mesa-vulkan-drivers libvulkan1
 
       - name: Test
         working-directory: src-tauri/engine

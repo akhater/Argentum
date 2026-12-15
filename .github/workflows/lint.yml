@@ -90,10 +90,9 @@ jobs:
           rust-src-dir: src-tauri
 
       - name: Install system dependencies
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          bash scripts/ci-apt-install.sh \
             libwebkit2gtk-4.1-dev \
             libssl-dev \
             libayatana-appindicator3-dev \

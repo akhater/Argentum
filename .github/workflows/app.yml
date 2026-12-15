@@ -39,7 +39,7 @@ jobs:
 
       # The packages the app crate builds with (.github/actions/app-system-deps).
       - name: Install system dependencies
-        timeout-minutes: 10
+        timeout-minutes: 15
         uses: ./.github/actions/app-system-deps
 
       - name: Test
@@ -205,7 +205,7 @@ jobs:
         if: steps.launch-scope.outputs.run == 'true'
         timeout-minutes: 20
         run: |
-          sudo apt-get install -y xvfb dbus mesa-vulkan-drivers libvulkan1
+          bash scripts/ci-apt-install.sh xvfb dbus mesa-vulkan-drivers libvulkan1
           npm ci
           npm run build
           cd src-tauri
