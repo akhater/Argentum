@@ -111,15 +111,52 @@ impl Origin {
     }
 }
 /// Where in the pipeline a tool runs: on the sensor data before demosaic, or
-/// on linear light after it. A stage for the picture shaped for a screen
-/// comes with the first tool that needs one.
+/// on linear light after it. After `SceneLinear` come the app's own anchor
+/// points, in the order the app's shader reaches them: `Tone`, `Color`,
+/// `Grade` and `Display`. The app's generated shader (`pixels::app_source`)
+/// gathers each anchor's tools into one function; the engine's own pipeline
+/// does not run a pixel tool at any of them yet.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Stage {
     #[serde(rename = "raw")]
     Raw,
+    /// Linear light where the app's tools run today, before white balance.
     #[serde(rename = "scene")]
     SceneLinear,
+    #[serde(rename = "tone")]
+    Tone,
+    #[serde(rename = "color")]
+    Color,
+    #[serde(rename = "grade")]
+    Grade,
+    #[serde(rename = "display")]
+    Display,
+}
+
+impl Stage {
+    /// The app's anchors, in shader order: the stages a per-pixel tool can be
+    /// generated into.
+    pub const ANCHORS: [Stage; 5] = [
+        Stage::SceneLinear,
+        Stage::Tone,
+        Stage::Color,
+        Stage::Grade,
+        Stage::Display,
+    ];
+
+    /// The anchor's name in the app's generated shader
+    /// (`ag_engine_<anchor>`), or `None` for the sensor data, which has none.
+    pub const fn anchor(self) -> Option<&'static str> {
+        match self {
+            Stage::Raw => None,
+            Stage::SceneLinear => Some("scene_linear"),
+            Stage::Tone => Some("tone"),
+            Stage::Color => Some("color"),
+            Stage::Grade => Some("grade"),
+            Stage::Display => Some("display"),
+        }
+    }
 }
 
 /// The panel a tool is shown in. More can be added; `SECTIONS` says their

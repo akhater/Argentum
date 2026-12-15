@@ -19,7 +19,7 @@ use std::collections::hash_map::Entry;
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::contract::RenderTicket;
+use crate::contract::{RenderTicket, Stage};
 use crate::frame::{Frame, Layout};
 use crate::registry::Registry;
 use crate::tool::Pixel;
@@ -133,16 +133,7 @@ pub(crate) struct Shader {
 /// The template with the shared helpers, each tool's WGSL, and one call per
 /// tool in the order given, each handed where its parameters start.
 pub(crate) fn source(tools: &[(&'static str, Pixel)]) -> Shader {
-    let mut offsets = Vec::with_capacity(tools.len());
-    let mut bodies = String::new();
-    let mut calls = String::new();
-    let mut at = 0;
-    for (id, pixel) in tools {
-        offsets.push(at);
-        bodies.push_str(&format!("// {id}\n{}\n", pixel.wgsl));
-        calls.push_str(&format!("    c = {id}(c, Px(coord, input, {at}u));\n"));
-        at += pixel.params;
-    }
+    let (bodies, calls, offsets, params) = chain(tools, 0, "coord, input");
     let wgsl = PASS
         .replace("//@common", COMMON)
         .replace("//@tools", &bodies)
@@ -150,9 +141,62 @@ pub(crate) fn source(tools: &[(&'static str, Pixel)]) -> Shader {
     Shader {
         wgsl,
         offsets,
-        params: at,
+        params,
         detail: tools.iter().any(|(_, p)| p.detail),
     }
+}
+
+/// The app's shader half: for each anchor (`Stage::ANCHORS`), its tools' WGSL
+/// and `fn ag_engine_<anchor>(c, px)`, which calls them in registry order on
+/// the colour so far. The tools read `ag_params` from where they sit among
+/// all the registry's per-pixel tools, so one buffer serves every anchor.
+/// The app supplies the template: `Px`, the helpers and `ag_params`, as
+/// `pass.wgsl` does for the engine's own pass. An anchor with no tool is a
+/// function that returns `c`.
+pub fn app_source(registry: &Registry) -> String {
+    let pixels: Vec<_> = registry
+        .infos()
+        .iter()
+        .filter_map(|t| t.pixel.map(|p| (t.stage, t.id, p)))
+        .collect();
+    let mut out = String::new();
+    let mut at = 0;
+    for anchor in Stage::ANCHORS {
+        let name = anchor.anchor().expect("an anchor has a name");
+        let tools: Vec<_> = pixels
+            .iter()
+            .filter(|(stage, ..)| *stage == anchor)
+            .map(|(_, id, p)| (*id, *p))
+            .collect();
+        let (bodies, calls, _, params) = chain(&tools, at, "px.coord, px.input");
+        at += params;
+        out.push_str(&format!(
+            "// anchor: {name}\n{bodies}fn ag_engine_{name}(c_in: vec3<f32>, px: Px) -> vec3<f32> {{\n    var c = c_in;\n{calls}    return c;\n}}\n\n"
+        ));
+    }
+    out
+}
+
+/// Each tool's WGSL, and one call per tool in the order given, each handed
+/// where its parameters start (counting from `first`, with `place` as its
+/// first two arguments to `Px`), then where each starts and how many there
+/// are in all.
+fn chain(
+    tools: &[(&'static str, Pixel)],
+    first: usize,
+    place: &str,
+) -> (String, String, Vec<usize>, usize) {
+    let mut offsets = Vec::with_capacity(tools.len());
+    let mut bodies = String::new();
+    let mut calls = String::new();
+    let mut at = first;
+    for (id, pixel) in tools {
+        offsets.push(at);
+        bodies.push_str(&format!("// {id}\n{}\n", pixel.wgsl));
+        calls.push_str(&format!("    c = {id}(c, Px({place}, {at}u));\n"));
+        at += pixel.params;
+    }
+    (bodies, calls, offsets, at - first)
 }
 
 /// Every tool's parameters at its offset, zeros for a tool with none. Never
@@ -199,6 +243,134 @@ mod tests {
         assert!(shader.wgsl.contains(A.wgsl) && shader.wgsl.contains(B.wgsl));
         assert!(shader.wgsl.contains("fn get_luma"), "the helpers");
         assert!(!shader.wgsl.contains("//@"), "every marker filled");
+    }
+
+    #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+    struct Nothing {}
+
+    impl crate::Settings for Nothing {
+        const VERSION: u32 = 1;
+        const FIELDS: &'static [crate::Field] = &[];
+    }
+
+    /// A per-pixel tool at an anchor that reads `$params` vectors and
+    /// returns the colour as it is.
+    macro_rules! tool_at {
+        ($name:ident, $id:literal, $stage:expr, $params:expr) => {
+            #[derive(Default)]
+            struct $name;
+            impl crate::Tool for $name {
+                const ID: &'static str = $id;
+                const STAGE: Stage = $stage;
+                const SECTION: crate::Section = crate::Section::Effects;
+                const PIXEL: Option<Pixel> = Some(Pixel {
+                    wgsl: concat!(
+                        "fn ",
+                        $id,
+                        "(c: vec3<f32>, px: Px) -> vec3<f32> { return c; }"
+                    ),
+                    params: $params,
+                    detail: false,
+                });
+                type Settings = Nothing;
+            }
+        };
+    }
+
+    tool_at!(AgOne, "ag_one", Stage::SceneLinear, 2);
+    tool_at!(AgTwo, "ag_two", Stage::Tone, 3);
+    tool_at!(AgThree, "ag_three", Stage::SceneLinear, 1);
+    tool_at!(AgFour, "ag_four", Stage::Display, 1);
+
+    /// A registry with a tool or two at every anchor but one. (`check` is
+    /// not asked: the engine's own pipeline runs pixel tools at
+    /// `SceneLinear` only.)
+    fn anchored() -> Registry {
+        Registry::new()
+            .with::<AgOne>()
+            .with::<AgThree>()
+            .with::<AgTwo>()
+            .with::<AgFour>()
+    }
+
+    #[test]
+    fn the_app_source_has_one_function_per_anchor() {
+        let source = app_source(&anchored());
+        for anchor in Stage::ANCHORS {
+            let name = anchor.anchor().unwrap();
+            assert_eq!(
+                source.matches(&format!("fn ag_engine_{name}(")).count(),
+                1,
+                "{name}"
+            );
+        }
+        assert_eq!(
+            source.matches("fn ag_engine_").count(),
+            Stage::ANCHORS.len()
+        );
+        assert!(Stage::Raw.anchor().is_none());
+    }
+
+    #[test]
+    fn each_tool_is_in_the_app_source_once_under_its_anchor() {
+        let source = app_source(&anchored());
+        // The function of each anchor, up to the next one.
+        let part = |name: &str| {
+            let start = source.find(&format!("fn ag_engine_{name}(")).unwrap();
+            let end = source[start + 1..]
+                .find("// anchor:")
+                .map_or(source.len(), |e| start + 1 + e);
+            &source[start..end]
+        };
+        for (id, anchor) in [
+            ("ag_one", "scene_linear"),
+            ("ag_three", "scene_linear"),
+            ("ag_two", "tone"),
+            ("ag_four", "display"),
+        ] {
+            assert_eq!(source.matches(&format!("fn {id}(")).count(), 1, "{id}");
+            assert_eq!(source.matches(&format!("c = {id}(")).count(), 1, "{id}");
+            assert_eq!(part(anchor).matches(&format!("c = {id}(")).count(), 1);
+        }
+        // Registry order, and where each reads `ag_params`.
+        let scene = part("scene_linear");
+        assert!(
+            scene
+                .find("c = ag_one(c, Px(px.coord, px.input, 0u));")
+                .unwrap()
+                < scene
+                    .find("c = ag_three(c, Px(px.coord, px.input, 2u));")
+                    .unwrap()
+        );
+        assert!(part("tone").contains("Px(px.coord, px.input, 3u)"));
+        assert!(part("display").contains("Px(px.coord, px.input, 6u)"));
+        assert!(!part("color").contains("c = ag_"), "an empty anchor");
+    }
+
+    #[test]
+    fn the_app_source_is_stable() {
+        assert_eq!(app_source(&anchored()), app_source(&anchored()));
+        let standard = crate::standard();
+        assert_eq!(app_source(&standard), app_source(&standard));
+    }
+
+    /// The generated half, behind the template's types, is a valid shader.
+    #[test]
+    fn the_app_source_is_valid_wgsl() {
+        let wgsl = format!(
+            "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}\n\
+             @group(0) @binding(1) var<storage, read> ag_params: array<vec4<f32>>;\n\
+             {COMMON}\n{}",
+            app_source(&anchored())
+        );
+        let module = naga::front::wgsl::parse_str(&wgsl)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&wgsl)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap();
     }
 
     #[test]

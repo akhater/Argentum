@@ -46,6 +46,7 @@ pub use frame::{Frame, placement};
 pub use gpu::{Gpu, GpuSlot};
 pub use image::{Image, Rgb};
 pub use pipeline::{Pipeline, Size, Step};
+pub use pixels::app_source;
 pub use registry::{Registry, standard, tools};
 pub use source::Source;
 pub use tool::{Context, Equals, Field, Pixel, Settings, Tool};
