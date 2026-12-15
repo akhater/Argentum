@@ -114,6 +114,9 @@ jobs:
           - name: Vulkan and OpenGL (Mesa)
             platform: ubuntu-24.04
             require: Vulkan, OpenGL
+          - name: Metal
+            platform: macos-15
+            require: Metal
     env:
       WGPU_DX12_COMPILER: fxc
       EGL_PLATFORM: surfaceless
@@ -149,56 +152,20 @@ jobs:
         shell: bash
         run: node ../scripts/tests-ran.mjs cargo test --lib mods::sharpen_gpu::tests::every_backend_we_offer -- --ignored --exact --nocapture
 
-
-  # Metal, on a macOS runner. GitHub itself gives up on a macOS job that no
-  # runner picks up within 15 minutes ("The job was not acquired by Runner of
-  # type hosted even after multiple attempts") and reports it cancelled, with
-  # no step run; timeout-minutes does not count queue time and cannot raise
-  # that limit. So a cancelled try is followed by another one, up to four
-  # tries (about an hour of waiting) before the summary reports "no runner".
-  # A failed try is a real failure and is not repeated.
-  metal:
-    name: Shaders on Metal
-    needs: [changes]
-    if: needs.changes.outputs.run == 'true'
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/shaders-metal
-
-  metal-retry-1:
-    name: Shaders on Metal (retry 1)
-    needs: [changes, metal]
-    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' && needs.metal.result == 'cancelled' }}
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/shaders-metal
-
-  metal-retry-2:
-    name: Shaders on Metal (retry 2)
-    needs: [changes, metal-retry-1]
-    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' && needs.metal-retry-1.result == 'cancelled' }}
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/shaders-metal
-
-  metal-retry-3:
-    name: Shaders on Metal (retry 3)
-    needs: [changes, metal-retry-2]
-    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' && needs.metal-retry-2.result == 'cancelled' }}
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/shaders-metal
+      # The preview's Metal layer is tagged sRGB through every configure
+      # (src-tauri/src/mods/preview_surface.rs), on a bare layer, no window.
+      - name: Preview surface tagged sRGB
+        if: runner.os == 'macOS'
+        working-directory: src-tauri
+        shell: bash
+        run: node ../scripts/tests-ran.mjs cargo test --lib mods::preview_surface::tests::the_metal_layer_is_tagged_srgb_through_every_configure -- --exact --nocapture
 
   # The one check branch protection requires. It always runs: it fails when
   # the change check or any backend failed or was cancelled, and passes when
   # every backend passed or none had to run.
   shaders:
     name: Shaders
-    needs: [changes, backends, metal, metal-retry-1, metal-retry-2, metal-retry-3]
+    needs: [changes, backends]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -206,24 +173,10 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           BACKENDS: ${{ needs.backends.result }}
-          METAL: ${{ needs.metal.result }}
-          METAL_1: ${{ needs.metal-retry-1.result }}
-          METAL_2: ${{ needs.metal-retry-2.result }}
-          METAL_3: ${{ needs.metal-retry-3.result }}
         run: |
-          echo "Shader files changed?: $CHANGES. Mesa, WARP: $BACKENDS. Metal tries: $METAL, $METAL_1, $METAL_2, $METAL_3."
+          echo "Shader files changed?: $CHANGES. Backends: $BACKENDS."
           if [ "$CHANGES" != "success" ]; then exit 1; fi
           case "$BACKENDS" in
-            success|skipped) ;;
+            success|skipped) exit 0 ;;
             *) exit 1 ;;
-          esac
-          # Metal: a try passed, none had to run, or one really failed. Only
-          # four tries that no runner picked up are "no runner", not a shader failure.
-          case "$METAL $METAL_1 $METAL_2 $METAL_3" in
-            *failure*) echo "::error::Shaders on Metal failed"; exit 1 ;;
-            *success*|"skipped skipped skipped skipped") exit 0 ;;
-            "cancelled cancelled cancelled cancelled")
-              echo "::error::No macOS runner picked up Metal in four tries (GitHub's runner queue). The shaders were not checked on Metal; re-run the failed jobs."
-              exit 1 ;;
-            *) echo "::error::Shaders on Metal ended unexpectedly: $METAL $METAL_1 $METAL_2 $METAL_3"; exit 1 ;;
           esac

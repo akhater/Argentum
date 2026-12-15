@@ -1,0 +1,40 @@
+name: Re-run unacquired jobs
+
+# GitHub cancels a hosted macOS job that no runner acquires within 15 minutes
+# ("The job was not acquired by Runner of type hosted even after multiple
+# attempts"), which makes the Shaders run fail with no step run. This re-runs
+# only the failed jobs of such a run, up to four attempts. A run with a real
+# failure, or a cancelled job that did start, is left alone. workflow_run reads
+# this file from the default branch.
+on:
+  workflow_run:
+    workflows: [Shaders]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    name: Re-run if no runner was found
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Decide and re-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          # Rerun when a job was cancelled before any runner took it (no steps)
+          # and nothing really failed (the Shaders summary job fails on its own).
+          unacquired=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate --jq '
+            ([.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length) > 0
+            and ([.jobs[] | select(.conclusion == "failure" and .name != "Shaders")] | length) == 0')
+          if [ "$ATTEMPT" -lt 4 ] && [ "$unacquired" = "true" ]; then
+            echo "A job found no runner: re-running the failed jobs of run $RUN_ID (attempt $ATTEMPT)."
+            gh run rerun "$RUN_ID" --repo "$REPO" --failed
+          else
+            echo "Nothing to re-run for run $RUN_ID (attempt $ATTEMPT)."
+          fi
