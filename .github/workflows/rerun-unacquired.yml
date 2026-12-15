@@ -5,7 +5,8 @@ name: Re-run unacquired jobs
 # attempts"), which makes the Shaders run fail with no step run. This re-runs
 # only the failed jobs of such a run, up to four attempts. A run with a real
 # failure, or a cancelled job that did start, is left alone. workflow_run reads
-# this file from the default branch.
+# this file from the default branch. A run cancelled by a newer push or by hand
+# has conclusion cancelled, not failure, so it is not re-run.
 on:
   workflow_run:
     workflows: [Shaders]
@@ -17,7 +18,7 @@ permissions:
 jobs:
   rerun:
     name: Re-run if no runner was found
-    if: github.event.workflow_run.conclusion != 'success'
+    if: github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-24.04
     steps:
       - name: Decide and re-run
