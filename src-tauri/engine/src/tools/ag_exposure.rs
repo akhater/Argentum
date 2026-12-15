@@ -24,10 +24,14 @@ impl Default for Settings {
     }
 }
 
+/// The most stops either way: the app's Exposure slider reaches 5, and a slider unit is
+/// 1.25 stops, so every exposure an edit can hold is within it.
+pub const MAX_EV: f64 = 6.25;
+
 impl crate::Settings for Settings {
     const VERSION: u32 = 1;
     const FIELDS: &'static [Field] = &[Field::new("exposure_ev")
-        .range(-5.0, 5.0)
+        .range(-MAX_EV, MAX_EV)
         .step(0.01)
         .unit("EV")];
 }

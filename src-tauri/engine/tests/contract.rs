@@ -249,7 +249,7 @@ fn patched_and_refused(edit: &EditDocument) -> (Vec<Patched>, Vec<Refused>) {
         serde_json::json!({ "ag_exposure": { "exposure_ev": 1 } }),
         // Out of range: clamped, not refused.
         serde_json::json!({
-            "ag_exposure": { "exposure_ev": -20 },
+            "ag_exposure": { "exposure_ev": -20.0 },
             "rt_capture_sharpen": { "radius": 9, "iterations": 500 },
         }),
         // null is the default.
@@ -407,7 +407,7 @@ fn what_the_engine_takes_and_refuses() {
         ]
     );
     let clamped = &patched[2].edit.tools;
-    assert_eq!(clamped["ag_exposure"].settings["exposure_ev"], -5.0);
+    assert_eq!(clamped["ag_exposure"].settings["exposure_ev"], -6.25);
     assert_eq!(clamped["rt_capture_sharpen"].settings["radius"], 2.0);
     assert_eq!(clamped["rt_capture_sharpen"].settings["iterations"], 100);
     let reset = &patched[3].edit.tools["rr_basic_tone"].settings;

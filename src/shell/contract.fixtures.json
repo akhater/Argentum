@@ -162,8 +162,8 @@
           "label": "tools.ag_exposure.exposure_ev",
           "kind": "float",
           "default": 0.0,
-          "min": -5.0,
-          "max": 5.0,
+          "min": -6.25,
+          "max": 6.25,
           "step": 0.01,
           "unit": "EV",
           "scale": "linear",
@@ -619,7 +619,7 @@
     {
       "patch": {
         "ag_exposure": {
-          "exposure_ev": -20
+          "exposure_ev": -20.0
         },
         "rt_capture_sharpen": {
           "iterations": 500,
@@ -639,7 +639,7 @@
           "ag_exposure": {
             "v": 1,
             "settings": {
-              "exposure_ev": -5.0
+              "exposure_ev": -6.25
             }
           },
           "dt_highlights": {
