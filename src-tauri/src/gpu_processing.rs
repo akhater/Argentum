@@ -798,6 +798,8 @@ pub struct GpuProcessor {
     // Argentum: the judged picture's histogram, counted by a render that counts
     // (mods/judge.rs).
     pub(crate) ag_bins: crate::mods::judge::Bins,
+    // Argentum: the engine's parameters, held by the engine path only (mods/engine_params.rs).
+    ag_engine_params: Option<crate::mods::engine_params::Params>,
     ag_local_tone_held: std::sync::atomic::AtomicU64,
     ag_haze_held: std::sync::atomic::AtomicU64,
     ag_blacks_held: std::sync::atomic::AtomicU64,
@@ -1099,6 +1101,9 @@ impl GpuProcessor {
         });
 
         let ag_bins = crate::mods::judge::Bins::new(device);
+        // Argentum: the engine's parameters, only for the engine path (mods/engine_params.rs).
+        let ag_engine_params = (pipelines.engine == crate::mods::engine_params::ProcessingEngine::Argentum)
+            .then(|| crate::mods::engine_params::Params::new(device));
 
         const TILE_SIZE: u32 = 2048;
         const TILE_OVERLAP: u32 = 128;
@@ -1191,6 +1196,7 @@ impl GpuProcessor {
             ag_camera_look_held: std::sync::atomic::AtomicU32::new(0),
             ag_local_tone_buffer,
             ag_bins,
+            ag_engine_params,
             ag_local_tone_held: std::sync::atomic::AtomicU64::new(0),
             ag_haze_held: std::sync::atomic::AtomicU64::new(0),
             ag_blacks_held: std::sync::atomic::AtomicU64::new(0),
@@ -1804,6 +1810,9 @@ impl GpuProcessor {
         if adjustments.global.ag_judge.count != 0 {
             self.ag_bins.clear(queue);
         }
+        if let Some(params) = &self.ag_engine_params {
+            params.write(queue, &adjustments);
+        }
         // Argentum: a provider look's grain, fitted to this frame (mods/look_grain.rs).
         let grain_map = crate::mods::look_grain::fit(&mut adjustments.global.ag_look_grain, width, height);
         let grain = adjustments.global.ag_look_grain;
@@ -2203,6 +2212,7 @@ impl GpuProcessor {
                     resource: self.ag_local_tone_buffer.as_entire_binding(),
                 });
                 bind_group_entries.push(self.ag_bins.bind_entry(25 + MAX_MASK_BINDINGS));
+                bind_group_entries.extend(self.ag_engine_params.as_ref().map(|p| p.bind_entry()));
 
                 let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("Tile Bind Group"),

@@ -22,11 +22,17 @@ use std::path::Path;
 use super::local_tone_refit_measure::{labs, percentile};
 use super::render_check::{Photo, device, open};
 use crate::image_processing::GpuContext;
+use crate::mods::engine_params::ProcessingEngine;
 
 /// What one side of the comparison is rendered with.
 pub(super) struct Config {
     pub(super) name: String,
     pub(super) edit: Value,
+    /// Which path the main shader takes.
+    pub(super) engine: ProcessingEngine,
+    /// A mask over the whole picture, fading left to right, carrying this
+    /// Exposure (slider units) of its own.
+    pub(super) mask_exposure: Option<f32>,
 }
 
 pub(super) struct Difference {
@@ -52,19 +58,29 @@ pub(super) fn difference(a: &DynamicImage, b: &DynamicImage) -> Difference {
 }
 
 fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config) -> DynamicImage {
-    let adjustments = crate::image_processing::get_all_adjustments_from_json(
+    let mut adjustments = crate::image_processing::get_all_adjustments_from_json(
         &config.edit,
         true,
         photo.shot,
         Default::default(),
         None,
     );
+    let (w, h) = (image.width(), image.height());
+    let fade = std::sync::Arc::new(image::GrayImage::from_fn(w, h, |x, _| {
+        image::Luma([(255 * x / w.max(1)) as u8])
+    }));
+    let masks: Vec<_> = config.mask_exposure.iter().map(|_| fade.clone()).collect();
+    if let Some(slider) = config.mask_exposure {
+        adjustments.mask_count = 1;
+        adjustments.mask_adjustments[0].exposure = slider / crate::image_processing::EXPOSURE_SCALE;
+    }
+    ctx.pipelines.select(config.engine);
     crate::mods::export_precision::render_high_precision(
         ctx,
         image,
         crate::gpu_processing::RenderRequest {
             adjustments,
-            mask_bitmaps: &[],
+            mask_bitmaps: &masks,
             lut: None,
             roi: None,
         },
@@ -190,6 +206,8 @@ fn ab_measure() {
     let config = |name: &str, edit: Value| Config {
         name: name.into(),
         edit,
+        engine: ProcessingEngine::Classic,
+        mask_exposure: None,
     };
 
     // (a) The same configuration twice differs nowhere.
@@ -227,4 +245,78 @@ fn difference_of_a_render_with_itself_is_zero() {
     }));
     let d = difference(&image, &image);
     assert_eq!((d.mean, d.p95, d.max), (0.0, 0.0, 0.0));
+}
+
+/// Classic against the engine path (`ProcessingEngine::Argentum`), per photo,
+/// at Exposure 0 and several slider values, the ends included, and with a mask
+/// carrying an Exposure of its own. At rest the two must be identical; the
+/// rest must differ by less than 0.5 ΔE2000 at the worst pixel.
+///
+/// ```bash
+/// AG_RAWS="a.CR3;b.CR2" cargo test --lib mods::render_ab::engine_ab_measure -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "reads RAW files and needs a GPU; run by hand"]
+fn engine_ab_measure() {
+    let Ok(raws) = std::env::var("AG_RAWS") else {
+        println!("render_ab: set AG_RAWS (RAWs separated by ';', C:/... paths)");
+        return;
+    };
+    let long = std::env::var("AG_WIDTH")
+        .ok()
+        .and_then(|w| w.parse().ok())
+        .unwrap_or(1600);
+    let ctx = device();
+    // (name, the edit's Exposure slider, a mask's Exposure slider)
+    let cases: [(&str, f64, Option<f32>); 9] = [
+        ("rest", 0.0, None),
+        ("+0.5", 0.5, None),
+        ("-1.7", -1.7, None),
+        ("+3.2", 3.2, None),
+        ("+5 (end)", 5.0, None),
+        ("-5 (end)", -5.0, None),
+        ("mask +1.2 over 0", 0.0, Some(1.2)),
+        ("mask -2 over +0.4", 0.4, Some(-2.0)),
+        ("mask +5 over -5", -5.0, Some(5.0)),
+    ];
+    println!("case | photo | mean | p95 | max");
+    let mut worst: f64 = 0.0;
+    for (i, path) in raws
+        .split(';')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .enumerate()
+    {
+        let photo = open(path);
+        let image = crate::image_processing::downscale_f32_image(&photo.full, long, long);
+        for (name, slider, mask) in cases {
+            let mut edit = fixture_edit();
+            edit["exposure"] = json!(slider);
+            let side = |engine| Config {
+                name: name.into(),
+                edit: edit.clone(),
+                engine,
+                mask_exposure: mask,
+            };
+            let a = render(&ctx, &photo, &image, &side(ProcessingEngine::Classic));
+            let b = render(&ctx, &photo, &image, &side(ProcessingEngine::Argentum));
+            let d = difference(&a, &b);
+            println!(
+                "{name} | photo {i} | {:.5} | {:.5} | {:.5}",
+                d.mean, d.p95, d.max
+            );
+            if name == "rest" {
+                assert_eq!(d.max, 0.0, "{name} on photo {i} is not identical");
+            }
+            worst = worst.max(d.max);
+        }
+    }
+    // The engine's pipelines were built, not Classic's again.
+    ctx.pipelines.select(ProcessingEngine::Argentum);
+    let built = ctx
+        .pipelines
+        .get(&ctx.device, crate::mods::export_precision::Precision::High);
+    assert_eq!(built.unwrap().engine, ProcessingEngine::Argentum);
+    ctx.pipelines.select(ProcessingEngine::Classic);
+    assert!(worst < 0.5, "the worst pixel moved {worst} ΔE2000");
 }

@@ -115,7 +115,12 @@ const STORAGE_32: &str = "rgba32float, write>";
 /// `rgba8unorm`, and pipeline creation would fail at the moment a user first
 /// exports. A test asserts this on every build instead.
 pub fn export_shader_source() -> Result<String, String> {
-    let hits = SHADER_SOURCE.matches(STORAGE_8).count();
+    storage_32(SHADER_SOURCE)
+}
+
+/// `source` with the output texture at 32 bits.
+fn storage_32(source: &str) -> Result<String, String> {
+    let hits = source.matches(STORAGE_8).count();
     if hits != 1 {
         return Err(format!(
             "expected exactly one `{STORAGE_8}` in the shader, found {hits}. \
@@ -123,7 +128,7 @@ pub fn export_shader_source() -> Result<String, String> {
              must be updated rather than silently rendering at 8 bits."
         ));
     }
-    Ok(SHADER_SOURCE.replacen(STORAGE_8, STORAGE_32, 1))
+    Ok(source.replacen(STORAGE_8, STORAGE_32, 1))
 }
 
 /// Name of the pipeline constant that turns the dither off.
@@ -425,10 +430,24 @@ impl Precision {
     }
 
     /// The shader text to compile.
-    pub fn shader_source(self) -> Result<std::borrow::Cow<'static, str>, String> {
-        match self {
-            Precision::Preview => Ok(std::borrow::Cow::Borrowed(SHADER_SOURCE)),
-            Precision::High => export_shader_source().map(std::borrow::Cow::Owned),
+    pub fn shader_source(
+        self,
+        engine: crate::mods::engine_params::ProcessingEngine,
+    ) -> Result<std::borrow::Cow<'static, str>, String> {
+        use crate::mods::engine_params::{ProcessingEngine, argentum_source};
+        match (self, engine) {
+            (Precision::Preview, ProcessingEngine::Classic) => {
+                Ok(std::borrow::Cow::Borrowed(SHADER_SOURCE))
+            }
+            (Precision::High, ProcessingEngine::Classic) => {
+                export_shader_source().map(std::borrow::Cow::Owned)
+            }
+            (Precision::Preview, ProcessingEngine::Argentum) => {
+                argentum_source(SHADER_SOURCE).map(std::borrow::Cow::Owned)
+            }
+            (Precision::High, ProcessingEngine::Argentum) => argentum_source(SHADER_SOURCE)
+                .and_then(|s| storage_32(&s))
+                .map(std::borrow::Cow::Owned),
         }
     }
 

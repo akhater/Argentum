@@ -10,6 +10,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::mods::engine_params::ProcessingEngine;
 use crate::mods::export_precision::Precision;
 
 // RapidRAW 2c1dca20: src-tauri/src/gpu_processing.rs
@@ -30,6 +31,8 @@ pub struct GpuPipelines {
     pub(crate) gf_coeffs_pipeline: wgpu::ComputePipeline,
     pub(crate) gf_pack_pipeline: wgpu::ComputePipeline,
     pub(crate) main_bgl: wgpu::BindGroupLayout,
+    /// Argentum: which path these pipelines are for (mods/engine_params.rs).
+    pub(crate) engine: ProcessingEngine,
     pub(crate) main_pipeline: wgpu::ComputePipeline,
     /// Argentum: `main_pipeline` with its mask loops compiled out (`AG_MASKS` in shader.wgsl),
     /// for the preview's renders without masks; set once it has compiled, on a thread of its
@@ -53,25 +56,42 @@ pub struct GpuPipelines {
 /// made them.
 #[derive(Default)]
 pub struct PipelineCache {
-    by_precision: Mutex<[Option<Arc<GpuPipelines>>; 2]>,
+    by_precision: Mutex<[Option<Arc<GpuPipelines>>; 2 * ProcessingEngine::COUNT]>,
+    // Argentum: which engine path new processors take (mods/engine_params.rs).
+    engine: std::sync::atomic::AtomicU8,
 }
 
 impl PipelineCache {
+    /// Chooses the path processors made from now on take. Classic until asked.
+    pub fn select(&self, engine: ProcessingEngine) {
+        self.engine
+            .store(engine.slot() as u8, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn engine(&self) -> ProcessingEngine {
+        match self.engine.load(std::sync::atomic::Ordering::Relaxed) {
+            1 => ProcessingEngine::Argentum,
+            _ => ProcessingEngine::Classic,
+        }
+    }
+
     /// The pipelines for `precision`, built now if this is the first ask.
     pub fn get(
         &self,
         device: &wgpu::Device,
         precision: Precision,
     ) -> Result<Arc<GpuPipelines>, String> {
-        let slot = match precision {
-            Precision::Preview => 0,
-            Precision::High => 1,
-        };
+        let engine = self.engine();
+        let slot = engine.slot() * 2
+            + match precision {
+                Precision::Preview => 0,
+                Precision::High => 1,
+            };
         let mut sets = self.by_precision.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(set) = &sets[slot] {
             return Ok(Arc::clone(set));
         }
-        let set = Arc::new(GpuPipelines::build(device, precision)?);
+        let set = Arc::new(GpuPipelines::build(device, precision, engine)?);
         sets[slot] = Some(Arc::clone(&set));
         Ok(set)
     }
@@ -106,7 +126,11 @@ impl GpuPipelines {
         true
     }
     // RapidRAW 2c1dca20: src-tauri/src/gpu_processing.rs - moved out of GpuProcessor::new.
-    fn build(device: &wgpu::Device, precision: Precision) -> Result<Self, String> {
+    fn build(
+        device: &wgpu::Device,
+        precision: Precision,
+        engine: ProcessingEngine,
+    ) -> Result<Self, String> {
         const MAX_MASK_BINDINGS: u32 = 1;
 
         let blur_shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -359,7 +383,7 @@ impl GpuPipelines {
 
         let shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Image Processing Shader"),
-            source: wgpu::ShaderSource::Wgsl(precision.shader_source()?),
+            source: wgpu::ShaderSource::Wgsl(precision.shader_source(engine)?),
         });
 
         let mut bind_group_layout_entries = vec![
@@ -556,6 +580,11 @@ impl GpuPipelines {
             25 + MAX_MASK_BINDINGS,
         ));
 
+        // Argentum: the engine's parameters, ag_params (mods/engine_params.rs).
+        if engine == ProcessingEngine::Argentum {
+            bind_group_layout_entries.push(crate::mods::engine_params::Params::layout_entry());
+        }
+
         let main_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Main BGL"),
             entries: &bind_group_layout_entries,
@@ -667,6 +696,7 @@ impl GpuPipelines {
             gf_coeffs_pipeline,
             gf_pack_pipeline,
             main_bgl,
+            engine,
             main_pipeline,
             plain_pipeline,
             dummy_blur_view,
