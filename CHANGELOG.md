@@ -4,6 +4,22 @@ Newest first.
 
 **Forked from RapidRAW `1.6.6` @ `52138689`**; later releases are harvested by hand, read up to `v1.7.3`.
 
+## 26.51.1 — 2026-12-15
+
+### Fixed
+
+- Enhance > Denoise (BM3D) now checks that your computer has enough free memory before it starts, and says so with a clear message instead of slowing the computer down or closing the app on a very large photo. It also holds about a quarter less memory while it runs, with exactly the same result.
+- Enhance (super resolution) now counts all the memory it really uses before it starts, so a large enlargement on a machine without enough free memory is refused with a clear message instead of slowing the computer down or closing the app. It also needs a third less memory while it blends the tiles, and the same result as before.
+- Editing EXIF fields (lens, date and so on) in the Metadata panel now says which photos could not be saved instead of reporting success, and a photo whose original cannot be read (a drive that went offline) is left as it was instead of having its stored EXIF replaced by only the typed fields.
+- Copying, moving, renaming, duplicating and deleting photos, and clearing the thumbnail cache or every edit file of a folder, no longer freeze the window while they run: the work happens off the interface thread, with the same result as before.
+- HDR merge: each photo is released as soon as it has been prepared for the merge, instead of being kept alongside its prepared copy until the end, so merging several large photos needs far less memory. The merged picture is unchanged.
+- Importing or loading a LUT, drawing a mask overlay and the automatic adjustments no longer freeze the window while they run: the work happens off the interface thread, with the same result as before.
+- Panorama: loading the photos now takes two at a time instead of one per processor core, and keeps one fewer copy of each, so stitching a long row of large photos no longer runs a computer short of memory. The stitched picture is unchanged.
+- A damaged look-picks file is no longer read as "no picks" and then overwritten by the next pick: it is kept aside as a `.bad` copy and the problem is reported. The picks file and the LUT library list are now saved whole or not at all.
+- A crash in one background task no longer leaves later actions in the app failing until you restart it: thumbnails, AI tools, exports and tethering carry on after a worker hits an error.
+- The camera profile on the photo you have open no longer stops applying after the app reads another photo that has no colour data of its own, for example while thumbnails load.
+- Opening a folder of large edited RAW photos no longer asks for more memory than the computer has free: the thumbnail workers you set in Settings are now the most that run at once, and fewer run while free memory is short (never fewer than one). Thumbnails and their look are unchanged.
+
 ## 26.50.3 — 2026-12-13
 
 ### Added
