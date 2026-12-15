@@ -204,6 +204,8 @@ pub mod recent_folders;
 pub mod recycle;
 pub mod redecode;
 #[cfg(test)]
+mod render_ab;
+#[cfg(test)]
 mod render_check;
 pub mod restore;
 pub mod retired_keys;

@@ -34,7 +34,7 @@ fn states() -> Vec<(&'static str, Value)> {
 }
 
 /// CIELAB of every pixel of a render (display sRGB, read as linear sRGB).
-fn labs(image: &DynamicImage) -> Vec<[f64; 3]> {
+pub(super) fn labs(image: &DynamicImage) -> Vec<[f64; 3]> {
     image
         .to_rgb32f()
         .pixels()
@@ -42,7 +42,7 @@ fn labs(image: &DynamicImage) -> Vec<[f64; 3]> {
         .collect()
 }
 
-fn percentile(sorted: &[f64], p: f64) -> f64 {
+pub(super) fn percentile(sorted: &[f64], p: f64) -> f64 {
     sorted[((sorted.len() - 1) as f64 * p) as usize]
 }
 
