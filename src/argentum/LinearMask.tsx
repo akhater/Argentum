@@ -21,6 +21,10 @@
  * - a line, grabbed anywhere, slides on its own, which sets how soft the edge is;
  * - the band between them moves both.
  *
+ * Holding Shift while drawing or dragging a handle snaps the fade to 45-degree
+ * steps (`snapAlong`); it is read on every move, so it can be pressed mid-drag.
+ * A Shift-press this takes never reaches their straighten drag.
+ *
  * The mask is stored exactly as RapidRAW stores it (see `linearEdges.ts`), so
  * old masks open here and new ones open in their canvas.
  *
@@ -55,6 +59,7 @@ import {
   selectedSubMaskId,
   handleLength,
   parametersFor,
+  snapAlong,
   withParameters,
 } from './linearEdges';
 
@@ -103,6 +108,14 @@ function hit(p: Point, e: Edges, screenPerPixel: number): Grab | null {
   if (Math.abs(along) * screenPerPixel <= LINE_HIT) return 'full-line';
   if (Math.abs(along - width) * screenPerPixel <= LINE_HIT) return 'none-line';
   if (along > 0 && along < width) return 'band';
+  return null;
+}
+
+/** The end a snapped drag turns about: the one not under the pointer. Null for a slide. */
+function pivotOf(drag: Drag): Point | null {
+  if (drag.grab === 'create') return drag.start;
+  if (drag.grab === 'full-handle') return drag.edges?.none ?? null;
+  if (drag.grab === 'none-handle') return drag.edges?.full ?? null;
   return null;
 }
 
@@ -200,6 +213,7 @@ export default function LinearMask() {
           y: f.y + ((clientY - rect.top) / rect.height) * f.height,
         },
         scale: rect.width / f.width,
+        scaleY: rect.height / f.height,
       };
     };
 
@@ -296,7 +310,8 @@ export default function LinearMask() {
       if (d.grab === 'create' && Math.hypot(at.p.x - d.start.x, at.p.y - d.start.y) * at.scale < START_DRAG) {
         return;
       }
-      const ends = moved(d, at.p);
+      const pivot = e.shiftKey ? pivotOf(d) : null;
+      const ends = moved(d, pivot ? snapAlong(pivot, at.p, at.scale, at.scaleY) : at.p);
       if (!ends) {
         return;
       }

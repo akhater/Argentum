@@ -98,6 +98,7 @@ import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR } from '../../ui/AppProperties';
 import { createSubMask } from '../../../utils/maskUtils';
 import { withPartAdded } from '../../../argentum/maskPartAsShown';
+import { angleOf, snapAngle, withAngle } from '../../../argentum/linearEdges';
 import { usePresets } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
@@ -121,7 +122,22 @@ const SUB_MASK_CONFIG: Record<Mask, any> = {
   },
   [Mask.Brush]: { showBrushTools: true },
   [Mask.Flow]: { showBrushTools: true, showFlowControl: true },
-  [Mask.Linear]: { parameters: [] },
+  // Argentum: an angle read from the stored points and written back into them (argentum/linearEdges.ts);
+  // double-click squares it to the nearest 45-degree step.
+  [Mask.Linear]: {
+    parameters: [
+      {
+        key: 'angle',
+        label: 'maskAngle',
+        min: -180,
+        max: 180,
+        step: 0.1,
+        read: angleOf,
+        write: withAngle,
+        resetTo: snapAngle,
+      },
+    ],
+  },
   [Mask.Color]: {
     parameters: [
       { key: 'tolerance', min: 1, max: 100, step: 1, defaultValue: 20 },
@@ -2196,26 +2212,38 @@ function SettingsPanel({
                 </div>
               )}
 
-              {subMaskConfig.parameters?.map((param: any) => (
-                <Slider
-                  key={param.key}
-                  label={
-                    param.key === 'feather' && activeSubMask.type === Mask.AiDepth
-                      ? t('editor.masks.params.globalFeather')
-                      : t('editor.masks.params.' + param.key)
-                  }
-                  min={param.min}
-                  max={param.max}
-                  step={param.step}
-                  defaultValue={param.defaultValue}
-                  value={(activeSubMask.parameters[param.key] || 0) * (param.multiplier || 1)}
-                  onChange={(e: any) =>
-                    handleSubMaskParametersChange({ [param.key]: parseFloat(e.target.value) / (param.multiplier || 1) })
-                  }
-                  {...(param.key !== 'grow' && { fillOrigin: 'min' })}
-                  onDragStateChange={onDragStateChange}
-                />
-              ))}
+              {subMaskConfig.parameters?.map((param: any) => {
+                const value = param.read
+                  ? param.read(activeSubMask.parameters)
+                  : (activeSubMask.parameters[param.key] || 0) * (param.multiplier || 1);
+                return (
+                  <Slider
+                    key={param.key}
+                    label={
+                      param.label
+                        ? agText(param.label)
+                        : param.key === 'feather' && activeSubMask.type === Mask.AiDepth
+                          ? t('editor.masks.params.globalFeather')
+                          : t('editor.masks.params.' + param.key)
+                    }
+                    min={param.min}
+                    max={param.max}
+                    step={param.step}
+                    defaultValue={param.resetTo ? param.resetTo(value) : param.defaultValue}
+                    value={value}
+                    onChange={(e: any) => {
+                      const v = parseFloat(e.target.value);
+                      handleSubMaskParametersChange(
+                        param.write
+                          ? param.write(activeSubMask.parameters, v)
+                          : { [param.key]: v / (param.multiplier || 1) },
+                      );
+                    }}
+                    {...(param.key !== 'grow' && !param.read && { fillOrigin: 'min' })}
+                    onDragStateChange={onDragStateChange}
+                  />
+                );
+              })}
 
               {subMaskConfig.showBrushTools &&
                 brushSettings &&

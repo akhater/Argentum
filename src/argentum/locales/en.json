@@ -450,6 +450,7 @@
   "selObject": "Object",
   "selObjectHint": "Click what you want. Click again to add a part, Alt-click to leave one out, or drag a box round it.",
   "selStartOver": "Start over",
+  "maskAngle": "Angle",
   "selText": "Text",
   "textPlaceholder": "e.g., person, car, water",
   "textGenerate": "Generate Mask",

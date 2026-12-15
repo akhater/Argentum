@@ -86,6 +86,80 @@ export function parametersFor(full: Point, none: Point, fallbackDir: Point, hand
   };
 }
 
+/*
+ * THE ANGLE
+ *
+ * 0 is a graduated sky filter: both lines level, full effect above, fading
+ * downwards. A positive angle turns it clockwise on screen, as a positive Crop
+ * Straighten turns the photo (their canvas shows it with CSS `rotate(deg)`).
+ * So 90 has full effect on the right fading left, and +-180 full effect below.
+ * Read from the stored points, never stored itself.
+ */
+
+/** Shift snaps to these steps, and a double-click on Angle to the nearest one. */
+export const ANGLE_STEP_DEG = 45;
+
+/** -180 < deg <= 180. */
+function wrapDeg(deg: number): number {
+  let r = deg % 360;
+  if (r <= -180) r += 360;
+  if (r > 180) r -= 360;
+  return r + 0; // never -0
+}
+
+/** The angle of a fade direction; it need not be unit length. */
+function angleOfDir(dir: Point): number {
+  return wrapDeg((Math.atan2(-dir.x, dir.y) * 180) / Math.PI);
+}
+
+/** The unit fade direction at `deg`, exact on the axes. */
+function dirOfAngle(deg: number): Point {
+  const rad = (deg * Math.PI) / 180;
+  const clean = (n: number) => (Math.abs(n) < 1e-12 ? 0 : n);
+  return { x: clean(-Math.sin(rad)), y: clean(Math.cos(rad)) };
+}
+
+/** The mask's angle in degrees, -180 < angle <= 180. */
+export function angleOf(p: LinearParameters): number {
+  return angleOfDir(edgesOf(p).dir);
+}
+
+/** The mask turned to `deg` about the band's centre; the band width (`range`) and handle length are kept. */
+export function withAngle(p: LinearParameters, deg: number): LinearParameters {
+  const dir = dirOfAngle(deg);
+  const along = { x: dir.y, y: -dir.x }; // as parametersFor lays the centre line
+  const mid = { x: (p.startX + p.endX) / 2, y: (p.startY + p.endY) / 2 };
+  const handle = Math.hypot(p.endX - p.startX, p.endY - p.startY) / 2 || 1;
+  return {
+    startX: mid.x - along.x * handle,
+    startY: mid.y - along.y * handle,
+    endX: mid.x + along.x * handle,
+    endY: mid.y + along.y * handle,
+    range: p.range,
+  };
+}
+
+/** The nearest step, -180 < angle <= 180. */
+export function snapAngle(deg: number): number {
+  return wrapDeg(Math.round(deg / ANGLE_STEP_DEG) * ANGLE_STEP_DEG);
+}
+
+/**
+ * `p` moved onto the nearest step through `anchor`, as far along it as the
+ * pointer is. `sx`, `sy` are screen pixels per mask pixel, so the step is the
+ * one seen on screen even when the photo is not shown at 1:1 on both axes.
+ *
+ * RAWmakase 0552795c: src/app/develop/tools/mask_gradient.rs `new_shape`
+ * (Shift draws straight across or down, the pointer projected onto it, in
+ * screen-proportioned space), widened from 90- to 45-degree steps.
+ */
+export function snapAlong(anchor: Point, p: Point, sx = 1, sy = 1): Point {
+  const v = { x: (p.x - anchor.x) * sx, y: (p.y - anchor.y) * sy };
+  const u = dirOfAngle(snapAngle(angleOfDir(v)));
+  const d = dot(v, u);
+  return { x: anchor.x + (u.x * d) / sx, y: anchor.y + (u.y * d) / sy };
+}
+
 /** The photo as their canvas lays it out: after quarter turns, before crop. Mask coordinates live here. */
 export function cropFrame(): { x: number; y: number; width: number; height: number } | null {
   const { selectedImage, adjustments } = useEditorStore.getState();
