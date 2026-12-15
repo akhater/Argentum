@@ -1,0 +1,230 @@
+//! A/B measure of the render: the same photo and edit rendered through
+//! `render_high_precision` under two configurations, compared pixel by pixel in
+//! CIEDE2000 (mean, p95, max), with a sheet to look at. Ours, test-only.
+//!
+//! A configuration is what one side is rendered with (`Config`). Today it is an
+//! edit; the settings that choose the render path join it when they exist, and
+//! the same comparison then measures them.
+//!
+//! ```bash
+//! AG_RAWS="a.CR3;b.CR2" AG_OUT=out cargo test --lib mods::render_ab:: -- --ignored --nocapture
+//! ```
+//!
+//! `AG_RAWS`: RAWs separated by ';'. `AG_OUT`: where the sheet goes (a folder
+//! in the system's temp folder by default). `AG_WIDTH`: long side rendered
+//! (1600 by default). The edit is the newest `fixtures/compat` release's.
+
+use argentum_engine::colour::delta_e2000;
+use image::DynamicImage;
+use serde_json::{Value, json};
+use std::path::Path;
+
+use super::local_tone_refit_measure::{labs, percentile};
+use super::render_check::{Photo, device, open};
+use crate::image_processing::GpuContext;
+
+/// What one side of the comparison is rendered with.
+pub(super) struct Config {
+    pub(super) name: String,
+    pub(super) edit: Value,
+}
+
+pub(super) struct Difference {
+    pub(super) mean: f64,
+    pub(super) p95: f64,
+    pub(super) max: f64,
+}
+
+/// CIEDE2000 between two renders of one size.
+pub(super) fn difference(a: &DynamicImage, b: &DynamicImage) -> Difference {
+    let mut de: Vec<f64> = labs(a)
+        .iter()
+        .zip(labs(b))
+        .map(|(x, y)| delta_e2000(*x, y))
+        .collect();
+    let mean = de.iter().sum::<f64>() / de.len().max(1) as f64;
+    de.sort_by(f64::total_cmp);
+    Difference {
+        mean,
+        p95: percentile(&de, 0.95),
+        max: de.last().copied().unwrap_or(0.0),
+    }
+}
+
+fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config) -> DynamicImage {
+    let adjustments = crate::image_processing::get_all_adjustments_from_json(
+        &config.edit,
+        true,
+        photo.shot,
+        Default::default(),
+        None,
+    );
+    crate::mods::export_precision::render_high_precision(
+        ctx,
+        image,
+        crate::gpu_processing::RenderRequest {
+            adjustments,
+            mask_bitmaps: &[],
+            lut: None,
+            roi: None,
+        },
+    )
+    .expect("renders")
+}
+
+/// The edit of the newest compat fixture, without masks and patches (their
+/// bitmaps are not rendered here).
+fn fixture_edit() -> Value {
+    let release = super::compat_corpus::releases()
+        .pop()
+        .expect("a compat fixture");
+    let text = std::fs::read_to_string(
+        super::compat_corpus::root()
+            .join(release)
+            .join("photo.agdata"),
+    )
+    .expect("the fixture reads");
+    let mut edit = serde_json::from_str::<Value>(&text).expect("json")["adjustments"].clone();
+    for key in ["masks", "aiPatches"] {
+        edit[key] = json!([]);
+    }
+    edit
+}
+
+/// 24-bit BMP, what every browser opens. From the engine's golden test
+/// (src-tauri/engine/tests/golden.rs, `write_bmp`).
+fn write_bmp(path: &Path, image: &DynamicImage) {
+    let rgb = image.to_rgb8();
+    let (w, h) = (rgb.width() as usize, rgb.height() as usize);
+    let row = (w * 3).div_ceil(4) * 4;
+    let size = 54 + row * h;
+    let mut out = Vec::with_capacity(size);
+    out.extend(b"BM");
+    out.extend((size as u32).to_le_bytes());
+    out.extend([0u8; 4]);
+    out.extend(54u32.to_le_bytes());
+    out.extend(40u32.to_le_bytes());
+    out.extend((w as i32).to_le_bytes());
+    out.extend((h as i32).to_le_bytes());
+    out.extend(1u16.to_le_bytes());
+    out.extend(24u16.to_le_bytes());
+    out.extend([0u8; 24]);
+    for y in (0..h).rev() {
+        let start = out.len();
+        for x in 0..w {
+            let p = rgb.get_pixel(x as u32, y as u32).0;
+            out.extend([p[2], p[1], p[0]]);
+        }
+        out.resize(start + row, 0);
+    }
+    std::fs::write(path, out).unwrap();
+}
+
+/// Renders `a` and `b` of every photo and reports how far apart they are;
+/// writes both renders and a `sheet.html` (style from the golden test's).
+fn compare(raws: &[String], long: u32, a: &Config, b: &Config, out: &Path) -> Vec<Difference> {
+    let ctx = device();
+    std::fs::create_dir_all(out).unwrap();
+    let mut sheet = String::from(
+        "<!doctype html><meta charset=utf-8><title>Render A/B</title><style>\
+         body{background:#1b1b1b;color:#ddd;font:13px system-ui;margin:16px}\
+         .row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px}figure{margin:0;width:48%}\
+         img{width:100%;display:block}figcaption{padding:3px 0}</style>",
+    );
+    let mut found = Vec::new();
+    for (i, path) in raws.iter().enumerate() {
+        let photo = open(path);
+        let image = crate::image_processing::downscale_f32_image(&photo.full, long, long);
+        let (ra, rb) = (
+            render(&ctx, &photo, &image, a),
+            render(&ctx, &photo, &image, b),
+        );
+        let d = difference(&ra, &rb);
+        // Photos are named by position: nothing about one leaves this run.
+        println!(
+            "photo {i} | {} vs {} | mean {:.4} | p95 {:.4} | max {:.4}",
+            a.name, b.name, d.mean, d.p95, d.max
+        );
+        sheet += &format!(
+            "<h3>photo {i}: mean {:.4}, p95 {:.4}, max {:.4}</h3><div class=row>",
+            d.mean, d.p95, d.max
+        );
+        for (side, config, render) in [("a", a, &ra), ("b", b, &rb)] {
+            write_bmp(&out.join(format!("{i}_{side}.bmp")), render);
+            sheet += &format!(
+                "<figure><img src='{i}_{side}.bmp'><figcaption>{}</figcaption></figure>",
+                config.name
+            );
+        }
+        sheet += "</div>";
+        found.push(d);
+    }
+    std::fs::write(out.join("sheet.html"), sheet).unwrap();
+    found
+}
+
+#[test]
+#[ignore = "reads RAW files and needs a GPU; run by hand"]
+fn ab_measure() {
+    let Ok(raws) = std::env::var("AG_RAWS") else {
+        println!(
+            "render_ab: set AG_RAWS (RAWs separated by ';', C:/... paths) and optionally AG_OUT, AG_WIDTH:\n  \
+             AG_RAWS=\"a.CR3;b.CR2\" AG_OUT=out cargo test --lib mods::render_ab:: -- --ignored --nocapture"
+        );
+        return;
+    };
+    let raws: Vec<String> = raws
+        .split(';')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(String::from)
+        .collect();
+    let long = std::env::var("AG_WIDTH")
+        .ok()
+        .and_then(|w| w.parse().ok())
+        .unwrap_or(1600);
+    let out = std::env::var_os("AG_OUT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("ag-render-ab"));
+    let edit = fixture_edit();
+    let config = |name: &str, edit: Value| Config {
+        name: name.into(),
+        edit,
+    };
+
+    // (a) The same configuration twice differs nowhere.
+    let same = compare(
+        &raws,
+        long,
+        &config("edit", edit.clone()),
+        &config("edit again", edit.clone()),
+        &out.join("same"),
+    );
+    assert!(
+        same.iter().all(|d| d.max == 0.0),
+        "the same render twice differs"
+    );
+
+    // (b) A deliberate difference is seen, and is small: 0.01 EV.
+    let mut brighter = edit.clone();
+    brighter["exposure"] = json!(edit["exposure"].as_f64().unwrap_or(0.0) + 0.01);
+    let moved = compare(
+        &raws,
+        long,
+        &config("edit", edit),
+        &config("edit + 0.01 EV", brighter),
+        &out.join("exposure"),
+    );
+    for d in &moved {
+        assert!(d.max > 0.0 && d.max < 1.0, "0.01 EV moved by {}", d.max);
+    }
+}
+
+#[test]
+fn difference_of_a_render_with_itself_is_zero() {
+    let image = DynamicImage::ImageRgb8(image::RgbImage::from_fn(8, 8, |x, y| {
+        image::Rgb([(x * 30) as u8, (y * 30) as u8, 90])
+    }));
+    let d = difference(&image, &image);
+    assert_eq!((d.mean, d.p95, d.max), (0.0, 0.0, 0.0));
+}
