@@ -33,7 +33,7 @@ use rawler::rawimage::{RawImage, RawPhotometricInterpretation};
 use serde::{Deserialize, Serialize};
 
 use crate::colour::BRADFORD;
-use crate::{Context, Field, Pixel, Section, Source, Stage, Tool};
+use crate::{Context, Field, Masks, Pixel, Section, Source, Stage, Tool};
 
 pub const MIN_TEMPERATURE_K: f64 = 2000.0;
 pub const MAX_TEMPERATURE_K: f64 = 50000.0;
@@ -92,6 +92,7 @@ impl Tool for RrWhiteBalance {
         wgsl: WGSL,
         params: 7,
         detail: false,
+        masks: Masks::None,
     });
     type Settings = Settings;
 

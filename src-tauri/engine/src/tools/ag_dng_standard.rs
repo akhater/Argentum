@@ -52,7 +52,7 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Context, Field, Pixel, Section, Source, Stage, Tool};
+use crate::{Context, Field, Masks, Pixel, Section, Source, Stage, Tool};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -97,6 +97,7 @@ impl Tool for AgDngStandard {
         wgsl: WGSL,
         params: 1 + CURVE_PARAMS,
         detail: false,
+        masks: Masks::None,
     });
     type Settings = Settings;
 

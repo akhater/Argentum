@@ -1,0 +1,145 @@
+//! Which per-pixel tools can have the app's masks add their parameters.
+//!
+//! The app turns a slider into `global + sum(mask * influence)` before the
+//! tool runs. A tool may say `Masks::Additive` only if its packed parameters
+//! (`Tool::pixel_params`) are linear in the sliders: nothing at rest packs to
+//! zeros, and packing two settings and adding gives the packing of the
+//! settings added. This measures that for every per-pixel tool of the
+//! standard registry, prints the table, and fails when a tool's declaration
+//! disagrees with it.
+//!
+//! `cargo test --test additive_masks -- --nocapture` prints the table.
+
+mod common;
+
+use argentum_engine::tools::{
+    ag_dng_standard::AgDngStandard, ag_exposure::AgExposure, rr_basic_tone::RrBasicTone,
+    rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
+};
+use argentum_engine::{Context, GpuSlot, Masks, Tool};
+use serde_json::{Value, json};
+
+type Params = Vec<[f32; 4]>;
+
+/// The tool's packed parameters for settings given as JSON (the rest at the
+/// tool's defaults); `None` packs as zeros of the tool's length.
+fn pack<T: Tool>(settings: &Value) -> Params {
+    let source = common::source(64, 48);
+    let gpu = GpuSlot::default();
+    let cx = Context::new::<T>(&source, 1, &gpu);
+    let settings: T::Settings = serde_json::from_value(settings.clone()).unwrap();
+    let n = T::PIXEL.expect("a per-pixel tool").params;
+    T::default()
+        .pixel_params(&settings, &cx)
+        .unwrap_or_else(|| vec![[0.0; 4]; n])
+}
+
+/// `a` plus `b`, key by key.
+fn plus(a: &Value, b: &Value) -> Value {
+    let mut out = a.as_object().unwrap().clone();
+    for (k, v) in b.as_object().unwrap() {
+        let sum = out.get(k).and_then(Value::as_f64).unwrap_or(0.0) + v.as_f64().unwrap();
+        out.insert(k.clone(), json!(sum));
+    }
+    Value::Object(out)
+}
+
+fn close(a: &Params, b: &Params) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.iter()
+                .zip(y)
+                .all(|(x, y)| (x - y).abs() <= 1e-5 * (1.0 + x.abs().max(y.abs())))
+        })
+}
+
+/// Measures `T` with `a` and `b` two settings, returns whether it is linear,
+/// and what failed.
+fn measure<T: Tool>(a: Value, b: Value) -> (Masks, bool, String) {
+    let (pa, pb) = (pack::<T>(&a), pack::<T>(&b));
+    let summed: Params = pa
+        .iter()
+        .zip(&pb)
+        .map(|(x, y)| [0, 1, 2, 3].map(|i| x[i] + y[i]))
+        .collect();
+    let zero = pack::<T>(&json!({})).iter().all(|v| *v == [0.0; 4]);
+    let adds = close(&summed, &pack::<T>(&plus(&a, &b)));
+    let scales = close(
+        &pa.iter().map(|v| v.map(|x| x * 2.0)).collect(),
+        &pack::<T>(&plus(&a, &a)),
+    );
+    let why = match (zero, adds, scales) {
+        (false, _, _) => "settings at rest do not pack to zeros",
+        (_, false, _) => "pack(a) + pack(b) differs from pack(a + b)",
+        (_, _, false) => "pack(2a) differs from 2 pack(a)",
+        _ => "",
+    };
+    (T::PIXEL.unwrap().masks, why.is_empty(), why.to_string())
+}
+
+#[test]
+fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
+    let rows = [
+        (
+            "ag_exposure",
+            measure::<AgExposure>(json!({"exposure_ev": 0.5}), json!({"exposure_ev": -1.25})),
+        ),
+        (
+            "rr_basic_tone",
+            measure::<RrBasicTone>(
+                json!({"contrast": 20, "shadows": 10, "blacks": -30}),
+                json!({"highlights": -40, "whites": 15, "shadows": 25}),
+            ),
+        ),
+        (
+            "rr_presence",
+            measure::<RrPresence>(
+                json!({"saturation": 30}),
+                json!({"vibrance": -20, "saturation": 5}),
+            ),
+        ),
+        (
+            "rr_white_balance",
+            measure::<RrWhiteBalance>(json!({"tint": 10}), json!({"tint": 20})),
+        ),
+        (
+            "ag_dng_standard",
+            measure::<AgDngStandard>(
+                json!({"baseline_exposure_ev": 0.5}),
+                json!({"baseline_exposure_ev": 0.25}),
+            ),
+        ),
+    ];
+    println!("\n{:<18} {:<9} {:<7} why not", "tool", "declared", "linear");
+    let mut wrong = Vec::new();
+    for (id, (declared, linear, why)) in &rows {
+        println!("{id:<18} {declared:<9?} {linear:<7} {why}");
+        if (*declared == Masks::Additive) != *linear {
+            wrong.push(*id);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "declared otherwise than measured: {wrong:?}"
+    );
+}
+
+/// Every per-pixel tool of the standard registry is in the table above.
+#[test]
+fn the_table_covers_the_standard_per_pixel_tools() {
+    let ids: Vec<_> = argentum_engine::standard()
+        .descriptors()
+        .iter()
+        .map(|d| d.id.clone())
+        .collect();
+    for id in [
+        "ag_exposure",
+        "rr_basic_tone",
+        "rr_presence",
+        "rr_white_balance",
+        "ag_dng_standard",
+    ] {
+        assert!(ids.contains(&id.to_string()), "{id}");
+    }
+    assert_eq!(ids.len(), 7, "a new tool: add its row to the table");
+}

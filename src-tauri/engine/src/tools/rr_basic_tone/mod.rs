@@ -24,7 +24,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Context, Field, Pixel, Section, Stage, Tool};
+use crate::{Context, Field, Masks, Pixel, Section, Stage, Tool};
 
 /// The app's slider value that means 1 in the shader, per slider (`SCALES`).
 const CONTRAST_SCALE: f32 = 100.0;
@@ -77,6 +77,7 @@ impl Tool for RrBasicTone {
         wgsl: include_str!("tone.wgsl"),
         params: 2,
         detail: true,
+        masks: Masks::Additive,
     });
     type Settings = Settings;
 
