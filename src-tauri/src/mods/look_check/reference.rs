@@ -227,7 +227,7 @@ fn numbers(values: &[f64], digits: usize) -> String {
 /// A render's statistics as a case's lines, in the order they are written.
 pub fn stats_lines(stats: &Stats) -> Vec<(String, String)> {
     let luma: Vec<String> = stats.luma.iter().map(|v| format!("{v:.6e}")).collect();
-    vec![
+    let mut lines = vec![
         ("luma".into(), luma.join(" ")),
         ("means".into(), numbers(&stats.means, 6)),
         ("clipped".into(), numbers(&stats.clipped, 7)),
@@ -236,7 +236,11 @@ pub fn stats_lines(stats: &Stats) -> Vec<(String, String)> {
             "blown".into(),
             format!("{:.7} {:.3}", stats.blown, stats.blown_chroma),
         ),
-    ]
+    ];
+    if let Some(edge) = stats.edge {
+        lines.push(("edge".into(), format!("{edge:.6e}")));
+    }
+    lines
 }
 
 /// The statistics back from a case's lines (`values` or `anchor`).
@@ -265,6 +269,11 @@ pub fn stats_from(lines: &[(String, String)]) -> Result<Stats, String> {
         top: exact::<TOP_BINS>("top", get("top")?)?,
         blown,
         blown_chroma,
+        // Absent in a case blessed before it was kept.
+        edge: match get("edge") {
+            Ok(v) => Some(exact::<1>("edge", v)?[0]),
+            Err(_) => None,
+        },
     })
 }
 
@@ -289,6 +298,7 @@ mod tests {
                 top: [0.001; TOP_BINS],
                 blown: 0.0025,
                 blown_chroma: 3.25,
+                edge: Some(0.0123),
             },
             thumb: Thumb {
                 width: 2,

@@ -33,6 +33,9 @@ pub struct Limits {
     pub p999_ev: f64,
     /// How much more colourful the blown area may get, in C*.
     pub blown_chroma_rise: f64,
+    /// How far the edge energy may move, as a fraction of its reference's.
+    /// Sharpening 15% weaker moved it 4.4 to 4.5% on three photos.
+    pub edge: f64,
 }
 
 /// The expert board's numbers (2026-10-25), before the adapters' spread.
@@ -46,6 +49,7 @@ pub const BOARD: Limits = Limits {
     top_bin: 0.001,
     p999_ev: 0.02,
     blown_chroma_rise: 2.0,
+    edge: 0.02,
 };
 
 /// The most the same commit moved between adapters, measured 2026-10-25 on
@@ -64,6 +68,7 @@ pub const SPREAD: Limits = Limits {
     top_bin: 0.000005,
     p999_ev: 0.00005,
     blown_chroma_rise: 0.005,
+    edge: 0.00005,
 };
 
 /// What the check holds a render to: each of the board's numbers, or twice
@@ -82,6 +87,7 @@ pub fn limits() -> Limits {
         top_bin: pick(BOARD.top_bin, SPREAD.top_bin),
         p999_ev: pick(BOARD.p999_ev, SPREAD.p999_ev),
         blown_chroma_rise: pick(BOARD.blown_chroma_rise, SPREAD.blown_chroma_rise),
+        edge: pick(BOARD.edge, SPREAD.edge),
     }
 }
 
@@ -97,6 +103,7 @@ pub struct Drift {
     pub top_bin: f64,
     pub p999_ev: f64,
     pub blown_chroma_rise: f64,
+    pub edge: f64,
 }
 
 impl Drift {
@@ -125,6 +132,7 @@ impl Drift {
             self.blown_chroma_rise,
             limits.blown_chroma_rise,
         );
+        check("edge energy", self.edge, limits.edge);
         out
     }
 
@@ -140,13 +148,14 @@ impl Drift {
             top_bin: self.top_bin.max(other.top_bin),
             p999_ev: self.p999_ev.max(other.p999_ev),
             blown_chroma_rise: self.blown_chroma_rise.max(other.blown_chroma_rise),
+            edge: self.edge.max(other.edge),
         }
     }
 
     /// One line for a summary.
     pub fn line(&self) -> String {
         format!(
-            "cell dE {:.3}, mean {:.3}, p99 {:.3}, >2 {:.3}%, mid-tones {:+.4} EV, clipped {:.3}%, top bin {:.3}%, p99.9 {:+.4} EV, blown C* {:+.2}",
+            "cell dE {:.3}, mean {:.3}, p99 {:.3}, >2 {:.3}%, mid-tones {:+.4} EV, clipped {:.3}%, top bin {:.3}%, p99.9 {:+.4} EV, blown C* {:+.2}, edge {:.2}%",
             self.cell_de,
             self.frame_de_mean,
             self.frame_de_p99,
@@ -155,7 +164,8 @@ impl Drift {
             self.clipped * 100.0,
             self.top_bin * 100.0,
             self.p999_ev,
-            self.blown_chroma_rise
+            self.blown_chroma_rise,
+            self.edge * 100.0
         )
     }
 }
@@ -204,6 +214,10 @@ pub fn stats_drift(reference: &Stats, now: &Stats) -> Drift {
         top_bin: largest(&reference.top, &now.top),
         p999_ev: ev(reference.luma[P999], now.luma[P999]),
         blown_chroma_rise: (now.blown_chroma - reference.blown_chroma).max(0.0),
+        edge: match (reference.edge, now.edge) {
+            (Some(a), Some(b)) if a > 0.0 => (b / a - 1.0).abs(),
+            _ => 0.0,
+        },
         ..Drift::default()
     }
 }
@@ -340,7 +354,14 @@ mod tests {
 
     #[test]
     fn noise_below_a_tenth_of_a_level_passes() {
-        let before = scene();
+        // With the detail a photo has: the edge energy is a share of what
+        // the render holds, and the smooth scene holds almost none.
+        let mut before = scene();
+        for (x, y, p) in before.enumerate_pixels_mut() {
+            for c in 0..3 {
+                p[c] = (p[c] + 0.03 * detail(x, y)).clamp(0.0, 1.0);
+            }
+        }
         let mut after = before.clone();
         for (i, p) in after.pixels_mut().enumerate() {
             // A sign from a hash of the index, so no column moves as one.
@@ -352,6 +373,43 @@ mod tests {
         }
         let d = drift(&measure(&before), &measure(&after));
         assert!(d.breaches(&limits()).is_empty(), "{}", d.line());
+    }
+
+    /// A hash of the position in -0.5..0.5, the detail a photo has and the
+    /// scene's smooth ramps do not.
+    fn detail(x: u32, y: u32) -> f32 {
+        let n = (x as u64 * 7919 + y as u64 * 104_729).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40;
+        (n % 1000) as f32 / 1000.0 - 0.5
+    }
+
+    /// A grey ramp with detail on it, unsharp-masked by `amount`: the
+    /// original plus `amount` times its difference from a 3x3 mean. Mid-tones
+    /// only, so nothing clips.
+    fn sharpened(amount: f32) -> Rgba32FImage {
+        let (w, h) = (640u32, 427u32);
+        let at = |x: u32, y: u32| {
+            let (x, y) = (x.min(w - 1), y.min(h - 1));
+            0.3 + 0.3 * (x as f32 / w as f32) + 0.12 * detail(x, y)
+        };
+        Rgba32FImage::from_fn(w, h, |x, y| {
+            let mean: f32 = (0..9)
+                .map(|i| at((x + i % 3).saturating_sub(1), (y + i / 3).saturating_sub(1)))
+                .sum::<f32>()
+                / 9.0;
+            let v = at(x, y) + amount * (at(x, y) - mean);
+            Rgba([v, v, v, 1.0])
+        })
+    }
+
+    /// The edge energy sees a sharpening 15 percent weaker. On real renders
+    /// it is the only measure that does (#691's blind spot); a synthetic
+    /// picture moves its tails too, so this holds the edge energy alone.
+    #[test]
+    fn a_sharpening_15_percent_weaker_fails_on_edge_energy() {
+        let (strong, weaker) = (sharpened(1.0), sharpened(0.85));
+        let d = drift(&measure(&strong), &measure(&weaker));
+        assert!(d.edge > limits().edge, "{}", d.line());
+        assert!(passes(&strong, &sharpened(1.0)));
     }
 
     #[test]

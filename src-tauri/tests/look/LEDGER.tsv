@@ -8,3 +8,4 @@ date	pr	cases	reason
 2026-12-05	#560	*/highlights-whites	New edits read Shadows and Highlights with RAWmakase v0.12.0's refit (01ba9a5d); highlights-whites sets Highlights -100; frame dE mean 0.10-0.38, p99 0.29-1.00
 2026-12-09	#630	*/highlights-whites	New edits take positive Whites by Camera Raw's response (whites.rs); highlights-whites sets Whites +50
 2026-12-14	#691	*/tone-curve,*/hsl-grading,*/gradient-mask,*/sharpen-denoise,*/dehaze-vignette-grain	New states for Curves, HSL and Color Grading, a gradient mask, sharpening with noise reduction, and dehaze with vignette and grain; first references, no existing case moved
+2026-12-14	#702	*/sharpen-denoise,*/tone-curve	Add the edge energy line to the sharpening state and its unsharpened control; no existing value moved
