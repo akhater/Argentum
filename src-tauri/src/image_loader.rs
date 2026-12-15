@@ -443,10 +443,9 @@ pub fn load_image_with_orientation(
         .reads_colour_profiles()
         .then(|| crate::mods::icc_input::source_profile(icc_profile.as_deref(), exif.as_ref()))
         .flatten();
-    // Argentum: an EXR, Radiance HDR or float TIFF holds linear light, for
-    // photos whose rule reads it so (mods/icc_input.rs, from RapidRAW a3307960).
-    if rule.reads_linear_floats()
-        && crate::mods::icc_input::is_linear_float(decoded_colour, source_profile.as_ref())
+    // Argentum: an EXR, Radiance HDR or float TIFF holds linear light
+    // (mods/icc_input.rs, from RapidRAW a3307960).
+    if crate::mods::icc_input::is_linear_float(decoded_colour, source_profile.as_ref())
     {
         check_cancel()?;
         crate::mods::icc_input::convert_linear_to_srgb(rgb.as_mut(), source_profile.as_ref());
@@ -1171,40 +1170,79 @@ mod decode_limit_tests {
     }
 
     /// An EXR, a Radiance HDR and a float TIFF hold linear light: mid-grey
-    /// 0.18 shows as sRGB 0.461, and two stops over stays above one. An edit
-    /// made before the linear rule keeps reading the numbers as they are.
+    /// 0.18 shows as sRGB 0.461, and two stops over stays above one, whatever
+    /// rule the edit was stored under (the linear rule is retired, so edits
+    /// made before it read them so too). The shift an old edit of such a file
+    /// takes is the CIEDE2000 between the numbers read as they are (the old
+    /// reading) and the light encoded.
     #[test]
-    fn linear_float_files_are_read_as_linear_light_in_new_edits() {
-        let image = DynamicImage::ImageRgb32F(image::Rgb32FImage::from_fn(4, 2, |x, _| {
-            let v = if x == 0 { 4.0 } else { 0.18 };
-            image::Rgb([v, v, v])
+    fn linear_float_files_are_read_as_linear_light_under_every_rule() {
+        use argentum_engine::colour::{delta_e2000, lab};
+        // A grey ramp over twelve stops, and three saturated ramps.
+        let ramp = |x: u32, y: u32| -> [f32; 3] {
+            let v = 0.004 * 2f32.powf(x as f32 * 12.0 / 31.0);
+            match y {
+                0 => [v, v, v],
+                1 => [v, v * 0.3, v * 0.1],
+                2 => [v * 0.1, v, v * 0.2],
+                _ => [v * 0.2, v * 0.3, v],
+            }
+        };
+        let image = DynamicImage::ImageRgb32F(image::Rgb32FImage::from_fn(32, 4, |x, y| {
+            image::Rgb(ramp(x, y))
         }));
+        let grey = DynamicImage::ImageRgb32F(image::Rgb32FImage::from_pixel(
+            2,
+            1,
+            image::Rgb([0.18, 0.18, 0.18]),
+        ));
         for format in [
             image::ImageFormat::OpenExr,
             image::ImageFormat::Hdr,
             image::ImageFormat::Tiff,
         ] {
-            let mut bytes = Vec::new();
-            image
-                .write_to(&mut Cursor::new(&mut bytes), format)
-                .unwrap();
-            let load = |rule| {
-                load_image_with_orientation(&bytes, None, rule, crate::mods::heic::Purpose::Open)
+            let bytes_of = |picture: &DynamicImage| {
+                let mut bytes = Vec::new();
+                picture
+                    .write_to(&mut Cursor::new(&mut bytes), format)
+                    .unwrap();
+                bytes
+            };
+            let load = |bytes: &[u8], rule| {
+                load_image_with_orientation(bytes, None, rule, crate::mods::heic::Purpose::Open)
                     .unwrap()
                     .to_rgb32f()
             };
-            let new = load(Rule::LATEST);
+            let bytes = bytes_of(&image);
+            let new = load(&bytes, Rule::LATEST);
+            for rule in [Rule::Rebuild, Rule::PullShadowsDemosaicProfiles] {
+                assert_eq!(
+                    load(&bytes, rule).as_raw(),
+                    new.as_raw(),
+                    "{format:?} {rule:?}"
+                );
+            }
+            // Mid-grey: 0.18 linear is sRGB 0.461.
+            let read = load(&bytes_of(&grey), Rule::Rebuild);
             assert!(
-                (new.get_pixel(1, 0)[1] - 0.4614).abs() < 2e-3,
+                (read.get_pixel(1, 0)[1] - 0.4614).abs() < 2e-3,
                 "{format:?}: {:?}",
-                new.get_pixel(1, 0)
+                read.get_pixel(1, 0)
             );
-            assert!(new.get_pixel(0, 0)[1] > 1.8, "{format:?}");
-            let before = load(Rule::PullShadowsDemosaicProfiles);
-            assert!(
-                (before.get_pixel(1, 0)[1] - 0.18).abs() < 2e-3,
-                "{format:?}: {:?}",
-                before.get_pixel(1, 0)
+            // The old reading: the file's numbers, shown clipped to 0..1.
+            let clip = |p: &image::Rgb<f32>| p.0.map(|v| v.clamp(0.0, 1.0));
+            let mut de: Vec<f64> = image
+                .to_rgb32f()
+                .pixels()
+                .zip(new.pixels())
+                .map(|(old, now)| delta_e2000(lab(clip(old)), lab(clip(now))))
+                .collect();
+            de.sort_by(f64::total_cmp);
+            eprintln!(
+                "{format:?}: an old edit of a linear float file shifts by CIEDE2000 mean {:.2}, p95 {:.2}, max {:.2}",
+                de.iter().sum::<f64>() / de.len() as f64,
+                de[de.len() * 95 / 100],
+                de[de.len() - 1]
             );
         }
     }

@@ -33,8 +33,8 @@
 //! clipped, as for any profile. From RapidRAW `a3307960`
 //! (`src-tauri/src/decode/hdr_source.rs`: `is_linear_float`,
 //! `has_linear_trc`), without its roll-off of the peak to white: our working
-//! RGB keeps values above one for Highlights or Exposure to bring back. Edits
-//! saved before the linear rule keep reading the numbers as sRGB
+//! RGB keeps values above one for Highlights or Exposure to bring back. Every
+//! edit reads them so: the rule that kept the old reading is retired
 //! (`highlight_rule.rs`).
 //!
 //! WHAT IS LEFT ALONE

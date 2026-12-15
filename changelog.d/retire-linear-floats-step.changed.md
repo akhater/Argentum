@@ -1,0 +1,1 @@
+- An EXR, Radiance HDR or float TIFF edited before 26.49.1 is now shown as the linear light it holds, like files edited since: mid-grey 0.18 shows as 0.46 instead of 0.18, so such an old edit looks brighter than before. Thumbnails are made again once.
