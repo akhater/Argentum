@@ -123,7 +123,10 @@ use crate::mods::highlight_rule::Rule;
 ///     demosaic's green near black too, as photos with no edit yet do: the
 ///     dark-green rule is retired (`mods/rr_demosaic.rs`,
 ///     `engine/src/rr_demosaic.rs`, `mods/highlight_rule.rs`).
-pub const PIPELINE: u32 = 29;
+/// 30. Edits saved before the shadow rule keep the colour of very high ISO deep
+///     shadows too, as photos with no edit yet do: the shadow rule is retired
+///     (`mods/rr_demosaic.rs`, `raw_processing.rs`, `mods/highlight_rule.rs`).
+pub const PIPELINE: u32 = 30;
 
 /// What covers the thumbnail of a photo with no sidecar, for each rule added
 /// since 26: the `PIPELINE` that draws it again, or `None` and why none is

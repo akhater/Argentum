@@ -174,11 +174,10 @@ pub(crate) fn develop_decoded(
         developer.steps.retain(|&step| step != ProcessingStep::SRgb);
     }
 
-    // Argentum: an edit made since the shadow rule keeps the colour of a
-    // full-size Bayer pixel below black (rawler fork, from RAWmakase 23d6c1c4:
-    // crates/rawmakase-decode/src/demosaic.rs); edits saved before clip each
-    // channel at zero (mods/highlight_rule.rs).
-    developer.keep_colour_below_black = rule.keeps_shadow_colour();
+    // Argentum: every edit keeps the colour of a full-size Bayer pixel below
+    // black (rawler fork, from RAWmakase 23d6c1c4:
+    // crates/rawmakase-decode/src/demosaic.rs).
+    developer.keep_colour_below_black = true;
     // Argentum: an edit made since the gamut rule keeps the hue of a measured
     // colour the camera matrix puts outside ProPhoto (mods/gamut_hue.rs, from
     // RAWmakase 51416770): the fork leaves the matrix's negative channels in,
@@ -222,7 +221,6 @@ pub(crate) fn develop_decoded(
         if crate::mods::rr_demosaic::demosaic_in_place(
             &mut raw_image,
             original_white_level,
-            developer.keep_colour_below_black,
         ) {
             developer
                 .steps

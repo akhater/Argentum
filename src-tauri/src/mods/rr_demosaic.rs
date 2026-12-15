@@ -13,7 +13,7 @@
 //! matrix and the crop run as before.
 
 use rawler::RawImageData;
-use rawler::imgop::raw::{clip_at_black_balanced, clip_negative};
+use rawler::imgop::raw::clip_at_black_balanced;
 use rawler::rawimage::RawImage;
 use rayon::prelude::*;
 
@@ -27,9 +27,8 @@ use rayon::prelude::*;
 /// `white` is the photo's own white level: the app has put `u32::MAX` in
 /// `raw` by now (`raw_processing::develop_decoded`). A pixel below black
 /// keeps its colour as rawler's develop would keep it after its own
-/// demosaic when `keep_colour_below_black` (the shadow rule), and is clipped
-/// channel by channel otherwise.
-pub fn demosaic_in_place(raw: &mut RawImage, white: f32, keep_colour_below_black: bool) -> bool {
+/// demosaic.
+pub fn demosaic_in_place(raw: &mut RawImage, white: f32) -> bool {
     // As calibration will balance it (rawler: `calibration_white_balance`).
     let calibration = if raw.wb_coeffs[0].is_nan() {
         [1.0; 4]
@@ -65,11 +64,7 @@ pub fn demosaic_in_place(raw: &mut RawImage, white: f32, keep_colour_below_black
         let unbalanced = [px[0] * gains[0], px[1] * gains[1], px[2] * gains[2]];
         // rawler keeps the colour of a pixel below black only after its own
         // full-size Bayer demosaic: this is that step, for this one.
-        let kept = if keep_colour_below_black {
-            clip_at_black_balanced(&unbalanced, &calibration)
-        } else {
-            clip_negative(&unbalanced)
-        };
+        let kept = clip_at_black_balanced(&unbalanced, &calibration);
         px.copy_from_slice(&kept);
     });
     raw.data = RawImageData::Float(data);

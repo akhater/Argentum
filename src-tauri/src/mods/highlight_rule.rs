@@ -2,9 +2,10 @@
 //!
 //! Edits saved before the pull rebuild clipped highlights on the mosaic
 //! (`highlights::recover` and `settle_blown`); edits made since take the pull
-//! after demosaic (`highlight_pull.rs`). Edits made since the shadow rule also
-//! keep the colour of pixels below black at very high ISO (rawler fork, from
-//! RAWmakase 23d6c1c4), where those before clip each channel at zero. Edits
+//! after demosaic (`highlight_pull.rs`). Pixels below black keep their colour
+//! at very high ISO (rawler fork, from RAWmakase 23d6c1c4) in every edit: the
+//! shadow rule is retired, and its mark reads as the rule before it
+//! (`RETIRED`). Edits
 //! made since the demosaic rule are demosaiced by RapidRAW 1.7.0's
 //! (`rr_demosaic.rs`), where those before take rawler's. Edits made since
 //! the profile rule show a JPEG, TIFF, PNG or HEIC in the colour space its
@@ -121,9 +122,6 @@ pub enum Rule {
     Rebuild,
     /// RAWmakase's pull towards the other channels, after demosaic.
     Pull,
-    /// The pull, and pixels below black keep their own colour instead of each
-    /// channel being clipped at zero (RAWmakase 23d6c1c4, in the rawler fork).
-    PullShadows,
     /// The pull and the shadows, demosaiced by RapidRAW 1.7.0's RCD and
     /// residual interpolation, or Markesteijn on X-Trans (`rr_demosaic.rs`).
     PullShadowsDemosaic,
@@ -196,7 +194,6 @@ pub enum Rule {
 const MARKS: [(Rule, &str); Rule::LATEST as usize + 1] = [
     (Rule::Rebuild, "rebuild"),
     (Rule::Pull, "pull"),
-    (Rule::PullShadows, "pull-shadows"),
     (Rule::PullShadowsDemosaic, "pull-shadows-demosaic"),
     (
         Rule::PullShadowsDemosaicProfiles,
@@ -259,7 +256,8 @@ const MARKS: [(Rule, &str); Rule::LATEST as usize + 1] = [
 /// Marks of rules that are retired, each read as the rule before it: that rule
 /// plus the fix the retired one made, which every edit has now. Old sidecars
 /// still hold these words; nothing writes them.
-const RETIRED: [(&str, &str); 2] = [
+const RETIRED: [(&str, &str); 3] = [
+    ("pull-shadows", "pull"),
     (
         "pull-shadows-demosaic-profiles-linear-dark-green",
         "pull-shadows-demosaic-profiles-linear",
@@ -292,11 +290,6 @@ impl Rule {
     /// Clipped highlights are pulled after demosaic.
     pub fn pulls(self) -> bool {
         self >= Rule::Pull
-    }
-
-    /// Pixels below black keep their colour.
-    pub fn keeps_shadow_colour(self) -> bool {
-        self >= Rule::PullShadows
     }
 
     /// The full-size picture is demosaiced by RapidRAW 1.7.0's.
@@ -663,7 +656,6 @@ mod tests {
         let marks = [
             (Rule::Rebuild, "rebuild"),
             (Rule::Pull, "pull"),
-            (Rule::PullShadows, "pull-shadows"),
             (Rule::PullShadowsDemosaic, "pull-shadows-demosaic"),
             (Rule::PullShadowsDemosaicProfiles, "pull-shadows-demosaic-profiles"),
             (Rule::PullShadowsDemosaicProfilesLinear, "pull-shadows-demosaic-profiles-linear"),
@@ -728,7 +720,6 @@ mod tests {
         );
         assert!(
             Rule::LATEST.pulls()
-                && Rule::LATEST.keeps_shadow_colour()
                 && Rule::LATEST.demosaics_rapidraw()
                 && Rule::LATEST.reads_colour_profiles()
                 && Rule::LATEST.reads_linear_floats()
@@ -789,7 +780,7 @@ mod tests {
             Rule::PullShadowsDemosaicProfilesLinearDarkGreenTone.decode(),
             Rule::PullShadowsDemosaicProfilesLinear
         );
-        assert_eq!(Rule::PullShadows.decode(), Rule::PullShadows);
+        assert_eq!(Rule::Pull.decode(), Rule::Pull);
         assert!(Rule::PullShadowsDemosaicProfilesLinear.reads_linear_floats());
         assert!(
             Rule::PullShadowsDemosaicProfiles.reads_colour_profiles()
@@ -799,13 +790,8 @@ mod tests {
             Rule::PullShadowsDemosaic.demosaics_rapidraw()
                 && !Rule::PullShadowsDemosaic.reads_colour_profiles()
         );
-        assert!(
-            Rule::PullShadows.pulls()
-                && Rule::PullShadows.keeps_shadow_colour()
-                && !Rule::PullShadows.demosaics_rapidraw()
-        );
-        assert!(Rule::Pull.pulls() && !Rule::Pull.keeps_shadow_colour());
-        assert!(!Rule::Rebuild.pulls() && !Rule::Rebuild.keeps_shadow_colour());
+        assert!(Rule::Pull.pulls() && !Rule::Pull.demosaics_rapidraw());
+        assert!(!Rule::Rebuild.pulls());
     }
 
     #[test]
@@ -848,9 +834,13 @@ mod tests {
             r#"{"version":1,"rating":0,"adjustments":{},"agHighlights":"pull-shadows"}"#,
         )
         .unwrap();
-        assert_eq!(rule_for(Some(&path)), Rule::PullShadows);
-        assert_eq!(stamped(&sidecar).unwrap(), word(Rule::PullShadows));
-        assert_eq!(rule_for(Some(&copy)), Rule::PullShadows);
+        assert_eq!(rule_for(Some(&path)), Rule::Pull);
+        // The retired word is read as the pull rule and kept on a save.
+        assert_eq!(
+            stamped(&sidecar).unwrap(),
+            Some(Value::from("pull-shadows"))
+        );
+        assert_eq!(rule_for(Some(&copy)), Rule::Pull);
         // And one made since the demosaic rule keeps that.
         std::fs::write(
             &sidecar,
@@ -1226,7 +1216,7 @@ mod tests {
         drop(held);
         assert!(saved.is_err(), "the save fails");
         assert_eq!(std::fs::read_to_string(&own).unwrap(), before);
-        assert_eq!(rule_for(Some(&photo.to_string_lossy())), Rule::PullShadows);
+        assert_eq!(rule_for(Some(&photo.to_string_lossy())), Rule::Pull);
     }
 
     /// An export or a thumbnail keeps what it renders, so it gets no guess:
@@ -1249,9 +1239,9 @@ mod tests {
         assert!(kept_rule_for(&copy).is_err());
         assert_eq!(rule_for(Some(&path)), Rule::Rebuild, "a live render");
         drop(held);
-        assert_eq!(kept_rule_for(&copy).unwrap(), Rule::PullShadows);
+        assert_eq!(kept_rule_for(&copy).unwrap(), Rule::Pull);
         let Some(_held) = Held::on(&own) else { return };
-        assert_eq!(rule_for(Some(&path)), Rule::PullShadows);
+        assert_eq!(rule_for(Some(&path)), Rule::Pull);
     }
 
     /// A mark a newer release wrote survives this one's saves as it was, so
@@ -1319,7 +1309,7 @@ mod tests {
 
         // Saved with another rule, and gone: both seen at once.
         std::fs::write(&own, r#"{"version":1,"agHighlights":"pull-shadows"}"#).unwrap();
-        assert_eq!(rule_for(Some(&path)), Rule::PullShadows);
+        assert_eq!(rule_for(Some(&path)), Rule::Pull);
         std::fs::remove_file(&own).unwrap();
         assert_eq!(rule_for(Some(&path)), Rule::LATEST);
     }
@@ -1348,7 +1338,6 @@ mod tests {
     fn the_marks_are_stored_as_the_words_read_back() {
         for rule in [
             Rule::Pull,
-            Rule::PullShadows,
             Rule::PullShadowsDemosaic,
             Rule::PullShadowsDemosaicProfiles,
             Rule::PullShadowsDemosaicProfilesLinear,
@@ -1369,10 +1358,7 @@ mod tests {
             assert_eq!(Rule::of_mark(word.as_str().unwrap()), Some(rule));
         }
         assert_eq!(serde_json::to_value(Rule::Pull).unwrap(), "pull");
-        assert_eq!(
-            serde_json::to_value(Rule::PullShadows).unwrap(),
-            "pull-shadows"
-        );
+        assert_eq!(Rule::of_mark("pull-shadows"), Some(Rule::Pull));
         assert_eq!(
             serde_json::to_value(Rule::PullShadowsDemosaic).unwrap(),
             "pull-shadows-demosaic"
