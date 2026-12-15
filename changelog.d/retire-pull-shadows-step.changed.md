@@ -1,0 +1,1 @@
+- A Bayer RAW edited before 26.47.3 now keeps the colour of very high ISO deep shadows too, like photos edited since: a pixel below black is pulled toward grey instead of each channel being clipped at zero, so the red and blue cast in noisy shadows is smaller. The change is far below what the eye can see on the test photos (CIEDE2000 under 0.05). Thumbnails are made again once.

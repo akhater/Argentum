@@ -78,14 +78,9 @@ pub mod mods {
         pub enum Rule {
             Rebuild,
             Pull,
-            PullShadows,
         }
 
         impl Rule {
-            pub fn keeps_shadow_colour(self) -> bool {
-                self == Rule::PullShadows
-            }
-
             pub fn demosaics_rapidraw(self) -> bool {
                 false
             }
@@ -114,7 +109,6 @@ pub mod mods {
         pub fn demosaic_in_place(
             _raw: &mut rawler::rawimage::RawImage,
             _white: f32,
-            _keep_colour_below_black: bool,
         ) -> bool {
             false
         }
