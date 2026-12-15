@@ -133,7 +133,7 @@ jobs:
 
       # The packages the app crate builds with (.github/actions/app-system-deps).
       - name: Install system dependencies
-        timeout-minutes: 10
+        timeout-minutes: 15
         if: runner.os == 'Linux'
         uses: ./.github/actions/app-system-deps
 
@@ -142,7 +142,7 @@ jobs:
       - name: Install Mesa
         timeout-minutes: 10
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libegl1 libgles2 libgl1-mesa-dri
+        run: bash scripts/ci-apt-install.sh mesa-vulkan-drivers libvulkan1 libegl1 libgles2 libgl1-mesa-dri
 
       # Noise Reduction, sharpening after it, a mask's own Sharpen and the
       # whole render (main shader, blur, flare, guided filter) on every backend

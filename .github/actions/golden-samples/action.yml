@@ -56,4 +56,4 @@ runs:
     # Mesa's Vulkan driver for the CPU (lavapipe), as engine.yml installs it.
     - if: steps.fetch.outputs.ok == 'true'
       shell: bash
-      run: sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      run: bash scripts/ci-apt-install.sh mesa-vulkan-drivers libvulkan1
