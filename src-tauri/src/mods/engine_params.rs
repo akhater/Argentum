@@ -89,9 +89,12 @@ pub fn save(
 /// Puts `engine` in force on the live context, if there is one.
 fn apply(state: &crate::app_state::AppState, engine: ProcessingEngine) {
     use crate::mods::lock_recover::LockRecover;
-    if let Some(context) = state.gpu_context.lock_or_recover().as_ref() {
+    let device = state.gpu_context.lock_or_recover().as_ref().map(|context| {
         context.pipelines.select(engine);
-    }
+        std::sync::Arc::clone(&context.device)
+    });
+    // Dropping the processor frees textures: on OpenGL that needs the turn (mods/gl_turn.rs).
+    let _turn = device.as_deref().map(crate::mods::gl_turn::take);
     *state.gpu_processor.lock_or_recover() = None;
     *state.cached_preview.lock_or_recover() = None;
     crate::cache_utils::clear_preview_stage_caches(state);
@@ -107,8 +110,6 @@ const HAND_CALL: &str =
 /// The engine's call, then the masks' part by hand.
 const ENGINE_CALL: &str = "var processed_rgb = ag_engine_scene_linear(locally_contrasted_rgb, Px(absolute_coord, color_from_texture, 0u));
     processed_rgb = apply_linear_exposure(processed_rgb, t_exposure - adjustments.global.exposure);";
-
-/// What the engine's generated functions are written against.
 
 /// The main shader with the engine's Exposure in it. `Err` when the hand
 /// call is not found exactly once, as for the export variant.
@@ -269,7 +270,7 @@ mod tests {
     /// build theirs from the same cache), with the same picture either way.
     #[test]
     #[ignore = "needs a GPU; run with --ignored"]
-    fn a_render_after_the_switch_uses_the_new_variant() {
+    fn gpu_a_render_after_the_switch_uses_the_new_variant() {
         let ctx = crate::mods::render_check::device();
         let image =
             image::DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(32, 16, |x, y| {

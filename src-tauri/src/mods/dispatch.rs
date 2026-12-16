@@ -894,7 +894,7 @@ commands! {
         tokio::task::spawn_blocking(move || {
             use tauri::Manager;
             let state = app.state::<AppState>();
-            crate::mods::engine_params::save(&library, a.engine, &state)
+            crate::mods::engine_params::save(library, a.engine, &state)
         })
         .await
         .map_err(|e| e.to_string())??
