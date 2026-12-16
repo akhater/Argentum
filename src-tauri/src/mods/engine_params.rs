@@ -18,12 +18,19 @@
 //! maps an edit to the same number; a test holds the two together.
 
 use argentum_engine::tools::ag_exposure::AgExposure;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use argentum_engine::{Registry, app_source};
+use serde::{Deserialize, Serialize};
 
 use crate::image_processing::AllAdjustments;
 
-/// Which path a render takes through the main shader.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// Which path a render takes through the main shader. Settings > Processing >
+/// RAW engine; the interface's type is generated from this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
 pub enum ProcessingEngine {
     /// The app's own hand-written stages.
     #[default]
@@ -40,6 +47,56 @@ impl ProcessingEngine {
     }
 }
 
+/// The setting, in our preferences file beside the profile library
+/// (mods/ag_settings.rs), as `raw_decoder` does it. A file without the key, or
+/// with a value this version does not know, reads as Classic.
+const SETTING: super::ag_settings::Setting<ProcessingEngine> =
+    super::ag_settings::Setting::new("processingEngine");
+
+static ARGENTUM: AtomicBool = AtomicBool::new(false);
+
+/// The engine renders go through now.
+pub fn selected() -> ProcessingEngine {
+    if ARGENTUM.load(Ordering::Relaxed) {
+        ProcessingEngine::Argentum
+    } else {
+        ProcessingEngine::Classic
+    }
+}
+
+/// Read the choice at startup.
+pub fn load(library: &Path) {
+    let saved = SETTING.load(library).unwrap_or_default();
+    ARGENTUM.store(saved == ProcessingEngine::Argentum, Ordering::Relaxed);
+}
+
+/// Saves the choice, and puts it in force for the next render: the live GPU
+/// context's pipelines choose it, and what was built for the other path is let
+/// go - the editor's processor and the stage caches, so the next render is
+/// made by the new path from the start. Thumbnails and exports build their
+/// processors from the same pipelines, so they follow it too.
+pub fn save(
+    library: &Path,
+    engine: ProcessingEngine,
+    state: &crate::app_state::AppState,
+) -> Result<(), String> {
+    SETTING.save(library, &engine)?;
+    ARGENTUM.store(engine == ProcessingEngine::Argentum, Ordering::Relaxed);
+    apply(state, engine);
+    Ok(())
+}
+
+/// Puts `engine` in force on the live context, if there is one.
+fn apply(state: &crate::app_state::AppState, engine: ProcessingEngine) {
+    use crate::mods::lock_recover::LockRecover;
+    if let Some(context) = state.gpu_context.lock_or_recover().as_ref() {
+        context.pipelines.select(engine);
+    }
+    *state.gpu_processor.lock_or_recover() = None;
+    *state.cached_preview.lock_or_recover() = None;
+    crate::cache_utils::clear_preview_stage_caches(state);
+}
+
 /// `ag_params` in the main shader's bind group, after `ag_bins` (26).
 pub const BINDING: u32 = 27;
 
@@ -52,9 +109,6 @@ const ENGINE_CALL: &str = "var processed_rgb = ag_engine_scene_linear(locally_co
     processed_rgb = apply_linear_exposure(processed_rgb, t_exposure - adjustments.global.exposure);";
 
 /// What the engine's generated functions are written against.
-const PRELUDE: &str = "struct Px { coord: vec2<u32>, input: vec3<f32>, p: u32, }
-@group(0) @binding(27) var<storage, read> ag_params: array<vec4<f32>>;
-";
 
 /// The main shader with the engine's Exposure in it. `Err` when the hand
 /// call is not found exactly once, as for the export variant.
@@ -67,7 +121,9 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
     }
     let registry = Registry::new().with::<AgExposure>();
     Ok(format!(
-        "{PRELUDE}{}\n{}",
+        "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}\n\
+         @group(0) @binding({BINDING}) var<storage, read> ag_params: array<vec4<f32>>;\n\
+         {}\n{}",
         app_source(&registry),
         classic.replace(HAND_CALL, ENGINE_CALL)
     ))
@@ -171,6 +227,97 @@ mod tests {
         assert!(!source.contains(HAND_CALL));
         assert_eq!(source.matches("ag_engine_scene_linear(").count(), 2);
         assert!(argentum_source("fn main() {}").is_err());
+    }
+
+    #[test]
+    fn the_setting_reads_leniently_and_round_trips() {
+        let dir = std::env::temp_dir().join(format!("ag-engine-setting-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("argentum-processing.json");
+        let read = |text: Option<&str>| {
+            match text {
+                Some(t) => std::fs::write(&file, t).unwrap(),
+                None => drop(std::fs::remove_file(&file)),
+            }
+            SETTING.load(&dir).unwrap_or_default()
+        };
+        assert_eq!(read(None), ProcessingEngine::Classic);
+        assert_eq!(read(Some("{}")), ProcessingEngine::Classic);
+        assert_eq!(
+            read(Some(r#"{"processingEngine":"argentum"}"#)),
+            ProcessingEngine::Argentum
+        );
+        assert_eq!(
+            read(Some(r#"{"processingEngine":"classic"}"#)),
+            ProcessingEngine::Classic
+        );
+        assert_eq!(
+            read(Some(r#"{"processingEngine":"future"}"#)),
+            ProcessingEngine::Classic
+        );
+        SETTING.save(&dir, &ProcessingEngine::Argentum).unwrap();
+        assert_eq!(SETTING.load(&dir), Some(ProcessingEngine::Argentum));
+        assert_eq!(
+            serde_json::to_string(&ProcessingEngine::Argentum).unwrap(),
+            "\"argentum\""
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A render after the switch is made by the new path: the processors and
+    /// the pipelines they take, the export path's too (thumbnails and exports
+    /// build theirs from the same cache), with the same picture either way.
+    #[test]
+    #[ignore = "needs a GPU; run with --ignored"]
+    fn a_render_after_the_switch_uses_the_new_variant() {
+        let ctx = crate::mods::render_check::device();
+        let image =
+            image::DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(32, 16, |x, y| {
+                image::Rgb([x as f32 / 32.0, y as f32 / 16.0, 0.3])
+            }));
+        let render = || {
+            let all = crate::image_processing::get_all_adjustments_from_json(
+                &serde_json::json!({ "exposure": 1.5 }),
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            crate::mods::export_precision::render_high_precision(
+                &ctx,
+                &image,
+                crate::gpu_processing::RenderRequest {
+                    adjustments: all,
+                    mask_bitmaps: &[],
+                    lut: None,
+                    roi: None,
+                },
+            )
+            .unwrap()
+            .to_rgb32f()
+            .into_raw()
+        };
+        let engine_of = || {
+            crate::gpu_processing::GpuProcessor::new(ctx.clone(), 32, 16)
+                .unwrap()
+                .engine()
+        };
+        let held = |engine| {
+            ctx.pipelines.select(engine);
+            ctx.pipelines
+                .get(&ctx.device, crate::mods::export_precision::Precision::High)
+                .unwrap()
+                .engine
+        };
+        assert_eq!(engine_of(), ProcessingEngine::Classic);
+        let classic = render();
+        ctx.pipelines.select(ProcessingEngine::Argentum);
+        assert_eq!(engine_of(), ProcessingEngine::Argentum);
+        assert_eq!(held(ProcessingEngine::Argentum), ProcessingEngine::Argentum);
+        assert_eq!(render(), classic, "the same picture through the engine");
+        ctx.pipelines.select(ProcessingEngine::Classic);
+        assert_eq!(engine_of(), ProcessingEngine::Classic);
+        assert_eq!(held(ProcessingEngine::Classic), ProcessingEngine::Classic);
     }
 
     /// The number the render feeds the engine is the one the adapter maps an

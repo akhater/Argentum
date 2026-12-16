@@ -1,0 +1,1 @@
+- Settings > Processing has a new "RAW engine" choice: Classic (the default) or Argentum (preview). Argentum makes the picture with the new engine for the tools it has taken over, so far Exposure, and the picture looks the same. Switching takes effect on the next render, with no restart.
