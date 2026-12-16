@@ -52,7 +52,7 @@ struct AgPoison;
 
 impl Tool for AgPoison {
     const ID: &'static str = "ag_poison";
-    const STAGE: Stage = Stage::SceneLinear;
+    const STAGE: Stage = Stage::Color;
     const SECTION: Section = Section::Effects;
     type Settings = Poisonable;
 
@@ -121,7 +121,7 @@ fn a_registry_whose_defaults_cannot_be_saved_does_not_start() {
     }
     impl Tool for AgBadDefault {
         const ID: &'static str = "ag_bad_default";
-        const STAGE: Stage = Stage::SceneLinear;
+        const STAGE: Stage = Stage::Color;
         const SECTION: Section = Section::Effects;
         type Settings = Never;
     }

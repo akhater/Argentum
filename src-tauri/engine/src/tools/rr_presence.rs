@@ -46,7 +46,7 @@ pub struct RrPresence;
 
 impl Tool for RrPresence {
     const ID: &'static str = "rr_presence";
-    const STAGE: Stage = Stage::SceneLinear;
+    const STAGE: Stage = Stage::Color;
     const SECTION: Section = Section::Basic;
     const PIXEL: Option<Pixel> = Some(Pixel {
         wgsl: WGSL,
@@ -107,7 +107,7 @@ fn apply_creative_color(color: vec3<f32>, sat: f32, vib: f32) -> vec3<f32> {
 }
 
 fn rr_presence(c: vec3<f32>, px: Px) -> vec3<f32> {
-    let a = ag_params[px.p];
+    let a = ag_param(px.p);
     return apply_creative_color(c, a.x, a.y);
 }
 "#;

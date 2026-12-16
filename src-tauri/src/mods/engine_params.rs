@@ -124,6 +124,7 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
     Ok(format!(
         "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}\n\
          @group(0) @binding({BINDING}) var<storage, read> ag_params: array<vec4<f32>>;\n\
+         fn ag_param(i: u32) -> vec4<f32> {{ return ag_params[i]; }}\n\
          {}\n{}",
         app_source(&registry),
         classic.replace(HAND_CALL, ENGINE_CALL)

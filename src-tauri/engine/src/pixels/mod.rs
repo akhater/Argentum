@@ -150,7 +150,8 @@ pub(crate) fn source(tools: &[(&'static str, Pixel)]) -> Shader {
 /// and `fn ag_engine_<anchor>(c, px)`, which calls them in registry order on
 /// the colour so far. The tools read `ag_params` from where they sit among
 /// all the registry's per-pixel tools, so one buffer serves every anchor.
-/// The app supplies the template: `Px`, the helpers and `ag_params`, as
+/// The app supplies the template: `Px`, the helpers, `ag_params` and
+/// `ag_param(i)`, which the tools read their parameters through, as
 /// `pass.wgsl` does for the engine's own pass. An anchor with no tool is a
 /// function that returns `c`.
 pub fn app_source(registry: &Registry) -> String {
@@ -175,6 +176,39 @@ pub fn app_source(registry: &Registry) -> String {
         ));
     }
     out
+}
+
+/// Where each per-pixel tool's parameters sit in `ag_params` in the app's
+/// shader, and whether masks may add them: the registry's per-pixel tools
+/// anchor by anchor, as `app_source` lays them out.
+///
+/// The app defines `ag_param(i)` itself and adds each mask's share to the
+/// slots of the tools whose `masks` is `Masks::Additive`; this is where it
+/// reads which slots those are.
+pub fn app_slots(registry: &Registry) -> Vec<AppSlots> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for anchor in Stage::ANCHORS {
+        for info in registry.infos().iter().filter(|t| t.stage == anchor) {
+            if let Some(pixel) = info.pixel {
+                out.push(AppSlots {
+                    tool: info.id,
+                    slots: at..at + pixel.params,
+                    additive: pixel.masks == crate::Masks::Additive,
+                });
+                at += pixel.params;
+            }
+        }
+    }
+    out
+}
+
+/// One per-pixel tool's place in the app's `ag_params`: see `app_slots`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppSlots {
+    pub tool: &'static str,
+    pub slots: Range<usize>,
+    pub additive: bool,
 }
 
 /// Each tool's WGSL, and one call per tool in the order given, each handed
@@ -294,6 +328,40 @@ mod tests {
             .with::<AgThree>()
             .with::<AgTwo>()
             .with::<AgFour>()
+    }
+
+    /// The slots the app is told match where `app_source` makes each tool
+    /// read: the call's own offset.
+    #[test]
+    fn the_app_slots_are_where_the_generated_tools_read() {
+        let registry = anchored();
+        let source = app_source(&registry);
+        let slots = app_slots(&registry);
+        assert_eq!(slots.len(), 4);
+        for slot in &slots {
+            let call = format!(
+                "{}(c, Px(px.coord, px.input, {}u))",
+                slot.tool, slot.slots.start
+            );
+            assert!(source.contains(&call), "{call}");
+        }
+        assert!(slots.windows(2).all(|w| w[0].slots.end == w[1].slots.start));
+        assert!(
+            slots.iter().all(|s| !s.additive),
+            "the test tools add nothing"
+        );
+    }
+
+    /// The standard registry's additive tools, by slot: what the app sums
+    /// the masks' share into.
+    #[test]
+    fn the_standard_additive_slots_are_exposure_basic_tone_and_presence() {
+        let additive: Vec<_> = app_slots(&crate::standard())
+            .into_iter()
+            .filter(|s| s.additive)
+            .map(|s| s.tool)
+            .collect();
+        assert_eq!(additive, ["ag_exposure", "rr_basic_tone", "rr_presence"]);
     }
 
     #[test]

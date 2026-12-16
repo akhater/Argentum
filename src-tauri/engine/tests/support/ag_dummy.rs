@@ -46,7 +46,7 @@ pub struct AgDummy;
 
 impl Tool for AgDummy {
     const ID: &'static str = "ag_dummy";
-    const STAGE: Stage = Stage::SceneLinear;
+    const STAGE: Stage = Stage::Color;
     const SECTION: Section = Section::Effects;
     type Settings = Settings;
 

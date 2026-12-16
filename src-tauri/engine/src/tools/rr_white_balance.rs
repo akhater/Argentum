@@ -418,9 +418,9 @@ fn apply_white_balance(
 
 fn rr_white_balance(c: vec3<f32>, px: Px) -> vec3<f32> {
     let p = px.p;
-    let rgb_to_lms = mat3x3<f32>(ag_params[p].xyz, ag_params[p + 1u].xyz, ag_params[p + 2u].xyz);
-    let lms_to_rgb = mat3x3<f32>(ag_params[p + 3u].xyz, ag_params[p + 4u].xyz, ag_params[p + 5u].xyz);
-    return apply_white_balance(c, ag_params[p + 6u].xyz, rgb_to_lms, lms_to_rgb);
+    let rgb_to_lms = mat3x3<f32>(ag_param(p).xyz, ag_param(p + 1u).xyz, ag_param(p + 2u).xyz);
+    let lms_to_rgb = mat3x3<f32>(ag_param(p + 3u).xyz, ag_param(p + 4u).xyz, ag_param(p + 5u).xyz);
+    return apply_white_balance(c, ag_param(p + 6u).xyz, rgb_to_lms, lms_to_rgb);
 }
 "#;
 

@@ -230,8 +230,8 @@ fn apply_highlights_adjustment(
 // would add to the first; this engine has neither yet.
 fn rr_basic_tone(c: vec3<f32>, px: Px) -> vec3<f32> {
     // Contrast, shadows, whites, blacks; then highlights.
-    let a = ag_params[px.p];
-    let highlights = ag_params[px.p + 1u].x;
+    let a = ag_param(px.p);
+    let highlights = ag_param(px.p + 1u).x;
     var local_detail = 0.0;
     var mid_detail = 0.0;
     if (a.y != 0.0 || a.w != 0.0 || highlights != 0.0 || a.z != 0.0) {
