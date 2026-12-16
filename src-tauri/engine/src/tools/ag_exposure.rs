@@ -68,6 +68,6 @@ fn ag_exposure_apply(color_in: vec3<f32>, exposure_adj: f32) -> vec3<f32> {
 }
 
 fn ag_exposure(c: vec3<f32>, px: Px) -> vec3<f32> {
-    return ag_exposure_apply(c, ag_params[px.p].x);
+    return ag_exposure_apply(c, ag_param(px.p).x);
 }
 "#;

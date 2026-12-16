@@ -150,7 +150,10 @@ pub trait Settings:
 /// which takes the colour so far and returns the next. `Px` gives the
 /// pixel's place in the pass's input (`coord`), its colour as the pass
 /// received it (`input`), and where the tool's parameters start in
-/// `ag_params` (`p`). The pass also provides `ag_input` (the input picture),
+/// `ag_param(i)` (`p`). A tool reads its parameters with `ag_param(px.p + k)`,
+/// never `ag_params` itself: the host defines the function, as the storage
+/// read in the engine's pass and as that plus the masks' share in the app. The
+/// pass also provides `ag_input` (the input picture),
 /// `ag_gf_tonal` and `ag_gf_coarse` (its guided filter, for a tool with
 /// `detail`), and the helpers in `src/pixels/common.wgsl`. Other functions
 /// the tool needs carry its id as a prefix, or the name of the app's
@@ -159,7 +162,7 @@ pub trait Settings:
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Pixel {
     pub wgsl: &'static str,
-    /// How many `vec4<f32>` it reads, from `ag_params[px.p]` on.
+    /// How many `vec4<f32>` it reads, from `ag_param(px.p)` on.
     pub params: usize,
     /// Whether it reads the guided filter of the pass's input.
     pub detail: bool,

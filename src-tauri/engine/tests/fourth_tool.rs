@@ -63,7 +63,7 @@ fn a_fourth_tool_is_one_file_and_one_registry_line() {
     assert_eq!(d.label, "tools.ag_dummy.label");
     assert_eq!(
         (d.section, d.order, d.stage),
-        (Section::Effects, standard as u32, Stage::SceneLinear)
+        (Section::Effects, standard as u32, Stage::Color)
     );
     assert_eq!(d.version, 2);
     let [amount] = &d.settings[..] else {
@@ -152,8 +152,8 @@ fn the_interface_is_told_about_it_too() {
             "ag_exposure",
             "rr_white_balance",
             "rr_basic_tone",
-            "rr_presence",
             "ag_dng_standard",
+            "rr_presence",
             "ag_dummy"
         ]
     );

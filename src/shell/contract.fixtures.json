@@ -272,12 +272,42 @@
       ]
     },
     {
+      "id": "ag_dng_standard",
+      "origin": "ag",
+      "label": "tools.ag_dng_standard.label",
+      "section": "tone",
+      "order": 5,
+      "stage": "scene",
+      "version": 1,
+      "settings": [
+        {
+          "key": "enabled",
+          "label": "tools.ag_dng_standard.enabled",
+          "kind": "bool",
+          "default": true,
+          "advanced": false
+        },
+        {
+          "key": "baseline_exposure_ev",
+          "label": "tools.ag_dng_standard.baseline_exposure_ev",
+          "kind": "float",
+          "default": 0.15,
+          "min": -3.0,
+          "max": 3.0,
+          "step": 0.01,
+          "unit": "EV",
+          "scale": "linear",
+          "advanced": true
+        }
+      ]
+    },
+    {
       "id": "rr_presence",
       "origin": "rr",
       "label": "tools.rr_presence.label",
       "section": "basic",
-      "order": 5,
-      "stage": "scene",
+      "order": 6,
+      "stage": "color",
       "version": 1,
       "settings": [
         {
@@ -301,36 +331,6 @@
           "step": 1.0,
           "scale": "linear",
           "advanced": false
-        }
-      ]
-    },
-    {
-      "id": "ag_dng_standard",
-      "origin": "ag",
-      "label": "tools.ag_dng_standard.label",
-      "section": "tone",
-      "order": 6,
-      "stage": "scene",
-      "version": 1,
-      "settings": [
-        {
-          "key": "enabled",
-          "label": "tools.ag_dng_standard.enabled",
-          "kind": "bool",
-          "default": true,
-          "advanced": false
-        },
-        {
-          "key": "baseline_exposure_ev",
-          "label": "tools.ag_dng_standard.baseline_exposure_ev",
-          "kind": "float",
-          "default": 0.15,
-          "min": -3.0,
-          "max": 3.0,
-          "step": 0.01,
-          "unit": "EV",
-          "scale": "linear",
-          "advanced": true
         }
       ]
     }

@@ -37,7 +37,7 @@ pub struct AgTint;
 
 impl Tool for AgTint {
     const ID: &'static str = "ag_tint";
-    const STAGE: Stage = Stage::SceneLinear;
+    const STAGE: Stage = Stage::Color;
     const SECTION: Section = Section::Color;
     const PIXEL: Option<Pixel> = Some(Pixel {
         wgsl: WGSL,

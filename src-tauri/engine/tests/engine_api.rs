@@ -237,7 +237,7 @@ macro_rules! slow_tool {
 
         impl Tool for $name {
             const ID: &'static str = $id;
-            const STAGE: Stage = Stage::SceneLinear;
+            const STAGE: Stage = Stage::Color;
             const SECTION: Section = Section::Effects;
             type Settings = Step;
 
@@ -314,7 +314,7 @@ struct AgFails;
 
 impl Tool for AgFails {
     const ID: &'static str = "ag_fails";
-    const STAGE: Stage = Stage::SceneLinear;
+    const STAGE: Stage = Stage::Color;
     const SECTION: Section = Section::Effects;
     type Settings = Step;
 

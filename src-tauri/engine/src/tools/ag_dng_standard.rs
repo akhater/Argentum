@@ -442,7 +442,7 @@ fn normalise(model: &str) -> String {
 const WGSL: &str = r#"
 // The offset's tone and Adobe's curve, linear light in and out: `tone`,
 // `shoulder` and `acr3` of src-tauri/src/mods/dng_standard.rs @ c786c146,
-// written in WGSL. `ag_params[p]` holds the offset in stops (x), 2 to that
+// written in WGSL. `ag_param(p)` holds the offset in stops (x), 2 to that
 // (y) and whether the look is on (z); the curve's 1025 samples follow, four
 // to a parameter.
 const AG_DNG_KNEE: f32 = 0.5;
@@ -463,15 +463,15 @@ fn ag_dng_acr3(v: f32, p: u32) -> f32 {
     let i = min(u32(x), 1023u);
     let f = x - f32(i);
     let j = i + 1u;
-    let a = ag_params[p + 1u + i / 4u][i % 4u];
-    let b = ag_params[p + 1u + j / 4u][j % 4u];
+    let a = ag_param(p + 1u + i / 4u)[i % 4u];
+    let b = ag_param(p + 1u + j / 4u)[j % 4u];
     return a + (b - a) * f;
 }
 
 fn ag_dng_tone(v: f32, p: u32) -> f32 {
     let x = clamp(v, 0.0, 1.0);
-    let ev = ag_params[p].x;
-    let gain = ag_params[p].y;
+    let ev = ag_param(p).x;
+    let gain = ag_param(p).y;
     var exposed: f32;
     if (ev >= 0.0) {
         exposed = ag_dng_shoulder(x * gain, gain);
@@ -512,7 +512,7 @@ const AG_PROPHOTO_TO_SRGB = mat3x3<f32>(
 // `ag_dng_standard` of modules.wgsl, less its sRGB encode, which the pixel
 // pass does at the end.
 fn ag_dng_standard(c: vec3<f32>, px: Px) -> vec3<f32> {
-    if (ag_params[px.p].z == 0.0) {
+    if (ag_param(px.p).z == 0.0) {
         return c;
     }
     let prophoto = clamp(AG_SRGB_TO_PROPHOTO * c, vec3<f32>(0.0), vec3<f32>(1.0));

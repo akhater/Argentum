@@ -22,8 +22,14 @@ struct Px {
     coord: vec2<u32>,
     /// Its colour as the pass received it, before any tool here.
     input: vec3<f32>,
-    /// Where the tool's parameters start in `ag_params`.
+    /// Where the tool's parameters start, for `ag_param`.
     p: u32,
+}
+
+/// Every tool reads its parameters through this, so a host can define it
+/// otherwise (the app's, in the app's shader).
+fn ag_param(i: u32) -> vec4<f32> {
+    return ag_params[i];
 }
 
 //@common

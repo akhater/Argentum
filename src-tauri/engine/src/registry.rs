@@ -11,7 +11,11 @@ use serde_json::Value;
 
 use crate::contract::{EDIT_VERSION, EditDocument, EditPatch, Origin, ToolDescriptor, ToolEdit};
 use crate::tool::{self, AnySettings, AnyTool, Registered, Tool, ToolInfo};
-use crate::{Error, Result, Source};
+use crate::{Error, Result, Source, Stage};
+
+/// The anchors a per-pixel tool may sit at: the stages where the colour is
+/// still linear light, which is what the pixel pass works on.
+const LINEAR_ANCHORS: [Stage; 3] = [Stage::SceneLinear, Stage::Tone, Stage::Color];
 
 /// An ordered set of tools.
 pub struct Registry {
@@ -184,9 +188,9 @@ impl Registry {
                     tool.id, tool.stage, before.id, before.stage
                 )));
             }
-            if tool.pixel.is_some() && tool.stage != crate::contract::Stage::SceneLinear {
+            if tool.pixel.is_some() && !LINEAR_ANCHORS.contains(&tool.stage) {
                 return Err(Error::Registry(format!(
-                    "{} is a per-pixel tool at {:?}: the pixel pass runs on linear RGB",
+                    "{} is a per-pixel tool at {:?}: the pixel pass runs on linear RGB, at                      SceneLinear, Tone or Color",
                     tool.id, tool.stage
                 )));
             }
@@ -224,8 +228,8 @@ registry! {
     "tools/ag_exposure.rs"        => ag_exposure::AgExposure,
     "tools/rr_white_balance.rs"   => rr_white_balance::RrWhiteBalance,
     "tools/rr_basic_tone/mod.rs"  => rr_basic_tone::RrBasicTone,
-    "tools/rr_presence.rs"        => rr_presence::RrPresence,
     "tools/ag_dng_standard.rs"    => ag_dng_standard::AgDngStandard,
+    "tools/rr_presence.rs"        => rr_presence::RrPresence,
 }
 
 #[cfg(test)]
@@ -246,13 +250,18 @@ mod tests {
                 "ag_exposure",
                 "rr_white_balance",
                 "rr_basic_tone",
-                "rr_presence",
                 "ag_dng_standard",
+                "rr_presence",
             ]
         );
         let stages: Vec<_> = registry.infos().iter().map(|t| t.stage).collect();
         assert_eq!(stages[0], Stage::Raw);
-        assert!(stages[1..].iter().all(|s| *s == Stage::SceneLinear));
+        assert!(stages[1..6].iter().all(|s| *s == Stage::SceneLinear));
+        assert_eq!(
+            stages[6],
+            Stage::Color,
+            "presence runs where the app's does"
+        );
         let orders: Vec<_> = registry.descriptors().iter().map(|d| d.order).collect();
         assert_eq!(orders, [0, 1, 2, 3, 4, 5, 6]);
     }
