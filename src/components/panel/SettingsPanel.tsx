@@ -45,6 +45,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useAgTranslation } from '../../argentum/locales';
 import { RawDecoderSetting } from '../../argentum/RawDecoder';
+import { RawEngineSetting } from '../../argentum/RawEngine';
 import { getWhiteBalanceMode, WhiteBalanceMode } from '../../utils/whiteBalance';
 import {
   DECODED_PHOTO_CACHE_FALLBACK_MB,
@@ -1537,6 +1538,10 @@ export default function SettingsPanel({
 
                       <SettingItem label={agT('rawDecoderSetting')} description={agT('rawDecoderSettingDesc')}>
                         <RawDecoderSetting />
+                      </SettingItem>
+
+                      <SettingItem label={agT('rawEngineSetting')} description={agT('rawEngineSettingDesc')}>
+                        <RawEngineSetting />
                       </SettingItem>
 
                       <SettingItem

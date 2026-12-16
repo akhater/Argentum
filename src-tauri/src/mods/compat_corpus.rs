@@ -829,6 +829,7 @@ fn has_processing_file(release: &str) -> bool {
 fn reads_as_its_type(key: &str, dir: &std::path::Path) -> Option<bool> {
     use crate::mods::ag_settings::Setting;
     use crate::mods::editor_layout::{LayoutPanels, ModernTheme, TextSize};
+    use crate::mods::engine_params::ProcessingEngine;
     use crate::mods::raw_decoder::RawDecoder;
     macro_rules! reads {
         ($t:ty, $key:literal) => {
@@ -840,6 +841,7 @@ fn reads_as_its_type(key: &str, dir: &std::path::Path) -> Option<bool> {
         "modernTheme" => reads!(ModernTheme, "modernTheme"),
         "modernTextSize" => reads!(TextSize, "modernTextSize"),
         "rawDecoder" => reads!(RawDecoder, "rawDecoder"),
+        "processingEngine" => reads!(ProcessingEngine, "processingEngine"),
         "compactSliderGap" => reads!(u64, "compactSliderGap"),
         "tiffBitDepth" => reads!(u8, "tiffBitDepth"),
         "looksFavourites" => reads!(Vec<String>, "looksFavourites"),

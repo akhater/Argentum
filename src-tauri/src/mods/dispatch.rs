@@ -222,6 +222,13 @@ struct DecoderArgs {
     decoder: crate::mods::raw_decoder::RawDecoder,
 }
 
+/// The RAW engine.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+struct EngineArgs {
+    engine: crate::mods::engine_params::ProcessingEngine,
+}
+
 /// A photo's RAW decoder; none is the app's.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -877,6 +884,20 @@ commands! {
     }
     "set_raw_decoder" => (a: DecoderArgs) -> () {
         crate::mods::raw_decoder::save(crate::mods::profiles::library_ready()?, a.decoder)?;
+    }
+    "processing_engine" => () -> crate::mods::engine_params::ProcessingEngine {
+        crate::mods::engine_params::selected()
+    }
+    "set_processing_engine" => (a: EngineArgs) -> () {
+        let library = crate::mods::profiles::library_ready()?;
+        let app = app_handle.clone();
+        tokio::task::spawn_blocking(move || {
+            use tauri::Manager;
+            let state = app.state::<AppState>();
+            crate::mods::engine_params::save(library, a.engine, &state)
+        })
+        .await
+        .map_err(|e| e.to_string())??
     }
     "set_photo_raw_decoder" => (a: PhotoDecoderArgs) -> () {
         crate::mods::raw_decoder::remember(&a.path, a.decoder);

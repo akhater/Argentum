@@ -572,6 +572,8 @@ pub fn get_or_init_gpu_context(
         display: Arc::new(std::sync::Mutex::new(display_opt)),
         pipelines: Default::default(),
     };
+    // Argentum: the RAW engine setting (mods/engine_params.rs).
+    new_context.pipelines.select(crate::mods::engine_params::selected());
     *context_lock = Some(new_context.clone());
     Ok(new_context)
 }
@@ -1016,6 +1018,12 @@ fn map_and_send_analytics(readback: AnalyticsReadback) {
 const FLARE_MAP_SIZE: u32 = 512;
 
 impl GpuProcessor {
+    /// Which engine path the pipelines this processor was built with take.
+    #[cfg(test)]
+    pub(crate) fn engine(&self) -> crate::mods::engine_params::ProcessingEngine {
+        self.pipelines.engine
+    }
+
     pub fn new(context: GpuContext, max_width: u32, max_height: u32) -> Result<Self, String> {
         Self::new_with_precision(context, max_width, max_height, Precision::Preview)
     }

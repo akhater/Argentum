@@ -266,6 +266,8 @@ const AG = {
   provider_looks: none,
   lens_builtin: () => ({ correction: null, defaultOn: false }),
   dng_standard_held_back: none,
+  processing_engine: () => 'classic',
+  set_processing_engine: none,
   highlight_recovery: () => false,
   set_highlight_recovery: none,
   focus_points: ({ path }) => FOCUS[path.split('\\').pop()] ?? null,
