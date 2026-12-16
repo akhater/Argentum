@@ -2231,12 +2231,35 @@ pub(crate) mod tests {
     /// contrast measurement, and sharpening the first time and once kept -
     /// each waited for on the GPU, which their log line is not. Every row is
     /// held to its budget in `speed_budgets.rs`, which are one laptop's:
-    /// run there before every release (docs/RELEASING.md).
+    /// run there before every release (docs/RELEASING.md). Both values of
+    /// Settings > Processing > RAW engine are held to the same budgets, and a
+    /// breach names the engine it was measured on. Classic is measured in
+    /// three rounds on every backend; Argentum in three rounds on Auto only,
+    /// which saves most of a second full run: its path differs from Classic by one
+    /// buffer and one call, and the backend checks that run both variants
+    /// (`every_backend_we_offer`) cover its spread across backends.
     #[test]
     #[ignore = "timing against the reference laptop's budgets; run by hand"]
     fn where_the_time_goes() {
+        use super::super::engine_params::ProcessingEngine;
         use super::super::speed_budgets;
         speed_budgets::full_speed::hold();
+        let mut breaches = Vec::new();
+        for engine in [ProcessingEngine::Classic, ProcessingEngine::Argentum] {
+            eprintln!("engine {engine:?}:");
+            breaches.extend(
+                time_where_it_goes(engine)
+                    .into_iter()
+                    .map(|line| format!("[{engine:?}] {line}")),
+            );
+        }
+        speed_budgets::assert_none(&breaches);
+    }
+
+    /// One engine's rows against their budgets: the lines over budget.
+    fn time_where_it_goes(engine: super::super::engine_params::ProcessingEngine) -> Vec<String> {
+        use super::super::engine_params::ProcessingEngine;
+        use super::super::speed_budgets;
         let gpu_ms = |ctx: &GpuContext, started: Instant| {
             let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
             started.elapsed().as_secs_f32() * 1000.0
@@ -2249,6 +2272,10 @@ pub(crate) mod tests {
             ("OpenGL", wgpu::Backends::GL),
             ("Vulkan", wgpu::Backends::VULKAN),
         ];
+        let (all_backends, repeats) = match engine {
+            ProcessingEngine::Classic => (all_backends.to_vec(), 3),
+            ProcessingEngine::Argentum => (all_backends[..1].to_vec(), 3),
+        };
         let sizes = speed_budgets::sizes();
         // Three rounds, each on a device of its own, and each row judged by
         // its fastest: noise only adds time, a slowdown slows all three.
@@ -2256,17 +2283,13 @@ pub(crate) mod tests {
         // A key of its own each time, so the auto contrast cache never hands
         // "measure first" an earlier answer.
         let mut photo = 0u64;
-        for (name, backends) in std::iter::repeat_n(all_backends, 3).flatten() {
+        for (name, backends) in std::iter::repeat_n(all_backends.clone(), repeats).flatten() {
             let mut desc = argentum_engine::gpu_instance::instance_descriptor();
             desc.backends = backends;
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;
             };
-            // Argentum: AG_ENGINE=argentum measures the engine path (mods/engine_params.rs).
-            if std::env::var("AG_ENGINE").as_deref() == Ok("argentum") {
-                ctx.pipelines
-                    .select(crate::mods::engine_params::ProcessingEngine::Argentum);
-            }
+            ctx.pipelines.select(engine);
             for &[w, h] in &sizes {
                 let (base, processor, input, gf, dehaze) = speed_photo(&ctx, w, h);
                 let adjustments = || {
@@ -2577,12 +2600,13 @@ pub(crate) mod tests {
         // alone" at 6960 px) took twice as long. One person's app runs on one
         // backend; that was this test's order, not the app's.
         let mut to_fill = rounds.iter_mut();
-        for (name, backends) in std::iter::repeat_n(all_backends, 3).flatten() {
+        for (name, backends) in std::iter::repeat_n(all_backends.clone(), repeats).flatten() {
             let mut desc = argentum_engine::gpu_instance::instance_descriptor();
             desc.backends = backends;
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;
             };
+            ctx.pipelines.select(engine);
             for &[w, h] in &sizes {
                 let (base, processor, input, gf, dehaze) = speed_photo(&ctx, w, h);
                 photo += 1;
@@ -2657,7 +2681,7 @@ pub(crate) mod tests {
             }
         }
         let mut breaches = Vec::new();
-        for (name, _) in all_backends {
+        for (name, _) in all_backends.iter().copied() {
             for &size in &sizes {
                 let ms: Vec<_> = rounds
                     .iter()
@@ -2677,7 +2701,7 @@ pub(crate) mod tests {
                 breaches.extend(speed_budgets::breaches(name, size, &fastest));
             }
         }
-        speed_budgets::assert_none(&breaches);
+        breaches
     }
 
     fn all_checks(ctx: &GpuContext) {
