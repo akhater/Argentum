@@ -210,7 +210,12 @@ pub trait Settings: Serialize + DeserializeOwned + Default + Clone + PartialEq +
 - **Context.** `cx.source` is the photo as decoded, before any tool, for
   measurements that need the sensor's own data (capture sharpening reads its
   radius there). `cx.input_key` names the input exactly, for a tool that
-  keeps a measurement between runs.
+  keeps a measurement between runs. `cx.measured(depends, make)` is that
+  place: it measures the pass input once (`make` gets the picture and the
+  `Anchor`, and returns the value with the bytes it holds), keeps it in a
+  bounded cache (`MEASURED_BUDGET_BYTES`, least recently used out, dropped
+  with the photo), and measures again only when the input key, the anchor or
+  `depends` changes. The app asks through `app_params_measured`.
 
 ## The pipeline (`src/pipeline.rs`)
 

@@ -153,6 +153,7 @@ fn the_interface_is_told_about_it_too() {
             "rr_white_balance",
             "rr_basic_tone",
             "ag_dng_standard",
+            "rr_hue",
             "rr_presence",
             "ag_dummy"
         ]

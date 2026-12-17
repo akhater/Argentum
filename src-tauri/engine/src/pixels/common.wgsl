@@ -39,3 +39,28 @@ fn rgb_to_hsv(c: vec3<f32>) -> vec3<f32> {
     let s = select(0.0, delta / c_max, c_max > 0.0);
     return vec3<f32>(h, s, c_max);
 }
+
+// srgb_to_linear, src-tauri/src/shaders/shared.wgsl @ 71f48180f, as written there.
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    let cutoff = vec3<f32>(0.04045);
+    let a = vec3<f32>(0.055);
+    let higher = pow((c + a) / (1.0 + a), vec3<f32>(2.4));
+    let lower = c / 12.92;
+    return select(higher, lower, c <= cutoff);
+}
+
+// hsv_to_rgb, src-tauri/src/shaders/shader.wgsl @ c3c07e2eb, as written there.
+fn hsv_to_rgb(c: vec3<f32>) -> vec3<f32> {
+    let h = c.x; let s = c.y; let v = c.z;
+    let C = v * s;
+    let X = C * (1.0 - abs((h / 60.0) % 2.0 - 1.0));
+    let m = v - C;
+    var rgb_prime: vec3<f32>;
+    if (h < 60.0) { rgb_prime = vec3<f32>(C, X, 0.0); }
+    else if (h < 120.0) { rgb_prime = vec3<f32>(X, C, 0.0); }
+    else if (h < 180.0) { rgb_prime = vec3<f32>(0.0, C, X); }
+    else if (h < 240.0) { rgb_prime = vec3<f32>(0.0, X, C); }
+    else if (h < 300.0) { rgb_prime = vec3<f32>(X, 0.0, C); }
+    else { rgb_prime = vec3<f32>(C, 0.0, X); }
+    return rgb_prime + vec3<f32>(m, m, m);
+}

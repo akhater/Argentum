@@ -208,10 +208,34 @@ pub fn app_slots(registry: &Registry) -> Vec<AppSlots> {
 /// `app_slots`: each per-pixel tool's `Tool::pixel_params`, zeros for a tool
 /// at rest. The app calls it for the global edit and for each mask's, so a
 /// tool is packed once, in the engine. A tool whose parameters read the
-/// photo cannot be asked this way (`Source::blank`); none does yet.
+/// photo cannot be asked this way (`Source::blank`): it is asked through
+/// [`app_params_measured`].
 pub fn app_params(
     registry: &Registry,
     doc: &crate::contract::EditDocument,
+) -> Result<Vec<[f32; 4]>> {
+    packed_for_app(registry, doc, None)
+}
+
+/// [`app_params`] for a photo whose tools measure it (`Context::measured`):
+/// `input` is the picture they measure and the anchor they measure it
+/// through, `measured` where the measurements are kept. A tick that changes
+/// neither finds each measurement kept and measures nothing. A mask's call
+/// stays [`app_params`]: a mask adds to the slots of tools that are
+/// `Masks::Additive`, which a measured tool is not.
+pub fn app_params_measured(
+    registry: &Registry,
+    doc: &crate::contract::EditDocument,
+    measured: &crate::Measurements,
+    input: &crate::MeasuredInput<'_>,
+) -> Result<Vec<[f32; 4]>> {
+    packed_for_app(registry, doc, Some((measured, input)))
+}
+
+fn packed_for_app(
+    registry: &Registry,
+    doc: &crate::contract::EditDocument,
+    measuring: Option<(&crate::Measurements, &crate::MeasuredInput<'_>)>,
 ) -> Result<Vec<[f32; 4]>> {
     let settings = registry.read_edit(doc)?;
     let (source, gpu) = (crate::Source::blank(), crate::GpuSlot::new());
@@ -224,7 +248,11 @@ pub fn app_params(
             .filter(|(_, t)| t.stage == anchor)
         {
             let Some(pixel) = info.pixel else { continue };
-            let cx = crate::Context::for_tool(info.id, info.gpu, &source, 0, &gpu);
+            let mut cx = crate::Context::for_tool(info.id, info.gpu, &source, 0, &gpu);
+            if let Some((measured, input)) = measuring {
+                cx.input_key = input.key;
+                cx = cx.measuring(measured, input.rgb, input.anchor, input.key);
+            }
             let given = registry.tools[i].pixel_params(settings[i].as_ref(), &cx)?;
             out.extend(given.unwrap_or_else(|| vec![[0.0; 4]; pixel.params]));
         }
@@ -386,13 +414,16 @@ mod tests {
     /// The standard registry's additive tools, by slot: what the app sums
     /// the masks' share into.
     #[test]
-    fn the_standard_additive_slots_are_exposure_basic_tone_and_presence() {
+    fn the_standard_additive_slots_are_exposure_basic_tone_hue_and_presence() {
         let additive: Vec<_> = app_slots(&crate::standard())
             .into_iter()
             .filter(|s| s.additive)
             .map(|s| s.tool)
             .collect();
-        assert_eq!(additive, ["ag_exposure", "rr_basic_tone", "rr_presence"]);
+        assert_eq!(
+            additive,
+            ["ag_exposure", "rr_basic_tone", "rr_hue", "rr_presence"]
+        );
     }
 
     #[test]
