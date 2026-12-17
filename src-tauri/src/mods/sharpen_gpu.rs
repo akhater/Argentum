@@ -2044,22 +2044,23 @@ pub(crate) mod tests {
                 let n = n as i64;
                 serde_json::json!({ "id": format!("m{n}"), "name": "m", "visible": true,
                     "invert": false, "adjustments": { "exposure": 0.3 + n as f64 * 0.1,
-                                   "saturation": colour * (20 + n * 5), "vibrance": colour * (30 - n * 5) },
+                                   "saturation": colour * (20 + n * 5), "vibrance": colour * (30 - n * 5),
+                                   "hue": colour * (15 + n * 5) },
                     "subMasks": [{ "id": "s", "type": "radial", "visible": true,
                                    "mode": "additive", "parameters": {} }] })
             };
-            // (label, masks, whether Saturation and Vibrance are in the edit,
+            // (label, masks, whether Saturation, Vibrance and Hue are in the edit,
             // the masks' included)
             for (label, n, colour) in [
                 ("no masks", 0usize, 0i64),
                 ("two eye masks", 2, 0),
                 ("whole-frame mask", 3, 0),
                 ("eight whole-frame masks", 8, 0),
-                ("no masks, saturation and vibrance", 0, 1),
-                ("two eye masks, saturation and vibrance", 2, 1),
+                ("no masks, saturation, vibrance and hue", 0, 1),
+                ("two eye masks, saturation, vibrance and hue", 2, 1),
             ] {
                 let edit = serde_json::json!({ "exposure": 0.2,
-                    "saturation": colour * 25, "vibrance": colour * 35,
+                    "saturation": colour * 25, "vibrance": colour * 35, "hue": colour * 30,
                     "masks": (0..n).map(|i| mask(i, colour)).collect::<Vec<_>>() });
                 let render = |set: &(
                     image::DynamicImage,
