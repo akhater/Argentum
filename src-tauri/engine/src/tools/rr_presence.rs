@@ -66,9 +66,10 @@ impl Tool for RrPresence {
 }
 
 const WGSL: &str = r#"
-// apply_creative_color, src-tauri/src/shaders/shader.wgsl @ c786c146
+// apply_creative_color (here rr_creative_color, so the app's own can sit
+// beside it), src-tauri/src/shaders/shader.wgsl @ c786c146
 // (RapidRAW), as written there.
-fn apply_creative_color(color: vec3<f32>, sat: f32, vib: f32) -> vec3<f32> {
+fn rr_creative_color(color: vec3<f32>, sat: f32, vib: f32) -> vec3<f32> {
     if (sat == 0.0 && vib == 0.0) {
         return color;
     }
@@ -108,6 +109,6 @@ fn apply_creative_color(color: vec3<f32>, sat: f32, vib: f32) -> vec3<f32> {
 
 fn rr_presence(c: vec3<f32>, px: Px) -> vec3<f32> {
     let a = ag_param(px.p);
-    return apply_creative_color(c, a.x, a.y);
+    return rr_creative_color(c, a.x, a.y);
 }
 "#;

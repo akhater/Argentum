@@ -31,8 +31,17 @@ pub(super) struct Config {
     /// Which path the main shader takes.
     pub(super) engine: ProcessingEngine,
     /// Masks over the whole picture, each fading left to right (or right to
-    /// left, if inverted), carrying this Exposure (slider units) of its own.
-    pub(super) masks: Vec<(f32, bool)>,
+    /// left, if inverted), carrying adjustments of its own.
+    pub(super) masks: Vec<MaskSpec>,
+}
+
+/// One mask of a configuration, its adjustments in slider units.
+#[derive(Clone, Copy, Default)]
+pub(super) struct MaskSpec {
+    pub(super) exposure: f32,
+    pub(super) saturation: f32,
+    pub(super) vibrance: f32,
+    pub(super) invert: bool,
 }
 
 pub(super) struct Difference {
@@ -75,8 +84,8 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
     let masks: Vec<_> = config
         .masks
         .iter()
-        .map(|(_, invert)| {
-            if *invert {
+        .map(|mask| {
+            if mask.invert {
                 inverted.clone()
             } else {
                 fade.clone()
@@ -84,8 +93,12 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
         })
         .collect();
     adjustments.mask_count = masks.len() as u32;
-    for (i, (slider, _)) in config.masks.iter().enumerate() {
-        adjustments.mask_adjustments[i].exposure = slider / crate::image_processing::EXPOSURE_SCALE;
+    for (i, mask) in config.masks.iter().enumerate() {
+        use crate::image_processing::{EXPOSURE_SCALE, SATURATION_SCALE, VIBRANCE_SCALE};
+        let own = &mut adjustments.mask_adjustments[i];
+        own.exposure = mask.exposure / EXPOSURE_SCALE;
+        own.saturation = mask.saturation / SATURATION_SCALE;
+        own.vibrance = mask.vibrance / VIBRANCE_SCALE;
     }
     ctx.pipelines.select(config.engine);
     crate::mods::export_precision::render_high_precision(
@@ -280,35 +293,134 @@ fn engine_ab_measure() {
         .and_then(|w| w.parse().ok())
         .unwrap_or(1600);
     let ctx = device();
-    // (name, the edit's Exposure slider, its masks' Exposure sliders and
-    // whether each is inverted)
-    type Case = (&'static str, f64, Vec<(f32, bool)>);
+    // The edit's sliders (Exposure, Saturation, Vibrance) and its masks'.
+    struct Case {
+        name: &'static str,
+        sliders: [f64; 3],
+        masks: Vec<MaskSpec>,
+        /// The fixture's edit is black & white; colour is what these cases test.
+        black_white: bool,
+    }
+    let case = |name, sliders, masks| Case {
+        name,
+        sliders,
+        masks,
+        black_white: false,
+    };
+    let exposure = |exposure, invert| MaskSpec {
+        exposure,
+        invert,
+        ..Default::default()
+    };
+    let colour = |saturation, vibrance, invert| MaskSpec {
+        saturation,
+        vibrance,
+        invert,
+        ..Default::default()
+    };
     let cases: Vec<Case> = vec![
-        ("rest", 0.0, vec![]),
-        ("+0.5", 0.5, vec![]),
-        ("-1.7", -1.7, vec![]),
-        ("+3.2", 3.2, vec![]),
-        ("+5 (end)", 5.0, vec![]),
-        ("-5 (end)", -5.0, vec![]),
-        ("mask +1.2 over 0", 0.0, vec![(1.2, false)]),
-        ("mask -2 over +0.4", 0.4, vec![(-2.0, false)]),
-        ("mask +5 over -5", -5.0, vec![(5.0, false)]),
-        ("inverted mask +1.5", 0.3, vec![(1.5, true)]),
-        (
+        case("rest", [0.0; 3], vec![]),
+        case("+0.5", [0.5, 0.0, 0.0], vec![]),
+        case("-1.7", [-1.7, 0.0, 0.0], vec![]),
+        case("+3.2", [3.2, 0.0, 0.0], vec![]),
+        case("+5 (end)", [5.0, 0.0, 0.0], vec![]),
+        case("-5 (end)", [-5.0, 0.0, 0.0], vec![]),
+        case("mask +1.2 over 0", [0.0; 3], vec![exposure(1.2, false)]),
+        case(
+            "mask -2 over +0.4",
+            [0.4, 0.0, 0.0],
+            vec![exposure(-2.0, false)],
+        ),
+        case(
+            "mask +5 over -5",
+            [-5.0, 0.0, 0.0],
+            vec![exposure(5.0, false)],
+        ),
+        case(
+            "inverted mask +1.5",
+            [0.3, 0.0, 0.0],
+            vec![exposure(1.5, true)],
+        ),
+        case(
             "two masks, +1.5 and -1.5 inverted",
-            0.0,
-            vec![(1.5, false), (-1.5, true)],
+            [0.0; 3],
+            vec![exposure(1.5, false), exposure(-1.5, true)],
         ),
-        (
+        case(
             "two masks, +3 and -3, over +1",
-            1.0,
-            vec![(3.0, false), (-3.0, false)],
+            [1.0, 0.0, 0.0],
+            vec![exposure(3.0, false), exposure(-3.0, false)],
         ),
-        (
+        case(
             "32 masks of +0.2",
-            0.0,
-            vec![(0.2, false); crate::image_processing::MAX_MASKS],
+            [0.0; 3],
+            vec![exposure(0.2, false); crate::image_processing::MAX_MASKS],
         ),
+        case("saturation +100 (end)", [0.0, 100.0, 0.0], vec![]),
+        case("saturation -100 (end)", [0.0, -100.0, 0.0], vec![]),
+        case("saturation +35", [0.0, 35.0, 0.0], vec![]),
+        case("saturation -40", [0.0, -40.0, 0.0], vec![]),
+        case("vibrance +100 (end)", [0.0, 0.0, 100.0], vec![]),
+        case("vibrance -100 (end)", [0.0, 0.0, -100.0], vec![]),
+        case("vibrance +45", [0.0, 0.0, 45.0], vec![]),
+        case("vibrance -30", [0.0, 0.0, -30.0], vec![]),
+        case("saturation +30 and vibrance +50", [0.0, 30.0, 50.0], vec![]),
+        case(
+            "saturation -20 and vibrance +60, with exposure +1",
+            [1.0, -20.0, 60.0],
+            vec![],
+        ),
+        case(
+            "mask saturation +40 over 0",
+            [0.0; 3],
+            vec![colour(40.0, 0.0, false)],
+        ),
+        case(
+            "mask vibrance -50 over +30",
+            [0.0, 0.0, 30.0],
+            vec![colour(0.0, -50.0, false)],
+        ),
+        case(
+            "inverted mask saturation -60, vibrance +40",
+            [0.0, 20.0, 0.0],
+            vec![colour(-60.0, 40.0, true)],
+        ),
+        case(
+            "two masks, saturation +50 and -50 inverted, over +10",
+            [0.0, 10.0, 0.0],
+            vec![colour(50.0, 0.0, false), colour(-50.0, 0.0, true)],
+        ),
+        case(
+            "masks of exposure, saturation and vibrance together",
+            [0.5, 15.0, -10.0],
+            vec![
+                MaskSpec {
+                    exposure: 1.0,
+                    saturation: 30.0,
+                    vibrance: 40.0,
+                    invert: false,
+                },
+                MaskSpec {
+                    exposure: -1.0,
+                    saturation: -30.0,
+                    vibrance: 20.0,
+                    invert: true,
+                },
+            ],
+        ),
+        case(
+            "32 masks of saturation +3 and vibrance +2",
+            [0.0; 3],
+            vec![colour(3.0, 2.0, false); crate::image_processing::MAX_MASKS],
+        ),
+        Case {
+            black_white: true,
+            ..case(
+                "black & white, saturation +60 and vibrance +40",
+                [0.0, 60.0, 40.0],
+                vec![colour(30.0, 30.0, false)],
+            )
+        },
     ];
     println!("case | photo | mean | p95 | max");
     let mut worst: f64 = 0.0;
@@ -320,10 +432,20 @@ fn engine_ab_measure() {
     {
         let photo = open(path);
         let image = crate::image_processing::downscale_f32_image(&photo.full, long, long);
-        for (name, slider, masks) in &cases {
-            let (name, slider) = (*name, *slider);
+        let mut at_rest: Option<DynamicImage> = None;
+        for Case {
+            name,
+            sliders,
+            masks,
+            black_white,
+        } in &cases
+        {
+            let name = *name;
             let mut edit = fixture_edit();
-            edit["exposure"] = json!(slider);
+            edit["exposure"] = json!(sliders[0]);
+            edit["saturation"] = json!(sliders[1]);
+            edit["vibrance"] = json!(sliders[2]);
+            edit["agBlackWhite"]["enabled"] = json!(*black_white);
             let side = |engine| Config {
                 name: name.into(),
                 edit: edit.clone(),
@@ -331,6 +453,13 @@ fn engine_ab_measure() {
                 masks: masks.clone(),
             };
             let a = render(&ctx, &photo, &image, &side(ProcessingEngine::Classic));
+            // The cases that move a colour do move it, or "equal" proves nothing.
+            if name == "rest" {
+                at_rest = Some(a.clone());
+            } else if name == "saturation +100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 1.0, "saturation +100 moved by {}", moved.max);
+            }
             let b = render(&ctx, &photo, &image, &side(ProcessingEngine::Argentum));
             let d = difference(&a, &b);
             println!(

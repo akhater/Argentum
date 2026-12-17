@@ -193,6 +193,7 @@ pub fn app_slots(registry: &Registry) -> Vec<AppSlots> {
             if let Some(pixel) = info.pixel {
                 out.push(AppSlots {
                     tool: info.id,
+                    stage: anchor,
                     slots: at..at + pixel.params,
                     additive: pixel.masks == crate::Masks::Additive,
                 });
@@ -235,6 +236,8 @@ pub fn app_params(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppSlots {
     pub tool: &'static str,
+    /// The anchor it runs at.
+    pub stage: Stage,
     pub slots: Range<usize>,
     pub additive: bool,
 }

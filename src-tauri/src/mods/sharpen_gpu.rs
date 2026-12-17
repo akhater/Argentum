@@ -1983,6 +1983,7 @@ pub(crate) mod tests {
             all_checks(&ctx);
             ctx.pipelines
                 .select(crate::mods::engine_params::ProcessingEngine::Classic);
+            crate::mods::engine_params::tests::the_engine_path_agrees_with_classic(&ctx);
             ran.push(name);
         }
         eprintln!("passed on: {}", ran.join(", "));
@@ -2036,24 +2037,30 @@ pub(crate) mod tests {
                     image::Luma([u8::from(x.abs_diff(cx) < 150 && y.abs_diff(h / 3) < 80) * 255])
                 }))
             };
-            let bitmaps = [
-                eye(w * 2 / 5),
-                eye(w * 3 / 5),
-                Arc::new(MaskBitmap::from_pixel(w, h, image::Luma([255]))),
-            ];
-            let mask = |n: usize| {
+            let whole = Arc::new(MaskBitmap::from_pixel(w, h, image::Luma([255])));
+            let mut bitmaps = vec![eye(w * 2 / 5), eye(w * 3 / 5)];
+            bitmaps.resize(8, whole);
+            let mask = |n: usize, colour: i64| {
+                let n = n as i64;
                 serde_json::json!({ "id": format!("m{n}"), "name": "m", "visible": true,
-                    "invert": false, "adjustments": { "exposure": 0.3 + n as f64 * 0.1 },
+                    "invert": false, "adjustments": { "exposure": 0.3 + n as f64 * 0.1,
+                                   "saturation": colour * (20 + n * 5), "vibrance": colour * (30 - n * 5) },
                     "subMasks": [{ "id": "s", "type": "radial", "visible": true,
                                    "mode": "additive", "parameters": {} }] })
             };
-            for (label, n) in [
-                ("no masks", 0usize),
-                ("two eye masks", 2),
-                ("whole-frame mask", 3),
+            // (label, masks, whether Saturation and Vibrance are in the edit,
+            // the masks' included)
+            for (label, n, colour) in [
+                ("no masks", 0usize, 0i64),
+                ("two eye masks", 2, 0),
+                ("whole-frame mask", 3, 0),
+                ("eight whole-frame masks", 8, 0),
+                ("no masks, saturation and vibrance", 0, 1),
+                ("two eye masks, saturation and vibrance", 2, 1),
             ] {
                 let edit = serde_json::json!({ "exposure": 0.2,
-                    "masks": (0..n).map(mask).collect::<Vec<_>>() });
+                    "saturation": colour * 25, "vibrance": colour * 35,
+                    "masks": (0..n).map(|i| mask(i, colour)).collect::<Vec<_>>() });
                 let render = |set: &(
                     image::DynamicImage,
                     crate::gpu_processing::GpuProcessor,

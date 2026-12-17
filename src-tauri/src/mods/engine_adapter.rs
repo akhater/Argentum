@@ -1,10 +1,11 @@
 //! Today's adjustments JSON as the engine's edit document (DEC-46): the one
 //! reader of an edit for each tool the engine has taken over. Exposure only
-//! for now; `LEFT_OUT` lists the keys of the other registered tools, which
+//! and Saturation and Vibrance for now; `LEFT_OUT` lists the keys of the other registered tools, which
 //! each move here in their own step.
 //!
-//! The one unit conversion lives here: the app's Exposure slider over
-//! `EXPOSURE_SCALE` (a slider unit is 1.25 stops) is the engine's stops.
+//! The unit conversions live here: the app's Exposure slider over
+//! `EXPOSURE_SCALE` (a slider unit is 1.25 stops) is the engine's stops, and
+//! Saturation and Vibrance are the engine's own slider values, -100 to 100.
 //!
 //! Nothing calls this yet. It takes neither the photo's rule nor its source:
 //! Exposure reads neither. The next tool that does adds the parameter.
@@ -14,10 +15,13 @@
 
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
+use argentum_engine::tools::rr_presence::RrPresence;
 use argentum_engine::{Settings as _, Tool};
 use serde_json::{Value, json};
 
-use crate::image_processing::{EXPOSURE_SCALE, is_section_visible};
+use crate::image_processing::{
+    EXPOSURE_SCALE, SATURATION_SCALE, VIBRANCE_SCALE, is_section_visible,
+};
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
 /// here is a line off this list and a mapping below.
@@ -29,8 +33,6 @@ pub const LEFT_OUT: &[&str] = &[
     "shadows",
     "whites",
     "blacks",
-    "saturation",
-    "vibrance",
     "baselineExposure",
 ];
 
@@ -54,14 +56,36 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             },
         );
     }
+    let slider = |key: &str| adjustments[key].as_f64().unwrap_or(0.0);
+    let (saturation, vibrance) = (slider("saturation"), slider("vibrance"));
+    // The same eye as Exposure's: they live in Basic.
+    if is_section_visible(adjustments, "basic") && (saturation != 0.0 || vibrance != 0.0) {
+        doc.tools.insert(
+            RrPresence::ID.to_string(),
+            ToolEdit {
+                v: <argentum_engine::tools::rr_presence::Settings as argentum_engine::Settings>::VERSION,
+                settings: [
+                    ("saturation".to_string(), json!(saturation)),
+                    ("vibrance".to_string(), json!(vibrance)),
+                ]
+                .into(),
+            },
+        );
+    }
     doc
 }
 
-/// The edit for a render's resolved Exposure, in stops: the sliders' number
-/// back through `edit_of`, so a tool has one mapping. A section's eye and the
-/// mods' own changes are in the number already, so none is mapped here.
-pub fn edit_of_resolved(exposure: f32) -> EditDocument {
-    edit_of(&json!({ "exposure": (exposure * EXPOSURE_SCALE) as f64 }))
+/// The edit for values the render has already resolved: Exposure in stops,
+/// Saturation and Vibrance as the shader takes them. A section's eye and the
+/// mods' own changes are in those numbers, so this maps no visibility; it
+/// puts the numbers back on the sliders and hands them to `edit_of`, so a
+/// tool has one mapping.
+pub fn edit_of_resolved(exposure: f32, saturation: f32, vibrance: f32) -> EditDocument {
+    edit_of(&json!({
+        "exposure": (exposure * EXPOSURE_SCALE) as f64,
+        "saturation": (saturation * SATURATION_SCALE) as f64,
+        "vibrance": (vibrance * VIBRANCE_SCALE) as f64,
+    }))
 }
 
 #[cfg(test)]
@@ -141,24 +165,39 @@ mod tests {
     }
 
     #[test]
-    fn resolved_stops_map_as_the_slider_does() {
-        let near = |doc: &EditDocument, want: f64| {
-            (doc.tools["ag_exposure"].settings["exposure_ev"]
-                .as_f64()
-                .unwrap()
-                - want)
-                .abs()
-                < 1e-4
-        };
-        assert!(near(&edit_of_resolved(1.25), 1.25));
-        assert!(near(&edit_of_resolved(-6.25), -6.25));
-        assert!(edit_of_resolved(0.0).tools.is_empty());
+    fn what_is_left_out_is_not_taken() {
+        for taken in ["exposure", "saturation", "vibrance"] {
+            assert!(!LEFT_OUT.contains(&taken));
+        }
+        let doc = edit_of(&json!({ "exposure": 0.4, "contrast": 30, "tint": 5 }));
+        assert_eq!(doc.tools.keys().collect::<Vec<_>>(), ["ag_exposure"]);
     }
 
     #[test]
-    fn what_is_left_out_is_not_exposure() {
-        assert!(!LEFT_OUT.contains(&"exposure"));
-        let doc = edit_of(&json!({ "exposure": 0.4, "contrast": 30, "tint": 5 }));
-        assert_eq!(doc.tools.keys().collect::<Vec<_>>(), ["ag_exposure"]);
+    fn saturation_and_vibrance_are_one_tool_in_basic() {
+        let doc = edit_of(&json!({ "saturation": 40, "vibrance": -25 }));
+        assert_eq!(doc.tools.keys().collect::<Vec<_>>(), ["rr_presence"]);
+        let settings = &doc.tools["rr_presence"].settings;
+        assert_eq!(settings["saturation"], json!(40.0));
+        assert_eq!(settings["vibrance"], json!(-25.0));
+        for rest in [
+            json!({ "saturation": 0, "vibrance": 0.0 }),
+            json!({ "saturation": 50, "sectionVisibility": { "basic": false } }),
+        ] {
+            assert!(edit_of(&rest).tools.is_empty(), "{rest}");
+        }
+    }
+
+    #[test]
+    fn resolved_values_map_as_the_sliders_do() {
+        let doc = edit_of_resolved(1.25, 0.4, -0.25);
+        let near = |v: &serde_json::Value, want: f64| (v.as_f64().unwrap() - want).abs() < 1e-4;
+        assert!(near(
+            &doc.tools["ag_exposure"].settings["exposure_ev"],
+            1.25
+        ));
+        assert!(near(&doc.tools["rr_presence"].settings["saturation"], 40.0));
+        assert!(near(&doc.tools["rr_presence"].settings["vibrance"], -25.0));
+        assert!(edit_of_resolved(0.0, 0.0, 0.0).tools.is_empty());
     }
 }

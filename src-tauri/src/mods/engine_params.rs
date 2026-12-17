@@ -4,35 +4,36 @@
 //! `ProcessingEngine::Classic` is today's shader, untouched: same text, same
 //! bindings. `Argentum` swaps the hand-written global part of Exposure for the
 //! engine's generated `ag_engine_scene_linear` (`argentum_engine::app_source`,
-//! Exposure only for now), fed through one more storage binding, `ag_params`.
+//! Exposure, Saturation and Vibrance for now), fed through one more storage binding, `ag_params`.
 //! The masks' part is the plan's way (DEC-46, 2.0b): a tool declared
 //! `Masks::Additive` has its packed parameters of every mask added, weighted by
 //! the mask's influence at the pixel, to the global ones, and the anchor runs
 //! once on the sum. The app's `ag_param(i)` is the storage read plus that sum
-//! for the slots `argentum_engine::app_slots` marks additive; the shader's mask
-//! loop fills the sum (`ag_mask_add`) before the anchor is called.
+//! for the slots `argentum_engine::app_slots` marks additive; just before each
+//! anchor's call the shader makes the sum in a pass over the masks of its own
+//! (`mask_sums`), as the shader's own loop does for what it keeps by hand.
 //!
 //! The switch lives in the pipeline cache (`PipelineCache::select`), is never
 //! read from the environment, and nothing in a release path turns it on yet:
 //! the tests and `render_ab` do, and step 1.2b's setting will.
 //!
-//! The parameter is the render's Exposure in stops (`GlobalAdjustments::exposure`
-//! and each mask's `MaskAdjustments::exposure`, the slider over
-//! `EXPOSURE_SCALE`), packed as the engine's `ag_exposure` packs it:
-//! `[ev, 0, 0, 0]`. `engine_adapter` maps an edit, and a mask's adjustments,
-//! to the same number; a test holds them together.
+//! The parameters are the render's resolved values (Exposure in stops, Saturation
+//! and Vibrance as the shader takes them), put back on the sliders by
+//! `engine_adapter::edit_of_resolved` and packed by the engine
+//! (`argentum_engine::app_params`): the global edit's, and each mask's own.
 //!
 //! `ag_params` is one buffer: the global slots, then `MAX_MASKS` rows of the
 //! additive slots, one row per mask. (A buffer of its own for the masks would
 //! be the eighth storage buffer of the main pass, the least a GL device has.)
 
 use argentum_engine::tools::ag_exposure::AgExposure;
+use argentum_engine::tools::rr_presence::RrPresence;
 use std::path::Path;
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use argentum_engine::{AppSlots, Registry, app_params, app_slots, app_source};
+use argentum_engine::{AppSlots, Registry, Stage, app_params, app_slots, app_source};
 use serde::{Deserialize, Serialize};
-use std::sync::LazyLock;
 
 use crate::image_processing::{AllAdjustments, MAX_MASKS, MaskAdjustments};
 
@@ -115,7 +116,8 @@ pub const BINDING: u32 = 27;
 
 /// The registry the app's Argentum variant runs: the tools it has taken over.
 fn registry() -> &'static Registry {
-    static REGISTRY: LazyLock<Registry> = LazyLock::new(|| Registry::new().with::<AgExposure>());
+    static REGISTRY: LazyLock<Registry> =
+        LazyLock::new(|| Registry::new().with::<AgExposure>().with::<RrPresence>());
     &REGISTRY
 }
 
@@ -126,10 +128,39 @@ const HAND_CALL: &str =
 /// The engine's call: the whole of Exposure, masks included.
 const ENGINE_CALL: &str = "var processed_rgb = ag_engine_scene_linear(locally_contrasted_rgb, Px(absolute_coord, color_from_texture, 0u));";
 
-/// The mask loop's own line for Exposure, and the line the sum is cleared
-/// after: the shader's one place for the masks' part of what the engine took.
-const LOOP_LINE: &str = "            t_exposure += m.exposure * influence;";
-const CLEAR_LINE: &str = "    var t_exposure = adjustments.global.exposure;";
+/// One hand-written call the engine's anchor takes the place of: the call
+/// the shader has, what stands there instead, and the anchor it is.
+struct Swap {
+    hand: &'static str,
+    engine: &'static str,
+    stage: Stage,
+}
+
+/// Exposure (`ag_exposure`, `SceneLinear`).
+const EXPOSURE: Swap = Swap {
+    hand: HAND_CALL,
+    engine: ENGINE_CALL,
+    stage: Stage::SceneLinear,
+};
+
+/// Saturation and Vibrance (`rr_presence`, `Color`): the hand call, at the
+/// same place, becomes the anchor's; the sums the hand code kept for them,
+/// global and each mask's part, go, the engine's replacing both.
+const COLOR: Swap = Swap {
+    hand: "    composite_rgb_linear = apply_creative_color(composite_rgb_linear, t_saturation, t_vibrance);",
+    engine: "    composite_rgb_linear = ag_engine_color(composite_rgb_linear, Px(absolute_coord, color_from_texture, 0u));",
+    stage: Stage::Color,
+};
+const COLOR_HAND_LINES: [&str; 4] = [
+    "    var t_saturation = adjustments.global.saturation;
+",
+    "    var t_vibrance = adjustments.global.vibrance;
+",
+    "            t_saturation += m.saturation * influence;
+",
+    "            t_vibrance += m.vibrance * influence;
+",
+];
 
 /// Where the global slots end and the masks' rows start, and how many additive
 /// slots a mask has: from the registry, never written by hand.
@@ -154,34 +185,14 @@ fn layout() -> Layout {
     }
 }
 
-/// The app's `ag_param`: the storage read, plus the masks' summed share for
-/// each additive slot, and the two functions of the mask loop. Every index is
-/// a constant, written out slot by slot: FXC on WARP ran loops over the private
-/// array wrongly (the picture came out flat).
+/// The module-scope variables for the masks' summed share of each additive
+/// slot, and `ag_param`: the storage read, plus the sum for the slot.
 fn accessor(layout: &Layout) -> String {
-    let (base, k) = (layout.global, layout.per_mask);
-    assert!(k > 0, "a registry with nothing additive has no masks' part");
-    let (mut adds, mut clear, mut add) = (String::new(), String::new(), String::new());
-    let mut at = 0;
-    for s in layout.slots.iter().filter(|s| s.additive) {
-        for (n, slot) in s.slots.clone().enumerate() {
-            let held = at + n;
-            adds.push_str(&format!(
-                "    if (i == {slot}u) {{ v += ag_msum_{held}; }}
-"
-            ));
-            clear.push_str(&format!(
-                "    ag_msum_{held} = vec4<f32>(0.0);
-"
-            ));
-            add.push_str(&format!(
-                "    ag_msum_{held} += ag_params[{base}u + m * {k}u + {held}u] * influence;
-"
-            ));
-        }
-        at += s.slots.len();
-    }
-    let vars: String = (0..k)
+    assert!(
+        layout.per_mask > 0,
+        "a registry with nothing additive has no masks' part"
+    );
+    let mut out: String = (0..layout.per_mask)
         .map(|n| {
             format!(
                 "var<private> ag_msum_{n}: vec4<f32>;
@@ -189,20 +200,96 @@ fn accessor(layout: &Layout) -> String {
             )
         })
         .collect();
-    format!(
-        "{vars}fn ag_param(i: u32) -> vec4<f32> {{
+    out.push_str(
+        "fn ag_param(i: u32) -> vec4<f32> {
     var v = ag_params[i];
-{adds}    return v;
-}}
-         fn ag_mask_clear() {{
-{clear}}}
-         fn ag_mask_add(m: u32, influence: f32) {{
-{add}}}
+",
+    );
+    for (held, slot) in additive(layout).map(|(_, held, slot)| (held, slot)) {
+        out.push_str(&format!(
+            "    if (i == {slot}u) {{ v += ag_msum_{held}; }}
 "
-    )
+        ));
+    }
+    out.push_str(
+        "    return v;
+}
+",
+    );
+    out
 }
 
-/// `classic` with `old` replaced by `new`, which must be there exactly once.
+/// Each additive slot: the anchor it runs at, its place in a mask's row, and
+/// its place in `ag_params`' global slots.
+fn additive(layout: &Layout) -> impl Iterator<Item = (Stage, usize, usize)> + '_ {
+    layout
+        .slots
+        .iter()
+        .filter(|s| s.additive)
+        .flat_map(|s| s.slots.clone().map(move |slot| (s.stage, slot)))
+        .enumerate()
+        .map(|(held, (stage, slot))| (stage, held, slot))
+}
+
+/// The masks' share of the slots of the tools at `stage`, summed where the
+/// anchor is called: its own pass over the masks, weighted by the influence
+/// at the pixel, as the shader's mask loop does for what it keeps by hand.
+///
+/// THE RULE: no mask sum may live from the shader's mask loop to a later
+/// anchor. What FXC (DirectX 12 on WARP, the CI's software device) does with
+/// it: with the sums made in the mask loop and read at the colour anchor,
+/// 1700 lines further down in `main`, the picture of an edit with no mask at
+/// all came out wrong (the manual chromatic aberration check read 0.99 where
+/// 0.71 was the brightest neighbour; a variant read black), though the same
+/// text is right on Vulkan, Metal, Mesa, DirectX 12 on a GPU and in Classic.
+/// Keeping the sums in locals, in module-scope variables, written in the loop
+/// or published just before the call made no difference; only a short pass
+/// of its own right before each anchor's call did. The price is a lookup per
+/// mask for each anchor that has an additive tool, where a render has masks.
+/// `the_engine_path_agrees_with_classic` (mods/engine_params.rs) holds this
+/// on every backend, masks and all.
+fn mask_sums(layout: &Layout, stage: Stage) -> String {
+    let (base, k) = (layout.global, layout.per_mask);
+    let held: Vec<usize> = additive(layout)
+        .filter(|(s, ..)| *s == stage)
+        .map(|(_, held, _)| held)
+        .collect();
+    if held.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    for h in &held {
+        out.push_str(&format!(
+            "    var ag_s{h} = vec4<f32>(0.0);
+"
+        ));
+    }
+    out.push_str(
+        "    for (var i = 0u; AG_MASKS && i < adjustments.mask_count; i = i + 1u) {
+        let influence = get_mask_influence(i, absolute_coord);
+        if (influence > 0.001) {
+",
+    );
+    for h in &held {
+        out.push_str(&format!(
+            "            ag_s{h} += ag_params[{base}u + i * {k}u + {h}u] * influence;
+"
+        ));
+    }
+    out.push_str(
+        "        }
+    }
+",
+    );
+    for h in &held {
+        out.push_str(&format!(
+            "    ag_msum_{h} = ag_s{h};
+"
+        ));
+    }
+    out
+}
+
 fn replaced(classic: &str, old: &str, new: &str) -> Result<String, String> {
     let hits = classic.matches(old).count();
     if hits != 1 {
@@ -217,23 +304,14 @@ fn replaced(classic: &str, old: &str, new: &str) -> Result<String, String> {
 /// changes is not found exactly once, as for the export variant.
 pub fn argentum_source(classic: &str) -> Result<String, String> {
     let layout = layout();
-    let swapped = replaced(classic, HAND_CALL, ENGINE_CALL)?;
-    let swapped = replaced(
-        &swapped,
-        LOOP_LINE,
-        &format!(
-            "{LOOP_LINE}
-            ag_mask_add(i, influence);"
-        ),
-    )?;
-    let swapped = replaced(
-        &swapped,
-        CLEAR_LINE,
-        &format!(
-            "{CLEAR_LINE}
-    ag_mask_clear();"
-        ),
-    )?;
+    let mut swapped = classic.to_string();
+    for swap in [&EXPOSURE, &COLOR] {
+        let call = format!("{}{}", mask_sums(&layout, swap.stage), swap.engine);
+        swapped = replaced(&swapped, swap.hand, &call)?;
+    }
+    for line in COLOR_HAND_LINES {
+        swapped = replaced(&swapped, line, "")?;
+    }
     Ok(format!(
         "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}
          @group(0) @binding({BINDING}) var<storage, read> ag_params: array<vec4<f32>>;
@@ -248,17 +326,18 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
 /// `app_slots`: the engine packs them, from the edit the adapter makes of the
 /// resolved values.
 pub fn params_of(adjustments: &AllAdjustments) -> Vec<[f32; 4]> {
-    packed_by_engine(adjustments.global.exposure)
+    let g = &adjustments.global;
+    packed_by_engine(g.exposure, g.saturation, g.vibrance)
 }
 
 /// The same for one mask's own adjustments: all the slots, of which the
 /// additive ones are its row.
 pub fn mask_params_of(mask: &MaskAdjustments) -> Vec<[f32; 4]> {
-    packed_by_engine(mask.exposure)
+    packed_by_engine(mask.exposure, mask.saturation, mask.vibrance)
 }
 
-fn packed_by_engine(exposure: f32) -> Vec<[f32; 4]> {
-    let doc = crate::mods::engine_adapter::edit_of_resolved(exposure);
+fn packed_by_engine(exposure: f32, saturation: f32, vibrance: f32) -> Vec<[f32; 4]> {
+    let doc = crate::mods::engine_adapter::edit_of_resolved(exposure, saturation, vibrance);
     app_params(registry(), &doc).unwrap_or_else(|e| {
         // The adapter's own document: it reads. Rest, rather than a panic in a render.
         debug_assert!(false, "the adapter's edit does not read: {e}");
@@ -347,7 +426,7 @@ impl Params {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::mods::export_precision::{Precision, SHADER_SOURCE, export_shader_source};
 
@@ -380,6 +459,7 @@ mod tests {
         for precision in [Precision::Preview, Precision::High] {
             let source = precision.shader_source(ProcessingEngine::Argentum).unwrap();
             assert!(source.contains("fn ag_engine_scene_linear("));
+            assert!(source.contains("fn ag_engine_color("));
             assert_eq!(source.matches("@binding(27)").count(), 1);
             compiles(&source);
         }
@@ -388,8 +468,17 @@ mod tests {
     #[test]
     fn the_engine_replaces_the_hand_call_once() {
         let source = argentum_source(SHADER_SOURCE).unwrap();
-        assert!(!source.contains(HAND_CALL));
+        assert!(!source.contains(EXPOSURE.hand));
         assert_eq!(source.matches("ag_engine_scene_linear(").count(), 2);
+        assert!(!source.contains(COLOR.hand));
+        assert_eq!(source.matches("ag_engine_color(").count(), 2);
+        for line in COLOR_HAND_LINES {
+            assert!(!source.contains(line), "{line}");
+        }
+        assert!(
+            source.contains("apply_creative_color(processed_color,"),
+            "the centre's own call stays by hand"
+        );
         assert!(argentum_source("fn main() {}").is_err());
     }
 
@@ -484,6 +573,119 @@ mod tests {
         assert_eq!(held(ProcessingEngine::Classic), ProcessingEngine::Classic);
     }
 
+    /// What a backend makes of the engine path's masks: a picture with the
+    /// edit's own Exposure, Saturation and Vibrance and two masks that carry
+    /// theirs, through Classic and through the engine, the same to within
+    /// rounding. (A flat or black picture from one of them is what a compiler
+    /// that miscompiles the shader gives; WARP's did.)
+    pub(crate) fn the_engine_path_agrees_with_classic(ctx: &crate::image_processing::GpuContext) {
+        let (w, h) = (64u32, 16u32);
+        let image = image::DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(w, h, |x, y| {
+            image::Rgb([
+                0.1 + 0.8 * x as f32 / w as f32,
+                0.2 + 0.5 * y as f32 / h as f32,
+                0.15 + 0.3 * ((x + y) % 7) as f32 / 7.0,
+            ])
+        }));
+        let fade = std::sync::Arc::new(image::GrayImage::from_fn(w, h, |x, _| {
+            image::Luma([(255 * x / w) as u8])
+        }));
+        let inverse = std::sync::Arc::new(image::GrayImage::from_fn(w, h, |x, _| {
+            image::Luma([255 - (255 * x / w) as u8])
+        }));
+        let mask = |id: &str, adjustments: serde_json::Value| {
+            serde_json::json!({
+                "id": id, "name": id, "visible": true, "invert": false,
+                "adjustments": adjustments,
+                "subMasks": [{ "id": "s", "type": "radial", "visible": true,
+                               "mode": "additive", "parameters": {} }],
+            })
+        };
+        let edit = serde_json::json!({
+            "exposure": 0.3, "saturation": 25, "vibrance": 35,
+            "masks": [
+                mask("a", serde_json::json!({ "exposure": 0.8, "saturation": -40, "vibrance": 30 })),
+                mask("b", serde_json::json!({ "saturation": 60, "vibrance": -50 })),
+            ],
+        });
+        let render = |engine| {
+            ctx.pipelines.select(engine);
+            let all = crate::image_processing::get_all_adjustments_from_json(
+                &edit,
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            assert_eq!(all.mask_count, 2);
+            crate::mods::export_precision::render_high_precision(
+                ctx,
+                &image,
+                crate::gpu_processing::RenderRequest {
+                    adjustments: all,
+                    mask_bitmaps: &[fade.clone(), inverse.clone()],
+                    lut: None,
+                    roi: None,
+                },
+            )
+            .unwrap()
+            .to_rgb32f()
+            .into_raw()
+        };
+        let classic = render(ProcessingEngine::Classic);
+        let engine = render(ProcessingEngine::Argentum);
+        ctx.pipelines.select(ProcessingEngine::Classic);
+        let worst = classic
+            .iter()
+            .zip(&engine)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            worst < 2e-3,
+            "the engine path differs from Classic by {worst}"
+        );
+        let spread = classic.iter().cloned().fold(0.0f32, f32::max)
+            - classic.iter().cloned().fold(1.0f32, f32::min);
+        assert!(spread > 0.2, "a picture, not a flat one: {spread}");
+    }
+
+    /// What packing the buffer costs a render with the most masks, by hand.
+    #[test]
+    #[ignore = "timing; run by hand"]
+    fn packing_thirty_two_masks_takes_microseconds() {
+        let edit = serde_json::json!({
+            "exposure": 0.3, "saturation": 20, "vibrance": 10,
+            "masks": (0..MAX_MASKS).map(|i| serde_json::json!({
+                "id": format!("m{i}"), "name": "m", "visible": true, "invert": false,
+                "adjustments": { "exposure": 0.1, "saturation": 5, "vibrance": 5 },
+                "subMasks": [{ "id": "s", "type": "radial", "visible": true,
+                               "mode": "additive", "parameters": {} }],
+            })).collect::<Vec<_>>(),
+        });
+        let all = crate::image_processing::get_all_adjustments_from_json(
+            &edit,
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        assert_eq!(all.mask_count as usize, MAX_MASKS);
+        let layout = layout();
+        let _ = packed(&all, &layout);
+        let mut times: Vec<f64> = (0..200)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                std::hint::black_box(packed(std::hint::black_box(&all), &layout));
+                started.elapsed().as_secs_f64() * 1e6
+            })
+            .collect();
+        times.sort_by(f64::total_cmp);
+        eprintln!(
+            "packing {MAX_MASKS} masks: median {:.0} us, max {:.0} us",
+            times[100], times[199]
+        );
+    }
+
     /// Two packings agree to the last float but one: the render's resolved
     /// numbers go back through the sliders' scale.
     fn near(got: &[[f32; 4]], want: &[[f32; 4]], what: &str) {
@@ -515,7 +717,12 @@ mod tests {
                     None,
                 );
                 let doc = crate::mods::engine_adapter::edit_of(edit);
-                let want = app_params(registry(), &doc).unwrap();
+                let mut want = app_params(registry(), &doc).unwrap();
+                if all.global.ag_black_white.is_on() {
+                    // Black & white leaves Saturation and Vibrance out of the
+                    // render (mods/black_white.rs): the render's number is the truth.
+                    want[1] = [0.0; 4];
+                }
                 near(&params_of(&all), &want, &format!("{release} {name}"));
             }
         }
@@ -536,8 +743,8 @@ mod tests {
         let edit = serde_json::json!({
             "exposure": 0.4,
             "masks": [
-                mask("a", serde_json::json!({ "exposure": -1.6 })),
-                mask("b", serde_json::json!({ "exposure": 2.0, "sectionVisibility": { "basic": false } })),
+                mask("a", serde_json::json!({ "exposure": -1.6, "saturation": 35, "vibrance": -20 })),
+                mask("b", serde_json::json!({ "exposure": 2.0, "saturation": 50, "sectionVisibility": { "basic": false } })),
                 mask("c", serde_json::json!({ "contrast": 20 })),
             ],
         });
@@ -559,17 +766,18 @@ mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (1, 1));
+        assert_eq!((layout.global, layout.per_mask), (2, 2));
         let buffer = packed(&all, &layout);
-        assert_eq!(buffer.len(), 1 + MAX_MASKS);
-        near(&buffer[..1], &params_of(&all), "the global slot");
+        assert_eq!(buffer.len(), 2 + 2 * MAX_MASKS);
+        near(&buffer[..2], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[2 + i * 2..4 + i * 2];
         near(
-            &buffer[1..2],
-            &[[-2.0, 0.0, 0.0, 0.0]],
+            row(0),
+            &[[-2.0, 0.0, 0.0, 0.0], [0.35, -0.2, 0.0, 0.0]],
             "a slider unit is 1.25 stops",
         );
-        assert_eq!(buffer[2][0], 0.0, "Basic's eye is off");
-        assert_eq!(buffer[4][0], 0.0, "no mask there");
+        assert_eq!(row(1), [[0.0; 4]; 2], "Basic's eye is off");
+        assert_eq!(row(3), [[0.0; 4]; 2], "no mask there");
     }
 
     /// The accessor and the loop's two calls come from the registry's slots,
@@ -577,10 +785,19 @@ mod tests {
     #[test]
     fn the_masks_part_comes_from_the_registrys_slots() {
         let source = argentum_source(SHADER_SOURCE).unwrap();
-        assert_eq!(source.matches("ag_mask_add(i, influence);").count(), 1);
-        assert_eq!(source.matches("    ag_mask_clear();").count(), 1);
+        // One pass over the masks before each of the two anchors, and none else.
+        for held in 0..2 {
+            let sum = format!("ag_s{held} += ag_params[2u + i * 2u + {held}u] * influence;");
+            assert_eq!(source.matches(&sum).count(), 1);
+            assert_eq!(
+                source
+                    .matches(&format!("ag_msum_{held} = ag_s{held};"))
+                    .count(),
+                1
+            );
+        }
         assert!(source.contains("if (i == 0u) { v += ag_msum_0; }"));
-        assert!(source.contains("ag_params[1u + m * 1u + 0u]"));
+        assert!(source.contains("if (i == 1u) { v += ag_msum_1; }"));
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }
