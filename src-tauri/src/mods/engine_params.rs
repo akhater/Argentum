@@ -329,17 +329,17 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
 /// resolved values.
 pub fn params_of(adjustments: &AllAdjustments) -> Vec<[f32; 4]> {
     let g = &adjustments.global;
-    packed_by_engine(g.exposure, g.saturation, g.vibrance)
+    packed_by_engine(&g.into())
 }
 
 /// The same for one mask's own adjustments: all the slots, of which the
 /// additive ones are its row.
 pub fn mask_params_of(mask: &MaskAdjustments) -> Vec<[f32; 4]> {
-    packed_by_engine(mask.exposure, mask.saturation, mask.vibrance)
+    packed_by_engine(&mask.into())
 }
 
-fn packed_by_engine(exposure: f32, saturation: f32, vibrance: f32) -> Vec<[f32; 4]> {
-    let doc = crate::mods::engine_adapter::edit_of_resolved(exposure, saturation, vibrance);
+fn packed_by_engine(resolved: &crate::mods::engine_adapter::Resolved) -> Vec<[f32; 4]> {
+    let doc = crate::mods::engine_adapter::edit_of_resolved(resolved);
     app_params(registry(), &doc).unwrap_or_else(|e| {
         // The adapter's own document: it reads. Rest, rather than a panic in a render.
         debug_assert!(false, "the adapter's edit does not read: {e}");
