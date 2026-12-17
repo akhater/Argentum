@@ -55,9 +55,10 @@ impl Tool for RrHue {
 }
 
 const WGSL: &str = r#"
-// apply_hue_shift, src-tauri/src/shaders/shader.wgsl @ c3c07e2eb
+// apply_hue_shift (here rr_hue_shift, so the app's own can sit beside it),
+// src-tauri/src/shaders/shader.wgsl @ c3c07e2eb
 // (RapidRAW), as written there.
-fn apply_hue_shift(color: vec3<f32>, shift_degrees: f32) -> vec3<f32> {
+fn rr_hue_shift(color: vec3<f32>, shift_degrees: f32) -> vec3<f32> {
     if (abs(shift_degrees) < 0.01) {
         return color;
     }
@@ -71,6 +72,6 @@ fn apply_hue_shift(color: vec3<f32>, shift_degrees: f32) -> vec3<f32> {
 
 fn rr_hue(c: vec3<f32>, px: Px) -> vec3<f32> {
     let a = ag_param(px.p);
-    return apply_hue_shift(c, a.x);
+    return rr_hue_shift(c, a.x);
 }
 "#;
