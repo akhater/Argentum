@@ -386,13 +386,16 @@ mod tests {
     /// The standard registry's additive tools, by slot: what the app sums
     /// the masks' share into.
     #[test]
-    fn the_standard_additive_slots_are_exposure_basic_tone_and_presence() {
+    fn the_standard_additive_slots_are_exposure_basic_tone_hue_and_presence() {
         let additive: Vec<_> = app_slots(&crate::standard())
             .into_iter()
             .filter(|s| s.additive)
             .map(|s| s.tool)
             .collect();
-        assert_eq!(additive, ["ag_exposure", "rr_basic_tone", "rr_presence"]);
+        assert_eq!(
+            additive,
+            ["ag_exposure", "rr_basic_tone", "rr_hue", "rr_presence"]
+        );
     }
 
     #[test]
