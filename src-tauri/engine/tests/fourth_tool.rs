@@ -151,8 +151,10 @@ fn the_interface_is_told_about_it_too() {
             "rt_capture_sharpen",
             "ag_exposure",
             "rr_white_balance",
+            "rm_blacks",
             "rr_basic_tone",
             "ag_dng_standard",
+            "rr_hsl",
             "rr_hue",
             "rr_presence",
             "ag_dummy"
