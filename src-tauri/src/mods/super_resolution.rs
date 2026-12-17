@@ -1028,7 +1028,7 @@ pub async fn restore_mask(
     })
     .await
     .map_err(|error| format!("Restore mask failed: {error}"))?
-    .map_err(|error| error.to_string())
+    .map_err(with_its_cause)
 }
 
 /// A new Mask setting on the result already in the window - Restore alone -
@@ -1060,7 +1060,7 @@ pub async fn restore_reblend(mask: f32) -> Result<String, String> {
     })
     .await
     .map_err(|error| format!("Restore failed: {error}"))?
-    .map_err(|error: anyhow::Error| error.to_string())
+    .map_err(with_its_cause)
 }
 
 /// The radius capture sharpening uses on this RAW, for a denoised, restored
@@ -1103,10 +1103,10 @@ fn develop_path(
         }
         None => framed_for(path, app_handle)?,
     };
-    let result =
-        DynamicImage::ImageRgb32F(develop(&framed, recipe, models, app_handle).with_context(
-            || format!("Cannot process '{path}': the model could not process this image"),
-        )?);
+    let result = DynamicImage::ImageRgb32F(
+        develop(&framed, recipe, models, app_handle)
+            .with_context(|| format!("Cannot process '{path}'"))?,
+    );
     let enlarged = Enlargement {
         image: result,
         scale: recipe.scale,
@@ -1145,6 +1145,13 @@ async fn upscale(
     Ok(result)
 }
 
+/// An error as the window shows it: every step of its chain, so "Cannot
+/// process 'x'" carries the reason under it (not enough RAM, a model that
+/// failed) instead of only its outermost line.
+fn with_its_cause(error: anyhow::Error) -> String {
+    format!("{error:#}")
+}
+
 /// `denoise` runs Denoise first; `shake` runs Shake Reduction next;
 /// `restore` is Restore's Mask slider when Restore is on; `scale` is 1 for
 /// no enlargement.
@@ -1156,7 +1163,7 @@ pub async fn preview(
     let models = models_for(&app_handle, recipe).await?;
     upscale(path, app_handle, models, recipe)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(with_its_cause)
 }
 
 pub async fn save(original_path: String, app_handle: tauri::AppHandle) -> Result<String, String> {
@@ -1166,7 +1173,7 @@ pub async fn save(original_path: String, app_handle: tauri::AppHandle) -> Result
         .take()
         .ok_or_else(|| "No super-resolution result found in memory".to_string())?;
     super::restore::forget();
-    save_image(&original_path, enlarged, &app_handle).map_err(|error| error.to_string())
+    save_image(&original_path, enlarged, &app_handle).map_err(with_its_cause)
 }
 
 /// The window closed without saving: let go of what it was holding.
@@ -1408,9 +1415,9 @@ async fn batch_photos(
                     message: format!("Processing photo {}/{}...", index + 1, total),
                 },
             );
-            let (_, enlarged) = develop_path(path, recipe, &models, &app_handle)
-                .map_err(|error| error.to_string())?;
-            save_image(path, enlarged, &app_handle).map_err(|error| error.to_string())
+            let (_, enlarged) =
+                develop_path(path, recipe, &models, &app_handle).map_err(with_its_cause)?;
+            save_image(path, enlarged, &app_handle).map_err(with_its_cause)
         })
     })
     .await
@@ -2075,6 +2082,17 @@ mod tests {
         assert!(
             peak as u64 <= allowed,
             "{peak} bytes held, allowed {allowed}"
+        );
+    }
+
+    /// The window shows why a photo failed, not only which photo.
+    #[test]
+    fn an_error_reaches_the_window_with_its_cause() {
+        let error =
+            anyhow!("only 1.9 GB RAM is currently available").context("Cannot process 'a.CR3'");
+        assert_eq!(
+            with_its_cause(error),
+            "Cannot process 'a.CR3': only 1.9 GB RAM is currently available"
         );
     }
 
