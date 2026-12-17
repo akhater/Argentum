@@ -30,9 +30,9 @@ pub(super) struct Config {
     pub(super) edit: Value,
     /// Which path the main shader takes.
     pub(super) engine: ProcessingEngine,
-    /// A mask over the whole picture, fading left to right, carrying this
-    /// Exposure (slider units) of its own.
-    pub(super) mask_exposure: Option<f32>,
+    /// Masks over the whole picture, each fading left to right (or right to
+    /// left, if inverted), carrying this Exposure (slider units) of its own.
+    pub(super) masks: Vec<(f32, bool)>,
 }
 
 pub(super) struct Difference {
@@ -69,10 +69,23 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
     let fade = std::sync::Arc::new(image::GrayImage::from_fn(w, h, |x, _| {
         image::Luma([(255 * x / w.max(1)) as u8])
     }));
-    let masks: Vec<_> = config.mask_exposure.iter().map(|_| fade.clone()).collect();
-    if let Some(slider) = config.mask_exposure {
-        adjustments.mask_count = 1;
-        adjustments.mask_adjustments[0].exposure = slider / crate::image_processing::EXPOSURE_SCALE;
+    let inverted = std::sync::Arc::new(image::GrayImage::from_fn(w, h, |x, _| {
+        image::Luma([255 - (255 * x / w.max(1)) as u8])
+    }));
+    let masks: Vec<_> = config
+        .masks
+        .iter()
+        .map(|(_, invert)| {
+            if *invert {
+                inverted.clone()
+            } else {
+                fade.clone()
+            }
+        })
+        .collect();
+    adjustments.mask_count = masks.len() as u32;
+    for (i, (slider, _)) in config.masks.iter().enumerate() {
+        adjustments.mask_adjustments[i].exposure = slider / crate::image_processing::EXPOSURE_SCALE;
     }
     ctx.pipelines.select(config.engine);
     crate::mods::export_precision::render_high_precision(
@@ -207,7 +220,7 @@ fn ab_measure() {
         name: name.into(),
         edit,
         engine: ProcessingEngine::Classic,
-        mask_exposure: None,
+        masks: Vec::new(),
     };
 
     // (a) The same configuration twice differs nowhere.
@@ -267,17 +280,35 @@ fn engine_ab_measure() {
         .and_then(|w| w.parse().ok())
         .unwrap_or(1600);
     let ctx = device();
-    // (name, the edit's Exposure slider, a mask's Exposure slider)
-    let cases: [(&str, f64, Option<f32>); 9] = [
-        ("rest", 0.0, None),
-        ("+0.5", 0.5, None),
-        ("-1.7", -1.7, None),
-        ("+3.2", 3.2, None),
-        ("+5 (end)", 5.0, None),
-        ("-5 (end)", -5.0, None),
-        ("mask +1.2 over 0", 0.0, Some(1.2)),
-        ("mask -2 over +0.4", 0.4, Some(-2.0)),
-        ("mask +5 over -5", -5.0, Some(5.0)),
+    // (name, the edit's Exposure slider, its masks' Exposure sliders and
+    // whether each is inverted)
+    type Case = (&'static str, f64, Vec<(f32, bool)>);
+    let cases: Vec<Case> = vec![
+        ("rest", 0.0, vec![]),
+        ("+0.5", 0.5, vec![]),
+        ("-1.7", -1.7, vec![]),
+        ("+3.2", 3.2, vec![]),
+        ("+5 (end)", 5.0, vec![]),
+        ("-5 (end)", -5.0, vec![]),
+        ("mask +1.2 over 0", 0.0, vec![(1.2, false)]),
+        ("mask -2 over +0.4", 0.4, vec![(-2.0, false)]),
+        ("mask +5 over -5", -5.0, vec![(5.0, false)]),
+        ("inverted mask +1.5", 0.3, vec![(1.5, true)]),
+        (
+            "two masks, +1.5 and -1.5 inverted",
+            0.0,
+            vec![(1.5, false), (-1.5, true)],
+        ),
+        (
+            "two masks, +3 and -3, over +1",
+            1.0,
+            vec![(3.0, false), (-3.0, false)],
+        ),
+        (
+            "32 masks of +0.2",
+            0.0,
+            vec![(0.2, false); crate::image_processing::MAX_MASKS],
+        ),
     ];
     println!("case | photo | mean | p95 | max");
     let mut worst: f64 = 0.0;
@@ -289,14 +320,15 @@ fn engine_ab_measure() {
     {
         let photo = open(path);
         let image = crate::image_processing::downscale_f32_image(&photo.full, long, long);
-        for (name, slider, mask) in cases {
+        for (name, slider, masks) in &cases {
+            let (name, slider) = (*name, *slider);
             let mut edit = fixture_edit();
             edit["exposure"] = json!(slider);
             let side = |engine| Config {
                 name: name.into(),
                 edit: edit.clone(),
                 engine,
-                mask_exposure: mask,
+                masks: masks.clone(),
             };
             let a = render(&ctx, &photo, &image, &side(ProcessingEngine::Classic));
             let b = render(&ctx, &photo, &image, &side(ProcessingEngine::Argentum));
