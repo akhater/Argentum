@@ -1672,6 +1672,8 @@ struct AdjustmentScales {
 pub(crate) const EXPOSURE_SCALE: f32 = SCALES.exposure;
 pub(crate) const SATURATION_SCALE: f32 = SCALES.saturation;
 pub(crate) const VIBRANCE_SCALE: f32 = SCALES.vibrance;
+/// Hue's slider is in degrees, as the shader takes it.
+pub(crate) const HUE_SCALE: f32 = 1.0;
 
 const SCALES: AdjustmentScales = AdjustmentScales {
     exposure: 0.8,
@@ -2347,7 +2349,7 @@ fn get_global_adjustments_from_json(
 
         saturation: get_val("basic", "saturation", SCALES.saturation, None),
         vibrance: get_val("basic", "vibrance", SCALES.vibrance, None),
-        hue: get_val("color", "hue", 1.0, None),
+        hue: get_val("color", "hue", HUE_SCALE, None),
         wb_log_gain_l: white_balance_gains[0],
         wb_log_gain_m: white_balance_gains[1],
         wb_log_gain_s: white_balance_gains[2],
@@ -2615,7 +2617,7 @@ fn get_mask_adjustments_from_json(
         flare_amount: get_val("effects", "flareAmount", SCALES.flares),
         sharpness_threshold: get_val("details", "sharpnessThreshold", SCALES.sharpness_threshold),
 
-        hue: get_val("color", "hue", 1.0),
+        hue: get_val("color", "hue", HUE_SCALE),
         wb_log_gain_l,
         wb_log_gain_m,
         wb_log_gain_s,

@@ -5,7 +5,8 @@
 //!
 //! The unit conversions live here: the app's Exposure slider over
 //! `EXPOSURE_SCALE` (a slider unit is 1.25 stops) is the engine's stops, and
-//! Saturation and Vibrance are the engine's own slider values, -100 to 100.
+//! Saturation and Vibrance are the engine's own slider values, -100 to 100,
+//! and Hue is in degrees, as the app's shader takes it.
 //!
 //! Nothing calls this yet. It takes neither the photo's rule nor its source:
 //! Exposure reads neither. The next tool that does adds the parameter.
@@ -15,13 +16,14 @@
 
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
+use argentum_engine::tools::rr_hue::RrHue;
 use argentum_engine::tools::rr_presence::RrPresence;
 use argentum_engine::{Settings as _, Tool};
 use serde_json::{Value, json};
 
 use crate::image_processing::{
-    EXPOSURE_SCALE, GlobalAdjustments, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE,
-    is_section_visible,
+    EXPOSURE_SCALE, GlobalAdjustments, HUE_SCALE, MaskAdjustments, SATURATION_SCALE,
+    VIBRANCE_SCALE, is_section_visible,
 };
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
@@ -73,6 +75,17 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             },
         );
     }
+    // Hue lives in the Color section, its own eye.
+    let hue = slider("hue");
+    if is_section_visible(adjustments, "color") && hue != 0.0 {
+        doc.tools.insert(
+            RrHue::ID.to_string(),
+            ToolEdit {
+                v: <argentum_engine::tools::rr_hue::Settings as argentum_engine::Settings>::VERSION,
+                settings: [("hue".to_string(), json!(hue))].into(),
+            },
+        );
+    }
     doc
 }
 
@@ -86,6 +99,7 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "exposure": (resolved.exposure * EXPOSURE_SCALE) as f64,
         "saturation": (resolved.saturation * SATURATION_SCALE) as f64,
         "vibrance": (resolved.vibrance * VIBRANCE_SCALE) as f64,
+        "hue": (resolved.hue * HUE_SCALE) as f64,
     }))
 }
 
@@ -100,6 +114,8 @@ pub struct Resolved {
     /// Saturation and Vibrance as the shader takes them.
     pub saturation: f32,
     pub vibrance: f32,
+    /// Hue in degrees.
+    pub hue: f32,
 }
 
 impl From<&GlobalAdjustments> for Resolved {
@@ -108,6 +124,7 @@ impl From<&GlobalAdjustments> for Resolved {
             exposure: g.exposure,
             saturation: g.saturation,
             vibrance: g.vibrance,
+            hue: g.hue,
         }
     }
 }
@@ -118,6 +135,7 @@ impl From<&MaskAdjustments> for Resolved {
             exposure: m.exposure,
             saturation: m.saturation,
             vibrance: m.vibrance,
+            hue: m.hue,
         }
     }
 }
@@ -200,7 +218,7 @@ mod tests {
 
     #[test]
     fn what_is_left_out_is_not_taken() {
-        for taken in ["exposure", "saturation", "vibrance"] {
+        for taken in ["exposure", "saturation", "vibrance", "hue"] {
             assert!(!LEFT_OUT.contains(&taken));
         }
         let doc = edit_of(&json!({ "exposure": 0.4, "contrast": 30, "tint": 5 }));
@@ -223,11 +241,31 @@ mod tests {
     }
 
     #[test]
+    fn hue_is_one_tool_in_color() {
+        let doc = edit_of(&json!({ "hue": -45 }));
+        assert_eq!(doc.tools.keys().collect::<Vec<_>>(), ["rr_hue"]);
+        assert_eq!(doc.tools["rr_hue"].settings["hue"], json!(-45.0));
+        for rest in [
+            json!({ "hue": 0 }),
+            json!({ "hue": 50, "sectionVisibility": { "color": false } }),
+        ] {
+            assert!(edit_of(&rest).tools.is_empty(), "{rest}");
+        }
+        // Basic's eye is not Hue's.
+        assert!(
+            !edit_of(&json!({ "hue": 50, "sectionVisibility": { "basic": false } }))
+                .tools
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn resolved_values_map_as_the_sliders_do() {
         let doc = edit_of_resolved(&Resolved {
             exposure: 1.25,
             saturation: 0.4,
             vibrance: -0.25,
+            hue: 35.0,
         });
         let near = |v: &serde_json::Value, want: f64| (v.as_f64().unwrap() - want).abs() < 1e-4;
         assert!(near(
@@ -236,6 +274,7 @@ mod tests {
         ));
         assert!(near(&doc.tools["rr_presence"].settings["saturation"], 40.0));
         assert!(near(&doc.tools["rr_presence"].settings["vibrance"], -25.0));
+        assert!(near(&doc.tools["rr_hue"].settings["hue"], 35.0));
         assert!(edit_of_resolved(&Resolved::default()).tools.is_empty());
     }
 }

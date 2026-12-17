@@ -41,6 +41,7 @@ pub(super) struct MaskSpec {
     pub(super) exposure: f32,
     pub(super) saturation: f32,
     pub(super) vibrance: f32,
+    pub(super) hue: f32,
     pub(super) invert: bool,
 }
 
@@ -99,6 +100,7 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
         own.exposure = mask.exposure / EXPOSURE_SCALE;
         own.saturation = mask.saturation / SATURATION_SCALE;
         own.vibrance = mask.vibrance / VIBRANCE_SCALE;
+        own.hue = mask.hue;
     }
     ctx.pipelines.select(config.engine);
     crate::mods::export_precision::render_high_precision(
@@ -300,12 +302,20 @@ fn engine_ab_measure() {
         masks: Vec<MaskSpec>,
         /// The fixture's edit is black & white; colour is what these cases test.
         black_white: bool,
+        /// Hue's degrees.
+        hue: f32,
     }
     let case = |name, sliders, masks| Case {
         name,
         sliders,
         masks,
         black_white: false,
+        hue: 0.0,
+    };
+    let hue_mask = |hue, invert| MaskSpec {
+        hue,
+        invert,
+        ..Default::default()
     };
     let exposure = |exposure, invert| MaskSpec {
         exposure,
@@ -398,12 +408,14 @@ fn engine_ab_measure() {
                     exposure: 1.0,
                     saturation: 30.0,
                     vibrance: 40.0,
+                    hue: 0.0,
                     invert: false,
                 },
                 MaskSpec {
                     exposure: -1.0,
                     saturation: -30.0,
                     vibrance: 20.0,
+                    hue: 0.0,
                     invert: true,
                 },
             ],
@@ -412,6 +424,60 @@ fn engine_ab_measure() {
             "32 masks of saturation +3 and vibrance +2",
             [0.0; 3],
             vec![colour(3.0, 2.0, false); crate::image_processing::MAX_MASKS],
+        ),
+        Case {
+            hue: 180.0,
+            ..case("hue +180 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            hue: -180.0,
+            ..case("hue -180 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            hue: 40.0,
+            ..case("hue +40", [0.0; 3], vec![])
+        },
+        Case {
+            hue: -75.0,
+            ..case("hue -75", [0.0; 3], vec![])
+        },
+        Case {
+            hue: 60.0,
+            ..case(
+                "hue +60 with saturation +30, vibrance +50 and exposure +1",
+                [1.0, 30.0, 50.0],
+                vec![],
+            )
+        },
+        case("mask hue +90 over 0", [0.0; 3], vec![hue_mask(90.0, false)]),
+        Case {
+            hue: 30.0,
+            ..case(
+                "inverted mask hue -120 over +30",
+                [0.0; 3],
+                vec![hue_mask(-120.0, true)],
+            )
+        },
+        Case {
+            hue: 10.0,
+            ..case(
+                "two masks, hue +70 and -50 inverted, with exposure, saturation",
+                [0.4, 20.0, 0.0],
+                vec![
+                    MaskSpec {
+                        exposure: 0.5,
+                        saturation: 20.0,
+                        hue: 70.0,
+                        ..Default::default()
+                    },
+                    hue_mask(-50.0, true),
+                ],
+            )
+        },
+        case(
+            "32 masks of hue +5",
+            [0.0; 3],
+            vec![hue_mask(5.0, false); crate::image_processing::MAX_MASKS],
         ),
         Case {
             black_white: true,
@@ -438,6 +504,7 @@ fn engine_ab_measure() {
             sliders,
             masks,
             black_white,
+            hue,
         } in &cases
         {
             let name = *name;
@@ -445,6 +512,7 @@ fn engine_ab_measure() {
             edit["exposure"] = json!(sliders[0]);
             edit["saturation"] = json!(sliders[1]);
             edit["vibrance"] = json!(sliders[2]);
+            edit["hue"] = json!(*hue);
             edit["agBlackWhite"]["enabled"] = json!(*black_white);
             let side = |engine| Config {
                 name: name.into(),
@@ -456,6 +524,9 @@ fn engine_ab_measure() {
             // The cases that move a colour do move it, or "equal" proves nothing.
             if name == "rest" {
                 at_rest = Some(a.clone());
+            } else if name == "hue +180 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 1.0, "hue +180 moved by {}", moved.max);
             } else if name == "saturation +100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "saturation +100 moved by {}", moved.max);
