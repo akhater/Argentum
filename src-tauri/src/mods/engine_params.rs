@@ -3,8 +3,8 @@
 //!
 //! `ProcessingEngine::Classic` is today's shader, untouched: same text, same
 //! bindings. `Argentum` swaps the hand-written global part of Exposure for the
-//! engine's generated `ag_engine_scene_linear` (`argentum_engine::app_source`,
-//! Exposure, Hue, Saturation and Vibrance for now), fed through one more storage binding, `ag_params`.
+
+//! Exposure, the HSL panel, Hue, Saturation and Vibrance for now), fed through one more storage binding, `ag_params`.
 //! The masks' part is the plan's way (DEC-46, 2.0b): a tool declared
 //! `Masks::Additive` has its packed parameters of every mask added, weighted by
 //! the mask's influence at the pixel, to the global ones, and the anchor runs
@@ -27,6 +27,7 @@
 //! be the eighth storage buffer of the main pass, the least a GL device has.)
 
 use argentum_engine::tools::ag_exposure::AgExposure;
+use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
 use argentum_engine::tools::rr_presence::RrPresence;
 use std::path::Path;
@@ -120,6 +121,7 @@ fn registry() -> &'static Registry {
     static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
         Registry::new()
             .with::<AgExposure>()
+            .with::<RrHsl>()
             .with::<RrHue>()
             .with::<RrPresence>()
     });
@@ -148,30 +150,57 @@ const EXPOSURE: Swap = Swap {
     stage: Stage::SceneLinear,
 };
 
-/// Hue and then Saturation and Vibrance (`rr_hue`, `rr_presence`, `Color`):
-/// the anchor takes both calls' place, in the app's order (the registry's
+/// The HSL panel, Hue, then Saturation and Vibrance (`rr_hsl`, `rr_hue`,
+/// `rr_presence`, `Color`): the anchor takes the three calls' place, in the app's order (the registry's
 /// order at an anchor); the sums the hand code kept for them, global and each
 /// mask's part, go, the engine's replacing both.
 const COLOR: Swap = Swap {
-    hand: "    composite_rgb_linear = apply_hue_shift(composite_rgb_linear, t_hue);
+    hand: "    composite_rgb_linear = apply_hsl_panel(composite_rgb_linear, final_hsl, absolute_coord_i);
+    composite_rgb_linear = apply_hue_shift(composite_rgb_linear, t_hue);
     composite_rgb_linear = apply_creative_color(composite_rgb_linear, t_saturation, t_vibrance);",
     engine: "    composite_rgb_linear = ag_engine_color(composite_rgb_linear, Px(absolute_coord, color_from_texture, 0u));",
     stage: Stage::Color,
 };
-const COLOR_HAND_LINES: [&str; 6] = [
-    "    var t_saturation = adjustments.global.saturation;
+fn color_hand_lines() -> Vec<String> {
+    let mut lines: Vec<String> = [
+        "    var t_saturation = adjustments.global.saturation;
 ",
-    "    var t_vibrance = adjustments.global.vibrance;
+        "    var t_vibrance = adjustments.global.vibrance;
 ",
-    "            t_saturation += m.saturation * influence;
+        "            t_saturation += m.saturation * influence;
 ",
-    "            t_vibrance += m.vibrance * influence;
+        "            t_vibrance += m.vibrance * influence;
 ",
-    "    var t_hue = adjustments.global.hue;
+        "    var t_hue = adjustments.global.hue;
 ",
-    "            t_hue += m.hue * influence;
+        "            t_hue += m.hue * influence;
 ",
-];
+    ]
+    .map(String::from)
+    .into();
+    // The HSL panel's eight bands: the sums, global and each mask's part, and
+    // the struct the call takes them in.
+    for b in 0..8 {
+        lines.push(format!(
+            "    var h{b}_h = adjustments.global.hsl[{b}].hue; var h{b}_s = adjustments.global.hsl[{b}].saturation; var h{b}_l = adjustments.global.hsl[{b}].luminance;
+"
+        ));
+        lines.push(format!(
+            "            h{b}_h += m.hsl[{b}].hue * influence; h{b}_s += m.hsl[{b}].saturation * influence; h{b}_l += m.hsl[{b}].luminance * influence;
+"
+        ));
+    }
+    lines.push(
+        "    let final_hsl = HslBands(
+        vec4<f32>(h0_h, h1_h, h2_h, h3_h), vec4<f32>(h4_h, h5_h, h6_h, h7_h),
+        vec4<f32>(h0_s, h1_s, h2_s, h3_s), vec4<f32>(h4_s, h5_s, h6_s, h7_s),
+        vec4<f32>(h0_l, h1_l, h2_l, h3_l), vec4<f32>(h4_l, h5_l, h6_l, h7_l)
+    );
+"
+        .into(),
+    );
+    lines
+}
 
 /// Where the global slots end and the masks' rows start, and how many additive
 /// slots a mask has: from the registry, never written by hand.
@@ -329,8 +358,8 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
         let call = format!("{}{}", mask_sums(&layout, swap.stage), swap.engine);
         swapped = replaced(&swapped, swap.hand, &call)?;
     }
-    for line in COLOR_HAND_LINES {
-        swapped = replaced(&swapped, line, "")?;
+    for line in color_hand_lines() {
+        swapped = replaced(&swapped, &line, "")?;
     }
     Ok(format!(
         "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}
@@ -502,8 +531,8 @@ pub(crate) mod tests {
         assert_eq!(source.matches("ag_engine_scene_linear(").count(), 2);
         assert!(!source.contains(COLOR.hand));
         assert_eq!(source.matches("ag_engine_color(").count(), 2);
-        for line in COLOR_HAND_LINES {
-            assert!(!source.contains(line), "{line}");
+        for line in color_hand_lines() {
+            assert!(!source.contains(&line), "{line}");
         }
         assert!(
             source.contains("apply_creative_color(processed_color,"),
@@ -633,9 +662,10 @@ pub(crate) mod tests {
         };
         let edit = serde_json::json!({
             "exposure": 0.3, "saturation": 25, "vibrance": 35, "hue": 40,
+            "hsl": { "reds": { "hue": 30, "saturation": -20 }, "greens": { "luminance": 40 }, "blues": { "hue": -50, "saturation": 35 } },
             "masks": [
-                mask("a", serde_json::json!({ "exposure": 0.8, "saturation": -40, "vibrance": 30, "hue": -70 })),
-                mask("b", serde_json::json!({ "saturation": 60, "vibrance": -50, "hue": 90 })),
+                mask("a", serde_json::json!({ "exposure": 0.8, "saturation": -40, "vibrance": 30, "hue": -70, "hsl": { "reds": { "hue": -40, "luminance": 30 }, "yellows": { "saturation": 60 } } })),
+                mask("b", serde_json::json!({ "saturation": 60, "vibrance": -50, "hue": 90, "hsl": { "greens": { "hue": 50, "saturation": -50 }, "blues": { "luminance": -40 } } })),
             ],
         });
         let render = |engine| {
@@ -752,8 +782,9 @@ pub(crate) mod tests {
                     // Black & white leaves Hue, Saturation and Vibrance out of
                     // the render (mods/black_white.rs): the render's number is
                     // the truth.
-                    want[1] = [0.0; 4];
-                    want[2] = [0.0; 4];
+                    for slot in &mut want[1..] {
+                        *slot = [0.0; 4];
+                    }
                 }
                 near(&params_of(&all), &want, &format!("{release} {name}"));
             }
@@ -775,7 +806,7 @@ pub(crate) mod tests {
         let edit = serde_json::json!({
             "exposure": 0.4,
             "masks": [
-                mask("a", serde_json::json!({ "exposure": -1.6, "saturation": 35, "vibrance": -20, "hue": 25 })),
+                mask("a", serde_json::json!({ "exposure": -1.6, "saturation": 35, "vibrance": -20, "hue": 25, "hsl": { "reds": { "hue": 10, "saturation": -20 }, "blues": { "luminance": 50 } } })),
                 mask("b", serde_json::json!({ "exposure": 2.0, "saturation": 50, "hue": -40, "sectionVisibility": { "basic": false } })),
                 mask("c", serde_json::json!({ "contrast": 20 })),
             ],
@@ -798,15 +829,22 @@ pub(crate) mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (3, 3));
+        assert_eq!((layout.global, layout.per_mask), (9, 9));
         let buffer = packed(&all, &layout);
-        assert_eq!(buffer.len(), 3 + 3 * MAX_MASKS);
-        near(&buffer[..3], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[3 + i * 3..6 + i * 3];
+        assert_eq!(buffer.len(), 9 + 9 * MAX_MASKS);
+        near(&buffer[..9], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[9 + i * 9..18 + i * 9];
         near(
             row(0),
             &[
                 [-2.0, 0.0, 0.0, 0.0],
+                // The panel: hues, saturations, luminances, bands 0-3 then 4-7.
+                [3.0, 0.0, 0.0, 0.0],
+                [0.0; 4],
+                [-0.2, 0.0, 0.0, 0.0],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0, 0.5, 0.0, 0.0],
                 [25.0, 0.0, 0.0, 0.0],
                 [0.35, -0.2, 0.0, 0.0],
             ],
@@ -815,10 +853,20 @@ pub(crate) mod tests {
         // Basic's eye is off: no exposure, no saturation; Hue's is Color's.
         near(
             row(1),
-            &[[0.0; 4], [-40.0, 0.0, 0.0, 0.0], [0.0; 4]],
+            &[
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [-40.0, 0.0, 0.0, 0.0],
+                [0.0; 4],
+            ],
             "Basic's eye is off",
         );
-        assert_eq!(row(3), [[0.0; 4]; 3], "no mask there");
+        assert_eq!(row(3), [[0.0; 4]; 9], "no mask there");
     }
 
     /// The accessor and the loop's two calls come from the registry's slots,
@@ -827,8 +875,8 @@ pub(crate) mod tests {
     fn the_masks_part_comes_from_the_registrys_slots() {
         let source = argentum_source(SHADER_SOURCE).unwrap();
         // One pass over the masks before each of the two anchors, and none else.
-        for held in 0..3 {
-            let sum = format!("ag_s{held} = ag_s{held} + ag_params[3u + i * 3u + {held}u] * w;");
+        for held in 0..9 {
+            let sum = format!("ag_s{held} = ag_s{held} + ag_params[9u + i * 9u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source
@@ -839,7 +887,7 @@ pub(crate) mod tests {
         }
         assert!(source.contains("if (i == 0u) { v += ag_msum_0; }"));
         assert!(source.contains("if (i == 1u) { v += ag_msum_1; }"));
-        assert!(source.contains("if (i == 2u) { v += ag_msum_2; }"));
+        assert!(source.contains("if (i == 8u) { v += ag_msum_8; }"));
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }
