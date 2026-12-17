@@ -1997,6 +1997,149 @@ pub(crate) mod tests {
         }
     }
 
+    /// What the engine path costs, as a ratio: the same render of the speed
+    /// photo timed in turn on Classic's processor and Argentum's (C, A, C, A,
+    /// ...), in one process on the Auto backend, and the median of the
+    /// per-pair ratio Argentum / Classic, with its quartiles. Every tool the
+    /// engine takes over reports it again. The bar: at most 1.01 at
+    /// 6960x4640, with no masks and with masks that carry their own values.
+    /// Two processors built one after the other differ by 2-3% on their own
+    /// (Classic against Classic read 1.03), so each engine gets one built
+    /// first and one built second and the pairs of both are pooled. Run it
+    /// a few times: one run's median moves by about 2.5%.
+    /// `AG_SPEED_BUDGETS=report` prints the table without failing, as the
+    /// budget test does; absolute times do not matter, so a busy machine is
+    /// fine, but the spread says how far to trust a run.
+    #[test]
+    #[ignore = "timing; run by hand beside where_the_time_goes"]
+    fn the_engine_path_costs_no_more_than_classic() {
+        use super::super::engine_params::ProcessingEngine;
+        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
+        desc.backends = wgpu::Backends::PRIMARY;
+        let ctx = device_on(wgpu::Instance::new(desc), false).expect("a GPU");
+        eprintln!("{}", ctx.device.adapter_info().name);
+        let mut over = Vec::new();
+        for &[w, h] in &[[3328u32, 2219u32], [6960, 4640]] {
+            ctx.pipelines.select(ProcessingEngine::Classic);
+            let classic = speed_photo(&ctx, w, h);
+            ctx.pipelines.select(ProcessingEngine::Argentum);
+            let engine = speed_photo(&ctx, w, h);
+            // A second copy of each, built the other way round: the processor
+            // built second reads a few percent slower on its own, so the
+            // ratio is taken over both assignments, where that cancels.
+            let engine_first = speed_photo(&ctx, w, h);
+            ctx.pipelines.select(ProcessingEngine::Classic);
+            let classic_second = speed_photo(&ctx, w, h);
+            ctx.pipelines.select(ProcessingEngine::Classic);
+            let eye = |cx: u32| {
+                Arc::new(MaskBitmap::from_fn(w, h, |x, y| {
+                    image::Luma([u8::from(x.abs_diff(cx) < 150 && y.abs_diff(h / 3) < 80) * 255])
+                }))
+            };
+            let bitmaps = [
+                eye(w * 2 / 5),
+                eye(w * 3 / 5),
+                Arc::new(MaskBitmap::from_pixel(w, h, image::Luma([255]))),
+            ];
+            let mask = |n: usize| {
+                serde_json::json!({ "id": format!("m{n}"), "name": "m", "visible": true,
+                    "invert": false, "adjustments": { "exposure": 0.3 + n as f64 * 0.1 },
+                    "subMasks": [{ "id": "s", "type": "radial", "visible": true,
+                                   "mode": "additive", "parameters": {} }] })
+            };
+            for (label, n) in [
+                ("no masks", 0usize),
+                ("two eye masks", 2),
+                ("whole-frame mask", 3),
+            ] {
+                let edit = serde_json::json!({ "exposure": 0.2,
+                    "masks": (0..n).map(mask).collect::<Vec<_>>() });
+                let render = |set: &(
+                    image::DynamicImage,
+                    crate::gpu_processing::GpuProcessor,
+                    wgpu::TextureView,
+                    wgpu::TextureView,
+                    wgpu::TextureView,
+                )| {
+                    let adjustments = crate::image_processing::get_all_adjustments_from_json(
+                        &edit,
+                        true,
+                        crate::as_shot::AsShot::reference(),
+                        Default::default(),
+                        None,
+                    );
+                    let started = Instant::now();
+                    set.1
+                        .run(
+                            &set.2,
+                            &set.3,
+                            &set.4,
+                            w,
+                            h,
+                            crate::gpu_processing::RenderRequest {
+                                adjustments,
+                                mask_bitmaps: &bitmaps[..n],
+                                lut: None,
+                                roi: None,
+                            },
+                            true,
+                        )
+                        .expect("renders");
+                    let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+                    started.elapsed().as_secs_f64() * 1000.0
+                };
+                let pairs = if w == 6960 { 21 } else { 8 };
+                let (mut ratios, mut cs, mut es) = (Vec::new(), Vec::new(), Vec::new());
+                // Two built-the-other-way-round pairs of processors; in each,
+                // the one that goes first alternates every round.
+                for (c_set, e_set) in [(&classic, &engine), (&classic_second, &engine_first)] {
+                    for _ in 0..2 {
+                        render(c_set);
+                        render(e_set);
+                    }
+                    for pair in 0..pairs {
+                        let (c, e) = if pair % 2 == 0 {
+                            let c = render(c_set);
+                            (c, render(e_set))
+                        } else {
+                            let e = render(e_set);
+                            (render(c_set), e)
+                        };
+                        ratios.push(e / c);
+                        cs.push(c);
+                        es.push(e);
+                    }
+                }
+                let pairs = ratios.len();
+                for v in [&mut ratios, &mut cs, &mut es] {
+                    v.sort_by(f64::total_cmp);
+                }
+                let at = |v: &Vec<f64>, q: usize| v[(v.len() - 1) * q / 100];
+                let median = at(&ratios, 50);
+                eprintln!(
+                    "ratio {w}x{h} {label}: median {median:.3} (quartiles {:.3} - {:.3}; min {:.3}, max {:.3}) of {pairs} pairs; Classic {:.1} ms, Argentum {:.1} ms",
+                    at(&ratios, 25),
+                    at(&ratios, 75),
+                    ratios[0],
+                    ratios[pairs - 1],
+                    at(&cs, 50),
+                    at(&es, 50)
+                );
+                if w == 6960 && median > 1.01 {
+                    over.push(format!("{label}: {median:.3}"));
+                }
+            }
+        }
+        if std::env::var("AG_SPEED_BUDGETS").as_deref() == Ok("report") {
+            eprintln!("ratio, report only: over 1.01 at 6960x4640: {over:?}");
+        } else {
+            assert!(
+                over.is_empty(),
+                "the engine path costs more than 1.01 x Classic: {over:?}"
+            );
+        }
+    }
+
     /// A 100% view of an R6 Mark III photo with three masks, through their
     /// own processor the way their preview builds it, with and without
     /// sharpening: every GPU error, and how much is allocated.
