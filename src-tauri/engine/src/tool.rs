@@ -21,7 +21,8 @@ use crate::contract::{
     Choice, EnabledWhen, Origin, Section, SettingKind, SettingScale, SettingSpec, Stage,
     ToolDescriptor,
 };
-use crate::{Error, Gpu, GpuSlot, Image, Result, Source};
+use crate::measure::{self, Lent};
+use crate::{Anchor, Error, Gpu, GpuSlot, Image, Measurements, Result, Rgb, Source};
 
 /// What a panel needs to know about one setting beyond its type and default,
 /// which are read off the settings struct itself. Numbers outside
@@ -247,6 +248,7 @@ pub struct Context<'a> {
     tool: &'static str,
     gpu_allowed: bool,
     gpu: &'a GpuSlot,
+    lent: Option<Lent<'a>>,
 }
 
 impl<'a> Context<'a> {
@@ -269,7 +271,49 @@ impl<'a> Context<'a> {
             tool,
             gpu_allowed,
             gpu,
+            lent: None,
         }
+    }
+
+    /// The same context with the means to measure: the picture a
+    /// measurement is taken on, the anchor it is taken through, the cache it
+    /// is kept in and the photo that drops it.
+    pub(crate) fn measuring(
+        mut self,
+        measured: &'a Measurements,
+        input: &'a Rgb,
+        anchor: Anchor,
+        photo: u64,
+    ) -> Self {
+        self.lent = Some(Lent {
+            measured,
+            input,
+            anchor,
+            photo,
+        });
+        self
+    }
+
+    /// A measurement of the picture the pass runs on, made the first time it
+    /// is asked for and kept: `make` is handed the picture and the anchor,
+    /// and returns the measurement and the bytes it holds. The same input,
+    /// anchor and `depends` (a hash of every setting, of this tool or
+    /// another, the measurement reads) give the kept one back; a change to
+    /// any of them measures again. Settings it does not name never do.
+    ///
+    /// `None` when this context has no picture to measure: a tool run on
+    /// its own, or `app_params`, which reads none.
+    pub fn measured<T: Send + Sync + 'static>(
+        &self,
+        depends: u64,
+        make: impl FnOnce(&Rgb, &Anchor) -> (T, usize),
+    ) -> Option<Arc<T>> {
+        let lent = self.lent.as_ref()?;
+        let key = measure::key(self.tool, self.input_key, &lent.anchor, depends);
+        Some(
+            lent.measured
+                .get_or_make(lent.photo, key, || make(lent.input, &lent.anchor)),
+        )
     }
 
     /// The engine's GPU device, opened the first time any tool asks.

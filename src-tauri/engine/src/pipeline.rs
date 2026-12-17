@@ -32,7 +32,7 @@ use crate::frame::{Frame, Layout};
 use crate::pixels::{Params, Pixels};
 use crate::registry::Registry;
 use crate::tool::{self, AnySettings, Context, Tool};
-use crate::{Error, GpuSlot, Image, Result, Rgb, Source};
+use crate::{Anchor, Error, GpuSlot, Image, Measurements, Result, Rgb, Source};
 
 /// How big a render is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -78,6 +78,7 @@ pub struct Pipeline {
     settings: Vec<Box<dyn AnySettings>>,
     hashes: Vec<u64>,
     cache: Cache,
+    measured: Measurements,
     gpu: GpuSlot,
     last: Vec<Step>,
     runs: HashMap<&'static str, u32>,
@@ -109,6 +110,7 @@ impl Pipeline {
             settings,
             hashes,
             cache: Cache::new(DEFAULT_CACHE_BYTES),
+            measured: Measurements::default(),
             gpu,
             last: Vec::new(),
             runs: HashMap::new(),
@@ -212,10 +214,16 @@ impl Pipeline {
         self.cache.used_bytes()
     }
 
+    /// The memory the tools' measurements hold now.
+    pub fn measured_bytes(&self) -> usize {
+        self.measured.used_bytes()
+    }
+
     /// Let go of every result kept for the photo keyed `source_key`, and of
     /// the picture the pixel pass keeps on the GPU, which may be its.
     pub fn forget(&mut self, source_key: u64) {
         self.cache.forget_source(source_key);
+        self.measured.forget(source_key);
         self.pixels.release();
     }
 
@@ -270,7 +278,7 @@ impl Pipeline {
         };
         let (image, input_key) = self.run_ops(source, &ops, cancelled)?;
         let rgb = as_rgb("pixels", &image)?;
-        let params = self.pixel_params(tools.clone(), source, input_key)?;
+        let params = self.pixel_params(tools.clone(), source, input_key, rgb)?;
         let gpu = self.gpu.get()?;
         let started = Instant::now();
         let frame = self.pixels.frame(
@@ -313,7 +321,7 @@ impl Pipeline {
         let mut out = rgb.clone();
         for tools in runs {
             let input_key = mix(&(key, tools.start));
-            let params = self.pixel_params(tools.clone(), source, input_key)?;
+            let params = self.pixel_params(tools.clone(), source, input_key, &out)?;
             if let Some(next) =
                 self.pixels
                     .linear(&gpu, &self.registry, tools, &params, &out, input_key)?
@@ -438,11 +446,18 @@ impl Pipeline {
 
     /// The per-pixel tools `tools`' parameters for a pass on the input keyed
     /// `input_key`.
-    fn pixel_params(&self, tools: Range<usize>, source: &Source, input_key: u64) -> Result<Params> {
+    fn pixel_params(
+        &self,
+        tools: Range<usize>,
+        source: &Source,
+        input_key: u64,
+        input: &Rgb,
+    ) -> Result<Params> {
         tools
             .map(|i| {
                 let info = &self.registry.infos()[i];
-                let cx = Context::for_tool(info.id, info.gpu, source, input_key, &self.gpu);
+                let cx = Context::for_tool(info.id, info.gpu, source, input_key, &self.gpu)
+                    .measuring(&self.measured, input, Anchor::default(), source.key);
                 self.registry.tools[i].pixel_params(self.settings[i].as_ref(), &cx)
             })
             .collect()
@@ -500,7 +515,7 @@ impl Pipeline {
             }
             Op::Pixels(first, end) => {
                 let rgb = as_rgb("pixels", input)?;
-                let params = self.pixel_params(first..end, source, input_key)?;
+                let params = self.pixel_params(first..end, source, input_key, rgb)?;
                 // Nothing to do needs no GPU.
                 if params.iter().all(Option::is_none) {
                     return Ok(None);
