@@ -57,6 +57,13 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
     doc
 }
 
+/// The edit for a render's resolved Exposure, in stops: the sliders' number
+/// back through `edit_of`, so a tool has one mapping. A section's eye and the
+/// mods' own changes are in the number already, so none is mapped here.
+pub fn edit_of_resolved(exposure: f32) -> EditDocument {
+    edit_of(&json!({ "exposure": (exposure * EXPOSURE_SCALE) as f64 }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +138,21 @@ mod tests {
             assert!(edit_of(&adjustments).tools.is_empty(), "{adjustments}");
         }
         assert_eq!(ev_of(&edit_of(&json!({}))), 0.0);
+    }
+
+    #[test]
+    fn resolved_stops_map_as_the_slider_does() {
+        let near = |doc: &EditDocument, want: f64| {
+            (doc.tools["ag_exposure"].settings["exposure_ev"]
+                .as_f64()
+                .unwrap()
+                - want)
+                .abs()
+                < 1e-4
+        };
+        assert!(near(&edit_of_resolved(1.25), 1.25));
+        assert!(near(&edit_of_resolved(-6.25), -6.25));
+        assert!(edit_of_resolved(0.0).tools.is_empty());
     }
 
     #[test]

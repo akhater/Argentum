@@ -47,6 +47,46 @@ impl Source {
         }
     }
 
+    /// No photo: a 2x2 mosaic, for asking a tool for the parameters of a
+    /// per-pixel pass that reads no photo (`Registry::app_params`).
+    pub fn blank() -> Source {
+        use rawler::cfa::{CFA, PlaneColor};
+        use rawler::decoders::{Camera, Orientation};
+        use rawler::rawimage::{BlackLevel, CFAConfig, RawPhotometricInterpretation, WhiteLevel};
+        let cfa = CFA::new("RGGB");
+        let camera = Camera {
+            cfa: cfa.clone(),
+            ..Default::default()
+        };
+        let raw = RawImage {
+            camera,
+            make: String::new(),
+            model: String::new(),
+            clean_make: String::new(),
+            clean_model: String::new(),
+            width: 2,
+            height: 2,
+            cpp: 1,
+            bps: 14,
+            wb_coeffs: [1.0, 1.0, 1.0, f32::NAN],
+            whitelevel: WhiteLevel::new(vec![15000]),
+            blacklevel: BlackLevel::new(&[0u32], 1, 1, 1),
+            xyz_to_cam: [[0.0; 3]; 4],
+            photometric: RawPhotometricInterpretation::Cfa(CFAConfig::new(
+                &cfa,
+                &PlaneColor::new("RGB"),
+            )),
+            active_area: None,
+            crop_area: None,
+            blackareas: Vec::new(),
+            orientation: Orientation::Normal,
+            data: RawImageData::Integer(vec![0; 4]),
+            color_matrix: Default::default(),
+            dng_tags: Default::default(),
+        };
+        Self::new(0, raw)
+    }
+
     /// The developed picture's width and height in pixels, without
     /// developing it.
     pub fn size_px(&self) -> (usize, usize) {

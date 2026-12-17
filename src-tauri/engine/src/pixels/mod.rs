@@ -203,6 +203,34 @@ pub fn app_slots(registry: &Registry) -> Vec<AppSlots> {
     out
 }
 
+/// The parameters of `doc` for the app's `ag_params`, laid out by
+/// `app_slots`: each per-pixel tool's `Tool::pixel_params`, zeros for a tool
+/// at rest. The app calls it for the global edit and for each mask's, so a
+/// tool is packed once, in the engine. A tool whose parameters read the
+/// photo cannot be asked this way (`Source::blank`); none does yet.
+pub fn app_params(
+    registry: &Registry,
+    doc: &crate::contract::EditDocument,
+) -> Result<Vec<[f32; 4]>> {
+    let settings = registry.read_edit(doc)?;
+    let (source, gpu) = (crate::Source::blank(), crate::GpuSlot::new());
+    let mut out = Vec::new();
+    for anchor in Stage::ANCHORS {
+        for (i, info) in registry
+            .infos()
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.stage == anchor)
+        {
+            let Some(pixel) = info.pixel else { continue };
+            let cx = crate::Context::for_tool(info.id, info.gpu, &source, 0, &gpu);
+            let given = registry.tools[i].pixel_params(settings[i].as_ref(), &cx)?;
+            out.extend(given.unwrap_or_else(|| vec![[0.0; 4]; pixel.params]));
+        }
+    }
+    Ok(out)
+}
+
 /// One per-pixel tool's place in the app's `ag_params`: see `app_slots`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppSlots {

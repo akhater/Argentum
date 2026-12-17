@@ -30,8 +30,9 @@ use argentum_engine::tools::ag_exposure::AgExposure;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use argentum_engine::{AppSlots, Registry, app_slots, app_source};
+use argentum_engine::{AppSlots, Registry, app_params, app_slots, app_source};
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 
 use crate::image_processing::{AllAdjustments, MAX_MASKS, MaskAdjustments};
 
@@ -113,8 +114,9 @@ fn apply(state: &crate::app_state::AppState, engine: ProcessingEngine) {
 pub const BINDING: u32 = 27;
 
 /// The registry the app's Argentum variant runs: the tools it has taken over.
-fn registry() -> Registry {
-    Registry::new().with::<AgExposure>()
+fn registry() -> &'static Registry {
+    static REGISTRY: LazyLock<Registry> = LazyLock::new(|| Registry::new().with::<AgExposure>());
+    &REGISTRY
 }
 
 /// The hand-written call the engine's takes the place of.
@@ -138,7 +140,7 @@ struct Layout {
 }
 
 fn layout() -> Layout {
-    let slots = app_slots(&registry());
+    let slots = app_slots(registry());
     let global = slots.last().map_or(0, |s| s.slots.end);
     let per_mask = slots
         .iter()
@@ -238,33 +240,51 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
          {}{}
 {swapped}",
         accessor(&layout),
-        app_source(&registry()),
+        app_source(registry()),
     ))
 }
 
-/// The engine's parameters of the render's global adjustments.
-pub fn params_of(adjustments: &AllAdjustments) -> [f32; 4] {
-    [adjustments.global.exposure, 0.0, 0.0, 0.0]
+/// The engine's parameters of the render's global adjustments, laid out by
+/// `app_slots`: the engine packs them, from the edit the adapter makes of the
+/// resolved values.
+pub fn params_of(adjustments: &AllAdjustments) -> Vec<[f32; 4]> {
+    packed_by_engine(adjustments.global.exposure)
 }
 
-/// The same for one mask's own adjustments: its additive slots, in the order
-/// of `app_slots`.
-pub fn mask_params_of(mask: &MaskAdjustments) -> [f32; 4] {
-    [mask.exposure, 0.0, 0.0, 0.0]
+/// The same for one mask's own adjustments: all the slots, of which the
+/// additive ones are its row.
+pub fn mask_params_of(mask: &MaskAdjustments) -> Vec<[f32; 4]> {
+    packed_by_engine(mask.exposure)
+}
+
+fn packed_by_engine(exposure: f32) -> Vec<[f32; 4]> {
+    let doc = crate::mods::engine_adapter::edit_of_resolved(exposure);
+    app_params(registry(), &doc).unwrap_or_else(|e| {
+        // The adapter's own document: it reads. Rest, rather than a panic in a render.
+        debug_assert!(false, "the adapter's edit does not read: {e}");
+        vec![[0.0; 4]; layout().global]
+    })
 }
 
 /// The buffer's whole contents for a render: the global slots, then each
 /// mask's row of additive slots, as many rows as the app has masks at most.
 fn packed(adjustments: &AllAdjustments, layout: &Layout) -> Vec<[f32; 4]> {
-    let mut out = vec![[0.0; 4]; layout.global + MAX_MASKS * layout.per_mask];
-    out[0] = params_of(adjustments);
+    let mut out = params_of(adjustments);
+    out.resize(layout.global + MAX_MASKS * layout.per_mask, [0.0; 4]);
     let masks = adjustments
         .mask_adjustments
         .iter()
         .take((adjustments.mask_count as usize).min(MAX_MASKS));
     for (i, mask) in masks.enumerate() {
-        // One additive slot today: Exposure's.
-        out[layout.global + i * layout.per_mask] = mask_params_of(mask);
+        let all = mask_params_of(mask);
+        let row = layout
+            .slots
+            .iter()
+            .filter(|s| s.additive)
+            .flat_map(|s| s.slots.clone());
+        for (n, slot) in row.enumerate() {
+            out[layout.global + i * layout.per_mask + n] = all[slot];
+        }
     }
     out
 }
@@ -464,8 +484,22 @@ mod tests {
         assert_eq!(held(ProcessingEngine::Classic), ProcessingEngine::Classic);
     }
 
-    /// The number the render feeds the engine is the one the adapter maps an
-    /// edit to, for every stored edit.
+    /// Two packings agree to the last float but one: the render's resolved
+    /// numbers go back through the sliders' scale.
+    fn near(got: &[[f32; 4]], want: &[[f32; 4]], what: &str) {
+        assert_eq!(got.len(), want.len(), "{what}");
+        for (g, w) in got.iter().zip(want) {
+            for c in 0..4 {
+                assert!(
+                    (g[c] - w[c]).abs() <= 1e-5 * w[c].abs().max(1.0),
+                    "{what}: {g:?} vs {w:?}"
+                );
+            }
+        }
+    }
+
+    /// The numbers the render feeds the engine are the ones the adapter maps
+    /// an edit to, for every stored edit.
     #[test]
     fn the_params_are_what_the_adapter_maps() {
         use crate::mods::compat_corpus::{edits_of, read, releases};
@@ -481,11 +515,8 @@ mod tests {
                     None,
                 );
                 let doc = crate::mods::engine_adapter::edit_of(edit);
-                let ev = doc
-                    .tools
-                    .get("ag_exposure")
-                    .map_or(0.0, |t| t.settings["exposure_ev"].as_f64().unwrap() as f32);
-                assert_eq!(params_of(&all)[0], ev, "{release} {name}");
+                let want = app_params(registry(), &doc).unwrap();
+                near(&params_of(&all), &want, &format!("{release} {name}"));
             }
         }
     }
@@ -520,18 +551,23 @@ mod tests {
         assert_eq!(all.mask_count, 3);
         for (i, mask) in edit["masks"].as_array().unwrap().iter().enumerate() {
             let doc = crate::mods::engine_adapter::edit_of(&mask["adjustments"]);
-            let ev = doc
-                .tools
-                .get("ag_exposure")
-                .map_or(0.0, |t| t.settings["exposure_ev"].as_f64().unwrap() as f32);
-            assert_eq!(mask_params_of(&all.mask_adjustments[i])[0], ev, "mask {i}");
+            let want = app_params(registry(), &doc).unwrap();
+            near(
+                &mask_params_of(&all.mask_adjustments[i]),
+                &want,
+                &format!("mask {i}"),
+            );
         }
         let layout = layout();
         assert_eq!((layout.global, layout.per_mask), (1, 1));
         let buffer = packed(&all, &layout);
         assert_eq!(buffer.len(), 1 + MAX_MASKS);
-        assert_eq!(buffer[0], params_of(&all));
-        assert_eq!(buffer[1][0], -2.0, "a slider unit is 1.25 stops");
+        near(&buffer[..1], &params_of(&all), "the global slot");
+        near(
+            &buffer[1..2],
+            &[[-2.0, 0.0, 0.0, 0.0]],
+            "a slider unit is 1.25 stops",
+        );
         assert_eq!(buffer[2][0], 0.0, "Basic's eye is off");
         assert_eq!(buffer[4][0], 0.0, "no mask there");
     }
