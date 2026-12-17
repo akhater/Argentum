@@ -1670,6 +1670,8 @@ struct AdjustmentScales {
 /// The exposure in EV is the Exposure slider over this (a slider unit is 1.25 stops):
 /// `get_val` divides by it. The engine adapter takes it from here.
 pub(crate) const EXPOSURE_SCALE: f32 = SCALES.exposure;
+pub(crate) const SATURATION_SCALE: f32 = SCALES.saturation;
+pub(crate) const VIBRANCE_SCALE: f32 = SCALES.vibrance;
 
 const SCALES: AdjustmentScales = AdjustmentScales {
     exposure: 0.8,
