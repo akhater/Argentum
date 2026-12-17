@@ -6,7 +6,7 @@
 //! - One photo. The one before is already kept (`ALWAYS_KEPT_PHOTOS`).
 //! - Never evicts: it is kept only when it fits the cache's budget beside what
 //!   the cache holds, and as its oldest entry, the first to go.
-//! - Never risks memory: a decode briefly holds about four times its result
+//! - Never risks memory: a decode briefly holds about twice its result
 //!   (`DECODE_PEAK_OVER_RESULT`), so it waits for free memory to cover that.
 //! - Never two decodes of one file: `load_image` of the photo being preloaded
 //!   waits for it, and `load_image` of any other photo cancels it, with a
@@ -28,10 +28,14 @@ use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 /// How far a RAW decode's transient peak goes over the photo it makes:
-/// rawler's `develop_intermediate` copies the developed photo three times
-/// beside the result (finding F1 of the 2026-11-23 memory sweep, still there
-/// at rawler 4b9df773).
-pub const DECODE_PEAK_OVER_RESULT: u64 = 4;
+/// rawler's `develop_intermediate_owned` moves the demosaiced photo into the
+/// develop and calibrates it where it is, so the peak is the photo and its
+/// result's own copy: measured at 1.22 times the result on a Bayer mosaic and
+/// 1.38 on X-Trans (`decode_memory`), 2 to cover the rest. A photo saved under
+/// the oldest rule, X-Trans on rawler's own demosaic, peaks at 3.2, which the
+/// margin below covers up to 40 MP. (It was 4 while the develop copied the
+/// photo three times beside the result: 3.8 measured.)
+pub const DECODE_PEAK_OVER_RESULT: u64 = 2;
 /// Free memory left over beyond that peak, for the rest of the app and the system.
 pub const FREE_MEMORY_MARGIN_BYTES: u64 = 1_000_000_000;
 
@@ -324,10 +328,10 @@ mod tests {
         cache.insert("open".into(), fingerprint(), photo(10), HashMap::new());
         assert!(may_preload(&cache, 288_000_000, 16 * GB));
         assert!(
-            !may_preload(&cache, 288_000_000, 2 * GB),
-            "4 x 288 MB + 1 GB is more than 2 GB free"
+            !may_preload(&cache, 288_000_000, 1_500_000_000),
+            "2 x 288 MB + 1 GB is more than 1.5 GB free"
         );
-        assert!(may_preload(&cache, 288_000_000, 2_200_000_000));
+        assert!(may_preload(&cache, 288_000_000, 1_600_000_000));
     }
 
     /// A photo preloaded into a full cache is dropped, not kept by pushing

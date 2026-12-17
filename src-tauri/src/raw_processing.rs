@@ -229,9 +229,7 @@ pub(crate) fn develop_decoded(
     }
 
     check_cancel()?;
-    let mut developed_intermediate = developer.develop_intermediate(&raw_image)?;
-
-    drop(raw_image);
+    let mut developed_intermediate = developer.develop_intermediate_owned(raw_image)?;
 
     let denominator = (original_white_level - original_black_level).max(1.0);
     let rescale_factor = (u32::MAX as f32 - original_black_level) / denominator;

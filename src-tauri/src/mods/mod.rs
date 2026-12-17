@@ -57,6 +57,7 @@ pub mod curve_limit;
 pub mod dcp;
 pub mod decode;
 pub mod decode_limits;
+pub mod decode_memory;
 pub mod dehaze;
 #[cfg(test)]
 mod demosaic_measure;

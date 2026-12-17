@@ -2,7 +2,7 @@
 //!
 //! A pool of workers each holding a whole photo (an export batch, the
 //! thumbnails of edited RAWs) is sized by what the machine has free, not only
-//! by a count: sixteen thumbnail workers at 0.84 GB each ask for 13 GB. The
+//! by a count: sixteen thumbnail workers at 0.5 GB each ask for 8 GB. The
 //! rule is one function, [`workers_that_fit`], used by both.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -11,9 +11,11 @@ use std::time::Duration;
 use sysinfo::System;
 
 /// What a thumbnail of an edited RAW holds at its peak, per megapixel of the
-/// photo: the quarter-size decode (the RAW, its mosaic and the copies the
-/// develop makes) is about 0.84 GB at 61 MP, 14 bytes for every pixel.
-pub const THUMBNAIL_PEAK_BYTES_PER_PIXEL: u64 = 14;
+/// photo: the quarter-size decode (the RAW, its mosaic and the picture the
+/// develop makes) is about 0.49 GB at 61 MP, 8 bytes for every pixel (14
+/// before the develop took the raw image by value: `decode_memory` measures
+/// 4.0 bytes a pixel beside the 2 of the mosaic, where it measured 9.5).
+pub const THUMBNAIL_PEAK_BYTES_PER_PIXEL: u64 = 8;
 
 /// The photo size thumbnail workers plan for: the largest common sensor.
 /// Their queue does not know a photo's size before it is decoded.
@@ -137,9 +139,9 @@ mod tests {
     const GB: u64 = 1024 * 1024 * 1024;
 
     #[test]
-    fn a_61_megapixel_thumbnail_counts_about_85_hundredths_of_a_gigabyte() {
-        assert_eq!(thumbnail_peak_bytes(61), 854_000_000);
-        assert_eq!(thumbnail_peak_bytes(24), 336_000_000);
+    fn a_61_megapixel_thumbnail_counts_about_half_a_gigabyte() {
+        assert_eq!(thumbnail_peak_bytes(61), 488_000_000);
+        assert_eq!(thumbnail_peak_bytes(24), 192_000_000);
     }
 
     #[test]
@@ -154,10 +156,10 @@ mod tests {
         // Plenty free: the setting stands.
         assert_eq!(thumbnail_worker_cap(4, 64 * GB, 61), 4);
         assert_eq!(thumbnail_worker_cap(16, 64 * GB, 61), 16);
-        // 16 workers of 61 MP want 13.7 GB; 8 GB free allows 10.
-        assert_eq!(thumbnail_worker_cap(16, 8 * GB, 61), 10);
+        // 16 workers of 61 MP want 7.8 GB; 4 GB free allows 8.
+        assert_eq!(thumbnail_worker_cap(16, 4 * GB, 61), 8);
         // Smaller photos fit more.
-        assert_eq!(thumbnail_worker_cap(16, 8 * GB, 24), 16);
+        assert_eq!(thumbnail_worker_cap(16, 4 * GB, 24), 16);
         // Less than one worker's worth free still leaves one.
         assert_eq!(thumbnail_worker_cap(4, GB / 4, 61), 1);
         // The setting is never exceeded, and 0 is read as 1.
