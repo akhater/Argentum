@@ -79,6 +79,22 @@ impl Shot {
     }
 }
 
+/// How far the picture moved against the photo as opened: the mean change of
+/// a channel of a pixel, in levels.
+fn colour_shift(a: &Shot, o: &Shot) -> f32 {
+    let sum: f32 = a
+        .rgb
+        .iter()
+        .zip(&o.rgb)
+        .map(|(p, q)| {
+            (0..3)
+                .map(|c| (p[c] as f32 - q[c] as f32).abs())
+                .sum::<f32>()
+        })
+        .sum();
+    sum / (3.0 * a.rgb.len() as f32)
+}
+
 /// How a case has to have moved the picture, against the photo as opened:
 /// `None` when the photo has too few of the pixels it acts on.
 type Check = fn(&Shot, &Shot) -> Option<bool>;
@@ -159,6 +175,36 @@ fn cases() -> Vec<Case> {
             patch: |_, _| json!({ "rr_basic_tone": { "blacks": -60.0 } }),
             moves: "darker blacks",
             check: |a, o| Some(a.shift(o, 16.0, 64.0)? < -2.0),
+        },
+        Case {
+            name: "hue_plus_90",
+            patch: |_, _| json!({ "rr_hue": { "hue": 90.0 } }),
+            moves: "another colour",
+            check: |a, o| Some(colour_shift(a, o) > 2.0),
+        },
+        Case {
+            name: "hsl_every_band_saturation_minus_100",
+            patch: |_, _| {
+                let mut bands = serde_json::Map::new();
+                for band in [
+                    "red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta",
+                ] {
+                    bands.insert(format!("{band}_saturation"), json!(-100.0));
+                }
+                json!({ "rr_hsl": bands })
+            },
+            moves: "less colourful",
+            check: |a, o| Some(a.chroma() < o.chroma() * 0.9),
+        },
+        Case {
+            name: "calibration_primaries_plus_100",
+            patch: |_, _| {
+                json!({ "rr_color_calibration": {
+                    "red_hue": 100.0, "green_hue": -100.0, "blue_saturation": 100.0,
+                } })
+            },
+            moves: "another colour",
+            check: |a, o| Some(colour_shift(a, o) > 2.0),
         },
         Case {
             name: "vibrance_plus_70",

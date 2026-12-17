@@ -26,7 +26,7 @@ describe('panels from descriptors', () => {
         ['ag_exposure', 'rr_white_balance', 'rm_blacks', 'rr_basic_tone', 'rr_hue', 'rr_presence'],
       ],
       ['tone', 'sections.tone', ['dt_highlights', 'ag_dng_standard']],
-      ['color', 'sections.color', ['rr_hsl']],
+      ['color', 'sections.color', ['rr_color_calibration', 'rr_hsl']],
       ['detail', 'sections.detail', ['rt_capture_sharpen']],
     ]);
     const reversed = buildSections([...FAKE_SECTIONS].reverse(), FAKE_TOOLS);

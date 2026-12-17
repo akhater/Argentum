@@ -115,6 +115,9 @@ fn a_slider_tick_at_preview_size() {
         "rr_basic_tone": {
             "contrast": 20.0, "highlights": -40.0, "shadows": 35.0, "whites": 15.0, "blacks": -10.0
         },
+        "rr_color_calibration": { "red_hue": 20.0, "blue_saturation": -30.0, "shadows_tint": 15.0 },
+        "rr_hsl": { "red_hue": 30.0, "green_saturation": -40.0, "blue_luminance": 25.0 },
+        "rr_hue": { "hue": 12.0 },
         "rr_presence": { "vibrance": 25.0, "saturation": 10.0 },
     }))
     .unwrap();

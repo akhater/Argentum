@@ -14,8 +14,8 @@ mod common;
 
 use argentum_engine::tools::{
     ag_dng_standard::AgDngStandard, ag_exposure::AgExposure, rm_blacks::RmBlacks,
-    rr_basic_tone::RrBasicTone, rr_hsl::RrHsl, rr_hue::RrHue, rr_presence::RrPresence,
-    rr_white_balance::RrWhiteBalance,
+    rr_basic_tone::RrBasicTone, rr_color_calibration::RrColorCalibration, rr_hsl::RrHsl,
+    rr_hue::RrHue, rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
 };
 use argentum_engine::{Context, GpuSlot, Masks, Tool};
 use serde_json::{Value, json};
@@ -124,6 +124,15 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
                 "a gain table measured from the photo".to_string(),
             ),
         ),
+        // Linear, but global only: the app's masks carry no calibration.
+        (
+            "rr_color_calibration",
+            (
+                RrColorCalibration::PIXEL.unwrap().masks,
+                false,
+                "the app's masks have no calibration share".to_string(),
+            ),
+        ),
         (
             "ag_dng_standard",
             measure::<AgDngStandard>(
@@ -157,6 +166,7 @@ fn the_table_covers_the_standard_per_pixel_tools() {
     for id in [
         "ag_exposure",
         "rr_basic_tone",
+        "rr_color_calibration",
         "rr_hsl",
         "rr_hue",
         "rr_presence",
@@ -166,5 +176,5 @@ fn the_table_covers_the_standard_per_pixel_tools() {
     ] {
         assert!(ids.contains(&id.to_string()), "{id}");
     }
-    assert_eq!(ids.len(), 10, "a new tool: add its row to the table");
+    assert_eq!(ids.len(), 11, "a new tool: add its row to the table");
 }
