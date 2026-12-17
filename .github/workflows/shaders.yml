@@ -79,6 +79,7 @@ jobs:
             src-tauri/engine/tests/parity_basic_tone.rs \
             src-tauri/src/mods/camera_look.rs \
             src-tauri/src/mods/export_precision.rs \
+            src-tauri/src/mods/engine_params.rs \
             src-tauri/src/mods/film_lut.rs \
             src-tauri/src/mods/input_stage.rs \
             ':(glob)src-tauri/src/mods/look_check/**' \

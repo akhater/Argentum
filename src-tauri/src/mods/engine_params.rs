@@ -153,33 +153,49 @@ fn layout() -> Layout {
 }
 
 /// The app's `ag_param`: the storage read, plus the masks' summed share for
-/// each additive range, and the two functions of the mask loop.
+/// each additive slot, and the two functions of the mask loop. Every index is
+/// a constant, written out slot by slot: FXC on WARP ran loops over the private
+/// array wrongly (the picture came out flat).
 fn accessor(layout: &Layout) -> String {
     let (base, k) = (layout.global, layout.per_mask);
     assert!(k > 0, "a registry with nothing additive has no masks' part");
-    let mut adds = String::new();
+    let (mut adds, mut clear, mut add) = (String::new(), String::new(), String::new());
     let mut at = 0;
     for s in layout.slots.iter().filter(|s| s.additive) {
-        let r = &s.slots;
-        adds.push_str(&format!(
-            "    if (i >= {}u && i < {}u) {{ v += ag_msum[{}u + i - {}u]; }}
-",
-            r.start, r.end, at, r.start
-        ));
-        at += r.len();
+        for (n, slot) in s.slots.clone().enumerate() {
+            let held = at + n;
+            adds.push_str(&format!(
+                "    if (i == {slot}u) {{ v += ag_msum_{held}; }}
+"
+            ));
+            clear.push_str(&format!(
+                "    ag_msum_{held} = vec4<f32>(0.0);
+"
+            ));
+            add.push_str(&format!(
+                "    ag_msum_{held} += ag_params[{base}u + m * {k}u + {held}u] * influence;
+"
+            ));
+        }
+        at += s.slots.len();
     }
+    let vars: String = (0..k)
+        .map(|n| {
+            format!(
+                "var<private> ag_msum_{n}: vec4<f32>;
+"
+            )
+        })
+        .collect();
     format!(
-        "var<private> ag_msum: array<vec4<f32>, {k}>;
-         fn ag_param(i: u32) -> vec4<f32> {{
+        "{vars}fn ag_param(i: u32) -> vec4<f32> {{
     var v = ag_params[i];
 {adds}    return v;
 }}
          fn ag_mask_clear() {{
-    for (var k = 0u; k < {k}u; k++) {{ ag_msum[k] = vec4<f32>(0.0); }}
-}}
+{clear}}}
          fn ag_mask_add(m: u32, influence: f32) {{
-    for (var k = 0u; k < {k}u; k++) {{ ag_msum[k] += ag_params[{base}u + m * {k}u + k] * influence; }}
-}}
+{add}}}
 "
     )
 }
@@ -527,8 +543,8 @@ mod tests {
         let source = argentum_source(SHADER_SOURCE).unwrap();
         assert_eq!(source.matches("ag_mask_add(i, influence);").count(), 1);
         assert_eq!(source.matches("    ag_mask_clear();").count(), 1);
-        assert!(source.contains("if (i >= 0u && i < 1u) { v += ag_msum[0u + i - 0u]; }"));
-        assert!(source.contains("ag_params[1u + m * 1u + k]"));
+        assert!(source.contains("if (i == 0u) { v += ag_msum_0; }"));
+        assert!(source.contains("ag_params[1u + m * 1u + 0u]"));
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }
