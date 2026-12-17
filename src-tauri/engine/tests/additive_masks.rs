@@ -13,8 +13,9 @@
 mod common;
 
 use argentum_engine::tools::{
-    ag_dng_standard::AgDngStandard, ag_exposure::AgExposure, rr_basic_tone::RrBasicTone,
-    rr_hsl::RrHsl, rr_hue::RrHue, rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
+    ag_dng_standard::AgDngStandard, ag_exposure::AgExposure, rm_blacks::RmBlacks,
+    rr_basic_tone::RrBasicTone, rr_hsl::RrHsl, rr_hue::RrHue, rr_presence::RrPresence,
+    rr_white_balance::RrWhiteBalance,
 };
 use argentum_engine::{Context, GpuSlot, Masks, Tool};
 use serde_json::{Value, json};
@@ -113,6 +114,16 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
             "rr_white_balance",
             measure::<RrWhiteBalance>(json!({"tint": 10}), json!({"tint": 20})),
         ),
+        // Reads the photo, and its parameters are a gain table: not linear, and
+        // it cannot be packed without a picture, so it is declared, not measured.
+        (
+            "rm_blacks",
+            (
+                RmBlacks::PIXEL.unwrap().masks,
+                false,
+                "a gain table measured from the photo".to_string(),
+            ),
+        ),
         (
             "ag_dng_standard",
             measure::<AgDngStandard>(
@@ -151,8 +162,9 @@ fn the_table_covers_the_standard_per_pixel_tools() {
         "rr_presence",
         "rr_white_balance",
         "ag_dng_standard",
+        "rm_blacks",
     ] {
         assert!(ids.contains(&id.to_string()), "{id}");
     }
-    assert_eq!(ids.len(), 9, "a new tool: add its row to the table");
+    assert_eq!(ids.len(), 10, "a new tool: add its row to the table");
 }

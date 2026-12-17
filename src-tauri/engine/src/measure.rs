@@ -24,14 +24,22 @@ use crate::Rgb;
 /// 3.1 MB, and the local tone map beside it about 4.2 MB.
 pub const MEASURED_BUDGET_BYTES: usize = 16 << 20;
 
-/// What a measurement is taken through: the colour matrix that takes the
-/// picture to the space the rule reads (profile, then white balance) and the
-/// Exposure in stops. The caller owns both; the engine only hashes them into
-/// the key, so a measurement is made again when either moves.
+/// What a measurement is taken through. The caller owns all of it.
+///
+/// Only `matrix`, the colour matrix that takes the picture to the space the
+/// rule reads (profile, then white balance), is part of every measurement's
+/// key: a new one is a new measurement. `exposure` (stops), `sensor_white`
+/// (log2, the level at which a neutral clips) and `offset` (stops the raw tone
+/// rendering shifts the values) are handed over but not hashed. A tool whose
+/// measurement reads one names it in `depends`; one that only uses it to lay
+/// out a result from the kept measurement does that per tick, outside
+/// `measured`, with `Context::anchor`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Anchor {
     pub matrix: [[f32; 3]; 3],
     pub exposure: f32,
+    pub sensor_white: f32,
+    pub offset: f32,
 }
 
 impl Default for Anchor {
@@ -39,16 +47,17 @@ impl Default for Anchor {
         Self {
             matrix: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             exposure: 0.0,
+            sensor_white: 0.0,
+            offset: 0.0,
         }
     }
 }
 
 impl Anchor {
-    fn hash(&self, h: &mut impl Hasher) {
+    fn hash_matrix(&self, h: &mut impl Hasher) {
         for v in self.matrix.iter().flatten() {
             v.to_bits().hash(h);
         }
-        self.exposure.to_bits().hash(h);
     }
 }
 
@@ -204,12 +213,12 @@ impl Inner {
     }
 }
 
-/// A measurement's key: the tool, the input, the anchor and what the tool
-/// says it depends on.
+/// A measurement's key: the tool, the input, the anchor's matrix and what the
+/// tool says it depends on.
 pub(crate) fn key(tool: &str, input_key: u64, anchor: &Anchor, depends: u64) -> u64 {
     let mut h = DefaultHasher::new();
     ("measured", tool, input_key, depends).hash(&mut h);
-    anchor.hash(&mut h);
+    anchor.hash_matrix(&mut h);
     h.finish()
 }
 
@@ -220,4 +229,29 @@ pub(crate) struct Lent<'a> {
     pub input: &'a Rgb,
     pub anchor: Anchor,
     pub photo: u64,
+}
+
+/// The measurement copy of `rgb` as the app measures it: boxes of whole
+/// pixels, 512 px on the long edge (a picture already that small is its own
+/// copy), each box's mean linear colour taken through the anchor's matrix to
+/// linear ProPhoto (`scene`), and the luminance of the same colours before
+/// the matrix (`flat`, where flat cells are found, so a white balance drag
+/// cannot flip one). `(scene, flat, width, height)`.
+pub(crate) fn anchored_copy(rgb: &Rgb, anchor: &Anchor) -> (Vec<[f32; 3]>, Vec<f32>, usize, usize) {
+    use crate::colour::{SRGB_TO_PROPHOTO, mul};
+    use crate::rm_local_tone::LocalTone;
+    let plane = |k: usize| {
+        LocalTone::reduce(rgb.width, rgb.height, |x, y| {
+            rgb.pixels[y * rgb.width + x][k]
+        })
+    };
+    let ((r, w, h), (g, ..), (b, ..)) = (plane(0), plane(1), plane(2));
+    let mut scene = Vec::with_capacity(w * h);
+    let mut flat = Vec::with_capacity(w * h);
+    for i in 0..w * h {
+        let p = [r[i], g[i], b[i]];
+        scene.push(mul(SRGB_TO_PROPHOTO, mul(anchor.matrix, p)));
+        flat.push(crate::rm_haze::luminance(mul(SRGB_TO_PROPHOTO, p)));
+    }
+    (scene, flat, w, h)
 }

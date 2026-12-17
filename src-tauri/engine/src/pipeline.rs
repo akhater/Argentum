@@ -79,6 +79,7 @@ pub struct Pipeline {
     hashes: Vec<u64>,
     cache: Cache,
     measured: Measurements,
+    anchor: Anchor,
     gpu: GpuSlot,
     last: Vec<Step>,
     runs: HashMap<&'static str, u32>,
@@ -111,6 +112,7 @@ impl Pipeline {
             hashes,
             cache: Cache::new(DEFAULT_CACHE_BYTES),
             measured: Measurements::default(),
+            anchor: Anchor::default(),
             gpu,
             last: Vec::new(),
             runs: HashMap::new(),
@@ -212,6 +214,13 @@ impl Pipeline {
     /// The memory the cache holds now.
     pub fn cache_bytes(&self) -> usize {
         self.cache.used_bytes()
+    }
+
+    /// What the tools' measurements are taken through (`Anchor`): the colour
+    /// matrix, Exposure, sensor white and offset of the photo's render. The
+    /// default leaves the picture as it is.
+    pub fn set_anchor(&mut self, anchor: Anchor) {
+        self.anchor = anchor;
     }
 
     /// The memory the tools' measurements hold now.
@@ -457,7 +466,7 @@ impl Pipeline {
             .map(|i| {
                 let info = &self.registry.infos()[i];
                 let cx = Context::for_tool(info.id, info.gpu, source, input_key, &self.gpu)
-                    .measuring(&self.measured, input, Anchor::default(), source.key);
+                    .measuring(&self.measured, input, self.anchor, source.key);
                 self.registry.tools[i].pixel_params(self.settings[i].as_ref(), &cx)
             })
             .collect()
