@@ -550,10 +550,18 @@ fn to_rgb8_checked(image: &DynamicImage) -> Result<image::RgbImage> {
 }
 
 fn adaptive_tile_size(scale: u32, output_pixels: u64) -> Result<(u32, u64)> {
+    tile_size_for_memory(scale, output_pixels, free_memory_bytes())
+}
+
+/// `adaptive_tile_size` with the free memory given, so a test can set it.
+fn tile_size_for_memory(
+    scale: u32,
+    output_pixels: u64,
+    available_memory: u64,
+) -> Result<(u32, u64)> {
     let output_memory = output_pixels
         .checked_mul(HELD_BYTES_PER_OUTPUT_PIXEL)
         .context("The requested image is too large to address")?;
-    let available_memory = free_memory_bytes();
 
     if over_headroom(output_memory, available_memory) {
         return Err(anyhow!(
@@ -1083,6 +1091,16 @@ fn capture_radius_for(path: &str, recipe: Recipe) -> Option<f32> {
     )
 }
 
+/// "Cannot process '<path>'" above the error, unless a step of it already
+/// names the photo: the path shows once.
+fn naming_the_photo(error: anyhow::Error, path: &str) -> anyhow::Error {
+    if error.chain().any(|step| step.to_string().contains(path)) {
+        error
+    } else {
+        error.context(format!("Cannot process '{path}'"))
+    }
+}
+
 /// Load, develop and keep one photo for the window's preview and its Save.
 fn develop_path(
     path: &str,
@@ -1105,7 +1123,7 @@ fn develop_path(
     };
     let result = DynamicImage::ImageRgb32F(
         develop(&framed, recipe, models, app_handle)
-            .with_context(|| format!("Cannot process '{path}'"))?,
+            .map_err(|error| naming_the_photo(error, path))?,
     );
     let enlarged = Enlargement {
         image: result,
@@ -2093,6 +2111,26 @@ mod tests {
         assert_eq!(
             with_its_cause(error),
             "Cannot process 'a.CR3': only 1.9 GB RAM is currently available"
+        );
+    }
+
+    /// Low free memory reaches the window as one line giving the real reason once.
+    #[test]
+    fn low_free_memory_is_the_reason_the_window_shows() {
+        let free = 19 * 1024 * 1024 * 1024 / 10;
+        let error = tile_size_for_memory(2, 100_000_000, free).unwrap_err();
+        let shown = with_its_cause(naming_the_photo(error, "a.CR3"));
+        assert!(shown.starts_with("Cannot process 'a.CR3': This result needs about"));
+        assert_eq!(shown.matches("only 1.9 GB RAM").count(), 1);
+        assert!(!shown.contains('\n'));
+    }
+
+    #[test]
+    fn a_cause_that_names_the_photo_is_not_named_twice() {
+        let error = anyhow!("Could not read 'a.CR3'");
+        assert_eq!(
+            with_its_cause(naming_the_photo(error, "a.CR3")),
+            "Could not read 'a.CR3'"
         );
     }
 
