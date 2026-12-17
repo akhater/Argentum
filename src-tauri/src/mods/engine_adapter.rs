@@ -20,7 +20,8 @@ use argentum_engine::{Settings as _, Tool};
 use serde_json::{Value, json};
 
 use crate::image_processing::{
-    EXPOSURE_SCALE, SATURATION_SCALE, VIBRANCE_SCALE, is_section_visible,
+    EXPOSURE_SCALE, GlobalAdjustments, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE,
+    is_section_visible,
 };
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
@@ -80,12 +81,45 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
 /// mods' own changes are in those numbers, so this maps no visibility; it
 /// puts the numbers back on the sliders and hands them to `edit_of`, so a
 /// tool has one mapping.
-pub fn edit_of_resolved(exposure: f32, saturation: f32, vibrance: f32) -> EditDocument {
+pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
     edit_of(&json!({
-        "exposure": (exposure * EXPOSURE_SCALE) as f64,
-        "saturation": (saturation * SATURATION_SCALE) as f64,
-        "vibrance": (vibrance * VIBRANCE_SCALE) as f64,
+        "exposure": (resolved.exposure * EXPOSURE_SCALE) as f64,
+        "saturation": (resolved.saturation * SATURATION_SCALE) as f64,
+        "vibrance": (resolved.vibrance * VIBRANCE_SCALE) as f64,
     }))
+}
+
+/// The resolved values of the tools the engine has taken over, as the render
+/// holds them: one struct for the global adjustments and for a mask's, so a
+/// tool joining the app adds a field and its mapping here, and nothing in
+/// `engine_params`.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Resolved {
+    /// Exposure in stops.
+    pub exposure: f32,
+    /// Saturation and Vibrance as the shader takes them.
+    pub saturation: f32,
+    pub vibrance: f32,
+}
+
+impl From<&GlobalAdjustments> for Resolved {
+    fn from(g: &GlobalAdjustments) -> Self {
+        Self {
+            exposure: g.exposure,
+            saturation: g.saturation,
+            vibrance: g.vibrance,
+        }
+    }
+}
+
+impl From<&MaskAdjustments> for Resolved {
+    fn from(m: &MaskAdjustments) -> Self {
+        Self {
+            exposure: m.exposure,
+            saturation: m.saturation,
+            vibrance: m.vibrance,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -190,7 +224,11 @@ mod tests {
 
     #[test]
     fn resolved_values_map_as_the_sliders_do() {
-        let doc = edit_of_resolved(1.25, 0.4, -0.25);
+        let doc = edit_of_resolved(&Resolved {
+            exposure: 1.25,
+            saturation: 0.4,
+            vibrance: -0.25,
+        });
         let near = |v: &serde_json::Value, want: f64| (v.as_f64().unwrap() - want).abs() < 1e-4;
         assert!(near(
             &doc.tools["ag_exposure"].settings["exposure_ev"],
@@ -198,6 +236,6 @@ mod tests {
         ));
         assert!(near(&doc.tools["rr_presence"].settings["saturation"], 40.0));
         assert!(near(&doc.tools["rr_presence"].settings["vibrance"], -25.0));
-        assert!(edit_of_resolved(0.0, 0.0, 0.0).tools.is_empty());
+        assert!(edit_of_resolved(&Resolved::default()).tools.is_empty());
     }
 }
