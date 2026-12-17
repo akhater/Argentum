@@ -1407,10 +1407,11 @@ dependencies = [
 [[package]]
 name = "rawler"
 version = "0.7.1"
-source = "git+https://github.com/akhater/RapidRAW-DngLab.git?rev=fb7e524757ea0ec80bd2d73d3f7ff2844967722c#fb7e524757ea0ec80bd2d73d3f7ff2844967722c"
+source = "git+https://github.com/akhater/RapidRAW-DngLab.git?rev=4412445521d457827c404f85991a00cf027ab80a#4412445521d457827c404f85991a00cf027ab80a"
 dependencies = [
  "backtrace",
  "bitstream-io",
+ "bytemuck",
  "byteorder",
  "chrono",
  "enumn",
