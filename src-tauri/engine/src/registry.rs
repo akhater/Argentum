@@ -229,6 +229,7 @@ registry! {
     "tools/rr_white_balance.rs"   => rr_white_balance::RrWhiteBalance,
     "tools/rr_basic_tone/mod.rs"  => rr_basic_tone::RrBasicTone,
     "tools/ag_dng_standard.rs"    => ag_dng_standard::AgDngStandard,
+    "tools/rr_hsl.rs"             => rr_hsl::RrHsl,
     "tools/rr_hue.rs"             => rr_hue::RrHue,
     "tools/rr_presence.rs"        => rr_presence::RrPresence,
 }
@@ -252,6 +253,7 @@ mod tests {
                 "rr_white_balance",
                 "rr_basic_tone",
                 "ag_dng_standard",
+                "rr_hsl",
                 "rr_hue",
                 "rr_presence",
             ]
@@ -261,11 +263,11 @@ mod tests {
         assert!(stages[1..6].iter().all(|s| *s == Stage::SceneLinear));
         assert_eq!(
             stages[6..],
-            [Stage::Color, Stage::Color],
-            "hue and presence run where the app's do"
+            [Stage::Color, Stage::Color, Stage::Color],
+            "HSL, hue and presence run where the app's do"
         );
         let orders: Vec<_> = registry.descriptors().iter().map(|d| d.order).collect();
-        assert_eq!(orders, [0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(orders, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
     }
 
     #[test]
