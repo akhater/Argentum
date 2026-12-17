@@ -1378,9 +1378,9 @@ impl Point {
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
 #[repr(C)]
 pub struct HslColor {
-    hue: f32,
-    saturation: f32,
-    luminance: f32,
+    pub(crate) hue: f32,
+    pub(crate) saturation: f32,
+    pub(crate) luminance: f32,
     _pad: f32,
 }
 
@@ -1674,6 +1674,11 @@ pub(crate) const SATURATION_SCALE: f32 = SCALES.saturation;
 pub(crate) const VIBRANCE_SCALE: f32 = SCALES.vibrance;
 /// Hue's slider is in degrees, as the shader takes it.
 pub(crate) const HUE_SCALE: f32 = 1.0;
+/// The HSL panel's sliders: a hue slider unit is 0.3 of what the shader takes,
+/// saturation and luminance are over 100.
+pub(crate) const HSL_HUE_MULTIPLIER: f32 = SCALES.hsl_hue_multiplier;
+pub(crate) const HSL_SATURATION_SCALE: f32 = SCALES.hsl_saturation;
+pub(crate) const HSL_LUMINANCE_SCALE: f32 = SCALES.hsl_luminance;
 
 const SCALES: AdjustmentScales = AdjustmentScales {
     exposure: 0.8,

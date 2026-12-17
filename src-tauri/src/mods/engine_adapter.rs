@@ -16,14 +16,16 @@
 
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
+use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
 use argentum_engine::tools::rr_presence::RrPresence;
 use argentum_engine::{Settings as _, Tool};
 use serde_json::{Value, json};
 
 use crate::image_processing::{
-    EXPOSURE_SCALE, GlobalAdjustments, HUE_SCALE, MaskAdjustments, SATURATION_SCALE,
-    VIBRANCE_SCALE, is_section_visible,
+    EXPOSURE_SCALE, GlobalAdjustments, HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE,
+    HSL_SATURATION_SCALE, HUE_SCALE, HslColor, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE,
+    is_section_visible,
 };
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
@@ -86,8 +88,43 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             },
         );
     }
+    // The HSL panel: the Color section's eye too.
+    if is_section_visible(adjustments, "color")
+        && let Some(hsl) = adjustments["hsl"].as_object()
+    {
+        let mut settings = serde_json::Map::new();
+        for (key, name) in HSL_BANDS {
+            for what in ["hue", "saturation", "luminance"] {
+                let v = hsl
+                    .get(key)
+                    .map_or(0.0, |b| b[what].as_f64().unwrap_or(0.0));
+                settings.insert(format!("{name}_{what}"), json!(v));
+            }
+        }
+        if settings.values().any(|v| v.as_f64() != Some(0.0)) {
+            doc.tools.insert(
+                RrHsl::ID.to_string(),
+                ToolEdit {
+                    v: <argentum_engine::tools::rr_hsl::Settings as argentum_engine::Settings>::VERSION,
+                    settings: settings.into_iter().collect(),
+                },
+            );
+        }
+    }
     doc
 }
+
+/// The app's HSL bands: the key in the adjustments, the engine's name.
+const HSL_BANDS: [(&str, &str); 8] = [
+    ("reds", "red"),
+    ("oranges", "orange"),
+    ("yellows", "yellow"),
+    ("greens", "green"),
+    ("aquas", "aqua"),
+    ("blues", "blue"),
+    ("purples", "purple"),
+    ("magentas", "magenta"),
+];
 
 /// The edit for values the render has already resolved: Exposure in stops,
 /// Saturation and Vibrance as the shader takes them. A section's eye and the
@@ -100,6 +137,7 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "saturation": (resolved.saturation * SATURATION_SCALE) as f64,
         "vibrance": (resolved.vibrance * VIBRANCE_SCALE) as f64,
         "hue": (resolved.hue * HUE_SCALE) as f64,
+        "hsl": resolved.hsl_sliders(),
     }))
 }
 
@@ -116,6 +154,33 @@ pub struct Resolved {
     pub vibrance: f32,
     /// Hue in degrees.
     pub hue: f32,
+    /// The HSL panel's eight bands, each hue, saturation, luminance, as the
+    /// shader takes them.
+    pub hsl: [[f32; 3]; 8],
+}
+
+impl Resolved {
+    /// The bands back on the panel's sliders, as the adjustments hold them.
+    fn hsl_sliders(&self) -> Value {
+        let bands = HSL_BANDS
+            .iter()
+            .zip(&self.hsl)
+            .map(|((key, _), [h, s, l])| {
+                (
+                    key.to_string(),
+                    json!({
+                        "hue": (h / HSL_HUE_MULTIPLIER) as f64,
+                        "saturation": (s * HSL_SATURATION_SCALE) as f64,
+                        "luminance": (l * HSL_LUMINANCE_SCALE) as f64,
+                    }),
+                )
+            });
+        Value::Object(bands.collect())
+    }
+}
+
+fn hsl_of(bands: &[HslColor; 8]) -> [[f32; 3]; 8] {
+    bands.map(|b| [b.hue, b.saturation, b.luminance])
 }
 
 impl From<&GlobalAdjustments> for Resolved {
@@ -125,6 +190,7 @@ impl From<&GlobalAdjustments> for Resolved {
             saturation: g.saturation,
             vibrance: g.vibrance,
             hue: g.hue,
+            hsl: hsl_of(&g.hsl),
         }
     }
 }
@@ -136,6 +202,7 @@ impl From<&MaskAdjustments> for Resolved {
             saturation: m.saturation,
             vibrance: m.vibrance,
             hue: m.hue,
+            hsl: hsl_of(&m.hsl),
         }
     }
 }
@@ -218,7 +285,7 @@ mod tests {
 
     #[test]
     fn what_is_left_out_is_not_taken() {
-        for taken in ["exposure", "saturation", "vibrance", "hue"] {
+        for taken in ["exposure", "saturation", "vibrance", "hue", "hsl"] {
             assert!(!LEFT_OUT.contains(&taken));
         }
         let doc = edit_of(&json!({ "exposure": 0.4, "contrast": 30, "tint": 5 }));
@@ -260,12 +327,34 @@ mod tests {
     }
 
     #[test]
+    fn the_hsl_panel_is_one_tool_in_color() {
+        let doc = edit_of(&json!({ "hsl": { "blues": { "hue": 20, "luminance": -30 } } }));
+        assert_eq!(doc.tools.keys().collect::<Vec<_>>(), ["rr_hsl"]);
+        let settings = &doc.tools["rr_hsl"].settings;
+        assert_eq!(settings["blue_hue"], json!(20.0));
+        assert_eq!(settings["blue_luminance"], json!(-30.0));
+        assert_eq!(settings["blue_saturation"], json!(0.0));
+        for rest in [
+            json!({ "hsl": {} }),
+            json!({ "hsl": { "reds": { "hue": 0 } } }),
+            json!({ "hsl": { "reds": { "hue": 5 } }, "sectionVisibility": { "color": false } }),
+        ] {
+            assert!(edit_of(&rest).tools.is_empty(), "{rest}");
+        }
+    }
+
+    #[test]
     fn resolved_values_map_as_the_sliders_do() {
         let doc = edit_of_resolved(&Resolved {
             exposure: 1.25,
             saturation: 0.4,
             vibrance: -0.25,
             hue: 35.0,
+            hsl: {
+                let mut bands = [[0.0; 3]; 8];
+                bands[2] = [3.0, -0.5, 0.25];
+                bands
+            },
         });
         let near = |v: &serde_json::Value, want: f64| (v.as_f64().unwrap() - want).abs() < 1e-4;
         assert!(near(
@@ -275,6 +364,11 @@ mod tests {
         assert!(near(&doc.tools["rr_presence"].settings["saturation"], 40.0));
         assert!(near(&doc.tools["rr_presence"].settings["vibrance"], -25.0));
         assert!(near(&doc.tools["rr_hue"].settings["hue"], 35.0));
+        let hsl = &doc.tools["rr_hsl"].settings;
+        assert!(near(&hsl["yellow_hue"], 10.0));
+        assert!(near(&hsl["yellow_saturation"], -50.0));
+        assert!(near(&hsl["yellow_luminance"], 25.0));
+        assert!(near(&hsl["red_hue"], 0.0));
         assert!(edit_of_resolved(&Resolved::default()).tools.is_empty());
     }
 }

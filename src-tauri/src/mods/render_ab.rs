@@ -42,6 +42,8 @@ pub(super) struct MaskSpec {
     pub(super) saturation: f32,
     pub(super) vibrance: f32,
     pub(super) hue: f32,
+    /// The HSL panel's bands, each hue, saturation, luminance, in slider units.
+    pub(super) hsl: [[f32; 3]; 8],
     pub(super) invert: bool,
 }
 
@@ -101,6 +103,11 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
         own.saturation = mask.saturation / SATURATION_SCALE;
         own.vibrance = mask.vibrance / VIBRANCE_SCALE;
         own.hue = mask.hue;
+        for (band, [h, s, l]) in own.hsl.iter_mut().zip(mask.hsl) {
+            band.hue = h * crate::image_processing::HSL_HUE_MULTIPLIER;
+            band.saturation = s / crate::image_processing::HSL_SATURATION_SCALE;
+            band.luminance = l / crate::image_processing::HSL_LUMINANCE_SCALE;
+        }
     }
     ctx.pipelines.select(config.engine);
     crate::mods::export_precision::render_high_precision(
@@ -304,6 +311,8 @@ fn engine_ab_measure() {
         black_white: bool,
         /// Hue's degrees.
         hue: f32,
+        /// The HSL panel's bands, in slider units.
+        hsl: [[f32; 3]; 8],
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -311,6 +320,19 @@ fn engine_ab_measure() {
         masks,
         black_white: false,
         hue: 0.0,
+        hsl: [[0.0; 3]; 8],
+    };
+    let bands = |set: &[(usize, [f32; 3])]| {
+        let mut all = [[0.0; 3]; 8];
+        for (band, values) in set {
+            all[*band] = *values;
+        }
+        all
+    };
+    let hsl_mask = move |set: &[(usize, [f32; 3])], invert| MaskSpec {
+        hsl: bands(set),
+        invert,
+        ..Default::default()
     };
     let hue_mask = |hue, invert| MaskSpec {
         hue,
@@ -409,6 +431,7 @@ fn engine_ab_measure() {
                     saturation: 30.0,
                     vibrance: 40.0,
                     hue: 0.0,
+                    hsl: [[0.0; 3]; 8],
                     invert: false,
                 },
                 MaskSpec {
@@ -416,6 +439,7 @@ fn engine_ab_measure() {
                     saturation: -30.0,
                     vibrance: 20.0,
                     hue: 0.0,
+                    hsl: [[0.0; 3]; 8],
                     invert: true,
                 },
             ],
@@ -480,6 +504,80 @@ fn engine_ab_measure() {
             vec![hue_mask(5.0, false); crate::image_processing::MAX_MASKS],
         ),
         Case {
+            hsl: bands(&[(0, [100.0, 0.0, 0.0])]),
+            ..case("hsl red hue +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            hsl: bands(&[(0, [-100.0, 0.0, 0.0])]),
+            ..case("hsl red hue -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            hsl: bands(&[(3, [0.0, 100.0, 0.0])]),
+            ..case("hsl green saturation +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            hsl: bands(&[(3, [0.0, -100.0, 0.0])]),
+            ..case("hsl green saturation -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            hsl: bands(&[(5, [0.0, 0.0, 100.0])]),
+            ..case("hsl blue luminance +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            hsl: bands(&[(5, [0.0, 0.0, -100.0])]),
+            ..case("hsl blue luminance -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            hsl: bands(&[(1, [30.0, -40.0, 20.0]), (4, [-25.0, 35.0, -15.0])]),
+            ..case("hsl orange and aqua, mid", [0.0; 3], vec![])
+        },
+        Case {
+            hsl: bands(&[
+                (0, [40.0, 30.0, -20.0]),
+                (1, [-30.0, 20.0, 25.0]),
+                (2, [20.0, -50.0, 10.0]),
+                (3, [-60.0, 40.0, -30.0]),
+                (4, [50.0, -20.0, 40.0]),
+                (5, [-10.0, 60.0, -50.0]),
+                (6, [70.0, -30.0, 20.0]),
+                (7, [-80.0, 50.0, -10.0]),
+            ]),
+            ..case("hsl all bands together", [0.0; 3], vec![])
+        },
+        Case {
+            hue: 30.0,
+            hsl: bands(&[(2, [35.0, 45.0, -25.0]), (5, [-45.0, -35.0, 30.0])]),
+            ..case(
+                "hsl with hue +30, saturation +20, vibrance +10 and exposure +0.5",
+                [0.5, 20.0, 10.0],
+                vec![],
+            )
+        },
+        case(
+            "mask hsl red and green over 0",
+            [0.0; 3],
+            vec![hsl_mask(
+                &[(0, [50.0, 40.0, -30.0]), (3, [-40.0, -30.0, 20.0])],
+                false,
+            )],
+        ),
+        Case {
+            hsl: bands(&[(4, [20.0, 30.0, 10.0])]),
+            ..case(
+                "two masks, hsl +/- over a global band",
+                [0.0; 3],
+                vec![
+                    hsl_mask(&[(1, [60.0, 50.0, 30.0]), (5, [-50.0, 40.0, -20.0])], false),
+                    hsl_mask(&[(1, [-40.0, -60.0, 20.0]), (6, [30.0, 30.0, 30.0])], true),
+                ],
+            )
+        },
+        case(
+            "32 masks of hsl yellow +4 +3 -2",
+            [0.0; 3],
+            vec![hsl_mask(&[(2, [4.0, 3.0, -2.0])], false); crate::image_processing::MAX_MASKS],
+        ),
+        Case {
             black_white: true,
             ..case(
                 "black & white, saturation +60 and vibrance +40",
@@ -505,6 +603,7 @@ fn engine_ab_measure() {
             masks,
             black_white,
             hue,
+            hsl,
         } in &cases
         {
             let name = *name;
@@ -513,6 +612,19 @@ fn engine_ab_measure() {
             edit["saturation"] = json!(sliders[1]);
             edit["vibrance"] = json!(sliders[2]);
             edit["hue"] = json!(*hue);
+            edit["hsl"] = {
+                let keys = [
+                    "reds", "oranges", "yellows", "greens", "aquas", "blues", "purples", "magentas",
+                ];
+                let mut all = serde_json::Map::new();
+                for (key, [h, s, l]) in keys.iter().zip(hsl) {
+                    all.insert(
+                        key.to_string(),
+                        json!({ "hue": h, "saturation": s, "luminance": l }),
+                    );
+                }
+                serde_json::Value::Object(all)
+            };
             edit["agBlackWhite"]["enabled"] = json!(*black_white);
             let side = |engine| Config {
                 name: name.into(),
@@ -524,6 +636,9 @@ fn engine_ab_measure() {
             // The cases that move a colour do move it, or "equal" proves nothing.
             if name == "rest" {
                 at_rest = Some(a.clone());
+            } else if name == "hsl red hue +100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 0.5, "hsl red hue moved by {}", moved.max);
             } else if name == "hue +180 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "hue +180 moved by {}", moved.max);
