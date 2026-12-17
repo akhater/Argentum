@@ -304,7 +304,9 @@ fn replaced(classic: &str, old: &str, new: &str) -> Result<String, String> {
 /// changes is not found exactly once, as for the export variant.
 pub fn argentum_source(classic: &str) -> Result<String, String> {
     let layout = layout();
-    let mut swapped = classic.to_string();
+    // A checkout may have CRLF line endings (a Windows runner's does); the
+    // swaps below match whole lines. Classic's own text is never touched.
+    let mut swapped = classic.replace("\r\n", "\n");
     for swap in [&EXPOSURE, &COLOR] {
         let call = format!("{}{}", mask_sums(&layout, swap.stage), swap.engine);
         swapped = replaced(&swapped, swap.hand, &call)?;
@@ -463,6 +465,16 @@ pub(crate) mod tests {
             assert_eq!(source.matches("@binding(27)").count(), 1);
             compiles(&source);
         }
+    }
+
+    #[test]
+    fn a_crlf_checkout_composes_the_same_source() {
+        let lf = SHADER_SOURCE.replace("\r\n", "\n");
+        let crlf = lf.replace('\n', "\r\n");
+        let from_crlf = argentum_source(&crlf).unwrap();
+        assert_eq!(from_crlf, argentum_source(&lf).unwrap());
+        assert!(!from_crlf.contains('\r'));
+        compiles(&from_crlf);
     }
 
     #[test]
