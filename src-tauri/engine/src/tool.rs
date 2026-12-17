@@ -294,12 +294,22 @@ impl<'a> Context<'a> {
         self
     }
 
+    /// The anchor this context measures through: the default one when there is no picture.
+    pub fn anchor(&self) -> Anchor {
+        self.lent
+            .as_ref()
+            .map_or_else(Anchor::default, |l| l.anchor)
+    }
+
     /// A measurement of the picture the pass runs on, made the first time it
     /// is asked for and kept: `make` is handed the picture and the anchor,
     /// and returns the measurement and the bytes it holds. The same input,
-    /// anchor and `depends` (a hash of every setting, of this tool or
-    /// another, the measurement reads) give the kept one back; a change to
-    /// any of them measures again. Settings it does not name never do.
+    /// anchor matrix and `depends` (a hash of everything else the
+    /// measurement reads: settings of this tool or another, and the anchor's
+    /// `exposure`, `sensor_white` or `offset` if it reads them) give the kept
+    /// one back; a change to any of them measures again. Nothing it does not
+    /// name does. What is only laid out from the kept measurement, per tick,
+    /// belongs outside, with [`Self::anchor`].
     ///
     /// `None` when this context has no picture to measure: a tool run on
     /// its own, or `app_params`, which reads none.

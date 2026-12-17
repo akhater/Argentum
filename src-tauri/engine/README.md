@@ -214,8 +214,11 @@ pub trait Settings: Serialize + DeserializeOwned + Default + Clone + PartialEq +
   place: it measures the pass input once (`make` gets the picture and the
   `Anchor`, and returns the value with the bytes it holds), keeps it in a
   bounded cache (`MEASURED_BUDGET_BYTES`, least recently used out, dropped
-  with the photo), and measures again only when the input key, the anchor or
-  `depends` changes. The app asks through `app_params_measured`.
+  with the photo), and measures again only when the input key, the anchor's
+  `matrix` or `depends` changes. The anchor's `exposure`, `sensor_white` and
+  `offset` reach `make` and `cx.anchor()` but are not hashed: a measurement that
+  reads one names it in `depends`; a result only laid out from the kept
+  measurement is laid out per tick outside `measured`. The app asks through `app_params_measured`.
 
 ## The pipeline (`src/pipeline.rs`)
 

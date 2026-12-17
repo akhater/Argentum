@@ -20,7 +20,11 @@ describe('panels from descriptors', () => {
   it('show sections in the order and with the labels the engine gives, leaving out empty ones', () => {
     const sections = buildSections(FAKE_SECTIONS, FAKE_TOOLS);
     expect(sections.map((s) => [s.id, s.label, s.tools.map((t) => t.id)])).toEqual([
-      ['basic', 'sections.basic', ['ag_exposure', 'rr_white_balance', 'rr_basic_tone', 'rr_hue', 'rr_presence']],
+      [
+        'basic',
+        'sections.basic',
+        ['ag_exposure', 'rr_white_balance', 'rm_blacks', 'rr_basic_tone', 'rr_hue', 'rr_presence'],
+      ],
       ['tone', 'sections.tone', ['dt_highlights', 'ag_dng_standard']],
       ['color', 'sections.color', ['rr_hsl']],
       ['detail', 'sections.detail', ['rt_capture_sharpen']],

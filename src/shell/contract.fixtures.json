@@ -206,11 +206,50 @@
       ]
     },
     {
+      "id": "rm_blacks",
+      "origin": "rm",
+      "label": "tools.rm_blacks.label",
+      "section": "basic",
+      "order": 4,
+      "stage": "scene",
+      "version": 1,
+      "settings": [
+        {
+          "key": "blacks",
+          "label": "tools.rm_blacks.blacks",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 0.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "model",
+          "label": "tools.rm_blacks.model",
+          "kind": "choice",
+          "default": "rolled",
+          "choices": [
+            {
+              "value": "rolled",
+              "label": "tools.rm_blacks.model.rolled"
+            },
+            {
+              "value": "rule",
+              "label": "tools.rm_blacks.model.rule"
+            }
+          ],
+          "advanced": false
+        }
+      ]
+    },
+    {
       "id": "rr_basic_tone",
       "origin": "rr",
       "label": "tools.rr_basic_tone.label",
       "section": "basic",
-      "order": 4,
+      "order": 5,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -276,7 +315,7 @@
       "origin": "ag",
       "label": "tools.ag_dng_standard.label",
       "section": "tone",
-      "order": 5,
+      "order": 6,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -306,7 +345,7 @@
       "origin": "rr",
       "label": "tools.rr_hsl.label",
       "section": "color",
-      "order": 6,
+      "order": 7,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -581,7 +620,7 @@
       "origin": "rr",
       "label": "tools.rr_hue.label",
       "section": "basic",
-      "order": 7,
+      "order": 8,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -603,7 +642,7 @@
       "origin": "rr",
       "label": "tools.rr_presence.label",
       "section": "basic",
-      "order": 8,
+      "order": 9,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -652,6 +691,13 @@
         "v": 1,
         "settings": {
           "recover": true
+        }
+      },
+      "rm_blacks": {
+        "v": 1,
+        "settings": {
+          "blacks": 0.0,
+          "model": "rolled"
         }
       },
       "rr_basic_tone": {
@@ -765,6 +811,13 @@
             "recover": true
           }
         },
+        "rm_blacks": {
+          "v": 1,
+          "settings": {
+            "blacks": 0.0,
+            "model": "rolled"
+          }
+        },
         "rr_basic_tone": {
           "v": 1,
           "settings": {
@@ -873,6 +926,13 @@
               "recover": true
             }
           },
+          "rm_blacks": {
+            "v": 1,
+            "settings": {
+              "blacks": 0.0,
+              "model": "rolled"
+            }
+          },
           "rr_basic_tone": {
             "v": 1,
             "settings": {
@@ -975,6 +1035,13 @@
             "v": 1,
             "settings": {
               "recover": true
+            }
+          },
+          "rm_blacks": {
+            "v": 1,
+            "settings": {
+              "blacks": 0.0,
+              "model": "rolled"
             }
           },
           "rr_basic_tone": {
@@ -1085,6 +1152,13 @@
               "recover": true
             }
           },
+          "rm_blacks": {
+            "v": 1,
+            "settings": {
+              "blacks": 0.0,
+              "model": "rolled"
+            }
+          },
           "rr_basic_tone": {
             "v": 1,
             "settings": {
@@ -1188,6 +1262,13 @@
             "v": 1,
             "settings": {
               "recover": true
+            }
+          },
+          "rm_blacks": {
+            "v": 1,
+            "settings": {
+              "blacks": 0.0,
+              "model": "rolled"
             }
           },
           "rr_basic_tone": {
@@ -1362,6 +1443,13 @@
           "v": 1,
           "settings": {
             "recover": true
+          }
+        },
+        "rm_blacks": {
+          "v": 1,
+          "settings": {
+            "blacks": 0.0,
+            "model": "rolled"
           }
         },
         "rr_basic_tone": {

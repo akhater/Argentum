@@ -87,12 +87,12 @@ fn it_is_measured_again_when_the_input_the_anchor_or_a_dependency_changes() {
     let other = picture(0.25);
     assert!((tick(&r, &doc, &m, 2, &other, Anchor::default()) - 0.25).abs() < 1e-6);
     assert_eq!(MADE.load(Ordering::SeqCst), 2);
-    // Another anchor on the first input.
-    let anchor = Anchor {
-        exposure: 1.0,
+    // Another anchor matrix on the first input.
+    let matrix = Anchor {
+        matrix: [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
         ..Anchor::default()
     };
-    assert!((tick(&r, &doc, &m, 1, &rgb, anchor) - 1.5).abs() < 1e-6);
+    tick(&r, &doc, &m, 1, &rgb, matrix);
     assert_eq!(MADE.load(Ordering::SeqCst), 3);
     // A setting the measurement names.
     tick(&r, &edit(1.0, 7.0, 100.0), &m, 1, &rgb, Anchor::default());
@@ -100,9 +100,47 @@ fn it_is_measured_again_when_the_input_the_anchor_or_a_dependency_changes() {
     // And back to where each one was: all four are still kept.
     tick(&r, &doc, &m, 1, &rgb, Anchor::default());
     tick(&r, &doc, &m, 2, &other, Anchor::default());
-    tick(&r, &doc, &m, 1, &rgb, anchor);
+    tick(&r, &doc, &m, 1, &rgb, matrix);
     assert_eq!(MADE.load(Ordering::SeqCst), 4);
     assert_eq!(m.len(), 4);
+}
+
+/// Exposure, the sensor white and the offset reach the tool but are not part
+/// of the key: a tick that moves one measures nothing again, unless the
+/// measurement names it.
+#[test]
+fn the_rest_of_the_anchor_is_not_hashed_unless_the_tool_names_it() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let (r, m, rgb) = (registry(), Measurements::default(), picture(0.5));
+    let at = |exposure: f32| Anchor {
+        exposure,
+        sensor_white: exposure,
+        offset: exposure,
+        ..Anchor::default()
+    };
+    MADE.store(0, Ordering::SeqCst);
+    let doc = edit(1.0, 0.0, 100.0);
+    for i in 0..20 {
+        let e = i as f32 * 0.1;
+        // The per-tick part, laid out from the kept measurement, follows it.
+        let got = tick(&r, &doc, &m, 1, &rgb, at(e));
+        assert!((got - (0.5 + e)).abs() < 1e-5, "{got}");
+    }
+    assert_eq!(MADE.load(Ordering::SeqCst), 1);
+    // A measurement that reads the Exposure names it: it measures again when it moves.
+    let mut p = argentum_engine::Pipeline::new(registry()).unwrap();
+    p.apply(
+        &serde_json::from_value(serde_json::json!({ "ag_measured": { "reads_exposure": 1 } }))
+            .unwrap(),
+    )
+    .unwrap();
+    let reading = p.edit().unwrap();
+    MADE.store(0, Ordering::SeqCst);
+    tick(&r, &reading, &m, 1, &rgb, at(0.0));
+    tick(&r, &reading, &m, 1, &rgb, at(0.0));
+    assert_eq!(MADE.load(Ordering::SeqCst), 1);
+    tick(&r, &reading, &m, 1, &rgb, at(1.0));
+    assert_eq!(MADE.load(Ordering::SeqCst), 2);
 }
 
 #[test]
