@@ -22,10 +22,11 @@ describe('panels from descriptors', () => {
     expect(sections.map((s) => [s.id, s.label, s.tools.map((t) => t.id)])).toEqual([
       ['basic', 'sections.basic', ['ag_exposure', 'rr_white_balance', 'rr_basic_tone', 'rr_hue', 'rr_presence']],
       ['tone', 'sections.tone', ['dt_highlights', 'ag_dng_standard']],
+      ['color', 'sections.color', ['rr_hsl']],
       ['detail', 'sections.detail', ['rt_capture_sharpen']],
     ]);
     const reversed = buildSections([...FAKE_SECTIONS].reverse(), FAKE_TOOLS);
-    expect(reversed.map((s) => s.id)).toEqual(['detail', 'tone', 'basic']);
+    expect(reversed.map((s) => s.id)).toEqual(['detail', 'color', 'tone', 'basic']);
   });
 
   it('give every tool its block and every setting a row with the widget of its kind', async () => {
