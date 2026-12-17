@@ -227,6 +227,7 @@ registry! {
     "tools/rt_capture_sharpen/mod.rs" => rt_capture_sharpen::RtCaptureSharpen,
     "tools/ag_exposure.rs"        => ag_exposure::AgExposure,
     "tools/rr_white_balance.rs"   => rr_white_balance::RrWhiteBalance,
+    "tools/rm_whites.rs"          => rm_whites::RmWhites,
     "tools/rm_blacks.rs"          => rm_blacks::RmBlacks,
     "tools/rr_basic_tone/mod.rs"  => rr_basic_tone::RrBasicTone,
     "tools/ag_dng_standard.rs"    => ag_dng_standard::AgDngStandard,
@@ -253,6 +254,7 @@ mod tests {
                 "rt_capture_sharpen",
                 "ag_exposure",
                 "rr_white_balance",
+                "rm_whites",
                 "rm_blacks",
                 "rr_basic_tone",
                 "ag_dng_standard",
@@ -264,14 +266,14 @@ mod tests {
         );
         let stages: Vec<_> = registry.infos().iter().map(|t| t.stage).collect();
         assert_eq!(stages[0], Stage::Raw);
-        assert!(stages[1..7].iter().all(|s| *s == Stage::SceneLinear));
+        assert!(stages[1..8].iter().all(|s| *s == Stage::SceneLinear));
         assert_eq!(
-            stages[7..],
+            stages[8..],
             [Stage::Color; 4],
             "calibration, HSL, hue and presence run where the app's do"
         );
         let orders: Vec<_> = registry.descriptors().iter().map(|d| d.order).collect();
-        assert_eq!(orders, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        assert_eq!(orders, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     }
 
     #[test]
