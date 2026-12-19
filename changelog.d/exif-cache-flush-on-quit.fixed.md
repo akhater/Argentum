@@ -1,0 +1,1 @@
+- The photo details read just before the app is closed are kept, so the next start does not read them again. (RapidRAW `cd2f3e85b`, `src-tauri/src/lib.rs`)
