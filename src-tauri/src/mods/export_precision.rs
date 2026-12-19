@@ -527,6 +527,20 @@ pub fn render_high_precision(
     base_image: &DynamicImage,
     request: RenderRequest,
 ) -> Result<DynamicImage, String> {
+    // RapidRAW 7ad221218: src-tauri/src/render/gpu/output.rs - a GPU error fails the
+    // render (mods/gpu_render_check.rs). This one keeps nothing on the GPU to drop.
+    crate::mods::gpu_render_check::checked(
+        &context.device,
+        || render_high_precision_unchecked(context, base_image, request),
+        || {},
+    )
+}
+
+fn render_high_precision_unchecked(
+    context: &GpuContext,
+    base_image: &DynamicImage,
+    request: RenderRequest,
+) -> Result<DynamicImage, String> {
     // Before the turn, the one exception to its order (mods/gl_turn.rs).
     let _serialised = ONE_AT_A_TIME
         .lock()

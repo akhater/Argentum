@@ -2329,15 +2329,23 @@ pub fn process_and_get_dynamic_image(
     request: RenderRequest,
     caller_id: &str,
 ) -> Result<DynamicImage, String> {
-    process_and_get_dynamic_image_inner(
-        context,
-        state,
-        base_image,
-        transform_hash,
-        request,
-        caller_id,
-        false,
-        None,
+    // RapidRAW 7ad221218: src-tauri/src/render/gpu/output.rs - a GPU error fails
+    // the render (mods/gpu_render_check.rs).
+    crate::mods::gpu_render_check::checked(
+        &context.device,
+        || {
+            process_and_get_dynamic_image_inner(
+                context,
+                state,
+                base_image,
+                transform_hash,
+                request,
+                caller_id,
+                false,
+                None,
+            )
+        },
+        || crate::mods::gpu_render_check::reset_render_state(&context.device, state),
     )
 }
 
@@ -2352,19 +2360,26 @@ pub fn process_and_get_dynamic_image_with_analytics(
     output_to_display: bool,
     analytics_config: Option<crate::AnalyticsConfig>,
 ) -> Result<DynamicImage, String> {
-    process_and_get_dynamic_image_inner(
-        context,
-        state,
-        base_image,
-        transform_hash,
-        request,
-        caller_id,
-        output_to_display,
-        analytics_config,
+    // RapidRAW 7ad221218: as above.
+    crate::mods::gpu_render_check::checked(
+        &context.device,
+        || {
+            process_and_get_dynamic_image_inner(
+                context,
+                state,
+                base_image,
+                transform_hash,
+                request,
+                caller_id,
+                output_to_display,
+                analytics_config,
+            )
+        },
+        || crate::mods::gpu_render_check::reset_render_state(&context.device, state),
     )
 }
 
-fn lock_processor<'a>(
+pub(crate) fn lock_processor<'a>(
     state: &'a tauri::State<'_, AppState>,
 ) -> std::sync::MutexGuard<'a, Option<crate::GpuProcessorState>> {
     match state.gpu_processor.lock() {
