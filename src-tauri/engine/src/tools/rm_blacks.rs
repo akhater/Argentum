@@ -49,7 +49,9 @@ const SLIDER_SCALE: f32 = 100.0;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// -100 to 0: how far the black point is pulled down.
+    /// -100 to 100: how far the black point is pulled down below 0. Above 0 is
+    /// `rr_basic_tone`'s: it acts nothing here, and is carried so that a sum of
+    /// the edit's and the masks' sliders keeps its sign (`Masks::AdditiveSlots`).
     pub blacks: f32,
     /// Which rule the photo's edit was made under: `rolled` or `rule`.
     pub model: String,
@@ -67,7 +69,7 @@ impl Default for Settings {
 impl crate::Settings for Settings {
     const VERSION: u32 = 1;
     const FIELDS: &'static [Field] = &[
-        Field::new("blacks").range(-100.0, 0.0).step(1.0),
+        Field::new("blacks").range(-100.0, 100.0).step(1.0),
         Field::new("model").choices(&[ROLLED, "rule"]),
     ];
 }
@@ -100,8 +102,15 @@ impl Tool for RmBlacks {
 
     /// At rest, nothing: no measurement is made for an untouched tool.
     fn pixel_params(&self, settings: &Settings, cx: &Context) -> Option<Vec<[f32; 4]>> {
-        if settings.blacks >= 0.0 {
+        if settings.blacks == 0.0 {
             return None;
+        }
+        // Above 0: the slider alone, for a sum that a mask may take below 0; no
+        // table, the photo is not measured for it.
+        if settings.blacks > 0.0 {
+            let mut params = vec![[0.0; 4]; PARAMS];
+            params[0][0] = settings.blacks / SLIDER_SCALE;
+            return Some(params);
         }
         let rolled = settings.model == ROLLED;
         let anchor = cx.anchor();

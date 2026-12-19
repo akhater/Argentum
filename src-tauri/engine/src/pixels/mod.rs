@@ -163,7 +163,7 @@ pub(crate) struct Shader {
 /// The template with the shared helpers, each tool's WGSL, and one call per
 /// tool in the order given, each handed where its parameters start.
 pub(crate) fn source(tools: &[(&'static str, Pixel)]) -> Shader {
-    let chained = chain(tools, 0, 0, "coord, input");
+    let chained = chain(tools, 0, 0, "coord, input", &[]);
     let wgsl = PASS
         .replace("//@common", COMMON)
         .replace("//@tools", &chained.bodies)
@@ -189,6 +189,16 @@ pub(crate) fn source(tools: &[(&'static str, Pixel)]) -> Shader {
 /// `pass.wgsl` does for the engine's own pass. An anchor with no tool is a
 /// function that returns `c`.
 pub fn app_source(registry: &Registry) -> String {
+    app_source_sited(registry, &[])
+}
+
+/// [`app_source`] with the tools named in `own` called by the host, each at
+/// its own place in the host's shader: such a tool still has its WGSL, its
+/// slot (`AG_AT_<ID>`, as `AG_DATA_AT_<ID>` is for its data) and its
+/// parameters where `app_slots` says, but no anchor calls it. The host writes
+/// the call with [`site_call`]. It is the host that knows where it calls a
+/// tool, so the choice is its, not the tool's.
+pub fn app_source_sited(registry: &Registry, own: &[&str]) -> String {
     let pixels: Vec<_> = registry
         .infos()
         .iter()
@@ -203,7 +213,7 @@ pub fn app_source(registry: &Registry) -> String {
             .filter(|(stage, ..)| *stage == anchor)
             .map(|(_, id, p)| (*id, *p))
             .collect();
-        let chained = chain(&tools, at, data_at, "px.coord, px.input");
+        let chained = chain(&tools, at, data_at, "px.coord, px.input", own);
         let (bodies, calls) = (chained.bodies, chained.calls);
         at += chained.params;
         data_at += chained.data;
@@ -335,18 +345,29 @@ fn packed_for_app(
                 cx = cx.measuring(measured, input.rgb, input.anchor, input.key);
             }
             let mut given = registry.tools[i].pixel_params(settings[i].as_ref(), &cx)?;
-            // The edit leaves the tool at rest but a mask does not: the table the
-            // mask's slider needs is laid out from the first mask that asks, and
-            // the slots a mask adds to stay 0 here, the global edit's share.
+            // The edit leaves the tool at rest, or holds only the slider it adds to
+            // (a sign the masks may turn), and a mask lays out more: the table the
+            // mask's slider needs is laid out from the first mask that has one, and
+            // the slots a mask adds to keep the global edit's share (0 at rest).
             let added = pixel.masks.added_slots(pixel.params);
-            if given.is_none() && !added.is_empty() {
+            let bare = |p: &Vec<[f32; 4]>| {
+                p.iter()
+                    .enumerate()
+                    .all(|(s, v)| added.contains(&s) || *v == [0.0; 4])
+            };
+            if given.as_ref().is_none_or(bare) && !added.is_empty() {
+                let own_share: Vec<[f32; 4]> = added
+                    .iter()
+                    .map(|s| given.as_ref().map_or([0.0; 4], |g| g[*s]))
+                    .collect();
                 for mask in masks {
                     let theirs = registry.read_edit(mask)?;
                     if let Some(mut table) =
                         registry.tools[i].pixel_params(theirs[i].as_ref(), &cx)?
+                        && !bare(&table)
                     {
-                        for slot in &added {
-                            table[*slot] = [0.0; 4];
+                        for (slot, share) in added.iter().zip(&own_share) {
+                            table[*slot] = *share;
                         }
                         given = Some(table);
                         break;
@@ -377,7 +398,13 @@ pub struct AppSlots {
 /// where its parameters start (counting from `first`, with `place` as its
 /// first two arguments to `Px`), then where each starts and how many there
 /// are in all.
-fn chain(tools: &[(&'static str, Pixel)], first: usize, data_first: usize, place: &str) -> Chained {
+fn chain(
+    tools: &[(&'static str, Pixel)],
+    first: usize,
+    data_first: usize,
+    place: &str,
+    own: &[&str],
+) -> Chained {
     let mut chained = Chained::default();
     let (mut at, mut data_at) = (first, data_first);
     for (id, pixel) in tools {
@@ -390,18 +417,45 @@ fn chain(tools: &[(&'static str, Pixel)], first: usize, data_first: usize, place
                 id.to_uppercase()
             ));
         }
+        let called_by_host = own.contains(id);
+        if called_by_host {
+            chained.bodies.push_str(&format!(
+                "const AG_AT_{}: u32 = {at}u;\n",
+                id.to_uppercase()
+            ));
+        }
         chained
             .bodies
             .push_str(&format!("// {id}\n{}\n", pixel.wgsl));
-        chained
-            .calls
-            .push_str(&format!("    c = {id}(c, Px({place}, {at}u));\n"));
+        if !called_by_host {
+            chained
+                .calls
+                .push_str(&format!("    {}\n", call(id, place, &format!("{at}u"))));
+        }
         at += pixel.params;
         data_at += pixel.data;
     }
     chained.params = at - first;
     chained.data = data_at - data_first;
     chained
+}
+
+/// The one way a tool's call is written: `c = <id>(c, Px(<place>, <at>));`,
+/// where `place` is `Px`'s first two fields and `at` where the tool's
+/// parameters start.
+fn call(id: &str, place: &str, at: &str) -> String {
+    format!("c = {id}(c, Px({place}, {at}));")
+}
+
+/// The call of a tool the host calls at its own site (`app_source_sited`),
+/// on the colour `c` in scope there, at `coord` with `input` for `Px`'s
+/// first two fields.
+pub fn site_call(id: &str, coord: &str, input: &str) -> String {
+    call(
+        id,
+        &format!("{coord}, {input}"),
+        &format!("AG_AT_{}", id.to_uppercase()),
+    )
 }
 
 /// What `chain` writes: the tools' WGSL and calls, and where each reads its
@@ -681,5 +735,92 @@ mod tests {
         assert_eq!(packed[..2], [[0.0; 4]; 2]);
         assert_eq!(packed[2..], [[2.0; 4]; 3]);
         assert_eq!(pack(&source(&[]), &[]), vec![[0.0; 4]]);
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use super::*;
+    use crate::{Registry, Stage};
+
+    macro_rules! site_tool {
+        ($name:ident, $id:literal, $stage:expr, $n:expr) => {
+            #[derive(Default)]
+            struct $name;
+            impl crate::Tool for $name {
+                const ID: &'static str = $id;
+                const STAGE: Stage = $stage;
+                const SECTION: crate::Section = crate::Section::Basic;
+                const PIXEL: Option<Pixel> = Some(Pixel {
+                    wgsl: concat!(
+                        "fn ",
+                        $id,
+                        "(c: vec3<f32>, px: Px) -> vec3<f32> { return c; }"
+                    ),
+                    params: $n,
+                    detail: false,
+                    masks: crate::Masks::None,
+                    data: 0,
+                });
+                type Settings = crate::tools::ag_exposure::Settings;
+            }
+        };
+    }
+    site_tool!(AgA, "ag_a", Stage::SceneLinear, 2);
+    site_tool!(AgB, "ag_b", Stage::SceneLinear, 3);
+    site_tool!(AgC, "ag_c", Stage::Color, 1);
+
+    fn registry() -> Registry {
+        Registry::new().with::<AgA>().with::<AgB>().with::<AgC>()
+    }
+
+    /// A tool the host calls is defined and has its slot, and no anchor calls it;
+    /// the tools after it keep their slots.
+    #[test]
+    fn a_tool_the_host_calls_is_not_chained_and_keeps_its_slot() {
+        let all = app_source(&registry());
+        let sited = app_source_sited(&registry(), &["ag_b"]);
+        assert!(all.contains("c = ag_b(c, Px(px.coord, px.input, 2u));"));
+        assert!(!sited.contains("c = ag_b(c, Px(px.coord, px.input"));
+        assert!(!all.contains("AG_AT_AG_B"));
+        assert!(sited.contains("const AG_AT_AG_B: u32 = 2u;"));
+        assert_eq!(sited.matches("fn ag_b(").count(), 1);
+        // The others are called as before, ag_c where it was (slot 5).
+        assert!(sited.contains("c = ag_a(c, Px(px.coord, px.input, 0u));"));
+        assert!(sited.contains("c = ag_c(c, Px(px.coord, px.input, 5u));"));
+        assert_eq!(app_source_sited(&registry(), &[]), all);
+        // The slots the app is told are the same either way.
+        assert_eq!(
+            app_slots(&registry())
+                .iter()
+                .map(|s| s.slots.start)
+                .collect::<Vec<_>>(),
+            [0, 2, 5]
+        );
+    }
+
+    /// The site's call is written by the function the chain uses.
+    #[test]
+    fn the_site_call_is_the_chained_call_with_the_constant() {
+        assert_eq!(
+            site_call("ag_b", "coord", "c"),
+            "c = ag_b(c, Px(coord, c, AG_AT_AG_B));"
+        );
+        let sited = app_source_sited(&registry(), &["ag_b"]);
+        let wgsl = format!(
+            "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}\n\
+             @group(0) @binding(1) var<storage, read> ag_params: array<vec4<f32>>;\n\
+             {COMMON}\n{sited}\n\
+             fn host(coord: vec2<u32>, c_in: vec3<f32>) -> vec3<f32> {{ var c = c_in; {} return c; }}",
+            site_call("ag_b", "coord", "c")
+        );
+        let module = naga::front::wgsl::parse_str(&wgsl)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&wgsl)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&wgsl)));
     }
 }
