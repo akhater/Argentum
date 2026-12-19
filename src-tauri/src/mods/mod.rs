@@ -107,6 +107,7 @@ pub mod gl_turn;
 mod gl_turn_scan;
 pub mod gpu_backend_fallback;
 pub mod gpu_pipelines;
+pub mod gpu_render_check;
 pub mod gpu_runtime;
 pub mod gpu_setup_mark;
 pub mod gpu_side_pool;
