@@ -47,8 +47,8 @@ pub struct MatchShot {
 impl MatchShot {
     pub fn from_exif(exif: &HashMap<String, String>) -> Self {
         let focal_mm = recorded(exif, "FocalLength");
-        // The EXIF reader copies FocalLength into FocalLengthIn35mmFilm when it
-        // reads the first, for the views that show the second. A 35 mm
+        // Older sidecars hold FocalLength copied into FocalLengthIn35mmFilm (the
+        // EXIF reader did it until RapidRAW e2381070f). A 35 mm
         // equivalent equal to the focal length says crop factor 1, which is
         // what a full-frame body is anyway and impossible on a smaller one, so it
         // tells nothing either way.
