@@ -1116,6 +1116,25 @@ mod tests {
         assert_eq!(at(50.0), 0.35 - 1.0);
     }
 
+    /// RAWmakase 4a711d53: the A7CR's lowest native ISO is 100, so its ISO 50, 64 and
+    /// 80 files lose a stop and ISO 100 and up keep the table's 0.3.
+    #[test]
+    fn the_a7cr_loses_a_stop_below_iso_100() {
+        let at = |iso: f32| {
+            baseline(&Facts {
+                iso: Some(iso),
+                ..camera("Sony", "ILCE-7CR")
+            })
+            .ev
+        };
+        for iso in [50.0, 64.0, 80.0] {
+            assert_eq!(at(iso), 0.3 - 1.0, "ISO {iso}");
+        }
+        for iso in [100.0, 125.0, 6400.0] {
+            assert_eq!(at(iso), 0.3, "ISO {iso}");
+        }
+    }
+
     #[test]
     fn stops_held_back_come_on_top_of_the_table() {
         let dr400 = Facts {
