@@ -1,0 +1,1 @@
+- The photo details read just before the app is closed are kept, so the next start does not read them again.

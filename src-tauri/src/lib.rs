@@ -2592,6 +2592,8 @@ fn run_app() {
                     api.prevent_exit();
                     let code = resolve_exit_code(code, process_exit_code());
                     mods::exit_trace::note("exit requested");
+                    // RapidRAW cd2f3e85b: src-tauri/src/lib.rs
+                    exif_processing::flush_all_dirty_caches();
                     mods::lut_provider::stop_all();
                     mods::exit_trace::exited(code); // last: a hang above is not a clean exit
 
@@ -2603,6 +2605,8 @@ fn run_app() {
                 }
                 tauri::RunEvent::Exit => {
                     let code = process_exit_code();
+                    // RapidRAW cd2f3e85b: src-tauri/src/lib.rs
+                    exif_processing::flush_all_dirty_caches();
                     mods::lut_provider::stop_all();
                     mods::exit_trace::exited(code); // last: a hang above is not a clean exit
 

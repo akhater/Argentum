@@ -115,6 +115,25 @@ fn write_cache_file(path: &Path, map: &HashMap<String, CachedExifEntry>) {
 
 #[cfg(test)]
 mod cache_file_tests {
+    /// What was read since the last timed flush reaches the disk when the
+    /// flush is called, as it is on quit.
+    #[test]
+    fn a_flush_writes_the_folders_read_since_the_last_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache_dir = dir.path().join("cache");
+        let photos = dir.path().join("photos");
+        std::fs::create_dir_all(&photos).unwrap();
+        let photo = photos.join("a.jpg");
+        std::fs::write(&photo, "x").unwrap();
+
+        super::initialize_cache_dir(cache_dir.clone());
+        super::save_exif_to_rrcache(&photo, [("Make".to_string(), "Test".to_string())].into());
+        super::flush_all_dirty_caches();
+
+        let written = std::fs::read_dir(cache_dir.join("exif")).unwrap().count();
+        assert_eq!(written, 1);
+    }
+
     /// A folder's EXIF cache that cannot be replaced is left as it was, with
     /// no temporary file beside it.
     #[test]
