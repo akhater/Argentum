@@ -1,0 +1,1 @@
+- Shake Reduction no longer leaves black rectangles on some photos: a value the model left slightly below zero in a dark area turned into an invalid pixel that later steps spread into blocks (RapidRAW ad1d9c3ed).

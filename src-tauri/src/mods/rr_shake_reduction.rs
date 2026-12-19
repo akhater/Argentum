@@ -107,7 +107,9 @@ fn run(
     steadied
         .par_iter_mut()
         .zip(small.as_raw().par_iter())
-        .for_each(|(v, &src)| *v = v.powf(GAMMA) * ceiling + (src - ceiling).max(0.0));
+        // RapidRAW ad1d9c3ed: the power of a negative number is NaN; the steps above
+        // can leave a value a little below 0.
+        .for_each(|(v, &src)| *v = v.max(0.0).powf(GAMMA) * ceiling + (src - ceiling).max(0.0));
     restore_low_frequencies(&mut steadied, &small);
     let trust = highlight_trust(small.as_raw(), gain, half.0, half.1);
     let correction: Vec<f32> = steadied
@@ -322,6 +324,34 @@ mod tests {
         assert_eq!(seen, Some((81, 49)));
         assert_eq!(out.dimensions(), source.dimensions());
         assert!(worst(&out, &source) < 1e-4, "{}", worst(&out, &source));
+    }
+
+    // RapidRAW ad1d9c3ed: src-tauri/src/ai/shake_reduction.rs - the model's output can
+    // come back a little below 0 in dark areas, and a negative number to the power
+    // 2.2 is NaN, which renders black and spreads into blocks.
+    #[test]
+    fn a_model_that_answers_below_zero_in_the_dark_leaves_no_nan() {
+        let source = Rgb32FImage::from_fn(200, 120, |x, y| {
+            let v = if x < 100 {
+                0.002
+            } else {
+                0.2 + 0.3 * y as f32 / 120.0
+            };
+            image::Rgb([v, v * 0.9, v * 0.8])
+        });
+        // A model that lights a dark picture in a checkerboard: the means are put
+        // back after its output is clamped, which takes the dark squares below 0.
+        let lights_the_dark = |half: &Rgb32FImage| {
+            let mut out = half.clone();
+            for (x, y, p) in out.enumerate_pixels_mut() {
+                let v = if (x + y) % 2 == 0 { 0.0 } else { 0.4 };
+                p.0 = [v, v, v];
+            }
+            Ok(out)
+        };
+        let out = steady(&source, lights_the_dark).unwrap();
+        let bad = out.as_raw().iter().filter(|v| !v.is_finite()).count();
+        assert_eq!(bad, 0, "{bad} values are not finite");
     }
 
     #[test]
