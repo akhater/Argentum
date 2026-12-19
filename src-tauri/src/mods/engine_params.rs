@@ -27,18 +27,29 @@
 //! be the eighth storage buffer of the main pass, the least a GL device has.)
 
 use argentum_engine::tools::ag_exposure::AgExposure;
+use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
 use argentum_engine::tools::rr_presence::RrPresence;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
-use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
-use argentum_engine::{AppSlots, Registry, Stage, app_params, app_slots, app_source};
+use argentum_engine::{
+    Anchor, AppSlots, MeasuredInput, Measurements, Registry, Rgb, Stage, app_params,
+    app_params_measured, app_slots, app_source_sited, site_call,
+};
+use image::DynamicImage;
 use serde::{Deserialize, Serialize};
 
-use crate::image_processing::{AllAdjustments, MAX_MASKS, MaskAdjustments};
+use crate::image_processing::{AllAdjustments, GlobalAdjustments, MAX_MASKS, MaskAdjustments};
+use crate::mods::engine_adapter::{Resolved, edit_of_resolved};
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Which path a render takes through the main shader. Settings > Processing >
 /// RAW engine; the interface's type is generated from this one.
@@ -122,6 +133,7 @@ fn registry() -> &'static Registry {
     static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
         Registry::new()
             .with::<AgExposure>()
+            .with::<RmBlacks>()
             .with::<RrColorCalibration>()
             .with::<RrHsl>()
             .with::<RrHue>()
@@ -151,6 +163,30 @@ const EXPOSURE: Swap = Swap {
     engine: ENGINE_CALL,
     stage: Stage::SceneLinear,
 };
+
+/// The tools the shader calls at their own site, not at their anchor: Blacks, where
+/// the hand rule runs, in the local tone stage (`BLACKS`).
+const SITED: &[&str] = &["rm_blacks"];
+
+/// Whose sums a pass makes: every tool at an anchor the anchor calls, or one tool.
+#[derive(Clone, Copy)]
+enum Sums<'a> {
+    Anchor(Stage),
+    Tool(&'a str),
+}
+
+/// Negative Blacks by Camera Raw's response (`rm_blacks`): the engine's call in
+/// the local tone stage where the hand rule has its own, after Whites. The call
+/// is gated by the hand take (`blacks`, the summed slider below 0 under a rule
+/// that takes it), which also leaves a positive Blacks, and any Blacks under
+/// the old look, to the hand tone call. The hand function keeps its text under
+/// another name, the engine's taking `rm_blacks`.
+const BLACKS_HAND: &str = "    // Gains handed over: their Blacks 0 row is 1, not the buffer's 0.
+    if (blacks < 0.0 && ag_local_tone[AG_BK_AT + AG_BK_ZERO_AT] == 1.0) {
+        c = rm_blacks(c, blacks);
+    }";
+const BLACKS_FN: &str = "fn rm_blacks(color: vec3<f32>, s: f32) -> vec3<f32> {";
+const BLACKS_FN_RENAMED: &str = "fn rm_blacks_hand(color: vec3<f32>, s: f32) -> vec3<f32> {";
 
 /// Colour calibration, the HSL panel, Hue, then Saturation and Vibrance
 /// (`rr_color_calibration`, `rr_hsl`, `rr_hue`, `rr_presence`, `Color`): the
@@ -245,7 +281,7 @@ fn accessor(layout: &Layout) -> String {
     var v = ag_params[i];
 ",
     );
-    for (held, slot) in additive(layout).map(|(_, held, slot)| (held, slot)) {
+    for (held, slot) in additive(layout).map(|(_, _, held, slot)| (held, slot)) {
         out.push_str(&format!(
             "    if (i == {slot}u) {{ v += ag_msum_{held}; }}
 "
@@ -261,13 +297,13 @@ fn accessor(layout: &Layout) -> String {
 
 /// Each additive slot: the anchor it runs at, its place in a mask's row, and
 /// its place in `ag_params`' global slots.
-fn additive(layout: &Layout) -> impl Iterator<Item = (Stage, usize, usize)> + '_ {
+fn additive(layout: &Layout) -> impl Iterator<Item = (Stage, &'static str, usize, usize)> + '_ {
     layout
         .slots
         .iter()
-        .flat_map(|s| s.additive.iter().map(move |slot| (s.stage, *slot)))
+        .flat_map(|s| s.additive.iter().map(move |slot| (s.stage, s.tool, *slot)))
         .enumerate()
-        .map(|(held, (stage, slot))| (stage, held, slot))
+        .map(|(held, (stage, tool, slot))| (stage, tool, held, slot))
 }
 
 /// The masks' share of the slots of the tools at `stage`, summed where the
@@ -295,11 +331,14 @@ fn additive(layout: &Layout) -> impl Iterator<Item = (Stage, usize, usize)> + '_
 /// loop's, 0 below its threshold, so a render gives the same numbers.
 /// `the_engine_path_agrees_with_classic` (mods/engine_params.rs) holds this
 /// on every backend, masks and all.
-fn mask_sums(layout: &Layout, stage: Stage) -> String {
+fn mask_sums(layout: &Layout, at: Sums, coord: &str) -> String {
     let (base, k) = (layout.global, layout.per_mask);
     let held: Vec<usize> = additive(layout)
-        .filter(|(s, ..)| *s == stage)
-        .map(|(_, held, _)| held)
+        .filter(|(stage, tool, ..)| match at {
+            Sums::Anchor(s) => *stage == s && !SITED.contains(tool),
+            Sums::Tool(id) => *tool == id,
+        })
+        .map(|(_, _, held, _)| held)
         .collect();
     if held.is_empty() {
         return String::new();
@@ -312,10 +351,11 @@ fn mask_sums(layout: &Layout, stage: Stage) -> String {
         ));
     }
     out.push_str(
-        "    for (var i = 0u; AG_MASKS && i < adjustments.mask_count; i = i + 1u) {
-        let influence = get_mask_influence(i, absolute_coord);
+        &"    for (var i = 0u; AG_MASKS && i < adjustments.mask_count; i = i + 1u) {
+        let influence = get_mask_influence(i, COORD);
         let w = select(0.0, influence, influence > 0.001);
-",
+"
+        .replace("COORD", coord),
     );
     for h in &held {
         out.push_str(&format!(
@@ -354,9 +394,22 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
     // swaps below match whole lines. Classic's own text is never touched.
     let mut swapped = classic.replace("\r\n", "\n");
     for swap in [&EXPOSURE, &COLOR] {
-        let call = format!("{}{}", mask_sums(&layout, swap.stage), swap.engine);
+        let call = format!(
+            "{}{}",
+            mask_sums(&layout, Sums::Anchor(swap.stage), "absolute_coord"),
+            swap.engine
+        );
         swapped = replaced(&swapped, swap.hand, &call)?;
     }
+    let blacks = format!(
+        "    if (blacks < 0.0) {{
+{}        {}
+    }}",
+        mask_sums(&layout, Sums::Tool("rm_blacks"), "coord"),
+        site_call("rm_blacks", "coord", "c"),
+    );
+    swapped = replaced(&swapped, BLACKS_HAND, &blacks)?;
+    swapped = replaced(&swapped, BLACKS_FN, BLACKS_FN_RENAMED)?;
     for line in color_hand_lines() {
         swapped = replaced(&swapped, &line, "")?;
     }
@@ -366,7 +419,7 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
          {}{}
 {swapped}",
         accessor(&layout),
-        app_source(registry()),
+        app_source_sited(registry(), SITED),
     ))
 }
 
@@ -380,8 +433,8 @@ pub fn params_of(adjustments: &AllAdjustments) -> Vec<[f32; 4]> {
 
 /// The same for one mask's own adjustments: all the slots, of which the
 /// additive ones are its row.
-pub fn mask_params_of(mask: &MaskAdjustments) -> Vec<[f32; 4]> {
-    packed_by_engine(&mask.into())
+pub fn mask_params_of(mask: &MaskAdjustments, blacks_model: u32) -> Vec<[f32; 4]> {
+    packed_by_engine(&Resolved::from(mask).under(blacks_model))
 }
 
 fn packed_by_engine(resolved: &crate::mods::engine_adapter::Resolved) -> Vec<[f32; 4]> {
@@ -395,15 +448,19 @@ fn packed_by_engine(resolved: &crate::mods::engine_adapter::Resolved) -> Vec<[f3
 
 /// The buffer's whole contents for a render: the global slots, then each
 /// mask's row of additive slots, as many rows as the app has masks at most.
-fn packed(adjustments: &AllAdjustments, layout: &Layout) -> Vec<[f32; 4]> {
-    let mut out = params_of(adjustments);
+fn packed(
+    adjustments: &AllAdjustments,
+    layout: &Layout,
+    measured: Option<Vec<[f32; 4]>>,
+) -> Vec<[f32; 4]> {
+    let mut out = measured.unwrap_or_else(|| params_of(adjustments));
     out.resize(layout.global + MAX_MASKS * layout.per_mask, [0.0; 4]);
     let masks = adjustments
         .mask_adjustments
         .iter()
         .take((adjustments.mask_count as usize).min(MAX_MASKS));
     for (i, mask) in masks.enumerate() {
-        let all = mask_params_of(mask);
+        let all = mask_params_of(mask, adjustments.global.ag_local_tone.blacks);
         let row = layout.slots.iter().flat_map(|s| s.additive.clone());
         for (n, slot) in row.enumerate() {
             out[layout.global + i * layout.per_mask + n] = all[slot];
@@ -416,6 +473,20 @@ fn packed(adjustments: &AllAdjustments, layout: &Layout) -> Vec<[f32; 4]> {
 pub struct Params {
     buffer: wgpu::Buffer,
     layout: Layout,
+    measuring: Measuring,
+}
+
+/// What the measured tools read and keep for the render in hand.
+#[derive(Default)]
+pub(crate) struct Measuring {
+    /// What they have measured: kept by the picture, within the engine's budget
+    /// (`Measurements`). An export (no picture) keeps nothing.
+    measured: Measurements,
+    /// The picture they read, as the engine takes it, by its key.
+    input: Mutex<Option<(u64, Arc<Rgb>)>>,
+    /// The global slots `prepare` laid out for the render about to be written, and
+    /// the values they are for.
+    prepared: Mutex<Option<(Resolved, Vec<[f32; 4]>)>>,
 }
 
 impl Params {
@@ -429,6 +500,7 @@ impl Params {
                 mapped_at_creation: false,
             }),
             layout,
+            measuring: Measuring::default(),
         }
     }
 
@@ -461,11 +533,139 @@ impl Params {
     /// buffer, a few hundred bytes, with the other per-render uniforms. No
     /// picture or bitmap goes with it.
     pub fn write(&self, queue: &wgpu::Queue, adjustments: &AllAdjustments) {
+        let measured = self
+            .measuring
+            .take_for(&Resolved::from(&adjustments.global));
         queue.write_buffer(
             &self.buffer,
             0,
-            bytemuck::cast_slice(&packed(adjustments, &self.layout)),
+            bytemuck::cast_slice(&packed(adjustments, &self.layout, measured)),
         );
+    }
+
+    /// [`Measuring::prepare`] for this render.
+    pub fn prepare(
+        &self,
+        image: &DynamicImage,
+        picture: Option<u64>,
+        adjustments: &AllAdjustments,
+    ) -> bool {
+        self.measuring.prepare(image, picture, adjustments)
+    }
+}
+
+impl Measuring {
+    /// What `prepare` laid out is for one render: taken once, and only for the values
+    /// it was made for.
+    fn take_for(&self, global: &Resolved) -> Option<Vec<[f32; 4]>> {
+        lock(&self.prepared)
+            .take()
+            .and_then(|(of, params)| (of == *global).then_some(params))
+    }
+
+    /// The memory the kept measurements hold now.
+    #[cfg(test)]
+    pub(crate) fn measured_bytes(&self) -> usize {
+        self.measured.used_bytes()
+    }
+
+    /// Measures `image` for the render's tools that read it (Blacks), before `write`:
+    /// their tables are laid out for this render's values, the masks' included.
+    /// `picture` names the picture as the GPU's image cache does; one with none (an
+    /// export's) is measured and not kept. `false` when the picture could not be
+    /// measured: the render then takes the tool as at rest (`ag_local_tone.blacks`
+    /// is cleared by the caller, as the hand rule's is).
+    pub(crate) fn prepare(
+        &self,
+        image: &DynamicImage,
+        picture: Option<u64>,
+        adjustments: &AllAdjustments,
+    ) -> bool {
+        *lock(&self.prepared) = None;
+        let global = &adjustments.global;
+        let model = global.ag_local_tone.blacks;
+        let resolved = Resolved::from(global);
+        let masks: Vec<Resolved> = adjustments
+            .mask_adjustments
+            .iter()
+            .take((adjustments.mask_count as usize).min(MAX_MASKS))
+            .map(|m| Resolved::from(m).under(model))
+            .collect();
+        // Nothing measured unless the rule is on and some slider is below 0.
+        if model == 0 || (resolved.blacks >= 0.0 && masks.iter().all(|m| m.blacks >= 0.0)) {
+            return true;
+        }
+        let Some((key, rgb)) = self.input_of(image, picture, global) else {
+            return false;
+        };
+        let anchor = Anchor {
+            matrix: super::local_tone::anchor(global)
+                .transpose()
+                .to_cols_array_2d(),
+            exposure: global.exposure,
+            sensor_white: super::whites::anchored_sensor_white(global),
+            offset: super::whites::rendering_offset(global),
+        };
+        let input = MeasuredInput {
+            key,
+            rgb: &rgb,
+            anchor,
+        };
+        let throwaway;
+        let store = if picture.is_some() {
+            &self.measured
+        } else {
+            throwaway = Measurements::new(0);
+            &throwaway
+        };
+        let docs: Vec<_> = masks.iter().map(edit_of_resolved).collect();
+        match app_params_measured(
+            registry(),
+            &edit_of_resolved(&resolved),
+            &docs,
+            store,
+            &input,
+        ) {
+            Ok(params) => {
+                *lock(&self.prepared) = Some((resolved, params));
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// The picture's measurement copy (`local_tone::copy_of`, the pixels the hand
+    /// rule measures) as the engine's `Rgb`, with its key; kept for the last picture.
+    fn input_of(
+        &self,
+        image: &DynamicImage,
+        picture: Option<u64>,
+        global: &GlobalAdjustments,
+    ) -> Option<(u64, Arc<Rgb>)> {
+        let (width, height) = (image.width(), image.height());
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let rendered = u32::from(global.is_raw_image == 0);
+        let key = (picture.unwrap_or(0), width, height, rendered);
+        let mut hasher = DefaultHasher::new();
+        key.hash(&mut hasher);
+        let hash = hasher.finish();
+        if picture.is_some()
+            && let Some((k, rgb)) = lock(&self.input).as_ref()
+            && *k == hash
+        {
+            return Some((hash, rgb.clone()));
+        }
+        let copy = super::local_tone::copy_of(image, key, picture.is_some())?;
+        let pixels = (0..copy.width * copy.height)
+            .map(|i| [copy.rgb[0][i], copy.rgb[1][i], copy.rgb[2][i]])
+            .collect();
+        let rgb = Arc::new(Rgb::new(copy.width, copy.height, pixels));
+        if picture.is_some() {
+            *lock(&self.input) = Some((hash, rgb.clone()));
+        }
+        Some((hash, rgb))
     }
 }
 
@@ -656,12 +856,12 @@ pub(crate) mod tests {
             })
         };
         let edit = serde_json::json!({
-            "exposure": 0.3, "saturation": 25, "vibrance": 35, "hue": 40,
+            "exposure": 0.3, "saturation": 25, "vibrance": 35, "hue": 40, "blacks": -55,
             "colorCalibration": { "redHue": 40, "greenSaturation": -30, "shadowsTint": 25, "blueHue": -35 },
             "hsl": { "reds": { "hue": 30, "saturation": -20 }, "greens": { "luminance": 40 }, "blues": { "hue": -50, "saturation": 35 } },
             "masks": [
-                mask("a", serde_json::json!({ "exposure": 0.8, "saturation": -40, "vibrance": 30, "hue": -70, "hsl": { "reds": { "hue": -40, "luminance": 30 }, "yellows": { "saturation": 60 } } })),
-                mask("b", serde_json::json!({ "saturation": 60, "vibrance": -50, "hue": 90, "hsl": { "greens": { "hue": 50, "saturation": -50 }, "blues": { "luminance": -40 } } })),
+                mask("a", serde_json::json!({ "exposure": 0.8, "blacks": -40, "saturation": -40, "vibrance": 30, "hue": -70, "hsl": { "reds": { "hue": -40, "luminance": 30 }, "yellows": { "saturation": 60 } } })),
+                mask("b", serde_json::json!({ "blacks": 25, "saturation": 60, "vibrance": -50, "hue": 90, "hsl": { "greens": { "hue": 50, "saturation": -50 }, "blues": { "luminance": -40 } } })),
             ],
         });
         let render = |engine| {
@@ -672,6 +872,17 @@ pub(crate) mod tests {
                 crate::as_shot::AsShot::reference(),
                 Default::default(),
                 None,
+            );
+            let mut all = all;
+            // The rule the photo's edit was made under: Blacks by Camera Raw's response.
+            all.global.ag_local_tone = crate::mods::local_tone::Params::of(
+                crate::mods::highlight_rule::Rule::LATEST,
+                &all.global,
+                &all.mask_adjustments[..all.mask_count as usize],
+            );
+            assert_ne!(
+                all.global.ag_local_tone.blacks, 0,
+                "Blacks by the rule is on"
             );
             assert_eq!(all.mask_count, 2);
             crate::mods::export_precision::render_high_precision(
@@ -727,11 +938,11 @@ pub(crate) mod tests {
         );
         assert_eq!(all.mask_count as usize, MAX_MASKS);
         let layout = layout();
-        let _ = packed(&all, &layout);
+        let _ = packed(&all, &layout, None);
         let mut times: Vec<f64> = (0..200)
             .map(|_| {
                 let started = std::time::Instant::now();
-                std::hint::black_box(packed(std::hint::black_box(&all), &layout));
+                std::hint::black_box(packed(std::hint::black_box(&all), &layout, None));
                 started.elapsed().as_secs_f64() * 1e6
             })
             .collect();
@@ -772,13 +983,16 @@ pub(crate) mod tests {
                     Default::default(),
                     None,
                 );
-                let doc = crate::mods::engine_adapter::edit_of(edit);
+                // The rule Blacks was made under is the render's, not a slider.
+                let mut edit = edit.clone();
+                edit["blacksModel"] = all.global.ag_local_tone.blacks.into();
+                let doc = crate::mods::engine_adapter::edit_of(&edit);
                 let mut want = app_params(registry(), &doc).unwrap();
                 if all.global.ag_black_white.is_on() {
                     // Black & white leaves Hue, Saturation and Vibrance out of
                     // the render (mods/black_white.rs): the render's number is
                     // the truth.
-                    for slot in &mut want[3..] {
+                    for slot in &mut want[404..] {
                         *slot = [0.0; 4];
                     }
                 }
@@ -819,21 +1033,23 @@ pub(crate) mod tests {
             let doc = crate::mods::engine_adapter::edit_of(&mask["adjustments"]);
             let want = app_params(registry(), &doc).unwrap();
             near(
-                &mask_params_of(&all.mask_adjustments[i]),
+                &mask_params_of(&all.mask_adjustments[i], all.global.ag_local_tone.blacks),
                 &want,
                 &format!("mask {i}"),
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (11, 9));
-        let buffer = packed(&all, &layout);
-        assert_eq!(buffer.len(), 11 + 9 * MAX_MASKS);
-        near(&buffer[..11], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[11 + i * 9..20 + i * 9];
+        assert_eq!((layout.global, layout.per_mask), (412, 10));
+        let buffer = packed(&all, &layout, None);
+        assert_eq!(buffer.len(), 412 + 10 * MAX_MASKS);
+        near(&buffer[..412], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[412 + i * 10..422 + i * 10];
         near(
             row(0),
             &[
                 [-2.0, 0.0, 0.0, 0.0],
+                // Blacks: none in this mask.
+                [0.0; 4],
                 // The panel: hues, saturations, luminances, bands 0-3 then 4-7.
                 [3.0, 0.0, 0.0, 0.0],
                 [0.0; 4],
@@ -857,12 +1073,132 @@ pub(crate) mod tests {
                 [0.0; 4],
                 [0.0; 4],
                 [0.0; 4],
+                [0.0; 4],
                 [-40.0, 0.0, 0.0, 0.0],
                 [0.0; 4],
             ],
             "Basic's eye is off",
         );
-        assert_eq!(row(3), [[0.0; 4]; 9], "no mask there");
+        assert_eq!(row(3), [[0.0; 4]; 10], "no mask there");
+    }
+
+    /// The adjustments of an edit with Blacks `global` and, optionally, one mask's, the
+    /// rule the photo's edit was made under being the latest.
+    fn blacks_adjustments(global: f64, mask: Option<f32>) -> AllAdjustments {
+        use crate::mods::highlight_rule::Rule;
+        let mut all = crate::image_processing::get_all_adjustments_from_json(
+            &serde_json::json!({ "blacks": global }),
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        if let Some(m) = mask {
+            all.mask_count = 1;
+            all.mask_adjustments[0].blacks = m / crate::image_processing::BLACKS_SCALE;
+        }
+        all.global.ag_local_tone = crate::mods::local_tone::Params::of(
+            Rule::LATEST,
+            &all.global,
+            &all.mask_adjustments[..all.mask_count as usize],
+        );
+        all
+    }
+
+    /// A dark ground with a few deep shadows, under a sky.
+    fn dark_picture() -> DynamicImage {
+        DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(96, 64, |x, y| {
+            let v = if y < 20 {
+                0.6
+            } else if (x / 8 + y / 8) % 5 == 0 {
+                0.004
+            } else {
+                0.05 + 0.002 * x as f32
+            };
+            image::Rgb([v, v * 1.02, v * 0.97])
+        }))
+    }
+
+    /// Where Blacks' parameters start in `ag_params`.
+    fn blacks_slots() -> std::ops::Range<usize> {
+        layout()
+            .slots
+            .iter()
+            .find(|s| s.tool == "rm_blacks")
+            .unwrap()
+            .slots
+            .clone()
+    }
+
+    /// The table is measured once across slider ticks, a mask's sign decides what the
+    /// edit's slider is added to, and an export keeps nothing.
+    #[test]
+    fn the_blacks_table_is_measured_once_and_an_export_keeps_nothing() {
+        let image = dark_picture();
+        let at = blacks_slots().start;
+        let measuring = Measuring::default();
+        // At rest: nothing measured.
+        let rest = blacks_adjustments(0.0, None);
+        assert!(measuring.prepare(&image, Some(7), &rest));
+        assert!(measuring.take_for(&Resolved::from(&rest.global)).is_none());
+        assert_eq!(measuring.measured.len(), 0);
+        // Twenty ticks: one measurement, the slider in the first slot, the table behind it.
+        for tick in 1..=20_i16 {
+            let all = blacks_adjustments(-f64::from(tick) * 4.0, None);
+            assert!(measuring.prepare(&image, Some(7), &all));
+            let slots = measuring
+                .take_for(&Resolved::from(&all.global))
+                .expect("laid out");
+            assert!((slots[at][0] + f32::from(tick) * 4.0 / 100.0).abs() < 1e-6);
+            assert_eq!(slots[at + 1][0], 2.0, "the white roll model, handed over");
+            assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
+        }
+        assert_eq!(measuring.measured.len(), 1);
+        // A positive edit with a mask below 0: the table, and the edit's own share kept.
+        let mixed = blacks_adjustments(30.0, Some(-50.0));
+        assert!(measuring.prepare(&image, Some(7), &mixed));
+        let slots = measuring
+            .take_for(&Resolved::from(&mixed.global))
+            .expect("laid out");
+        assert!((slots[at][0] - 0.30).abs() < 1e-6, "{:?}", slots[at]);
+        assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
+        assert_eq!(measuring.measured.len(), 1);
+        // A positive edit alone asks for nothing.
+        let positive = blacks_adjustments(30.0, None);
+        assert!(measuring.prepare(&image, Some(7), &positive));
+        assert!(
+            measuring
+                .take_for(&Resolved::from(&positive.global))
+                .is_none()
+        );
+        // What was laid out is for the values it was made for, and for one write.
+        let all = blacks_adjustments(-40.0, None);
+        assert!(measuring.prepare(&image, Some(7), &all));
+        let other = blacks_adjustments(-41.0, None);
+        assert!(measuring.take_for(&Resolved::from(&other.global)).is_none());
+        assert!(measuring.take_for(&Resolved::from(&all.global)).is_none());
+        // An export (no picture) measures and keeps nothing.
+        let export = Measuring::default();
+        let all = blacks_adjustments(-40.0, Some(-20.0));
+        assert!(export.prepare(&image, None, &all));
+        assert!(export.take_for(&Resolved::from(&all.global)).is_some());
+        assert_eq!(export.measured_bytes(), 0);
+        assert_eq!(export.measured.len(), 0);
+        assert!(export.input.lock().unwrap().is_none());
+    }
+
+    /// An edit made before the rule has no Blacks for the engine: the hand path keeps it.
+    #[test]
+    fn an_old_looks_blacks_is_left_to_the_hand_path() {
+        let mut all = blacks_adjustments(-60.0, Some(-30.0));
+        all.global.ag_local_tone.blacks = 0;
+        let measuring = Measuring::default();
+        assert!(measuring.prepare(&dark_picture(), Some(1), &all));
+        assert_eq!(measuring.measured.len(), 0);
+        let at = blacks_slots().start;
+        let slots = params_of(&all);
+        assert_eq!(slots[at], [0.0; 4]);
+        assert_eq!(mask_params_of(&all.mask_adjustments[0], 0)[at], [0.0; 4]);
     }
 
     /// The accessor and the loop's two calls come from the registry's slots,
@@ -871,8 +1207,8 @@ pub(crate) mod tests {
     fn the_masks_part_comes_from_the_registrys_slots() {
         let source = argentum_source(SHADER_SOURCE).unwrap();
         // One pass over the masks before each of the two anchors, and none else.
-        for held in 0..9 {
-            let sum = format!("ag_s{held} = ag_s{held} + ag_params[11u + i * 9u + {held}u] * w;");
+        for held in 0..10 {
+            let sum = format!("ag_s{held} = ag_s{held} + ag_params[412u + i * 10u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source
@@ -882,10 +1218,12 @@ pub(crate) mod tests {
             );
         }
         assert!(source.contains("if (i == 0u) { v += ag_msum_0; }"));
-        // Calibration holds slots 1 and 2 and sums nothing: the next sum is slot 3.
-        assert!(source.contains("if (i == 3u) { v += ag_msum_1; }"));
-        assert!(!source.contains("if (i == 1u) {"));
-        assert!(source.contains("if (i == 10u) { v += ag_msum_8; }"));
+        // Blacks holds slots 1 to 401 and sums its slider, the first. Calibration holds the
+        // next two and sums nothing: the next sum is slot 404.
+        assert!(source.contains("if (i == 1u) { v += ag_msum_1; }"));
+        assert!(source.contains("if (i == 404u) { v += ag_msum_2; }"));
+        assert!(!source.contains("if (i == 402u) {"));
+        assert!(source.contains("if (i == 411u) { v += ag_msum_9; }"));
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }

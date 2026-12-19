@@ -44,6 +44,8 @@ pub(super) struct MaskSpec {
     pub(super) hue: f32,
     /// The HSL panel's bands, each hue, saturation, luminance, in slider units.
     pub(super) hsl: [[f32; 3]; 8],
+    /// Blacks, in slider units.
+    pub(super) blacks: f32,
     pub(super) invert: bool,
 }
 
@@ -103,6 +105,7 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
         own.saturation = mask.saturation / SATURATION_SCALE;
         own.vibrance = mask.vibrance / VIBRANCE_SCALE;
         own.hue = mask.hue;
+        own.blacks = mask.blacks / crate::image_processing::BLACKS_SCALE;
         for (band, [h, s, l]) in own.hsl.iter_mut().zip(mask.hsl) {
             band.hue = h * crate::image_processing::HSL_HUE_MULTIPLIER;
             band.saturation = s / crate::image_processing::HSL_SATURATION_SCALE;
@@ -315,6 +318,8 @@ fn engine_ab_measure() {
         hsl: [[f32; 3]; 8],
         /// Colour calibration: shadows tint, then red, green, blue hue and saturation.
         calibration: [f32; 7],
+        /// Blacks, in slider units.
+        blacks: f64,
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -324,6 +329,7 @@ fn engine_ab_measure() {
         hue: 0.0,
         hsl: [[0.0; 3]; 8],
         calibration: [0.0; 7],
+        blacks: 0.0,
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -344,6 +350,11 @@ fn engine_ab_measure() {
     };
     let exposure = |exposure, invert| MaskSpec {
         exposure,
+        invert,
+        ..Default::default()
+    };
+    let blacks_mask = |blacks, invert| MaskSpec {
+        blacks,
         invert,
         ..Default::default()
     };
@@ -436,6 +447,7 @@ fn engine_ab_measure() {
                     hue: 0.0,
                     hsl: [[0.0; 3]; 8],
                     invert: false,
+                    blacks: 0.0,
                 },
                 MaskSpec {
                     exposure: -1.0,
@@ -444,6 +456,7 @@ fn engine_ab_measure() {
                     hue: 0.0,
                     hsl: [[0.0; 3]; 8],
                     invert: true,
+                    blacks: 0.0,
                 },
             ],
         ),
@@ -683,6 +696,95 @@ fn engine_ab_measure() {
             )
         },
         Case {
+            blacks: -100.0,
+            ..case("blacks -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            blacks: -45.0,
+            ..case("blacks -45", [0.0; 3], vec![])
+        },
+        Case {
+            blacks: -5.0,
+            ..case("blacks -5", [0.0; 3], vec![])
+        },
+        Case {
+            blacks: 60.0,
+            ..case("blacks +60 (the tone tool's)", [0.0; 3], vec![])
+        },
+        Case {
+            blacks: -70.0,
+            hue: 20.0,
+            calibration: [10.0, 15.0, 10.0, -10.0, 20.0, -15.0, 10.0],
+            ..case(
+                "blacks -70 with exposure +0.7, saturation +20, hue and calibration",
+                [0.7, 20.0, 0.0],
+                vec![],
+            )
+        },
+        Case {
+            blacks: -60.0,
+            ..case("blacks -60 with exposure -1.2", [-1.2, 0.0, 0.0], vec![])
+        },
+        case(
+            "mask blacks -50 over 0",
+            [0.0; 3],
+            vec![blacks_mask(-50.0, false)],
+        ),
+        Case {
+            blacks: 30.0,
+            ..case(
+                "mask blacks -50 over +30",
+                [0.0; 3],
+                vec![blacks_mask(-50.0, false)],
+            )
+        },
+        Case {
+            blacks: -40.0,
+            ..case(
+                "mask blacks +60 over -40",
+                [0.0; 3],
+                vec![blacks_mask(60.0, false)],
+            )
+        },
+        Case {
+            blacks: -20.0,
+            ..case(
+                "inverted mask blacks -80 over -20",
+                [0.3, 0.0, 0.0],
+                vec![blacks_mask(-80.0, true)],
+            )
+        },
+        case(
+            "two overlapping masks, blacks -60 and -30 inverted",
+            [0.0; 3],
+            vec![blacks_mask(-60.0, false), blacks_mask(-30.0, true)],
+        ),
+        Case {
+            blacks: 25.0,
+            ..case(
+                "two masks of exposure and blacks, over +25",
+                [0.4, 0.0, 0.0],
+                vec![
+                    MaskSpec {
+                        exposure: 0.8,
+                        blacks: -70.0,
+                        ..Default::default()
+                    },
+                    MaskSpec {
+                        exposure: -0.5,
+                        blacks: -35.0,
+                        invert: true,
+                        ..Default::default()
+                    },
+                ],
+            )
+        },
+        case(
+            "32 masks of blacks -3",
+            [0.0; 3],
+            vec![blacks_mask(-3.0, false); crate::image_processing::MAX_MASKS],
+        ),
+        Case {
             black_white: true,
             ..case(
                 "black & white, saturation +60 and vibrance +40",
@@ -710,6 +812,7 @@ fn engine_ab_measure() {
             hue,
             hsl,
             calibration,
+            blacks,
         } in &cases
         {
             let name = *name;
@@ -718,6 +821,7 @@ fn engine_ab_measure() {
             edit["saturation"] = json!(sliders[1]);
             edit["vibrance"] = json!(sliders[2]);
             edit["hue"] = json!(*hue);
+            edit["blacks"] = json!(*blacks);
             edit["colorCalibration"] = {
                 let keys = [
                     "shadowsTint",
@@ -771,11 +875,22 @@ fn engine_ab_measure() {
             } else if name == "hue +180 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "hue +180 moved by {}", moved.max);
+            } else if name == "blacks -100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 1.0, "blacks -100 moved by {}", moved.max);
             } else if name == "saturation +100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "saturation +100 moved by {}", moved.max);
             }
             let b = render(&ctx, &photo, &image, &side(ProcessingEngine::Argentum));
+            if name == "blacks -100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &b);
+                assert!(
+                    moved.max > 1.0,
+                    "the engine's blacks -100 moved by {}",
+                    moved.max
+                );
+            }
             let d = difference(&a, &b);
             println!(
                 "{name} | photo {i} | {:.5} | {:.5} | {:.5}",

@@ -16,6 +16,7 @@
 
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
+use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
@@ -24,9 +25,9 @@ use argentum_engine::{Settings as _, Tool};
 use serde_json::{Value, json};
 
 use crate::image_processing::{
-    CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, EXPOSURE_SCALE, GlobalAdjustments,
-    HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE, HSL_SATURATION_SCALE, HUE_SCALE, HslColor,
-    MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE, is_section_visible,
+    BLACKS_SCALE, CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, EXPOSURE_SCALE,
+    GlobalAdjustments, HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE, HSL_SATURATION_SCALE, HUE_SCALE,
+    HslColor, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE, is_section_visible,
 };
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
@@ -38,7 +39,6 @@ pub const LEFT_OUT: &[&str] = &[
     "highlights",
     "shadows",
     "whites",
-    "blacks",
     "baselineExposure",
 ];
 
@@ -133,6 +133,31 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             );
         }
     }
+    // Blacks, in Basic: the sign is the sum's, so a positive slider is carried too.
+    // `blacksModel` is the rule the photo's edit was made under (`ag_local_tone.blacks`:
+    // 1 the rule, 2 with the white roll); an edit before the rule has none and keeps
+    // RapidRAW's own Blacks.
+    let blacks = slider("blacks");
+    if is_section_visible(adjustments, "basic")
+        && blacks != 0.0
+        && let Some(model) = match adjustments["blacksModel"].as_u64() {
+            Some(1) => Some("rule"),
+            Some(2) => Some("rolled"),
+            _ => None,
+        }
+    {
+        doc.tools.insert(
+            RmBlacks::ID.to_string(),
+            ToolEdit {
+                v: <argentum_engine::tools::rm_blacks::Settings as argentum_engine::Settings>::VERSION,
+                settings: [
+                    ("blacks".to_string(), json!(blacks)),
+                    ("model".to_string(), json!(model)),
+                ]
+                .into(),
+            },
+        );
+    }
     doc
 }
 
@@ -173,6 +198,8 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "hue": (resolved.hue * HUE_SCALE) as f64,
         "hsl": resolved.hsl_sliders(),
         "colorCalibration": resolved.calibration_sliders(),
+        "blacks": (resolved.blacks * BLACKS_SCALE) as f64,
+        "blacksModel": resolved.blacks_model,
     }))
 }
 
@@ -195,9 +222,20 @@ pub struct Resolved {
     /// Colour calibration, in `CALIBRATION_KEYS`' order, as the shader takes
     /// it. Global only: a mask has none.
     pub calibration: [f32; 7],
+    /// Blacks as the shader takes it (the slider over `BLACKS_SCALE`), and the rule
+    /// the edit was made under: `ag_local_tone.blacks`, 0 for none. The rule is the
+    /// render's, a mask's included (`Resolved::under`).
+    pub blacks: f32,
+    pub blacks_model: u32,
 }
 
 impl Resolved {
+    /// A mask's values under the render's rule for Blacks.
+    pub fn under(mut self, blacks_model: u32) -> Self {
+        self.blacks_model = blacks_model;
+        self
+    }
+
     /// Calibration back on its sliders: hues and tint over 400, saturations over 120.
     fn calibration_sliders(&self) -> Value {
         let scale = |i: usize| {
@@ -264,6 +302,8 @@ impl From<&GlobalAdjustments> for Resolved {
                     c.blue_saturation,
                 ]
             },
+            blacks: g.blacks,
+            blacks_model: g.ag_local_tone.blacks,
         }
     }
 }
@@ -277,6 +317,8 @@ impl From<&MaskAdjustments> for Resolved {
             hue: m.hue,
             hsl: hsl_of(&m.hsl),
             calibration: [0.0; 7],
+            blacks: m.blacks,
+            blacks_model: 0,
         }
     }
 }
@@ -457,6 +499,7 @@ mod tests {
                 bands
             },
             calibration: [0.0, 0.125, 0.0, 0.0, 0.0, 0.0, -0.5],
+            ..Default::default()
         });
         let near = |v: &serde_json::Value, want: f64| (v.as_f64().unwrap() - want).abs() < 1e-4;
         assert!(near(
