@@ -217,11 +217,7 @@ struct Layout {
 fn layout() -> Layout {
     let slots = app_slots(registry());
     let global = slots.last().map_or(0, |s| s.slots.end);
-    let per_mask = slots
-        .iter()
-        .filter(|s| s.additive)
-        .map(|s| s.slots.len())
-        .sum();
+    let per_mask = slots.iter().map(|s| s.additive.len()).sum();
     Layout {
         slots,
         global,
@@ -269,8 +265,7 @@ fn additive(layout: &Layout) -> impl Iterator<Item = (Stage, usize, usize)> + '_
     layout
         .slots
         .iter()
-        .filter(|s| s.additive)
-        .flat_map(|s| s.slots.clone().map(move |slot| (s.stage, slot)))
+        .flat_map(|s| s.additive.iter().map(move |slot| (s.stage, *slot)))
         .enumerate()
         .map(|(held, (stage, slot))| (stage, held, slot))
 }
@@ -409,11 +404,7 @@ fn packed(adjustments: &AllAdjustments, layout: &Layout) -> Vec<[f32; 4]> {
         .take((adjustments.mask_count as usize).min(MAX_MASKS));
     for (i, mask) in masks.enumerate() {
         let all = mask_params_of(mask);
-        let row = layout
-            .slots
-            .iter()
-            .filter(|s| s.additive)
-            .flat_map(|s| s.slots.clone());
+        let row = layout.slots.iter().flat_map(|s| s.additive.clone());
         for (n, slot) in row.enumerate() {
             out[layout.global + i * layout.per_mask + n] = all[slot];
         }

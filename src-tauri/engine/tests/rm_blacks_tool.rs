@@ -163,6 +163,7 @@ fn params(
     app_params_measured(
         registry,
         &p.edit().unwrap(),
+        &[],
         m,
         &MeasuredInput {
             key: 1,
@@ -192,7 +193,7 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
             at,
             serde_json::json!({ "blacks": -(i as f32) }),
         );
-        assert_eq!(got.len(), 400);
+        assert_eq!(got.len(), 401);
         assert!((got[0][0] + i as f32 / 100.0).abs() < 1e-6);
     }
     eprintln!(
@@ -250,20 +251,21 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
         at,
         serde_json::json!({ "blacks": -50, "model": "rule" }),
     );
-    assert_eq!(rule[0][1], 1.0);
+    assert_eq!(rule[1][0], 1.0);
 }
 
 #[test]
-fn the_gain_table_takes_four_hundred_parameters() {
+fn the_gain_table_takes_four_hundred_and_one_parameters() {
     let pixel = <RmBlacks as argentum_engine::Tool>::PIXEL.unwrap();
-    assert_eq!(pixel.params, 400);
-    // The app's slots for it are all 400, and masks do not add to them.
+    assert_eq!(pixel.params, 401);
+    // The app's slots for it are 401 and a mask adds to the first alone.
     let slots = argentum_engine::app_slots(&argentum_engine::standard());
     let mine = slots.iter().find(|s| s.tool == "rm_blacks").unwrap();
-    assert_eq!((mine.slots.len(), mine.additive), (400, false));
+    assert_eq!(mine.slots.len(), 401);
+    assert_eq!(mine.additive, vec![mine.slots.start]);
     assert_eq!(
         pixel.params,
-        1 + Blacks::new(
+        2 + Blacks::new(
             Keys {
                 black: -6.0,
                 dark: -9.0

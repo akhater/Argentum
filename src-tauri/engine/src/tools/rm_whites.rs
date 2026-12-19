@@ -10,6 +10,12 @@
 //! Exposure, offset and white are laid out from those on each tick, 2,601
 //! values.
 //!
+//! Masks: the slider is the one slot a mask adds to (`Masks::AdditiveSlots`), the
+//! app's `t_whites` sum, and the clamp and the rule are the shader's on the sum;
+//! the table is the edit's, laid out for the first mask that asks when the edit
+//! itself leaves Whites at rest. A mask's own Whites is the slider of the mask's
+//! document: its `white` there is the one the table is laid out with.
+//!
 //! Only Whites above 0. A negative Whites is `rr_basic_tone`'s, as in the app.
 //!
 //! The app's shader runs it in the local tone stage, after Dehaze and before
@@ -64,8 +70,8 @@ pub struct RmWhites;
 
 /// What the rows take: 9 rows of samples, without the header the app keeps.
 const ROWS_LEN: usize = layout::ROWS * layout::SAMPLES;
-/// How many parameters the tool takes: its own, then the rows, four to one.
-const PARAMS: usize = 1 + ROWS_LEN.div_ceil(4);
+/// How many parameters the tool takes: two of its own, then the rows, four to one.
+const PARAMS: usize = 2 + ROWS_LEN.div_ceil(4);
 
 impl Tool for RmWhites {
     const ID: &'static str = "rm_whites";
@@ -75,7 +81,7 @@ impl Tool for RmWhites {
         wgsl: WGSL,
         params: PARAMS,
         detail: false,
-        masks: Masks::None,
+        masks: Masks::AdditiveSlots(&[0]),
     });
     type Settings = Settings;
 
@@ -85,19 +91,25 @@ impl Tool for RmWhites {
             return None;
         }
         let anchor = cx.anchor();
-        // The measurement reads the sensor's white.
+        // The slider alone in the slot a mask adds to; the rule and the clamp are the shader's.
+        let mut params = vec![[settings.whites / SLIDER_SCALE, 0.0, 0.0, 0.0], [settings.white, 0.0, 0.0, 0.0]];
+        // The measurement reads the sensor's white. A call with no photo (a mask's
+        // own) lays out the slider and no table.
         let mut h = DefaultHasher::new();
         anchor.sensor_white.to_bits().hash(&mut h);
         let measures = cx.measured(h.finish(), |rgb, anchor| {
             let (scene, flat, w, h) = crate::measure::anchored_copy(rgb, anchor);
             let measures = Measures::of(&scene, &flat, w, h, anchor.sensor_white);
             (measures, std::mem::size_of::<Measures>())
-        })?;
-        let whites = Whites::new(*measures, anchor.exposure, anchor.offset, settings.white);
-        let s = (settings.whites / SLIDER_SCALE).min(1.0);
-        // The second number says the shares are handed over, and the third the white.
-        let mut params = vec![[s, settings.white, 1.0, 0.0]];
-        params.extend(whites.gpu_data()[layout::HEADER..].chunks(4).map(|four| {
+        });
+        let rows = measures
+            .as_deref()
+            .map(|m| Whites::new(*m, anchor.exposure, anchor.offset, settings.white))
+            .map(|w| w.gpu_data()[layout::HEADER..].to_vec())
+            .unwrap_or_else(|| vec![0.0; ROWS_LEN]);
+        // The second slot's second number says a table is handed over.
+        params[1][1] = f32::from(u8::from(measures.is_some()));
+        params.extend(rows.chunks(4).map(|four| {
             let mut v = [0.0; 4];
             v[..four.len()].copy_from_slice(four);
             v
@@ -108,9 +120,11 @@ impl Tool for RmWhites {
 
 const WGSL: &str = r#"
 // `rm_whites` of src-tauri/src/shaders/modules.wgsl, the shares read from the
-// tool's parameters: `ag_param(p)` holds Whites over 100 (x), the white (y) and
-// 1 when handed over (z; 0 at rest), and the shares follow, four to a
-// parameter, a row of 289 samples for each of Whites 0 to 1 in eighths.
+// tool's parameters: `ag_param(p)` holds the summed slider, Whites over 100 (x,
+// the global edit's and each mask's share, clamped here), `ag_param(p + 1)` the
+// white (x) and 1 when a table is handed over (y; 0 at rest), and the shares
+// follow, four to a parameter, a row of 289 samples for each of Whites 0 to 1 in
+// eighths.
 // One exit, no branch around a read, as the app's (WARP).
 const RM_WHITES_SAMPLES: u32 = 289u;
 const RM_WHITES_FIRST: f32 = -10.0;
@@ -128,7 +142,7 @@ const RM_WHITES_FROM_PRO = mat3x3<f32>(
 );
 
 fn rm_whites_share_at(p: u32, i: u32) -> f32 {
-    return ag_param(p + 1u + i / 4u)[i % 4u];
+    return ag_param(p + 2u + i / 4u)[i % 4u];
 }
 
 /// The share of row `r` at sample `k` and `t` of the way to the next.
@@ -139,6 +153,7 @@ fn rm_whites_row_sample(p: u32, r: u32, k: u32, t: f32) -> f32 {
 
 fn rm_whites(c: vec3<f32>, px: Px) -> vec3<f32> {
     let head = ag_param(px.p);
+    let aux = ag_param(px.p + 1u);
     let pro = RM_WHITES_TO_PRO * c;
     let fs = clamp(head.x * 8.0, 0.0, 8.0);
     let r = min(u32(fs), 7u);
@@ -159,10 +174,10 @@ fn rm_whites(c: vec3<f32>, px: Px) -> vec3<f32> {
         rm_whites_row_sample(px.p, r + 1u, k.x, ty.x),
         rm_whites_row_sample(px.p, r + 1u, k.y, ty.y),
     );
-    let added = max(vec2<f32>(head.y) - ends, vec2<f32>(0.0)) * (lo * (1.0 - ts) + hi * ts);
+    let added = max(vec2<f32>(aux.x) - ends, vec2<f32>(0.0)) * (lo * (1.0 - ts) + hi * ts);
     let span = ends.y - ends.x;
     let t = select(vec3<f32>(1.0), (pro - vec3<f32>(ends.x)) / max(span, 1e-30), span > 1e-12);
     let out = RM_WHITES_FROM_PRO * (pro + vec3<f32>(added.x) + vec3<f32>(added.y - added.x) * t);
-    return select(c, out, head.z > 0.0);
+    return select(c, out, aux.y > 0.0 && head.x > 0.0);
 }
 "#;

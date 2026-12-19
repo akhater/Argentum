@@ -57,17 +57,28 @@ fn close(a: &Params, b: &Params) -> bool {
 /// Measures `T` with `a` and `b` two settings, returns whether it is linear,
 /// and what failed.
 fn measure<T: Tool>(a: Value, b: Value) -> (Masks, bool, String) {
-    let (pa, pb) = (pack::<T>(&a), pack::<T>(&b));
+    // What a mask adds to: the slots it names, or for a tool it does not add to,
+    // all of them, as the measure of whether it could.
+    let pixel = T::PIXEL.unwrap();
+    let slots = match pixel.masks {
+        Masks::None => (0..pixel.params).collect(),
+        masks => masks.added_slots(pixel.params),
+    };
+    let pack = |v: &Value| -> Params {
+        let all = pack::<T>(v);
+        slots.iter().map(|s| all[*s]).collect()
+    };
+    let (pa, pb) = (pack(&a), pack(&b));
     let summed: Params = pa
         .iter()
         .zip(&pb)
         .map(|(x, y)| [0, 1, 2, 3].map(|i| x[i] + y[i]))
         .collect();
-    let zero = pack::<T>(&json!({})).iter().all(|v| *v == [0.0; 4]);
-    let adds = close(&summed, &pack::<T>(&plus(&a, &b)));
+    let zero = self::pack::<T>(&json!({})).iter().all(|v| *v == [0.0; 4]);
+    let adds = close(&summed, &pack(&plus(&a, &b)));
     let scales = close(
         &pa.iter().map(|v| v.map(|x| x * 2.0)).collect(),
-        &pack::<T>(&plus(&a, &a)),
+        &pack(&plus(&a, &a)),
     );
     let why = match (zero, adds, scales) {
         (false, _, _) => "settings at rest do not pack to zeros",
@@ -114,15 +125,11 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
             "rr_white_balance",
             measure::<RrWhiteBalance>(json!({"tint": 10}), json!({"tint": 20})),
         ),
-        // Reads the photo, and its parameters are a gain table: not linear, and
-        // it cannot be packed without a picture, so it is declared, not measured.
+        // A table measured from the photo, and the slider alone in the one slot a
+        // mask adds to: the slot is measured, the table is the global edit's.
         (
             "rm_blacks",
-            (
-                RmBlacks::PIXEL.unwrap().masks,
-                false,
-                "a gain table measured from the photo".to_string(),
-            ),
+            measure::<RmBlacks>(json!({"blacks": -30}), json!({"blacks": -20})),
         ),
         // Linear, but global only: the app's masks carry no calibration.
         (
@@ -135,11 +142,7 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
         ),
         (
             "rm_whites",
-            (
-                RmWhites::PIXEL.unwrap().masks,
-                false,
-                "a share table measured from the photo".to_string(),
-            ),
+            measure::<RmWhites>(json!({"whites": 30}), json!({"whites": 20})),
         ),
         (
             "ag_dng_standard",
@@ -153,7 +156,7 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
     let mut wrong = Vec::new();
     for (id, (declared, linear, why)) in &rows {
         println!("{id:<18} {declared:<9?} {linear:<7} {why}");
-        if (*declared == Masks::Additive) != *linear {
+        if (*declared != Masks::None) != *linear {
             wrong.push(*id);
         }
     }

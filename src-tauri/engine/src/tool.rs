@@ -180,10 +180,31 @@ pub struct Pixel {
 /// ones, and the tool called once on the sum. A tool whose parameters
 /// include constants or a nonlinear function of a slider stays `None`.
 /// `tests/additive_masks.rs` measures which is which.
+///
+/// A tool whose parameters are mostly a table measured from the photo, with
+/// the slider among them, is `AdditiveSlots`: only the listed slots (offsets
+/// in the tool's own parameters) are summed over the masks, each a slider
+/// alone in its slot, and the rest are the global edit's. The rule, and any
+/// clamp of the sum, are then the tool's own, on the summed slider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Masks {
     None,
+    /// Every one of the tool's slots.
     Additive,
+    /// Only these slots of the tool's.
+    AdditiveSlots(&'static [usize]),
+}
+
+impl Masks {
+    /// The offsets, among a tool's `params` slots, that a mask adds to: the one
+    /// place that says so.
+    pub fn added_slots(self, params: usize) -> Vec<usize> {
+        match self {
+            Masks::None => Vec::new(),
+            Masks::Additive => (0..params).collect(),
+            Masks::AdditiveSlots(slots) => slots.to_vec(),
+        }
+    }
 }
 
 /// One tool.

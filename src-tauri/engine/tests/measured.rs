@@ -58,7 +58,7 @@ fn tick(
     anchor: Anchor,
 ) -> f32 {
     let input = MeasuredInput { key, rgb, anchor };
-    last(&app_params_measured(r, doc, m, &input).unwrap())
+    last(&app_params_measured(r, doc, &[], m, &input).unwrap())
 }
 
 #[test]
