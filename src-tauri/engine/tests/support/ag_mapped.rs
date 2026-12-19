@@ -76,7 +76,7 @@ impl Tool for AgMapped {
 
 const WGSL: &str = r#"
 fn ag_mapped(c: vec3<f32>, px: Px) -> vec3<f32> {
-    let size = textureDimensions(ag_input);
+    let size = vec2<u32>(ag_size());
     let quarter = u32(px.coord.x >= size.x / 2u) + 2u * u32(px.coord.y >= size.y / 2u);
     let factor = ag_data(AG_DATA_AT_AG_MAPPED + quarter);
     let gain = ag_param(px.p).x;

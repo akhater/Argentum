@@ -14,8 +14,9 @@ mod common;
 
 use argentum_engine::tools::{
     ag_dng_standard::AgDngStandard, ag_exposure::AgExposure, rm_blacks::RmBlacks,
-    rm_whites::RmWhites, rr_basic_tone::RrBasicTone, rr_color_calibration::RrColorCalibration,
-    rr_hsl::RrHsl, rr_hue::RrHue, rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
+    rm_dehaze::RmDehaze, rm_whites::RmWhites, rr_basic_tone::RrBasicTone,
+    rr_color_calibration::RrColorCalibration, rr_hsl::RrHsl, rr_hue::RrHue,
+    rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
 };
 use argentum_engine::{Context, GpuSlot, Masks, Tool};
 use serde_json::{Value, json};
@@ -141,6 +142,10 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
             ),
         ),
         (
+            "rm_dehaze",
+            measure::<RmDehaze>(json!({"dehaze": 30}), json!({"dehaze": -20})),
+        ),
+        (
             "rm_whites",
             measure::<RmWhites>(json!({"whites": 30}), json!({"whites": 20})),
         ),
@@ -185,8 +190,9 @@ fn the_table_covers_the_standard_per_pixel_tools() {
         "ag_dng_standard",
         "rm_blacks",
         "rm_whites",
+        "rm_dehaze",
     ] {
         assert!(ids.contains(&id.to_string()), "{id}");
     }
-    assert_eq!(ids.len(), 12, "a new tool: add its row to the table");
+    assert_eq!(ids.len(), 13, "a new tool: add its row to the table");
 }

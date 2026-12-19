@@ -206,11 +206,50 @@
       ]
     },
     {
+      "id": "rm_dehaze",
+      "origin": "rm",
+      "label": "tools.rm_dehaze.label",
+      "section": "basic",
+      "order": 4,
+      "stage": "scene",
+      "version": 1,
+      "settings": [
+        {
+          "key": "dehaze",
+          "label": "tools.rm_dehaze.dehaze",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "kind",
+          "label": "tools.rm_dehaze.kind",
+          "kind": "choice",
+          "default": "raw",
+          "choices": [
+            {
+              "value": "raw",
+              "label": "tools.rm_dehaze.kind.raw"
+            },
+            {
+              "value": "rendered",
+              "label": "tools.rm_dehaze.kind.rendered"
+            }
+          ],
+          "advanced": false
+        }
+      ]
+    },
+    {
       "id": "rm_whites",
       "origin": "rm",
       "label": "tools.rm_whites.label",
       "section": "basic",
-      "order": 4,
+      "order": 5,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -243,7 +282,7 @@
       "origin": "rm",
       "label": "tools.rm_blacks.label",
       "section": "basic",
-      "order": 5,
+      "order": 6,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -282,7 +321,7 @@
       "origin": "rr",
       "label": "tools.rr_basic_tone.label",
       "section": "basic",
-      "order": 6,
+      "order": 7,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -348,7 +387,7 @@
       "origin": "ag",
       "label": "tools.ag_dng_standard.label",
       "section": "tone",
-      "order": 7,
+      "order": 8,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -378,7 +417,7 @@
       "origin": "rr",
       "label": "tools.rr_color_calibration.label",
       "section": "color",
-      "order": 8,
+      "order": 9,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -466,7 +505,7 @@
       "origin": "rr",
       "label": "tools.rr_hsl.label",
       "section": "color",
-      "order": 9,
+      "order": 10,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -741,7 +780,7 @@
       "origin": "rr",
       "label": "tools.rr_hue.label",
       "section": "basic",
-      "order": 10,
+      "order": 11,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -763,7 +802,7 @@
       "origin": "rr",
       "label": "tools.rr_presence.label",
       "section": "basic",
-      "order": 11,
+      "order": 12,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -819,6 +858,13 @@
         "settings": {
           "blacks": 0.0,
           "model": "rolled"
+        }
+      },
+      "rm_dehaze": {
+        "v": 1,
+        "settings": {
+          "dehaze": 0.0,
+          "kind": "raw"
         }
       },
       "rm_whites": {
@@ -958,6 +1004,13 @@
             "model": "rolled"
           }
         },
+        "rm_dehaze": {
+          "v": 1,
+          "settings": {
+            "dehaze": 0.0,
+            "kind": "raw"
+          }
+        },
         "rm_whites": {
           "v": 1,
           "settings": {
@@ -1092,6 +1145,13 @@
               "model": "rolled"
             }
           },
+          "rm_dehaze": {
+            "v": 1,
+            "settings": {
+              "dehaze": 0.0,
+              "kind": "raw"
+            }
+          },
           "rm_whites": {
             "v": 1,
             "settings": {
@@ -1220,6 +1280,13 @@
             "settings": {
               "blacks": 0.0,
               "model": "rolled"
+            }
+          },
+          "rm_dehaze": {
+            "v": 1,
+            "settings": {
+              "dehaze": 0.0,
+              "kind": "raw"
             }
           },
           "rm_whites": {
@@ -1356,6 +1423,13 @@
               "model": "rolled"
             }
           },
+          "rm_dehaze": {
+            "v": 1,
+            "settings": {
+              "dehaze": 0.0,
+              "kind": "raw"
+            }
+          },
           "rm_whites": {
             "v": 1,
             "settings": {
@@ -1485,6 +1559,13 @@
             "settings": {
               "blacks": 0.0,
               "model": "rolled"
+            }
+          },
+          "rm_dehaze": {
+            "v": 1,
+            "settings": {
+              "dehaze": 0.0,
+              "kind": "raw"
             }
           },
           "rm_whites": {
@@ -1685,6 +1766,13 @@
           "settings": {
             "blacks": 0.0,
             "model": "rolled"
+          }
+        },
+        "rm_dehaze": {
+          "v": 1,
+          "settings": {
+            "dehaze": 0.0,
+            "kind": "raw"
           }
         },
         "rm_whites": {

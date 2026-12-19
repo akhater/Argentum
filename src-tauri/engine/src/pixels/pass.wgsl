@@ -33,6 +33,12 @@ fn ag_param(i: u32) -> vec4<f32> {
     return ag_params[i];
 }
 
+/// The size of the picture the pass reads, in pixels: what `px.coord` counts in.
+/// A host defines it (the app's, over its own input texture), as `ag_param`'s.
+fn ag_size() -> vec2<f32> {
+    return vec2<f32>(textureDimensions(ag_input));
+}
+
 /// The data a tool reads besides its parameters, one value at a time, from
 /// `AG_DATA_AT_<ID> + i`; the host defines the function, as `ag_param`'s.
 fn ag_data(i: u32) -> f32 {
