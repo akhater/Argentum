@@ -17,12 +17,14 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    /// The fastest adapter wgpu finds, with every limit it offers.
+    /// The fastest adapter wgpu finds, with every limit it offers. With
+    /// `AG_FORCE_FALLBACK` set, the software one (DirectX 12's WARP, Vulkan's
+    /// lavapipe), as the CI runners have it, to run their tests anywhere.
     pub fn new() -> Result<Gpu> {
         let instance = wgpu::Instance::new(crate::gpu_instance::instance_descriptor());
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
-            force_fallback_adapter: false,
+            force_fallback_adapter: std::env::var_os("AG_FORCE_FALLBACK").is_some(),
             compatible_surface: None,
         }))
         .map_err(|e| Error::NoGpu(e.to_string()))?;
