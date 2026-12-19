@@ -2052,18 +2052,27 @@ pub(crate) mod tests {
                     "subMasks": [{ "id": "s", "type": "radial", "visible": true,
                                    "mode": "additive", "parameters": {} }] })
             };
-            // (label, masks, whether Saturation, Vibrance, Hue and HSL are in the edit,
+            // (label, masks, whether Saturation, Vibrance, Hue, HSL and Calibration are in the edit,
             // the masks' included)
             for (label, n, colour) in [
                 ("no masks", 0usize, 0i64),
                 ("two eye masks", 2, 0),
                 ("whole-frame mask", 3, 0),
                 ("eight whole-frame masks", 8, 0),
-                ("no masks, saturation, vibrance, hue and hsl", 0, 1),
-                ("two eye masks, saturation, vibrance, hue and hsl", 2, 1),
+                (
+                    "no masks, saturation, vibrance, hue, hsl and calibration",
+                    0,
+                    1,
+                ),
+                (
+                    "two eye masks, saturation, vibrance, hue, hsl and calibration",
+                    2,
+                    1,
+                ),
             ] {
                 let edit = serde_json::json!({ "exposure": 0.2,
                     "saturation": colour * 25, "vibrance": colour * 35, "hue": colour * 30,
+                    "colorCalibration": { "redHue": colour * 40, "blueSaturation": colour * -30, "shadowsTint": colour * 20 },
                     "hsl": { "reds": { "hue": colour * 25 }, "yellows": { "saturation": colour * -30 }, "aquas": { "luminance": colour * 20 } },
                     "masks": (0..n).map(|i| mask(i, colour)).collect::<Vec<_>>() });
                 let render = |set: &(

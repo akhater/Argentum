@@ -1676,6 +1676,10 @@ pub(crate) const VIBRANCE_SCALE: f32 = SCALES.vibrance;
 pub(crate) const HUE_SCALE: f32 = 1.0;
 /// The HSL panel's sliders: a hue slider unit is 0.3 of what the shader takes,
 /// saturation and luminance are over 100.
+/// Colour calibration's sliders: the hues and the shadow tint over 400, the
+/// saturations over 120.
+pub(crate) const CALIBRATION_HUE_SCALE: f32 = SCALES.color_calibration_hue;
+pub(crate) const CALIBRATION_SATURATION_SCALE: f32 = SCALES.color_calibration_saturation;
 pub(crate) const HSL_HUE_MULTIPLIER: f32 = SCALES.hsl_hue_multiplier;
 pub(crate) const HSL_SATURATION_SCALE: f32 = SCALES.hsl_saturation;
 pub(crate) const HSL_LUMINANCE_SCALE: f32 = SCALES.hsl_luminance;
