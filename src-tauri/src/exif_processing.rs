@@ -77,7 +77,11 @@ pub fn initialize_cache_dir(cache_dir: PathBuf) {
 }
 
 pub fn flush_all_dirty_caches() {
-    let mut state = match get_exif_cache().lock() {
+    flush_dirty(get_exif_cache());
+}
+
+fn flush_dirty(cache: &Mutex<ExifCacheState>) {
+    let mut state = match cache.lock() {
         Ok(s) => s,
         Err(_) => return,
     };
@@ -119,19 +123,32 @@ mod cache_file_tests {
     /// flush is called, as it is on quit.
     #[test]
     fn a_flush_writes_the_folders_read_since_the_last_one() {
+        use super::{CachedExifEntry, ExifCacheState};
         let dir = tempfile::tempdir().unwrap();
-        let cache_dir = dir.path().join("cache");
-        let photos = dir.path().join("photos");
-        std::fs::create_dir_all(&photos).unwrap();
-        let photo = photos.join("a.jpg");
-        std::fs::write(&photo, "x").unwrap();
+        let folder = dir.path().join("photos");
+        // Its own state, so no other test shares the cache or its directory.
+        let mut state = ExifCacheState {
+            cache: Default::default(),
+            dirty: Default::default(),
+            cache_dir: Some(dir.path().join("cache")),
+        };
+        std::fs::create_dir_all(state.cache_dir.as_ref().unwrap()).unwrap();
+        state.cache.entry(folder.clone()).or_default().insert(
+            "a.jpg".to_string(),
+            CachedExifEntry {
+                mtime_ns: 1,
+                size: 1,
+                data: [("Make".to_string(), "Test".to_string())].into(),
+            },
+        );
+        state.dirty.insert(folder);
+        let state = std::sync::Mutex::new(state);
 
-        super::initialize_cache_dir(cache_dir.clone());
-        super::save_exif_to_rrcache(&photo, [("Make".to_string(), "Test".to_string())].into());
-        super::flush_all_dirty_caches();
+        super::flush_dirty(&state);
 
-        let written = std::fs::read_dir(cache_dir.join("exif")).unwrap().count();
+        let written = std::fs::read_dir(dir.path().join("cache")).unwrap().count();
         assert_eq!(written, 1);
+        assert!(state.lock().unwrap().dirty.is_empty());
     }
 
     /// A folder's EXIF cache that cannot be replaced is left as it was, with
