@@ -814,7 +814,6 @@ pub fn extract_metadata(file_bytes: &[u8]) -> Option<HashMap<String, String>> {
                     {
                         let val = v[0].num as f32 / v[0].denom as f32;
                         map.insert("FocalLength".to_string(), val.to_string());
-                        map.insert("FocalLengthIn35mmFilm".to_string(), val.to_string());
                     }
                 }
                 exif::Tag::PhotographicSensitivity | exif::Tag::ISOSpeed => {
@@ -1050,7 +1049,6 @@ pub(crate) fn map_from_raw_metadata(metadata: RawMetadata) -> HashMap<String, St
     if let Some(r) = exif.focal_length {
         let val = fmt_rat(&r);
         insert_if_present("FocalLength", val.to_string());
-        insert_if_present("FocalLengthIn35mmFilm", val.to_string());
     }
 
     if let Some(r) = exif.exposure_bias {
@@ -1207,6 +1205,17 @@ pub fn try_get_exif_creation_date(path: &Path) -> Option<DateTime<Utc>> {
     }
 
     None
+}
+
+/// The 35 mm equivalent focal length the camera recorded in `path`'s own EXIF, if it did.
+// RapidRAW e2381070f: src-tauri/src/metadata/export_metadata.rs
+fn recorded_focal_length_35mm(path: &Path) -> Option<u16> {
+    let file = std::fs::File::open(path).ok()?;
+    let exif = exif::Reader::new()
+        .read_from_container(&mut std::io::BufReader::new(&file))
+        .ok()?;
+    let field = exif.get_field(exif::Tag::FocalLengthIn35mmFilm, exif::In::PRIMARY)?;
+    u16::try_from(field.value.get_uint(0)?).ok()
 }
 
 fn copy_full_exif_from_source(
@@ -1548,7 +1557,8 @@ fn write_exif_metadata(
         && copy_full_exif_from_source(&mut metadata, original_path, strip_gps);
     let mut source_read_success = full_exif_copied;
 
-    let raw_metadata = if is_raw_file(original_path_str) {
+    let is_raw = is_raw_file(original_path_str);
+    let raw_metadata = if is_raw {
         read_raw_metadata_from_path(original_path_str)
     } else {
         None
@@ -1640,7 +1650,9 @@ fn write_exif_metadata(
         {
             metadata.set_tag(ExifTag::FocalLength(vec![ur]));
         }
-        if let Some(val) = map.get("FocalLengthIn35mmFilm") {
+        // RapidRAW e2381070f: a RAW's 35 mm equivalent is read from the file below, never
+        // taken from this list, where older sidecars hold the focal length copied.
+        if !is_raw && let Some(val) = map.get("FocalLengthIn35mmFilm") {
             let cleaned = val.replace(" mm", "").replace("\"", "");
             let trimmed = cleaned.trim();
             if let Ok(f_val) = trimmed.parse::<f32>() {
@@ -1746,12 +1758,15 @@ fn write_exif_metadata(
             {
                 metadata.set_tag(ExifTag::ISO(vec![val as u16]));
             }
-            if let Some(f) = exif_obj.get_field(exif::Tag::FocalLengthIn35mmFilm, exif::In::PRIMARY)
-                && let Some(val) = f.value.get_uint(0)
-            {
-                metadata.set_tag(ExifTag::FocalLengthIn35mmFormat(vec![val as u16]));
-            }
         }
+    }
+
+    // RapidRAW e2381070f: the 35 mm equivalent the camera recorded, and only that: a RAW has
+    // it in its own EXIF, which the list above does not carry.
+    if (is_raw || !source_read_success)
+        && let Some(val) = recorded_focal_length_35mm(original_path)
+    {
+        metadata.set_tag(ExifTag::FocalLengthIn35mmFormat(vec![val]));
     }
 
     if !strip_gps {
@@ -2470,5 +2485,107 @@ mod raw_export_user_comment_tests {
         );
         let bytes = exported_comment("d.nef", "Café à l'aube").expect("comment written");
         assert_eq!(&bytes[..8], b"UNICODE\0");
+    }
+}
+
+// RapidRAW e2381070f: a RAW's 35 mm equivalent is the one the camera recorded, never its
+// focal length copied.
+#[cfg(test)]
+mod focal_length_35mm_tests {
+    use super::*;
+
+    /// A TIFF whose EXIF holds a focal length and, when given, a 35 mm equivalent.
+    fn tiff(focal: u32, equivalent: Option<u16>) -> Vec<u8> {
+        let mut fields = vec![exif::Field {
+            tag: exif::Tag::FocalLength,
+            ifd_num: exif::In::PRIMARY,
+            value: exif::Value::Rational(vec![exif::Rational {
+                num: focal,
+                denom: 1,
+            }]),
+        }];
+        if let Some(e) = equivalent {
+            fields.push(exif::Field {
+                tag: exif::Tag::FocalLengthIn35mmFilm,
+                ifd_num: exif::In::PRIMARY,
+                value: exif::Value::Short(vec![e]),
+            });
+        }
+        let mut writer = exif::experimental::Writer::new();
+        for field in &fields {
+            writer.push_field(field);
+        }
+        let mut bytes = Cursor::new(Vec::new());
+        writer.write(&mut bytes, true).expect("a TIFF");
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn reading_a_file_does_not_make_up_a_35mm_equivalent() {
+        let map = read_exif_data_from_bytes("a.tif", &tiff(50, None));
+        assert!(map["FocalLength"].starts_with("50"), "{map:?}");
+        assert!(!map.contains_key("FocalLengthIn35mmFilm"), "{map:?}");
+        let map = read_exif_data_from_bytes("b.tif", &tiff(50, Some(75)));
+        assert!(map["FocalLengthIn35mmFilm"].starts_with("75"), "{map:?}");
+    }
+
+    #[test]
+    fn the_recorded_equivalent_is_read_from_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let with = dir.path().join("with.tif");
+        let without = dir.path().join("without.tif");
+        std::fs::write(&with, tiff(50, Some(75))).unwrap();
+        std::fs::write(&without, tiff(50, None)).unwrap();
+        assert_eq!(recorded_focal_length_35mm(&with), Some(75));
+        assert_eq!(recorded_focal_length_35mm(&without), None);
+        assert_eq!(recorded_focal_length_35mm(&dir.path().join("none")), None);
+    }
+
+    /// Exports a tiny JPEG for the file `name` holding `bytes`, whose sidecar says the
+    /// focal length was 50 mm and the 35 mm equivalent 50 (copied, as older sidecars
+    /// hold it), and returns the 35 mm equivalent in the exported file.
+    fn exported_equivalent(name: &str, bytes: &[u8]) -> Option<u32> {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join(name);
+        std::fs::write(&photo, bytes).unwrap();
+        let meta = ImageMetadata {
+            exif: Some(HashMap::from([
+                ("FocalLength".to_string(), "50".to_string()),
+                ("FocalLengthIn35mmFilm".to_string(), "50".to_string()),
+            ])),
+            ..ImageMetadata::default()
+        };
+        save_primary_metadata(&photo, &meta).unwrap();
+        let mut jpeg = Vec::new();
+        image::DynamicImage::new_rgb8(2, 2)
+            .write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        write_exif_metadata(
+            &mut jpeg,
+            photo.to_str().unwrap(),
+            FileExtension::JPEG,
+            true,
+            None,
+        )
+        .unwrap();
+        let exif = exif::Reader::new()
+            .read_from_container(&mut Cursor::new(&jpeg))
+            .ok()?;
+        exif.get_field(exif::Tag::FocalLengthIn35mmFilm, exif::In::PRIMARY)?
+            .value
+            .get_uint(0)
+    }
+
+    #[test]
+    fn a_raw_export_carries_the_recorded_equivalent_or_none_never_the_focal_length() {
+        // No equivalent in the file: none is written, though the sidecar holds a copy.
+        assert_eq!(exported_equivalent("a.dng", &tiff(50, None)), None);
+        // One recorded: that one.
+        assert_eq!(exported_equivalent("b.dng", &tiff(50, Some(75))), Some(75));
+    }
+
+    #[test]
+    fn a_non_raw_export_still_takes_the_sidecar_when_the_file_cannot_be_copied() {
+        assert_eq!(exported_equivalent("c.xyz", b"not an image"), Some(50));
     }
 }
