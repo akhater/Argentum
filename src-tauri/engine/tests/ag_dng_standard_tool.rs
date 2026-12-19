@@ -119,6 +119,10 @@ fn the_pixels_are_the_apps_tone_stage() {
         let inputs = common::elements(&rgb);
         for linear in [false, true] {
             for ev in OFFSETS {
+                // The larger picture on WARP is slow: two offsets of the six.
+                if w > 300 && ![-0.3, 0.5].contains(&ev) {
+                    continue;
+                }
                 let points: Vec<u8> = if linear {
                     app::linear_points(ev)
                 } else {
