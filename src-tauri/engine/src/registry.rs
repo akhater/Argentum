@@ -233,6 +233,7 @@ registry! {
     "tools/rm_blacks.rs"          => rm_blacks::RmBlacks,
     "tools/rr_basic_tone/mod.rs"  => rr_basic_tone::RrBasicTone,
     "tools/ag_dng_standard.rs"    => ag_dng_standard::AgDngStandard,
+    "tools/rm_camera_look.rs"     => rm_camera_look::RmCameraLook,
     "tools/rr_color_calibration.rs" => rr_color_calibration::RrColorCalibration,
     "tools/rr_hsl.rs"             => rr_hsl::RrHsl,
     "tools/rr_hue.rs"             => rr_hue::RrHue,
@@ -264,6 +265,7 @@ mod tests {
                 "rm_blacks",
                 "rr_basic_tone",
                 "ag_dng_standard",
+                "rm_camera_look",
                 "rr_color_calibration",
                 "rr_hsl",
                 "rr_hue",
@@ -274,16 +276,16 @@ mod tests {
         );
         let stages: Vec<_> = registry.infos().iter().map(|t| t.stage).collect();
         assert_eq!(stages[0], Stage::Raw);
-        assert!(stages[1..10].iter().all(|s| *s == Stage::SceneLinear));
+        assert!(stages[1..11].iter().all(|s| *s == Stage::SceneLinear));
         assert_eq!(
-            stages[10..],
+            stages[11..],
             [Stage::Color; 6],
             "calibration, HSL, hue, presence and B&W run where the app's do, grading after them"
         );
         let orders: Vec<_> = registry.descriptors().iter().map(|d| d.order).collect();
         assert_eq!(
             orders,
-            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         );
     }
 

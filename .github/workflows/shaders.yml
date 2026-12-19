@@ -157,12 +157,12 @@ jobs:
       # a private variable for the other), against the app's shader, on each
       # backend: DirectX 12's WARP (FXC) has miscompiled values carried between
       # sites of the app's shader.
-      - name: Engine pixel pass, Local tone, Dehaze, grading and B&W
+      - name: Engine pixel pass, Local tone, Dehaze, grading, B&W and Camera Look
         working-directory: src-tauri/engine
         shell: bash
         env:
           AG_REQUIRE_GPU: '1'
-        run: cargo test --test rm_local_tone_tool --test rm_dehaze_tool --test rm_color_grade_tool --test rm_black_white_tool
+        run: cargo test --test rm_local_tone_tool --test rm_dehaze_tool --test rm_color_grade_tool --test rm_black_white_tool --test rm_camera_look_tool
 
       # The preview's Metal layer is tagged sRGB through every configure
       # (src-tauri/src/mods/preview_surface.rs), on a bare layer, no window.
