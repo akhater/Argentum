@@ -239,6 +239,7 @@ registry! {
     "tools/rr_presence.rs"        => rr_presence::RrPresence,
     "tools/rm_black_white.rs"     => rm_black_white::RmBlackWhite,
     "tools/rm_color_grade.rs"     => rm_color_grade::RmColorGrade,
+    "tools/rr_curves.rs"          => rr_curves::RrCurves,
 }
 
 #[cfg(test)]
@@ -270,6 +271,7 @@ mod tests {
                 "rr_presence",
                 "rm_black_white",
                 "rm_color_grade",
+                "rr_curves",
             ]
         );
         let stages: Vec<_> = registry.infos().iter().map(|t| t.stage).collect();
@@ -277,13 +279,13 @@ mod tests {
         assert!(stages[1..10].iter().all(|s| *s == Stage::SceneLinear));
         assert_eq!(
             stages[10..],
-            [Stage::Color; 6],
+            [Stage::Color; 7],
             "calibration, HSL, hue, presence and B&W run where the app's do, grading after them"
         );
         let orders: Vec<_> = registry.descriptors().iter().map(|d| d.order).collect();
         assert_eq!(
             orders,
-            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         );
     }
 

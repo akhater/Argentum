@@ -184,6 +184,14 @@ impl AppShader {
         let mut ty = var.ty;
         let mut offset = 0;
         for name in path {
+            // A number steps into that element of an array.
+            if let (naga::TypeInner::Array { base, stride, .. }, Ok(index)) =
+                (&m.types[ty].inner, name.parse::<u32>())
+            {
+                offset += index * stride;
+                ty = *base;
+                continue;
+            }
             let naga::TypeInner::Struct { members, .. } = &m.types[ty].inner else {
                 panic!("{name}: not in a struct")
             };

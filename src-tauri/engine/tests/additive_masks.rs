@@ -16,7 +16,7 @@ use argentum_engine::tools::{
     ag_dng_standard::AgDngStandard, ag_exposure::AgExposure, rm_black_white::RmBlackWhite,
     rm_blacks::RmBlacks, rm_color_grade::RmColorGrade, rm_dehaze::RmDehaze,
     rm_local_tone::RmLocalTone, rm_whites::RmWhites, rr_basic_tone::RrBasicTone,
-    rr_color_calibration::RrColorCalibration, rr_hsl::RrHsl, rr_hue::RrHue,
+    rr_color_calibration::RrColorCalibration, rr_curves::RrCurves, rr_hsl::RrHsl, rr_hue::RrHue,
     rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
 };
 use argentum_engine::{Context, GpuSlot, Masks, Tool};
@@ -159,6 +159,15 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
             ),
         ),
         (
+            "rr_curves",
+            (
+                RrCurves::PIXEL.unwrap().masks,
+                false,
+                "a mask's curves are applied to the colour so far and mixed in by its influence"
+                    .to_string(),
+            ),
+        ),
+        (
             "rm_local_tone",
             measure::<RmLocalTone>(json!({"shadows": 30}), json!({"shadows": 20})),
         ),
@@ -216,5 +225,5 @@ fn the_table_covers_the_standard_per_pixel_tools() {
     ] {
         assert!(ids.contains(&id.to_string()), "{id}");
     }
-    assert_eq!(ids.len(), 16, "a new tool: add its row to the table");
+    assert_eq!(ids.len(), 17, "a new tool: add its row to the table");
 }
