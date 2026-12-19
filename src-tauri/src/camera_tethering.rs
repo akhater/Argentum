@@ -487,10 +487,12 @@ pub async fn tether_capture(
 
             let save_dir = destination_folder
                 .unwrap_or_else(|| std::env::temp_dir().to_string_lossy().to_string());
-            let output_path = std::path::Path::new(&save_dir).join(&camera_file_path.name);
-
-            std::fs::write(&output_path, file.data().map_err(|e| e.to_string())?)
-                .map_err(|e| format!("Failed to save captured file: {}", e))?;
+            let output_path = save_capture(
+                std::path::Path::new(&save_dir),
+                &camera_file_path.name,
+                &file.data().map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| format!("Failed to save captured file: {}", e))?;
 
             let _ = camera.delete_file(context, &camera_file_path.folder, &camera_file_path.name);
 
@@ -501,4 +503,39 @@ pub async fn tether_capture(
     }
     #[cfg(not(feature = "tethering"))]
     Err("Tethering is not supported in this build.".into())
+}
+
+/// A capture is saved under its camera name, or beside an earlier capture of
+/// that name as `name_1`, `name_2`...: cameras restart their numbering, so
+/// an earlier capture is never replaced.
+// RapidRAW 92084821d: src-tauri/src/integrations/tethering.rs
+#[cfg_attr(not(any(feature = "tethering", test)), allow(dead_code))]
+fn save_capture(
+    dir: &std::path::Path,
+    camera_name: &str,
+    data: &[u8],
+) -> std::io::Result<std::path::PathBuf> {
+    use std::io::Write;
+    let name = std::path::Path::new(camera_name);
+    let stem = name
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .ok_or_else(|| std::io::Error::other("Missing capture filename"))?;
+    let extension = name.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+    crate::mods::file_ops::write_unique_output(dir, stem, extension, |file| file.write_all(data))
+}
+
+#[cfg(test)]
+mod capture_tests {
+    #[test]
+    fn a_second_capture_with_the_same_camera_name_keeps_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let first = super::save_capture(dir.path(), "DSC_0001.NEF", b"first").unwrap();
+        let second = super::save_capture(dir.path(), "DSC_0001.NEF", b"second").unwrap();
+
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(&first).unwrap(), b"first");
+        assert_eq!(std::fs::read(&second).unwrap(), b"second");
+    }
 }
