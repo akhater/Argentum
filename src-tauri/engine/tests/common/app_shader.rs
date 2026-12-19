@@ -50,6 +50,11 @@ pub struct Job<'a> {
     /// Their `ag_local_tone` (`rm_local_tone::LocalTone::gpu_data`, then at
     /// `rm_local_tone::layout::LEN` `rm_haze::Haze::gpu_data`).
     pub local_tone: &'a [f32],
+    /// Their `ag_gray_grid` (`rm_black_white::gray_grid`), binding 14.
+    pub gray_grid: &'a [f32],
+    /// Their `ag_grade_curves` (`rm_color_grade::gains`, a slot of 64 gains for
+    /// each of three channels), binding 15.
+    pub grade_curves: &'a [f32],
 }
 
 pub struct AppShader {
@@ -130,6 +135,8 @@ impl AppShader {
             entries: &[
                 texture(0),
                 storage(2, true),
+                storage(14, true),
+                storage(15, true),
                 storage(19, true),
                 storage(20, true),
                 storage(21, true),
@@ -227,6 +234,15 @@ impl AppShader {
         } else {
             buffer(bytemuck::cast_slice(job.local_tone), storage)
         };
+        let optional = |v: &[f32]| {
+            if v.is_empty() {
+                buffer(&[0u8; 16], storage)
+            } else {
+                buffer(bytemuck::cast_slice(v), storage)
+            }
+        };
+        let gray_grid = optional(job.gray_grid);
+        let grade_curves = optional(job.grade_curves);
         let out_bytes = (n.max(1) * 16) as u64;
         let out = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -290,6 +306,14 @@ impl AppShader {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: adjustments.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 14,
+                    resource: gray_grid.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 15,
+                    resource: grade_curves.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 19,

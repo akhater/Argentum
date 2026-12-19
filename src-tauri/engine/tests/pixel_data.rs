@@ -103,7 +103,7 @@ fn the_apps_source_says_where_each_tools_data_starts() {
         .filter(|s| !s.data.is_empty())
         .map(|s| s.tool)
         .collect();
-    assert_eq!(with_data, ["rm_local_tone", "rm_dehaze"]);
+    assert_eq!(with_data, ["rm_local_tone", "rm_dehaze", "rm_black_white"]);
 }
 
 #[test]

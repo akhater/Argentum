@@ -896,6 +896,277 @@
           "advanced": false
         }
       ]
+    },
+    {
+      "id": "rm_black_white",
+      "origin": "rm",
+      "label": "tools.rm_black_white.label",
+      "section": "color",
+      "order": 14,
+      "stage": "color",
+      "version": 1,
+      "settings": [
+        {
+          "key": "enabled",
+          "label": "tools.rm_black_white.enabled",
+          "kind": "bool",
+          "default": false,
+          "advanced": false
+        },
+        {
+          "key": "reds",
+          "label": "tools.rm_black_white.reds",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "oranges",
+          "label": "tools.rm_black_white.oranges",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "yellows",
+          "label": "tools.rm_black_white.yellows",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "greens",
+          "label": "tools.rm_black_white.greens",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "aquas",
+          "label": "tools.rm_black_white.aquas",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "blues",
+          "label": "tools.rm_black_white.blues",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "purples",
+          "label": "tools.rm_black_white.purples",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "magentas",
+          "label": "tools.rm_black_white.magentas",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        }
+      ]
+    },
+    {
+      "id": "rm_color_grade",
+      "origin": "rm",
+      "label": "tools.rm_color_grade.label",
+      "section": "color",
+      "order": 15,
+      "stage": "color",
+      "version": 1,
+      "settings": [
+        {
+          "key": "shadows_hue",
+          "label": "tools.rm_color_grade.shadows_hue",
+          "kind": "float",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 360.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "shadows_saturation",
+          "label": "tools.rm_color_grade.shadows_saturation",
+          "kind": "float",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "shadows_luminance",
+          "label": "tools.rm_color_grade.shadows_luminance",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "midtones_hue",
+          "label": "tools.rm_color_grade.midtones_hue",
+          "kind": "float",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 360.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "midtones_saturation",
+          "label": "tools.rm_color_grade.midtones_saturation",
+          "kind": "float",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "midtones_luminance",
+          "label": "tools.rm_color_grade.midtones_luminance",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "highlights_hue",
+          "label": "tools.rm_color_grade.highlights_hue",
+          "kind": "float",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 360.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "highlights_saturation",
+          "label": "tools.rm_color_grade.highlights_saturation",
+          "kind": "float",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "highlights_luminance",
+          "label": "tools.rm_color_grade.highlights_luminance",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "global_hue",
+          "label": "tools.rm_color_grade.global_hue",
+          "kind": "float",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 360.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "global_saturation",
+          "label": "tools.rm_color_grade.global_saturation",
+          "kind": "float",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "global_luminance",
+          "label": "tools.rm_color_grade.global_luminance",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "blending",
+          "label": "tools.rm_color_grade.blending",
+          "kind": "float",
+          "default": 50.0,
+          "min": 0.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "balance",
+          "label": "tools.rm_color_grade.balance",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        }
+      ]
     }
   ],
   "edit": {
@@ -920,11 +1191,44 @@
           "recover": true
         }
       },
+      "rm_black_white": {
+        "v": 1,
+        "settings": {
+          "aquas": 0.0,
+          "blues": 0.0,
+          "enabled": false,
+          "greens": 0.0,
+          "magentas": 0.0,
+          "oranges": 0.0,
+          "purples": 0.0,
+          "reds": 0.0,
+          "yellows": 0.0
+        }
+      },
       "rm_blacks": {
         "v": 1,
         "settings": {
           "blacks": 0.0,
           "model": "rolled"
+        }
+      },
+      "rm_color_grade": {
+        "v": 1,
+        "settings": {
+          "balance": 0.0,
+          "blending": 50.0,
+          "global_hue": 0.0,
+          "global_luminance": 0.0,
+          "global_saturation": 0.0,
+          "highlights_hue": 0.0,
+          "highlights_luminance": 0.0,
+          "highlights_saturation": 0.0,
+          "midtones_hue": 0.0,
+          "midtones_luminance": 0.0,
+          "midtones_saturation": 0.0,
+          "shadows_hue": 0.0,
+          "shadows_luminance": 0.0,
+          "shadows_saturation": 0.0
         }
       },
       "rm_dehaze": {
@@ -1073,11 +1377,44 @@
             "recover": true
           }
         },
+        "rm_black_white": {
+          "v": 1,
+          "settings": {
+            "aquas": 0.0,
+            "blues": 0.0,
+            "enabled": false,
+            "greens": 0.0,
+            "magentas": 0.0,
+            "oranges": 0.0,
+            "purples": 0.0,
+            "reds": 0.0,
+            "yellows": 0.0
+          }
+        },
         "rm_blacks": {
           "v": 1,
           "settings": {
             "blacks": 0.0,
             "model": "rolled"
+          }
+        },
+        "rm_color_grade": {
+          "v": 1,
+          "settings": {
+            "balance": 0.0,
+            "blending": 50.0,
+            "global_hue": 0.0,
+            "global_luminance": 0.0,
+            "global_saturation": 0.0,
+            "highlights_hue": 0.0,
+            "highlights_luminance": 0.0,
+            "highlights_saturation": 0.0,
+            "midtones_hue": 0.0,
+            "midtones_luminance": 0.0,
+            "midtones_saturation": 0.0,
+            "shadows_hue": 0.0,
+            "shadows_luminance": 0.0,
+            "shadows_saturation": 0.0
           }
         },
         "rm_dehaze": {
@@ -1223,11 +1560,44 @@
               "recover": true
             }
           },
+          "rm_black_white": {
+            "v": 1,
+            "settings": {
+              "aquas": 0.0,
+              "blues": 0.0,
+              "enabled": false,
+              "greens": 0.0,
+              "magentas": 0.0,
+              "oranges": 0.0,
+              "purples": 0.0,
+              "reds": 0.0,
+              "yellows": 0.0
+            }
+          },
           "rm_blacks": {
             "v": 1,
             "settings": {
               "blacks": 0.0,
               "model": "rolled"
+            }
+          },
+          "rm_color_grade": {
+            "v": 1,
+            "settings": {
+              "balance": 0.0,
+              "blending": 50.0,
+              "global_hue": 0.0,
+              "global_luminance": 0.0,
+              "global_saturation": 0.0,
+              "highlights_hue": 0.0,
+              "highlights_luminance": 0.0,
+              "highlights_saturation": 0.0,
+              "midtones_hue": 0.0,
+              "midtones_luminance": 0.0,
+              "midtones_saturation": 0.0,
+              "shadows_hue": 0.0,
+              "shadows_luminance": 0.0,
+              "shadows_saturation": 0.0
             }
           },
           "rm_dehaze": {
@@ -1369,11 +1739,44 @@
               "recover": true
             }
           },
+          "rm_black_white": {
+            "v": 1,
+            "settings": {
+              "aquas": 0.0,
+              "blues": 0.0,
+              "enabled": false,
+              "greens": 0.0,
+              "magentas": 0.0,
+              "oranges": 0.0,
+              "purples": 0.0,
+              "reds": 0.0,
+              "yellows": 0.0
+            }
+          },
           "rm_blacks": {
             "v": 1,
             "settings": {
               "blacks": 0.0,
               "model": "rolled"
+            }
+          },
+          "rm_color_grade": {
+            "v": 1,
+            "settings": {
+              "balance": 0.0,
+              "blending": 50.0,
+              "global_hue": 0.0,
+              "global_luminance": 0.0,
+              "global_saturation": 0.0,
+              "highlights_hue": 0.0,
+              "highlights_luminance": 0.0,
+              "highlights_saturation": 0.0,
+              "midtones_hue": 0.0,
+              "midtones_luminance": 0.0,
+              "midtones_saturation": 0.0,
+              "shadows_hue": 0.0,
+              "shadows_luminance": 0.0,
+              "shadows_saturation": 0.0
             }
           },
           "rm_dehaze": {
@@ -1519,11 +1922,44 @@
               "recover": true
             }
           },
+          "rm_black_white": {
+            "v": 1,
+            "settings": {
+              "aquas": 0.0,
+              "blues": 0.0,
+              "enabled": false,
+              "greens": 0.0,
+              "magentas": 0.0,
+              "oranges": 0.0,
+              "purples": 0.0,
+              "reds": 0.0,
+              "yellows": 0.0
+            }
+          },
           "rm_blacks": {
             "v": 1,
             "settings": {
               "blacks": 0.0,
               "model": "rolled"
+            }
+          },
+          "rm_color_grade": {
+            "v": 1,
+            "settings": {
+              "balance": 0.0,
+              "blending": 50.0,
+              "global_hue": 0.0,
+              "global_luminance": 0.0,
+              "global_saturation": 0.0,
+              "highlights_hue": 0.0,
+              "highlights_luminance": 0.0,
+              "highlights_saturation": 0.0,
+              "midtones_hue": 0.0,
+              "midtones_luminance": 0.0,
+              "midtones_saturation": 0.0,
+              "shadows_hue": 0.0,
+              "shadows_luminance": 0.0,
+              "shadows_saturation": 0.0
             }
           },
           "rm_dehaze": {
@@ -1666,11 +2102,44 @@
               "recover": true
             }
           },
+          "rm_black_white": {
+            "v": 1,
+            "settings": {
+              "aquas": 0.0,
+              "blues": 0.0,
+              "enabled": false,
+              "greens": 0.0,
+              "magentas": 0.0,
+              "oranges": 0.0,
+              "purples": 0.0,
+              "reds": 0.0,
+              "yellows": 0.0
+            }
+          },
           "rm_blacks": {
             "v": 1,
             "settings": {
               "blacks": 0.0,
               "model": "rolled"
+            }
+          },
+          "rm_color_grade": {
+            "v": 1,
+            "settings": {
+              "balance": 0.0,
+              "blending": 50.0,
+              "global_hue": 0.0,
+              "global_luminance": 0.0,
+              "global_saturation": 0.0,
+              "highlights_hue": 0.0,
+              "highlights_luminance": 0.0,
+              "highlights_saturation": 0.0,
+              "midtones_hue": 0.0,
+              "midtones_luminance": 0.0,
+              "midtones_saturation": 0.0,
+              "shadows_hue": 0.0,
+              "shadows_luminance": 0.0,
+              "shadows_saturation": 0.0
             }
           },
           "rm_dehaze": {
@@ -1882,11 +2351,44 @@
             "recover": true
           }
         },
+        "rm_black_white": {
+          "v": 1,
+          "settings": {
+            "aquas": 0.0,
+            "blues": 0.0,
+            "enabled": false,
+            "greens": 0.0,
+            "magentas": 0.0,
+            "oranges": 0.0,
+            "purples": 0.0,
+            "reds": 0.0,
+            "yellows": 0.0
+          }
+        },
         "rm_blacks": {
           "v": 1,
           "settings": {
             "blacks": 0.0,
             "model": "rolled"
+          }
+        },
+        "rm_color_grade": {
+          "v": 1,
+          "settings": {
+            "balance": 0.0,
+            "blending": 50.0,
+            "global_hue": 0.0,
+            "global_luminance": 0.0,
+            "global_saturation": 0.0,
+            "highlights_hue": 0.0,
+            "highlights_luminance": 0.0,
+            "highlights_saturation": 0.0,
+            "midtones_hue": 0.0,
+            "midtones_luminance": 0.0,
+            "midtones_saturation": 0.0,
+            "shadows_hue": 0.0,
+            "shadows_luminance": 0.0,
+            "shadows_saturation": 0.0
           }
         },
         "rm_dehaze": {
