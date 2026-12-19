@@ -2,7 +2,7 @@
 
 Newest first.
 
-**Forked from RapidRAW `1.6.6` @ `52138689`**; later releases are harvested by hand, read up to `v1.7.3`.
+**Forked from RapidRAW `1.6.6` @ `52138689`**; later releases are harvested by hand, read up to `v1.7.4`.
 
 ## 26.51.1 — 2026-12-15
 
