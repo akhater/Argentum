@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import OutputSharpeningRow from '../../../argentum/OutputSharpeningRow';
 import { useTiffDepth } from '../../../argentum/exportDepth';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
@@ -363,6 +364,8 @@ export default function ExportPanel({
     setJpegQuality,
     dpi,
     setDpi,
+    outputSharpening,
+    setOutputSharpening,
     enableResize,
     setEnableResize,
     resizeMode,
@@ -652,6 +655,7 @@ export default function ExportPanel({
     const exportSettings: ExportSettings = {
       filenameTemplate,
       jpegQuality,
+      outputSharpening,
       keepMetadata,
       preserveTimestamps,
       preserveFolders,
@@ -704,6 +708,7 @@ export default function ExportPanel({
     selectedImage?.path,
     fileFormat,
     jpegQuality,
+    outputSharpening,
     enableResize,
     resizeMode,
     resizeValue,
@@ -775,6 +780,7 @@ export default function ExportPanel({
             }
           : null,
       dpi: supportsDpi ? dpi : undefined,
+      outputSharpening,
     };
 
     const lastExportPath = appSettings?.exportPresets?.find((p) => p.id === '__last_used__')?.lastExportPath;
@@ -1159,6 +1165,7 @@ export default function ExportPanel({
                       <Text variant={TextVariants.label}>{agT('export166Dpi')}</Text>
                     </div>
                   )}
+                  <OutputSharpeningRow disabled={isExporting} onChange={setOutputSharpening} value={outputSharpening} />
                 </Section>
 
                 {METADATA_FORMATS.includes(fileFormat) && (

@@ -2143,7 +2143,7 @@ pub async fn run_headless_export(
         destination_type: None,
         subfolder: None,
         dpi: None,
-        output_sharpening: Default::default(),
+        output_sharpening: session.output_sharpening,
         develop_at_output_size: true,
     };
 

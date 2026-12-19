@@ -1,4 +1,5 @@
 import { Progress } from './AppProperties';
+import type { SharpenSetting } from '../../argentum/outputSharpening';
 
 export enum FileFormats {
   Jpeg = 'jpeg',
@@ -69,6 +70,8 @@ export interface ExportSettings {
   destinationType?: string;
   subfolder?: string;
   dpi?: number;
+  /** Sharpening after the resize; absent is off. */
+  outputSharpening?: SharpenSetting;
 }
 
 export enum BorderBasis {

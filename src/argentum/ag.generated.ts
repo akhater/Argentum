@@ -241,7 +241,12 @@ export type ExportPreset = { id: string, name: string, fileFormat: string, jpegQ
 /**
  * Missing in a preset saved before this existed: the panel reads that as 300.
  */
-dpi?: number | null, enableResize: boolean, resizeMode: string, resizeValue: number, dontEnlarge: boolean, keepMetadata: boolean, stripGps: boolean, filenameTemplate: string, enableWatermark: boolean, watermarkPath?: string | null, watermarkAnchor?: string | null, watermarkScale: number, watermarkSpacing: number, watermarkOpacity: number, exportMasks?: boolean | null, preserveFolders?: boolean | null, enablePad?: boolean | null, padRatioWidth?: number | null, padRatioHeight?: number | null, padColor?: string | null, enableBorder?: boolean | null, borderBasis?: string | null, borderHorizontalPercent?: number | null, borderVerticalPercent?: number | null, borderColor?: string | null, lastExportPath?: string | null, destinationType?: string | null, subfolder?: string | null, tiffBitDepth?: number | null, preserveTimestamps?: boolean | null, };
+dpi?: number | null, enableResize: boolean, resizeMode: string, resizeValue: number, dontEnlarge: boolean, keepMetadata: boolean, stripGps: boolean, filenameTemplate: string, enableWatermark: boolean, watermarkPath?: string | null, watermarkAnchor?: string | null, watermarkScale: number, watermarkSpacing: number, watermarkOpacity: number, exportMasks?: boolean | null, preserveFolders?: boolean | null, enablePad?: boolean | null, padRatioWidth?: number | null, padRatioHeight?: number | null, padColor?: string | null, enableBorder?: boolean | null, borderBasis?: string | null, borderHorizontalPercent?: number | null, borderVerticalPercent?: number | null, borderColor?: string | null, lastExportPath?: string | null, destinationType?: string | null, subfolder?: string | null, tiffBitDepth?: number | null, preserveTimestamps?: boolean | null, 
+/**
+ * Sharpening after the resize (mods/rm_output_sharpening.rs). Missing in
+ * a preset saved before it existed, which reads as off.
+ */
+outputSharpening?: Partial<OutputSharpening> | null, };
 
 /**
  * A photo or virtual copy exported alone, and the file naming template.
@@ -724,6 +729,23 @@ jsAdjustments: unknown, };
 export type Outcome = "deleted" | "atNextStart" | "notThere";
 
 /**
+ * The export's output sharpening choice. Off by default.
+ */
+export type OutputSharpening = { enabled: boolean, media: SharpenMedia, amount: SharpenAmount, 
+/**
+ * Custom strength, 0 to 300.
+ */
+customAmount: number, 
+/**
+ * Custom Gaussian radius in output pixels, 0.2 to 3.
+ */
+customRadius: number, 
+/**
+ * Custom threshold, 0 to 10.
+ */
+customThreshold: number, };
+
+/**
  * A look whose option has it follow the photo's white balance.
  */
 export type OwnWb = { 
@@ -935,6 +957,16 @@ export type SelectionArgs = { kind: Kind,
  * The edit, as the interface holds it: untyped on both sides.
  */
 jsAdjustments: unknown, rotation: number, flipHorizontal: boolean, flipVertical: boolean, orientationSteps: number, };
+
+/**
+ * A preset's strength.
+ */
+export type SharpenAmount = "Low" | "Standard" | "High";
+
+/**
+ * What the export is sharpened for. The interface's type is generated from this.
+ */
+export type SharpenMedia = "Screen" | "MattePaper" | "GlossyPaper" | "Custom";
 
 export type Snapshot = { id: string, name: string, 
 /**

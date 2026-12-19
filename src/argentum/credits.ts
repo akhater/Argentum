@@ -180,6 +180,8 @@ export const CREDITS: CreditGroup[] = [
           'that follows the photo’s darkest level. ' +
           'Positive Whites in new edits follows RAWmakase’s measurement of Camera Raw: a stretch ' +
           'toward the photo’s brightest level. ' +
+          'Export’s Sharpen for is RAWmakase’s output sharpening: its Screen, Matte and Glossy ' +
+          'strengths and its halo-limited unsharp mask on the luminance, run after the resize. ' +
           'A part added to an inverted mask acts on the mask as shown, as RAWmakase makes it. ' +
           'The histogram and the clipping warnings judge the photo in Melissa RGB, as RAWmakase ' +
           'and Lightroom judge it, so a saturated colour only the screen clips is not shown as clipped. ' +
