@@ -52,6 +52,8 @@ pub struct Job<'a> {
     pub local_tone: &'a [f32],
     /// Their `ag_gray_grid` (`rm_black_white::gray_grid`), binding 14.
     pub gray_grid: &'a [f32],
+    /// Their `ag_camera_look` (`Look::to_gpu`), binding 19.
+    pub camera_look: &'a [f32],
     /// Their `ag_grade_curves` (`rm_color_grade::gains`, a slot of 64 gains for
     /// each of three channels), binding 15.
     pub grade_curves: &'a [f32],
@@ -241,9 +243,6 @@ impl AppShader {
         let adjustments = buffer(&adjustments, storage);
         let inputs = buffer(bytemuck::cast_slice(&pad(job.inputs)), storage);
         let params = buffer(bytemuck::cast_slice(&pad(job.params)), storage);
-        // Their Camera Look (`ag_camera_look`), which DNG Standard's path reads
-        // only with the look on: zeros, as no test turns it on.
-        let camera_look = buffer(&[0u8; 16], storage);
         // Their Shadows and Highlights map and curves, zeros unless a test hands them.
         let local_tone = if job.local_tone.is_empty() {
             buffer(&[0u8; 16], storage)
@@ -258,6 +257,7 @@ impl AppShader {
             }
         };
         let gray_grid = optional(job.gray_grid);
+        let camera_look = optional(job.camera_look);
         let grade_curves = optional(job.grade_curves);
         let out_bytes = (n.max(1) * 16) as u64;
         let out = device.create_buffer(&wgpu::BufferDescriptor {
