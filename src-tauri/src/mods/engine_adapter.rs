@@ -16,6 +16,7 @@
 
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
+use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
 use argentum_engine::tools::rr_presence::RrPresence;
@@ -23,9 +24,9 @@ use argentum_engine::{Settings as _, Tool};
 use serde_json::{Value, json};
 
 use crate::image_processing::{
-    EXPOSURE_SCALE, GlobalAdjustments, HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE,
-    HSL_SATURATION_SCALE, HUE_SCALE, HslColor, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE,
-    is_section_visible,
+    CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, EXPOSURE_SCALE, GlobalAdjustments,
+    HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE, HSL_SATURATION_SCALE, HUE_SCALE, HslColor,
+    MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE, is_section_visible,
 };
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
@@ -111,8 +112,41 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             );
         }
     }
+    // Colour calibration: the Color section's eye, global only.
+    if is_section_visible(adjustments, "color")
+        && let Some(cal) = adjustments["colorCalibration"].as_object()
+    {
+        let settings: serde_json::Map<String, Value> = CALIBRATION_KEYS
+            .iter()
+            .map(|(key, name)| {
+                let v = cal.get(*key).and_then(Value::as_f64).unwrap_or(0.0);
+                (name.to_string(), json!(v))
+            })
+            .collect();
+        if settings.values().any(|v| v.as_f64() != Some(0.0)) {
+            doc.tools.insert(
+                RrColorCalibration::ID.to_string(),
+                ToolEdit {
+                    v: <argentum_engine::tools::rr_color_calibration::Settings as argentum_engine::Settings>::VERSION,
+                    settings: settings.into_iter().collect(),
+                },
+            );
+        }
+    }
     doc
 }
+
+/// Colour calibration's sliders: the key in the adjustments, the engine's
+/// name, in the order of the shader's settings.
+const CALIBRATION_KEYS: [(&str, &str); 7] = [
+    ("shadowsTint", "shadows_tint"),
+    ("redHue", "red_hue"),
+    ("redSaturation", "red_saturation"),
+    ("greenHue", "green_hue"),
+    ("greenSaturation", "green_saturation"),
+    ("blueHue", "blue_hue"),
+    ("blueSaturation", "blue_saturation"),
+];
 
 /// The app's HSL bands: the key in the adjustments, the engine's name.
 const HSL_BANDS: [(&str, &str); 8] = [
@@ -138,6 +172,7 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "vibrance": (resolved.vibrance * VIBRANCE_SCALE) as f64,
         "hue": (resolved.hue * HUE_SCALE) as f64,
         "hsl": resolved.hsl_sliders(),
+        "colorCalibration": resolved.calibration_sliders(),
     }))
 }
 
@@ -157,9 +192,35 @@ pub struct Resolved {
     /// The HSL panel's eight bands, each hue, saturation, luminance, as the
     /// shader takes them.
     pub hsl: [[f32; 3]; 8],
+    /// Colour calibration, in `CALIBRATION_KEYS`' order, as the shader takes
+    /// it. Global only: a mask has none.
+    pub calibration: [f32; 7],
 }
 
 impl Resolved {
+    /// Calibration back on its sliders: hues and tint over 400, saturations over 120.
+    fn calibration_sliders(&self) -> Value {
+        let scale = |i: usize| {
+            if CALIBRATION_KEYS[i].0.ends_with("Saturation") {
+                CALIBRATION_SATURATION_SCALE
+            } else {
+                CALIBRATION_HUE_SCALE
+            }
+        };
+        Value::Object(
+            CALIBRATION_KEYS
+                .iter()
+                .enumerate()
+                .map(|(i, (key, _))| {
+                    (
+                        key.to_string(),
+                        json!((self.calibration[i] * scale(i)) as f64),
+                    )
+                })
+                .collect(),
+        )
+    }
+
     /// The bands back on the panel's sliders, as the adjustments hold them.
     fn hsl_sliders(&self) -> Value {
         let bands = HSL_BANDS
@@ -191,6 +252,18 @@ impl From<&GlobalAdjustments> for Resolved {
             vibrance: g.vibrance,
             hue: g.hue,
             hsl: hsl_of(&g.hsl),
+            calibration: {
+                let c = &g.color_calibration;
+                [
+                    c.shadows_tint,
+                    c.red_hue,
+                    c.red_saturation,
+                    c.green_hue,
+                    c.green_saturation,
+                    c.blue_hue,
+                    c.blue_saturation,
+                ]
+            },
         }
     }
 }
@@ -203,6 +276,7 @@ impl From<&MaskAdjustments> for Resolved {
             vibrance: m.vibrance,
             hue: m.hue,
             hsl: hsl_of(&m.hsl),
+            calibration: [0.0; 7],
         }
     }
 }
@@ -285,7 +359,14 @@ mod tests {
 
     #[test]
     fn what_is_left_out_is_not_taken() {
-        for taken in ["exposure", "saturation", "vibrance", "hue", "hsl"] {
+        for taken in [
+            "exposure",
+            "saturation",
+            "vibrance",
+            "hue",
+            "hsl",
+            "colorCalibration",
+        ] {
             assert!(!LEFT_OUT.contains(&taken));
         }
         let doc = edit_of(&json!({ "exposure": 0.4, "contrast": 30, "tint": 5 }));
@@ -327,6 +408,26 @@ mod tests {
     }
 
     #[test]
+    fn calibration_is_one_tool_in_color() {
+        let doc = edit_of(&json!({ "colorCalibration": { "greenHue": 20, "shadowsTint": -10 } }));
+        assert_eq!(
+            doc.tools.keys().collect::<Vec<_>>(),
+            ["rr_color_calibration"]
+        );
+        let settings = &doc.tools["rr_color_calibration"].settings;
+        assert_eq!(settings["green_hue"], json!(20.0));
+        assert_eq!(settings["shadows_tint"], json!(-10.0));
+        assert_eq!(settings["red_hue"], json!(0.0));
+        for rest in [
+            json!({ "colorCalibration": {} }),
+            json!({ "colorCalibration": { "redHue": 0 } }),
+            json!({ "colorCalibration": { "redHue": 5 }, "sectionVisibility": { "color": false } }),
+        ] {
+            assert!(edit_of(&rest).tools.is_empty(), "{rest}");
+        }
+    }
+
+    #[test]
     fn the_hsl_panel_is_one_tool_in_color() {
         let doc = edit_of(&json!({ "hsl": { "blues": { "hue": 20, "luminance": -30 } } }));
         assert_eq!(doc.tools.keys().collect::<Vec<_>>(), ["rr_hsl"]);
@@ -355,6 +456,7 @@ mod tests {
                 bands[2] = [3.0, -0.5, 0.25];
                 bands
             },
+            calibration: [0.0, 0.125, 0.0, 0.0, 0.0, 0.0, -0.5],
         });
         let near = |v: &serde_json::Value, want: f64| (v.as_f64().unwrap() - want).abs() < 1e-4;
         assert!(near(
@@ -369,6 +471,10 @@ mod tests {
         assert!(near(&hsl["yellow_saturation"], -50.0));
         assert!(near(&hsl["yellow_luminance"], 25.0));
         assert!(near(&hsl["red_hue"], 0.0));
+        let cal = &doc.tools["rr_color_calibration"].settings;
+        assert!(near(&cal["red_hue"], 50.0));
+        assert!(near(&cal["blue_saturation"], -60.0));
+        assert!(near(&cal["shadows_tint"], 0.0));
         assert!(edit_of_resolved(&Resolved::default()).tools.is_empty());
     }
 }

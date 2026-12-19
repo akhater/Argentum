@@ -4,7 +4,7 @@
 //! `ProcessingEngine::Classic` is today's shader, untouched: same text, same
 //! bindings. `Argentum` swaps the hand-written global part of Exposure for the
 
-//! Exposure, the HSL panel, Hue, Saturation and Vibrance for now), fed through one more storage binding, `ag_params`.
+//! Exposure, colour calibration, the HSL panel, Hue, Saturation and Vibrance for now), fed through one more storage binding, `ag_params`.
 //! The masks' part is the plan's way (DEC-46, 2.0b): a tool declared
 //! `Masks::Additive` has its packed parameters of every mask added, weighted by
 //! the mask's influence at the pixel, to the global ones, and the anchor runs
@@ -27,6 +27,7 @@
 //! be the eighth storage buffer of the main pass, the least a GL device has.)
 
 use argentum_engine::tools::ag_exposure::AgExposure;
+use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
 use argentum_engine::tools::rr_presence::RrPresence;
@@ -121,6 +122,7 @@ fn registry() -> &'static Registry {
     static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
         Registry::new()
             .with::<AgExposure>()
+            .with::<RrColorCalibration>()
             .with::<RrHsl>()
             .with::<RrHue>()
             .with::<RrPresence>()
@@ -150,12 +152,14 @@ const EXPOSURE: Swap = Swap {
     stage: Stage::SceneLinear,
 };
 
-/// The HSL panel, Hue, then Saturation and Vibrance (`rr_hsl`, `rr_hue`,
-/// `rr_presence`, `Color`): the anchor takes the three calls' place, in the app's order (the registry's
+/// Colour calibration, the HSL panel, Hue, then Saturation and Vibrance
+/// (`rr_color_calibration`, `rr_hsl`, `rr_hue`, `rr_presence`, `Color`): the
+/// anchor takes the four calls' place, in the app's order (the registry's
 /// order at an anchor); the sums the hand code kept for them, global and each
 /// mask's part, go, the engine's replacing both.
 const COLOR: Swap = Swap {
-    hand: "    composite_rgb_linear = apply_hsl_panel(composite_rgb_linear, final_hsl, absolute_coord_i);
+    hand: "    composite_rgb_linear = apply_color_calibration(composite_rgb_linear, adjustments.global.color_calibration);
+    composite_rgb_linear = apply_hsl_panel(composite_rgb_linear, final_hsl, absolute_coord_i);
     composite_rgb_linear = apply_hue_shift(composite_rgb_linear, t_hue);
     composite_rgb_linear = apply_creative_color(composite_rgb_linear, t_saturation, t_vibrance);",
     engine: "    composite_rgb_linear = ag_engine_color(composite_rgb_linear, Px(absolute_coord, color_from_texture, 0u));",
@@ -662,6 +666,7 @@ pub(crate) mod tests {
         };
         let edit = serde_json::json!({
             "exposure": 0.3, "saturation": 25, "vibrance": 35, "hue": 40,
+            "colorCalibration": { "redHue": 40, "greenSaturation": -30, "shadowsTint": 25, "blueHue": -35 },
             "hsl": { "reds": { "hue": 30, "saturation": -20 }, "greens": { "luminance": 40 }, "blues": { "hue": -50, "saturation": 35 } },
             "masks": [
                 mask("a", serde_json::json!({ "exposure": 0.8, "saturation": -40, "vibrance": 30, "hue": -70, "hsl": { "reds": { "hue": -40, "luminance": 30 }, "yellows": { "saturation": 60 } } })),
@@ -782,7 +787,7 @@ pub(crate) mod tests {
                     // Black & white leaves Hue, Saturation and Vibrance out of
                     // the render (mods/black_white.rs): the render's number is
                     // the truth.
-                    for slot in &mut want[1..] {
+                    for slot in &mut want[3..] {
                         *slot = [0.0; 4];
                     }
                 }
@@ -829,11 +834,11 @@ pub(crate) mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (9, 9));
+        assert_eq!((layout.global, layout.per_mask), (11, 9));
         let buffer = packed(&all, &layout);
-        assert_eq!(buffer.len(), 9 + 9 * MAX_MASKS);
-        near(&buffer[..9], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[9 + i * 9..18 + i * 9];
+        assert_eq!(buffer.len(), 11 + 9 * MAX_MASKS);
+        near(&buffer[..11], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[11 + i * 9..20 + i * 9];
         near(
             row(0),
             &[
@@ -876,7 +881,7 @@ pub(crate) mod tests {
         let source = argentum_source(SHADER_SOURCE).unwrap();
         // One pass over the masks before each of the two anchors, and none else.
         for held in 0..9 {
-            let sum = format!("ag_s{held} = ag_s{held} + ag_params[9u + i * 9u + {held}u] * w;");
+            let sum = format!("ag_s{held} = ag_s{held} + ag_params[11u + i * 9u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source
@@ -886,8 +891,10 @@ pub(crate) mod tests {
             );
         }
         assert!(source.contains("if (i == 0u) { v += ag_msum_0; }"));
-        assert!(source.contains("if (i == 1u) { v += ag_msum_1; }"));
-        assert!(source.contains("if (i == 8u) { v += ag_msum_8; }"));
+        // Calibration holds slots 1 and 2 and sums nothing: the next sum is slot 3.
+        assert!(source.contains("if (i == 3u) { v += ag_msum_1; }"));
+        assert!(!source.contains("if (i == 1u) {"));
+        assert!(source.contains("if (i == 10u) { v += ag_msum_8; }"));
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }

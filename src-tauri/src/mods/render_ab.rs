@@ -313,6 +313,8 @@ fn engine_ab_measure() {
         hue: f32,
         /// The HSL panel's bands, in slider units.
         hsl: [[f32; 3]; 8],
+        /// Colour calibration: shadows tint, then red, green, blue hue and saturation.
+        calibration: [f32; 7],
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -321,6 +323,7 @@ fn engine_ab_measure() {
         black_white: false,
         hue: 0.0,
         hsl: [[0.0; 3]; 8],
+        calibration: [0.0; 7],
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -578,6 +581,108 @@ fn engine_ab_measure() {
             vec![hsl_mask(&[(2, [4.0, 3.0, -2.0])], false); crate::image_processing::MAX_MASKS],
         ),
         Case {
+            calibration: [100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            ..case("calibration shadows tint +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [-100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            ..case("calibration shadows tint -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            ..case("calibration red hue +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, -100.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            ..case("calibration red hue -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, 100.0, 0.0, 0.0, 0.0, 0.0],
+            ..case("calibration red saturation +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, -100.0, 0.0, 0.0, 0.0, 0.0],
+            ..case("calibration red saturation -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 0.0],
+            ..case("calibration green hue +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, 0.0, -100.0, 0.0, 0.0, 0.0],
+            ..case("calibration green hue -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, 0.0, 0.0, 100.0, 0.0, 0.0],
+            ..case("calibration green saturation +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, 0.0, 0.0, -100.0, 0.0, 0.0],
+            ..case("calibration green saturation -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, 0.0, 0.0, 0.0, 100.0, 0.0],
+            ..case("calibration blue hue +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, 0.0, 0.0, 0.0, -100.0, 0.0],
+            ..case("calibration blue hue -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0],
+            ..case("calibration blue saturation +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -100.0],
+            ..case("calibration blue saturation -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [-30.0, 45.0, -40.0, -25.0, 60.0, 35.0, -50.0],
+            ..case("calibration all together", [0.0; 3], vec![])
+        },
+        Case {
+            calibration: [20.0, -35.0, 25.0, 40.0, -30.0, -20.0, 30.0],
+            hue: 25.0,
+            hsl: bands(&[(0, [30.0, 20.0, -15.0]), (5, [-40.0, 30.0, 20.0])]),
+            ..case(
+                "calibration with hsl, hue +25, saturation +20, vibrance -10 and exposure +0.5",
+                [0.5, 20.0, -10.0],
+                vec![],
+            )
+        },
+        Case {
+            calibration: [35.0, 30.0, -20.0, -40.0, 25.0, 50.0, 30.0],
+            hsl: bands(&[(2, [20.0, 30.0, 10.0])]),
+            ..case(
+                "calibration under two masks of exposure, saturation, hue and hsl",
+                [0.2, 10.0, 0.0],
+                vec![
+                    MaskSpec {
+                        exposure: 0.8,
+                        saturation: 25.0,
+                        hue: 40.0,
+                        hsl: bands(&[(0, [30.0, -30.0, 20.0])]),
+                        ..Default::default()
+                    },
+                    MaskSpec {
+                        exposure: -0.6,
+                        hue: -30.0,
+                        hsl: bands(&[(5, [-30.0, 40.0, -20.0])]),
+                        invert: true,
+                        ..Default::default()
+                    },
+                ],
+            )
+        },
+        Case {
+            calibration: [10.0, 15.0, 10.0, -10.0, 20.0, -15.0, 10.0],
+            ..case(
+                "calibration under 32 masks of saturation +3",
+                [0.0; 3],
+                vec![colour(3.0, 0.0, false); crate::image_processing::MAX_MASKS],
+            )
+        },
+        Case {
             black_white: true,
             ..case(
                 "black & white, saturation +60 and vibrance +40",
@@ -604,6 +709,7 @@ fn engine_ab_measure() {
             black_white,
             hue,
             hsl,
+            calibration,
         } in &cases
         {
             let name = *name;
@@ -612,6 +718,22 @@ fn engine_ab_measure() {
             edit["saturation"] = json!(sliders[1]);
             edit["vibrance"] = json!(sliders[2]);
             edit["hue"] = json!(*hue);
+            edit["colorCalibration"] = {
+                let keys = [
+                    "shadowsTint",
+                    "redHue",
+                    "redSaturation",
+                    "greenHue",
+                    "greenSaturation",
+                    "blueHue",
+                    "blueSaturation",
+                ];
+                let mut all = serde_json::Map::new();
+                for (key, v) in keys.iter().zip(calibration) {
+                    all.insert(key.to_string(), json!(v));
+                }
+                serde_json::Value::Object(all)
+            };
             edit["hsl"] = {
                 let keys = [
                     "reds", "oranges", "yellows", "greens", "aquas", "blues", "purples", "magentas",
@@ -636,6 +758,13 @@ fn engine_ab_measure() {
             // The cases that move a colour do move it, or "equal" proves nothing.
             if name == "rest" {
                 at_rest = Some(a.clone());
+            } else if name == "calibration red hue +100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(
+                    moved.max > 0.3,
+                    "calibration red hue moved by {}",
+                    moved.max
+                );
             } else if name == "hsl red hue +100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 0.5, "hsl red hue moved by {}", moved.max);
