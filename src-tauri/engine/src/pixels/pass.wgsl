@@ -45,12 +45,18 @@ fn ag_data(i: u32) -> f32 {
     return ag_data_values[i];
 }
 
+/// The log2 gain the local tone tool applied to the pixel in hand, for the tools
+/// after it (Dehaze's airlight follows it); 0 when no tool wrote it. Set to 0
+/// at the start of each pixel. A host declares it as well.
+var<private> ag_log_gain: f32 = 0.0;
+
 //@common
 
 //@tools
 
 fn ag_chain(coord: vec2<u32>) -> vec3<f32> {
     let input = textureLoad(ag_input, coord, 0).rgb;
+    ag_log_gain = 0.0;
     var c = input;
 //@calls
     return c;

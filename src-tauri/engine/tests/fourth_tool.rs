@@ -151,6 +151,7 @@ fn the_interface_is_told_about_it_too() {
             "rt_capture_sharpen",
             "ag_exposure",
             "rr_white_balance",
+            "rm_local_tone",
             "rm_dehaze",
             "rm_whites",
             "rm_blacks",
