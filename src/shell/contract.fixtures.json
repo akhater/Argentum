@@ -511,6 +511,13 @@
           "advanced": false
         },
         {
+          "key": "linear",
+          "label": "tools.ag_dng_standard.linear",
+          "kind": "bool",
+          "default": false,
+          "advanced": false
+        },
+        {
           "key": "baseline_exposure_ev",
           "label": "tools.ag_dng_standard.baseline_exposure_ev",
           "kind": "float",
@@ -2708,7 +2715,8 @@
         "v": 1,
         "settings": {
           "baseline_exposure_ev": 0.15,
-          "enabled": true
+          "enabled": true,
+          "linear": false
         }
       },
       "ag_exposure": {
@@ -3042,7 +3050,8 @@
           "v": 1,
           "settings": {
             "baseline_exposure_ev": 0.15,
-            "enabled": true
+            "enabled": true,
+            "linear": false
           }
         },
         "ag_exposure": {
@@ -3373,7 +3382,8 @@
             "v": 1,
             "settings": {
               "baseline_exposure_ev": 0.15,
-              "enabled": true
+              "enabled": true,
+              "linear": false
             }
           },
           "ag_exposure": {
@@ -3700,7 +3710,8 @@
             "v": 1,
             "settings": {
               "baseline_exposure_ev": 0.15,
-              "enabled": true
+              "enabled": true,
+              "linear": false
             }
           },
           "ag_exposure": {
@@ -4031,7 +4042,8 @@
             "v": 1,
             "settings": {
               "baseline_exposure_ev": 0.15,
-              "enabled": true
+              "enabled": true,
+              "linear": false
             }
           },
           "ag_exposure": {
@@ -4359,7 +4371,8 @@
             "v": 1,
             "settings": {
               "baseline_exposure_ev": 0.15,
-              "enabled": true
+              "enabled": true,
+              "linear": false
             }
           },
           "ag_exposure": {
@@ -4756,7 +4769,8 @@
           "v": 1,
           "settings": {
             "baseline_exposure_ev": 0.15,
-            "enabled": true
+            "enabled": true,
+            "linear": false
           }
         },
         "ag_exposure": {

@@ -16,6 +16,30 @@
 //! The result is linear sRGB again; the frame's sRGB encode clips what lies
 //! outside it, as the app's `linear_to_srgb` does.
 //!
+//! THE APP'S STAGE
+//!
+//! This is the app's RAW tone stage in its DNG Standard and Linear modes
+//! (3 and 4 of `ag_stage_tone`, `src-tauri/src/shaders/modules.wgsl`): linear
+//! sRGB to linear ProPhoto, capped at white, RGBTone through the photo's
+//! 16-point curve, back to linear sRGB. `linear` is mode 4: the curve of the
+//! offset alone, without Adobe's.
+//!
+//! - Rest: `enabled` off. The tool then hands no parameters, the flag in
+//!   parameter 0 is 0 and the colour passes unchanged. The tool is on by default
+//!   (it is the app's rendering), so settings at zero are a rendering, not rest.
+//! - Masks: `Masks::None`. The tone stage is the photo's; a mask adds nothing.
+//! - Where the app calls it: `ag_stage_tone`, right after its tone mapper. The
+//!   host decides which mode runs (`raw_tone_mode`, RAW photos only) and hands
+//!   the photo's offset as `baseline_exposure_ev`.
+//! - The tool's own call, `ag_dng_standard(c, px)`, is the whole stage on linear
+//!   sRGB (without the frame's encode). For Camera Look (mode 5) the host calls
+//!   its three steps itself, `rm_camera_look`'s two halves between them, as the
+//!   app's `ag_dng_standard` does with a look:
+//!   `ag_dng_standard_to_prophoto(c)`, `ag_dng_standard_tone(c, slot)` (the
+//!   curve; `slot` is `AG_AT_AG_DNG_STANDARD`) and `ag_dng_standard_from_prophoto(c)`.
+//!   The app's own function of that name is its to rename when it takes the
+//!   tool over.
+//!
 //! COPIED FROM THE APP @ c786c146
 //!
 //! - The ACR3 curve, the knee, the offset's tone and the table lookup:
@@ -32,11 +56,11 @@
 //!
 //! WHAT CHANGED IN THE COPY
 //!
-//! - The exact curve on the GPU: the offset's tone written in WGSL and the
-//!   1025 samples handed in as parameters. The app hands its shader 16
-//!   points of it instead, the most its uniform holds, and a spline between
-//!   them stays within half an 8-bit level of the exact curve (its own
-//!   test).
+//! - The curve is the app's own 16 points (`curve_points`, or `linear_points`
+//!   for Linear, copied below), handed as parameters and splined by the same
+//!   `apply_curve`, so the tool is the app's tone stage in modes 3 and 4 to the
+//!   last bit of the points. An exact 1025-sample curve was drawn here before,
+//!   within half an 8-bit level of the app's spline: close, not the same.
 //! - The offset is a setting, the photo's own by default (`defaults_for`),
 //!   so an edit keeps it when the table changes, as the app keeps its curve
 //!   in the edit.
@@ -61,6 +85,8 @@ pub struct Settings {
     pub enabled: bool,
     /// The body's exposure offset, before the curve.
     pub baseline_exposure_ev: f32,
+    /// Linear, the mode of the app's tone stage with the offset alone: no Adobe curve.
+    pub linear: bool,
 }
 
 /// The table's median offset, as the app takes a photo it cannot read. A
@@ -70,6 +96,7 @@ impl Default for Settings {
         Self {
             enabled: true,
             baseline_exposure_ev: baseline("", "", None),
+            linear: false,
         }
     }
 }
@@ -78,6 +105,7 @@ impl crate::Settings for Settings {
     const VERSION: u32 = 1;
     const FIELDS: &'static [Field] = &[
         Field::new("enabled"),
+        Field::new("linear"),
         Field::new("baseline_exposure_ev")
             .range(-3.0, 3.0)
             .step(0.01)
@@ -95,7 +123,7 @@ impl Tool for AgDngStandard {
     const SECTION: Section = Section::Tone;
     const PIXEL: Option<Pixel> = Some(Pixel {
         wgsl: WGSL,
-        params: 1 + CURVE_PARAMS,
+        params: 1 + POINTS,
         detail: false,
         masks: Masks::None,
         data: 0,
@@ -113,25 +141,95 @@ impl Tool for AgDngStandard {
         }
     }
 
-    /// The offset in stops, 2 to that, the look on; then the curve's
-    /// samples, four to a parameter.
+    /// The app's own 16 points (`curve_points`, or `linear_points` for
+    /// Linear), as its shader takes them: a header of the flag and the count,
+    /// then a point to a parameter.
     fn pixel_params(&self, settings: &Settings, _cx: &Context) -> Option<Vec<[f32; 4]>> {
         if !settings.enabled {
             return None;
         }
         let ev = settings.baseline_exposure_ev;
-        let mut params = vec![[ev, ev.exp2(), 1.0, 0.0]];
-        params.extend(ADOBE_CAMERA_RAW_DEFAULT_CURVE.chunks(4).map(|four| {
-            let mut v = [0.0; 4];
-            v[..four.len()].copy_from_slice(four);
-            v
-        }));
+        let points = if settings.linear {
+            linear_points(ev)
+        } else {
+            curve_points(ev)
+        };
+        let mut params = vec![[1.0, points.len() as f32, 0.0, 0.0]];
+        params.extend(points.iter().map(|[x, y]| [*x, *y, 0.0, 0.0]));
         Some(params)
     }
 }
 
-/// How many parameters the curve's samples take, four to one.
-const CURVE_PARAMS: usize = ADOBE_CAMERA_RAW_DEFAULT_CURVE.len().div_ceil(4);
+/// How many points the app's shader reads a tone curve by.
+const POINTS: usize = 16;
+
+const KNEE: f32 = 0.5;
+
+/// Adobe's curve, by straight-line interpolation: `acr3` of the app's
+/// `mods/dng_standard.rs`.
+fn acr3(v: f32) -> f32 {
+    let table = &ADOBE_CAMERA_RAW_DEFAULT_CURVE;
+    let x = v.clamp(0.0, 1.0) * (table.len() - 1) as f32;
+    let i = (x as usize).min(table.len() - 2);
+    let f = x - i as f32;
+    table[i] + (table[i + 1] - table[i]) * f
+}
+
+/// Linear light, before the offset, to linear light out: `tone`.
+fn tone(v: f32, ev: f32) -> f32 {
+    acr3(exposed(v, ev))
+}
+
+/// Linear light, before the offset, to linear light after it, no tone curve:
+/// `exposed`.
+fn exposed(v: f32, ev: f32) -> f32 {
+    let v = v.clamp(0.0, 1.0);
+    let gain = ev.exp2();
+    if ev >= 0.0 {
+        shoulder(v * gain, gain)
+    } else {
+        gain * v + (1.0 - gain) * v.powi(3)
+    }
+}
+
+/// Untouched up to the knee, then compressed so that `white` lands on 1:
+/// `shoulder`.
+fn shoulder(x: f32, white: f32) -> f32 {
+    if white <= 1.0 || x <= KNEE {
+        return x.min(1.0);
+    }
+    let room_in = white - KNEE;
+    let room_out = 1.0 - KNEE;
+    let squeeze = (room_in - room_out) / (room_in * room_out);
+    let above = x - KNEE;
+    (KNEE + above / (1.0 + above * squeeze)).min(1.0)
+}
+
+/// The photo's curve as the app hands its shader: 16 points on sRGB-encoded
+/// values, `x` and `y` in 0 to 255 (`curve_points`).
+pub fn curve_points(ev: f32) -> Vec<[f32; 2]> {
+    sixteen_points(|v| tone(v, ev))
+}
+
+/// The same 16 points without Adobe's curve, the offset alone
+/// (`linear_points`).
+pub fn linear_points(ev: f32) -> Vec<[f32; 2]> {
+    sixteen_points(|v| exposed(v, ev))
+}
+
+/// `sixteen_points`: spaced as the 1.3rd power of an even step, crowding the
+/// shadows, where the curve bends most per code value.
+fn sixteen_points(curve: impl Fn(f32) -> f32) -> Vec<[f32; 2]> {
+    (0..POINTS)
+        .map(|i| {
+            let x = (i as f32 / (POINTS - 1) as f32).powf(1.3);
+            [
+                x * 255.0,
+                crate::colour::srgb_encode(curve(crate::colour::srgb_decode(x))) * 255.0,
+            ]
+        })
+        .collect()
+}
 
 /// Adobe's default tone curve: 1025 samples of linear light in [0, 1], linear
 /// light out, read by straight-line interpolation as the DNG SDK reads it.
@@ -441,83 +539,131 @@ fn normalise(model: &str) -> String {
 }
 
 const WGSL: &str = r#"
-// The offset's tone and Adobe's curve, linear light in and out: `tone`,
-// `shoulder` and `acr3` of src-tauri/src/mods/dng_standard.rs @ c786c146,
-// written in WGSL. `ag_param(p)` holds the offset in stops (x), 2 to that
-// (y) and whether the look is on (z); the curve's 1025 samples follow, four
-// to a parameter.
-const AG_DNG_KNEE: f32 = 0.5;
-
-fn ag_dng_shoulder(x: f32, white: f32) -> f32 {
-    if (white <= 1.0 || x <= AG_DNG_KNEE) {
-        return min(x, 1.0);
-    }
-    let room_in = white - AG_DNG_KNEE;
-    let room_out = 1.0 - AG_DNG_KNEE;
-    let squeeze = (room_in - room_out) / (room_in * room_out);
-    let above = x - AG_DNG_KNEE;
-    return min(AG_DNG_KNEE + above / (1.0 + above * squeeze), 1.0);
-}
-
-fn ag_dng_acr3(v: f32, p: u32) -> f32 {
-    let x = clamp(v, 0.0, 1.0) * 1024.0;
-    let i = min(u32(x), 1023u);
-    let f = x - f32(i);
-    let j = i + 1u;
-    let a = ag_param(p + 1u + i / 4u)[i % 4u];
-    let b = ag_param(p + 1u + j / 4u)[j % 4u];
-    return a + (b - a) * f;
-}
-
-fn ag_dng_tone(v: f32, p: u32) -> f32 {
-    let x = clamp(v, 0.0, 1.0);
-    let ev = ag_param(p).x;
-    let gain = ag_param(p).y;
-    var exposed: f32;
-    if (ev >= 0.0) {
-        exposed = ag_dng_shoulder(x * gain, gain);
-    } else {
-        // A darker body: the mid-tones come down by the offset and white
-        // stays white, as the DNG SDK's exposure tone does.
-        exposed = gain * x + (1.0 - gain) * x * x * x;
-    }
-    return ag_dng_acr3(exposed, p);
-}
-
-// rt_rgb_tone and the ProPhoto matrices, src-tauri/src/shaders/modules.wgsl
-// @ c786c146 (from RawTherapee rtengine/curves.h @ 46b92d8e, AdobeToneCurve::
-// RGBTone), reading the curve from the tool's parameters rather than 16
-// points.
-fn rt_rgb_tone(c: vec3<f32>, p: u32) -> vec3<f32> {
-    let hi = max(c.r, max(c.g, c.b));
-    let lo = min(c.r, min(c.g, c.b));
-    let hi_toned = ag_dng_tone(hi, p);
-    if (hi - lo <= 1.0e-6) {
-        return vec3<f32>(hi_toned);
-    }
-    let lo_toned = ag_dng_tone(lo, p);
-    return vec3<f32>(lo_toned) + (c - vec3<f32>(lo)) * ((hi_toned - lo_toned) / (hi - lo));
-}
-
-const AG_SRGB_TO_PROPHOTO = mat3x3<f32>(
+// The app's RAW tone stage in DNG Standard and Linear (modes 3 and 4):
+// `ag_dng_standard`, `rt_rgb_tone`, `ag_dng_tone` and `apply_curve` of
+// src-tauri/src/shaders/modules.wgsl and shader.wgsl @ c786c146, reading the
+// curve from the tool's parameters rather than the app's adjustments:
+// `ag_param(p)` holds the flag (x) and the point count (y); the points follow,
+// a point (x, y in 0 to 255) to a parameter. The host's tone stage still
+// decides whether the mode is on.
+const AG_DNG_STANDARD_SRGB_TO_PROPHOTO = mat3x3<f32>(
     vec3<f32>(0.5293458, 0.0983744, 0.0168832),
     vec3<f32>(0.3300728, 0.8734610, 0.1176725),
     vec3<f32>(0.1405813, 0.0281647, 0.8654443),
 );
-const AG_PROPHOTO_TO_SRGB = mat3x3<f32>(
+const AG_DNG_STANDARD_PROPHOTO_TO_SRGB = mat3x3<f32>(
     vec3<f32>(2.0340764, -0.2288134, -0.0085698),
     vec3<f32>(-0.7273343, 1.2317302, -0.1532866),
     vec3<f32>(-0.3067417, -0.0029169, 1.1618564),
 );
 
-// `ag_dng_standard` of modules.wgsl, less its sRGB encode, which the pixel
-// pass does at the end.
+fn ag_dng_standard_encode(v: f32) -> f32 {
+    let c = clamp(v, 0.0, 1.0);
+    return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308);
+}
+
+fn ag_dng_standard_decode(e: f32) -> f32 {
+    return select(pow((e + 0.055) / 1.055, 2.4), e / 12.92, e <= 0.04045);
+}
+
+fn ag_dng_standard_point(i: u32, p: u32) -> vec2<f32> {
+    return ag_param(p + 1u + i).xy;
+}
+
+fn ag_dng_standard_hermite(x: f32, p1: vec2<f32>, p2: vec2<f32>, m1: f32, m2: f32) -> f32 {
+    let dx = p2.x - p1.x;
+    if (dx <= 0.0) { return p1.y; }
+    let t = (x - p1.x) / dx;
+    let t2 = t * t;
+    let t3 = t2 * t;
+    let h00 = 2.0 * t3 - 3.0 * t2 + 1.0;
+    let h10 = t3 - 2.0 * t2 + t;
+    let h01 = -2.0 * t3 + 3.0 * t2;
+    let h11 = t3 - t2;
+    return h00 * p1.y + h10 * m1 * dx + h01 * p2.y + h11 * m2 * dx;
+}
+
+// `apply_curve` of the app's shader.wgsl, for the photo's one curve.
+fn ag_dng_standard_curve(val: f32, count: u32, p: u32) -> f32 {
+    if (count < 2u) { return val; }
+    let x = val * 255.0;
+    let first = ag_dng_standard_point(0u, p);
+    if (x <= first.x) { return first.y / 255.0; }
+    let last = ag_dng_standard_point(count - 1u, p);
+    if (x >= last.x) { return last.y / 255.0; }
+    for (var i = 0u; i < 15u; i = i + 1u) {
+        if (i >= count - 1u) { break; }
+        let p2 = ag_dng_standard_point(i + 1u, p);
+        if (x <= p2.x) {
+            let p1 = ag_dng_standard_point(i, p);
+            let p0 = ag_dng_standard_point(select(i - 1u, 0u, i == 0u), p);
+            let p3 = ag_dng_standard_point(min(count - 1u, i + 2u), p);
+            let delta_before = (p1.y - p0.y) / max(0.001, p1.x - p0.x);
+            let delta_current = (p2.y - p1.y) / max(0.001, p2.x - p1.x);
+            let delta_after = (p3.y - p2.y) / max(0.001, p3.x - p2.x);
+            var tangent_at_p1: f32;
+            var tangent_at_p2: f32;
+            if (i == 0u) { tangent_at_p1 = delta_current; } else {
+                if (delta_before * delta_current <= 0.0) { tangent_at_p1 = 0.0; } else { tangent_at_p1 = (delta_before + delta_current) / 2.0; }
+            }
+            if (i + 1u == count - 1u) { tangent_at_p2 = delta_current; } else {
+                if (delta_current * delta_after <= 0.0) { tangent_at_p2 = 0.0; } else { tangent_at_p2 = (delta_current + delta_after) / 2.0; }
+            }
+            if (delta_current != 0.0) {
+                let alpha = tangent_at_p1 / delta_current;
+                let beta = tangent_at_p2 / delta_current;
+                if (alpha * alpha + beta * beta > 9.0) {
+                    let tau = 3.0 / sqrt(alpha * alpha + beta * beta);
+                    tangent_at_p1 = tangent_at_p1 * tau;
+                    tangent_at_p2 = tangent_at_p2 * tau;
+                }
+            }
+            let result_y = ag_dng_standard_hermite(x, p1, p2, tangent_at_p1, tangent_at_p2);
+            return clamp(result_y / 255.0, 0.0, 1.0);
+        }
+    }
+    return last.y / 255.0;
+}
+
+/// One channel through the photo's curve, linear light in and out.
+fn ag_dng_standard_channel(v: f32, count: u32, p: u32) -> f32 {
+    return ag_dng_standard_decode(ag_dng_standard_curve(ag_dng_standard_encode(v), count, p));
+}
+
+// `rt_rgb_tone`, from RawTherapee rtengine/curves.h @ 46b92d8e (AdobeToneCurve::
+// RGBTone): the largest and smallest channel go through the curve, the middle
+// one keeps its place between them. On linear ProPhoto in 0 to 1.
+fn ag_dng_standard_tone(c: vec3<f32>, p: u32) -> vec3<f32> {
+    let count = u32(ag_param(p).y);
+    let hi = max(c.r, max(c.g, c.b));
+    let lo = min(c.r, min(c.g, c.b));
+    let hi_toned = ag_dng_standard_channel(hi, count, p);
+    if (hi - lo <= 1.0e-6) {
+        return vec3<f32>(hi_toned);
+    }
+    let lo_toned = ag_dng_standard_channel(lo, count, p);
+    return vec3<f32>(lo_toned) + (c - vec3<f32>(lo)) * ((hi_toned - lo_toned) / (hi - lo));
+}
+
+/// The picture in linear ProPhoto, each channel capped at the sensor's white:
+/// where the curve starts, and where a film look starts too.
+fn ag_dng_standard_to_prophoto(c: vec3<f32>) -> vec3<f32> {
+    return clamp(AG_DNG_STANDARD_SRGB_TO_PROPHOTO * c, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+/// Linear sRGB again; the frame's encode clips what lies outside it.
+fn ag_dng_standard_from_prophoto(c: vec3<f32>) -> vec3<f32> {
+    return AG_DNG_STANDARD_PROPHOTO_TO_SRGB * c;
+}
+
+// `ag_dng_standard` of modules.wgsl without a look and `judging`, less its sRGB
+// encode, which the pixel pass does at the end. With a look the host calls the
+// three steps itself, the look's two halves between them.
 fn ag_dng_standard(c: vec3<f32>, px: Px) -> vec3<f32> {
-    if (ag_param(px.p).z == 0.0) {
+    if (ag_param(px.p).x == 0.0) {
         return c;
     }
-    let prophoto = clamp(AG_SRGB_TO_PROPHOTO * c, vec3<f32>(0.0), vec3<f32>(1.0));
-    return AG_PROPHOTO_TO_SRGB * rt_rgb_tone(prophoto, px.p);
+    return ag_dng_standard_from_prophoto(ag_dng_standard_tone(ag_dng_standard_to_prophoto(c), px.p));
 }
 "#;
 
