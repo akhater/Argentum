@@ -1,41 +1,31 @@
 // The tone sliders on one pixel: RapidRAW's, from
-// src-tauri/src/shaders/shader.wgsl @ c786c146. `shape_detail`,
-// `apply_tonal_adjustments` and `apply_highlights_adjustment` are copied as
-// written, with RapidRAW 1.6.7's Highlights fix (faf039cf) and Whites range
-// (9fc41e4a) as the app has them; `sample_gf_tex` reads the pixel pass's
-// input for the picture's size, where the app reads its own input texture;
-// and `rr_basic_tone` is the part of the app's `main` that measures a
-// pixel's detail and calls them.
+// src-tauri/src/shaders/shader.wgsl @ c786c146. `rr_basic_tone_shape`,
+// `rr_basic_tone_tonal` and `rr_basic_tone_highlights` are
+// `shape_detail`, `apply_tonal_adjustments` and `apply_highlights_adjustment`
+// as written, with RapidRAW 1.6.7's Highlights fix (faf039cf) and Whites range
+// (9fc41e4a) as the app has them, under names of the tool's own.
+//
+// `rr_basic_tone_apply` is the app's two calls, one after the other, on the
+// values the host hands: the detail (`local`, `mid`) and the sliders as
+// the shader takes them (`con`, `sh`, `wh`, `bl`, `hi`). The app's are what
+// the earlier pieces leave (Shadows and Highlights after the local tone
+// anchor, Whites and Blacks after `ag_take_whites` and `ag_take_blacks`) and
+// its detail is its own, so the app calls this function itself, per pixel.
+// `rr_basic_tone` is the tool's own call in the engine's pass: its sliders
+// are the parameters and its detail is `ag_tonal_detail`, which the host
+// defines (the engine's pass measures it with a guided filter of its input).
 
-const GF_LUMA_FLOOR: f32 = 1.0e-4;
-const GF_REINJECT_SIGMA: f32 = 0.8;
+const RR_BASIC_TONE_REINJECT_SIGMA: f32 = 0.8;
 
-fn sample_gf_tex(tex: texture_2d<f32>, abs_coord: vec2<u32>) -> vec4<f32> {
-    let full = vec2<f32>(textureDimensions(ag_input));
-    let low_i = vec2<i32>(textureDimensions(tex));
-    let p = (vec2<f32>(abs_coord) + 0.5) / full * vec2<f32>(low_i) - 0.5;
-    let fl = floor(p);
-    let w = p - fl;
-    let max_idx = low_i - vec2<i32>(1);
-    let c0 = clamp(vec2<i32>(fl), vec2<i32>(0), max_idx);
-    let c1 = clamp(vec2<i32>(fl) + vec2<i32>(1), vec2<i32>(0), max_idx);
-    let v00 = textureLoad(tex, c0, 0);
-    let v10 = textureLoad(tex, vec2<i32>(c1.x, c0.y), 0);
-    let v01 = textureLoad(tex, vec2<i32>(c0.x, c1.y), 0);
-    let v11 = textureLoad(tex, c1, 0);
-    return mix(mix(v00, v10, w.x), mix(v01, v11, w.x), w.y);
-}
-
-fn shape_detail(d: f32, sigma: f32) -> f32 {
+fn rr_basic_tone_shape(d: f32, sigma: f32) -> f32 {
     let x = d / sigma;
     return d / (1.0 + x * x);
 }
 
-fn apply_tonal_adjustments(
+fn rr_basic_tone_tonal(
     color: vec3<f32>,
     local_log_detail: f32,
     mid_log_detail: f32,
-    is_raw: u32,
     con: f32,
     sh: f32,
     wh: f32,
@@ -68,7 +58,7 @@ fn apply_tonal_adjustments(
         let w_safe_detail = exp2(w_log_d / (1.0 + abs(w_log_d) * 0.4));
         let w_corr = pow(w_safe_detail, 1.0 + w_amount * 1.0) / w_safe_detail;
         rgb *= pow(w_corr, 2.2);
-        rgb *= exp2(shape_detail(mid_log_detail, GF_REINJECT_SIGMA) * w_amount * 4.0);
+        rgb *= exp2(rr_basic_tone_shape(mid_log_detail, RR_BASIC_TONE_REINJECT_SIGMA) * w_amount * 4.0);
     }
 
     let pixel_luma = get_luma(max(rgb, vec3<f32>(0.0)));
@@ -112,7 +102,7 @@ fn apply_tonal_adjustments(
         rgb *= linear_correction;
 
         let lift_structure = lift_amount * detail_focus * noise_protection * 6.0;
-        rgb *= exp2(shape_detail(mid_log_detail, GF_REINJECT_SIGMA) * lift_structure);
+        rgb *= exp2(rr_basic_tone_shape(mid_log_detail, RR_BASIC_TONE_REINJECT_SIGMA) * lift_structure);
 
         if (luma_ratio > 1.0) {
             let recovered_luma = get_luma(rgb);
@@ -138,11 +128,10 @@ fn apply_tonal_adjustments(
     return rgb;
 }
 
-fn apply_highlights_adjustment(
+fn rr_basic_tone_highlights(
     color_in: vec3<f32>,
     local_log_detail: f32,
     mid_log_detail: f32,
-    is_raw: u32,
     highlights_adj: f32
 ) -> vec3<f32> {
     if (abs(highlights_adj) < 0.001) {
@@ -187,7 +176,7 @@ fn apply_highlights_adjustment(
 
         let neg_soft_detail = local_log_detail / (1.0 + abs(local_log_detail) * 0.80);
         let restoration_gain = 1.0 + k * 0.3;
-        let structure_gain = shape_detail(mid_log_detail, GF_REINJECT_SIGMA) * k * 0.6;
+        let structure_gain = rr_basic_tone_shape(mid_log_detail, RR_BASIC_TONE_REINJECT_SIGMA) * k * 0.6;
         // RapidRAW faf039cf
         let recovered_log = mix(orig_log_detail, neg_soft_detail * restoration_gain, detail_ramp);
         let recovered_detail = exp2(recovered_log + structure_gain);
@@ -223,25 +212,29 @@ fn apply_highlights_adjustment(
     return final_color;
 }
 
-// The detail, as the app's `main` measures it: the log luminance of the
-// pixel as the pass received it - before exposure and white balance - less
-// the line the guided filter fitted there (`tonal_log_detail`), and that
-// line less the coarse scale's (`tonal_mid_detail`). Clarity and structure
-// would add to the first; this engine has neither yet.
+
+// The app's two calls in the order its `main` makes them.
+fn rr_basic_tone_apply(
+    c: vec3<f32>,
+    local_detail: f32,
+    mid_detail: f32,
+    con: f32,
+    sh: f32,
+    wh: f32,
+    bl: f32,
+    hi: f32,
+) -> vec3<f32> {
+    let toned = rr_basic_tone_tonal(c, local_detail, mid_detail, con, sh, wh, bl);
+    return rr_basic_tone_highlights(toned, local_detail, mid_detail, hi);
+}
+
 fn rr_basic_tone(c: vec3<f32>, px: Px) -> vec3<f32> {
     // Contrast, shadows, whites, blacks; then highlights.
     let a = ag_param(px.p);
     let highlights = ag_param(px.p + 1u).x;
-    var local_detail = 0.0;
-    var mid_detail = 0.0;
+    var detail = vec2<f32>(0.0);
     if (a.y != 0.0 || a.w != 0.0 || highlights != 0.0 || a.z != 0.0) {
-        let gf_i = log2(max(get_luma(max(px.input, vec3<f32>(0.0))), GF_LUMA_FLOOR));
-        let tonal = sample_gf_tex(ag_gf_tonal, px.coord).xy;
-        let fitted = tonal.x * gf_i + tonal.y;
-        let broad = sample_gf_tex(ag_gf_coarse, px.coord).xy;
-        local_detail = gf_i - fitted;
-        mid_detail = fitted - (broad.x * gf_i + broad.y);
+        detail = ag_tonal_detail(px);
     }
-    let toned = apply_tonal_adjustments(c, local_detail, mid_detail, 1u, a.x, a.y, a.z, a.w);
-    return apply_highlights_adjustment(toned, local_detail, mid_detail, 1u, highlights);
+    return rr_basic_tone_apply(c, detail.x, detail.y, a.x, a.y, a.z, a.w, highlights);
 }

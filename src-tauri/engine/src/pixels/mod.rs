@@ -185,7 +185,8 @@ pub(crate) fn source(tools: &[(&'static str, Pixel)]) -> Shader {
 /// The app supplies the template: `Px`, the helpers, `ag_params` and
 /// `ag_size()`, the input picture's size, /// `ag_param(i)`, which the tools read their parameters through, and `ag_data(i)`,
 /// which the tools with data read it through (`AG_DATA_AT_<ID>` is where each
-/// tool's starts, counted as `AppSlots::data` is), as
+/// tool's starts, counted as `AppSlots::data` is), and `ag_tonal_detail(px)`,
+/// the detail a tool with `detail` reads (the tone tool's own call), as
 /// `pass.wgsl` does for the engine's own pass. An anchor with no tool is a
 /// function that returns `c`.
 pub fn app_source(registry: &Registry) -> String {
