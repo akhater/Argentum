@@ -91,12 +91,20 @@ impl AppShader {
     /// `fn ag_test_call(v: vec4<f32>, i: u32) -> vec4<f32>`: `v` is the
     /// element, `i` its index.
     pub fn new(gpu: Arc<Gpu>, body: &str) -> AppShader {
+        Self::with_extra(gpu, "", body)
+    }
+
+    /// [`AppShader::new`] with `extra` WGSL after their shader, which the body
+    /// may call: the engine's generated half of it (`app_source`) and what the
+    /// app's template gives it.
+    pub fn with_extra(gpu: Arc<Gpu>, extra: &str, body: &str) -> AppShader {
         let source = format!(
-            "{}{}{}{}{}",
+            "{}{}{}{}{}{}",
             read("modules.wgsl"),
             read("shared.wgsl"),
             read("noise_reduction.wgsl"),
             read("shader.wgsl"),
+            extra,
             ENTRY.replace("BODY", body)
         );
         let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| {

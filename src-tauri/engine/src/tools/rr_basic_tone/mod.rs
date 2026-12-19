@@ -16,11 +16,18 @@
 //! in `tone.wgsl`, run in the pixel pass; the sliders' scale (`SCALES` in
 //! `src-tauri/src/image_processing.rs`). The settings are the app's slider
 //! values, -100 to 100.
-//!
-//! The detail is measured as the app measures it: the guided filter of the
-//! pixel pass's input, before exposure and white balance, kept on the GPU
-//! for as long as that input is the same. The app filters its input before
-//! capture sharpening; this engine after it.
+//! In the engine's own pass the detail is measured with a guided filter of the
+//! pass's input, before exposure and white balance (`ag_tonal_detail` of
+//! `pass.wgsl`, taken after capture sharpening), and the sliders are the
+//! settings. The app's two calls (`apply_tonal_adjustments`, then
+//! `apply_highlights_adjustment`) take what its `main` holds at that point: the
+//! detail of its own guided filter, after clarity, and the sliders as the earlier
+//! pieces leave them (Shadows and Highlights after the local tone anchor, Whites
+//! and Blacks after `ag_take_whites` and `ag_take_blacks`), a mask's added in.
+//! So the app calls `rr_basic_tone_apply(c, local, mid, con, sh, wh, bl, hi)` itself,
+//! with those values: the tool needs no binding the app does not have, but the
+//! host defines `ag_tonal_detail(px) -> vec2<f32>`, which the tool's own call reads
+//! (the app's may return its two values, and its sited call ignores it).
 
 use serde::{Deserialize, Serialize};
 

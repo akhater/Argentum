@@ -10,23 +10,17 @@ use std::collections::BTreeSet;
 /// `mods/engine_params.rs` lists the ones it has): they are copies of the
 /// app's own, and are renamed when the app takes the tool over. This list
 /// only shrinks.
-const NOT_TAKEN_OVER: [&str; 16] = [
+const NOT_TAKEN_OVER: [&str; 10] = [
     "AG_PROPHOTO_TO_SRGB",
     "AG_SRGB_TO_PROPHOTO",
-    "GF_LUMA_FLOOR",
-    "GF_REINJECT_SIGMA",
     "ag_dng_standard",
     "ag_dng_tone",
-    "apply_highlights_adjustment",
-    "apply_tonal_adjustments",
     "apply_white_balance",
     "rm_blacks",
     "rm_dehaze",
     "rm_local_tone",
     "rm_whites",
     "rt_rgb_tone",
-    "sample_gf_tex",
-    "shape_detail",
 ];
 
 /// Every top-level `fn`, `const`, `struct`, `var` and `alias` name in `source`.
