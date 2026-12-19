@@ -23,7 +23,7 @@ describe('panels from descriptors', () => {
       [
         'basic',
         'sections.basic',
-        ['ag_exposure', 'rr_white_balance', 'rm_blacks', 'rr_basic_tone', 'rr_hue', 'rr_presence'],
+        ['ag_exposure', 'rr_white_balance', 'rm_whites', 'rm_blacks', 'rr_basic_tone', 'rr_hue', 'rr_presence'],
       ],
       ['tone', 'sections.tone', ['dt_highlights', 'ag_dng_standard']],
       ['color', 'sections.color', ['rr_color_calibration', 'rr_hsl']],

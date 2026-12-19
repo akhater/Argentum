@@ -67,7 +67,7 @@ fn open_apply_view_and_what_comes_back() {
         Pipeline::standard().unwrap().edit().unwrap(),
         "all defaults"
     );
-    assert_eq!(engine.tools().len(), 11);
+    assert_eq!(engine.tools().len(), 12);
     let order: Vec<_> = engine.sections().iter().map(|s| s.label.clone()).collect();
     assert_eq!(
         order,
