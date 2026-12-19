@@ -103,17 +103,29 @@ levels = [2047, 12277, 16383]
 `;
 
 await test('a body whose offset moved keeps its older one on a "before" line; a new body is "-"', () => {
-  assert.deepEqual(beforeRows(parseCameras(TOML), parseCameras(OLDER), []), [
+  assert.deepEqual(beforeRows(parseCameras(TOML), parseCameras(OLDER), [], []), [
     'before\tCanon\tEOS 100D\t-0.25',
     'before\tSony\tILCE-7M3\t-',
   ]);
-  assert.deepEqual(beforeRows(parseCameras(TOML), parseCameras(TOML), []), []);
+  assert.deepEqual(beforeRows(parseCameras(TOML), parseCameras(TOML), [], []), []);
 });
 
 await test('a "before" line cannot keep a body gone since, or moved levels', () => {
-  assert.throws(() => beforeRows(parseCameras(OLDER), parseCameras(TOML), []), /gone since/);
+  assert.throws(() => beforeRows(parseCameras(OLDER), parseCameras(TOML), [], []), /gone since/);
   const levels = OLDER.replace('12277', '12000');
-  assert.throws(() => beforeRows(parseCameras(TOML), parseCameras(levels), []), /levels moved/);
+  assert.throws(() => beforeRows(parseCameras(TOML), parseCameras(levels), [], []), /levels moved/);
+});
+
+await test('a lowest ISO that moved stops a "before" line, unless it is a listed fix, which goes stale with its body', () => {
+  const moved = TOML.replace('lowest_iso = 100', 'lowest_iso = 50');
+  assert.throws(() => beforeRows(parseCameras(TOML), parseCameras(moved), [], []), /lowest ISO or levels moved/);
+  const fix = { make: 'Sony', model: 'ILCE-7M3', from: '50', to: '100' };
+  assert.deepEqual(beforeRows(parseCameras(TOML), parseCameras(moved), [], [fix]), []);
+  assert.throws(() => beforeRows(parseCameras(TOML), parseCameras(TOML), [], [fix]), /no longer applies/);
+  assert.throws(
+    () => beforeRows(parseCameras(TOML), parseCameras(moved), [], [{ ...fix, model: 'ILCE-9' }]),
+    /no longer applies/,
+  );
 });
 
 await test('a later release that moves an offset stops the script', () => {

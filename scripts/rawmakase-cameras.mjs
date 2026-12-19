@@ -44,6 +44,29 @@ const FIELDS = ['baseline_exposure', 'lowest_iso', 'levels'];
 export const EXCEPTIONS = [];
 
 /**
+ * A body whose lowest ISO RAWmakase corrected since `EDITS_BEFORE`. A "before"
+ * line holds an offset only, so edits saved before the baseline rule take the
+ * corrected lowest ISO with everyone else: the photos it changes (ISO below
+ * the lowest, which `baseline_in` in mods/dng_standard.rs renders a stop lower)
+ * were a stop too bright, a bug and not a look to keep. Each entry:
+ *
+ *   { make, model, from: "<lowest ISO then, empty for none>", to: "<now>", reason }
+ *
+ * An entry whose body is gone, or whose `from` or `to` no longer matches, stops
+ * the script: delete it.
+ */
+export const LOWEST_ISO_FIXES = [
+  {
+    make: 'Sony',
+    model: 'ILCE-7CR',
+    from: '',
+    to: '100',
+    reason:
+      "RAWmakase 4a711d53: the A7CR's lowest native ISO is 100; its ISO 50, 64 and 80 files rendered a stop too bright",
+  },
+];
+
+/**
  * The release whose offsets edits saved before the baseline rule keep
  * (`Rule::takes_new_baselines`, mods/highlight_rule.rs), and the release that
  * rule was made for. A later release that moves an offset again would move
@@ -149,12 +172,21 @@ export function tableRows(cameras, exceptions = EXCEPTIONS) {
  * median). Only the offset can differ: a body gone since, or one whose levels
  * or lowest ISO moved, stops here, as such a line could not keep it.
  */
-export function beforeRows(cameras, older, exceptions = EXCEPTIONS) {
+export function beforeRows(cameras, older, exceptions = EXCEPTIONS, fixes = LOWEST_ISO_FIXES) {
   const fields = (row) => row.split('\t');
   const id = (row) => `${fields(row)[0]} ${fields(row)[1].split('|')[0]}`;
   const old = new Map(tableRows(older, []).map((row) => [id(row), fields(row)]));
   const now = tableRows(cameras, exceptions);
   const kept = new Set(now.map(id));
+  for (const f of fixes) {
+    const row = now.map(fields).find((r) => r[0] === f.make && r[1].split('|')[0] === f.model);
+    const was = old.get(`${f.make} ${f.model}`);
+    if (!row || !was || was[3] !== f.from || row[3] !== f.to) {
+      throw new Error(
+        `lowest-ISO fix for ${f.make} ${f.model} no longer applies (${was?.[3]} -> ${row?.[3]}) - delete it`,
+      );
+    }
+  }
   for (const body of old.keys()) {
     if (!kept.has(body))
       throw new Error(`${body} is gone since ${EDITS_BEFORE.tag}: a "before" line cannot keep a whole row`);
@@ -164,7 +196,8 @@ export function beforeRows(cameras, older, exceptions = EXCEPTIONS) {
     const model = names.split('|')[0];
     const was = old.get(id(row));
     if (!was) return [['before', make, model, '-'].join('\t')];
-    if (was[3] !== lowestIso || was[4] !== levels) {
+    const fixed = fixes.some((f) => f.make === make && f.model === model && f.from === was[3] && f.to === lowestIso);
+    if ((was[3] !== lowestIso && !fixed) || was[4] !== levels) {
       throw new Error(
         `${make} ${model}: its lowest ISO or levels moved since ${EDITS_BEFORE.tag}, which a "before" line cannot keep`,
       );
