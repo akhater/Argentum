@@ -82,6 +82,13 @@ pub fn readable_keys<T: DeserializeOwned>(
     Some((value, refused))
 }
 
+/// `content` without the byte-order mark some editors put at the start of a file (Notepad on
+/// Windows, for one): JSON has none, so a file that starts with one read as damaged and reset.
+// RapidRAW 6be43a5fd: src-tauri/src/app/settings.rs
+fn without_byte_order_mark(content: &str) -> &str {
+    content.trim_start_matches('\u{feff}')
+}
+
 /// `content` read as `T` as far as it goes, touching no file: the whole of it,
 /// or else every top-level key `T` accepts over `base()`, with the keys it
 /// refused. `None` when it is not a JSON object `T` can be built from.
@@ -89,6 +96,7 @@ pub fn readable<T: DeserializeOwned>(
     content: &str,
     base: impl FnOnce() -> Map<String, Value>,
 ) -> Option<(T, Vec<String>)> {
+    let content = without_byte_order_mark(content);
     if let Ok(value) = serde_json::from_str(content) {
         return Some((value, Vec::new()));
     }
@@ -106,6 +114,7 @@ pub fn read_or_keep<T: DeserializeOwned + Default>(
     content: &str,
     base: impl FnOnce() -> Map<String, Value>,
 ) -> T {
+    let content = without_byte_order_mark(content);
     let error = match serde_json::from_str::<T>(content) {
         Ok(value) => return value,
         Err(error) => error,
@@ -189,6 +198,21 @@ mod tests {
             .modified()
             .unwrap();
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn a_file_that_starts_with_a_byte_order_mark_reads_whole_and_is_not_kept_as_broken() {
+        let dir = scratch("bom");
+        let path = dir.join("settings.json");
+        let text = "\u{feff}{ \"theme\": \"dark\", \"zoom\": 4 }";
+        fs::write(&path, text).unwrap();
+
+        let prefs: Prefs = read_or_keep(&path, text, Map::new);
+        assert_eq!(prefs.theme.as_deref(), Some("dark"));
+        assert_eq!(prefs.zoom, 4);
+        assert!(!backup_path(&path).exists(), "kept as broken");
+        let (read, refused) = readable::<Prefs>(text, Map::new).expect("reads");
+        assert_eq!((read.zoom, refused.len()), (4, 0));
     }
 
     #[test]
