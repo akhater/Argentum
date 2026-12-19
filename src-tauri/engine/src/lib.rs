@@ -51,7 +51,7 @@ pub use pipeline::{Pipeline, Size, Step};
 pub use pixels::{AppSlots, app_params, app_params_measured, app_slots, app_source};
 pub use registry::{Registry, standard, tools};
 pub use source::Source;
-pub use tool::{Context, Equals, Field, Masks, Pixel, Settings, Tool};
+pub use tool::{Context, Data, Equals, Field, Masks, Pixel, Settings, Tool};
 
 /// RawImage and friends, as the tools receive them.
 pub use rawler;

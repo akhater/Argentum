@@ -119,6 +119,7 @@ impl Tool for RrHsl {
         params: 6,
         detail: false,
         masks: Masks::Additive,
+        data: 0,
     });
     type Settings = Settings;
 

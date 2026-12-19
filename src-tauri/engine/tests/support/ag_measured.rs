@@ -57,6 +57,7 @@ impl Tool for AgMeasured {
         params: 1,
         detail: false,
         masks: Masks::None,
+        data: 0,
     });
     type Settings = Settings;
 

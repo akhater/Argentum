@@ -204,6 +204,11 @@ pub trait Settings: Serialize + DeserializeOwned + Default + Clone + PartialEq +
   colour helpers. Given parameters of all zeros a tool leaves the colour
   alone. Helpers a tool needs carry its id as a prefix, or the name of the
   app's function they were copied from.
+  A tool with a table too big for parameters (a map measured from the photo)
+  declares `Pixel::data`, the most values it reads, and gives them from
+  `pixel_data` as the `Arc` it keeps (`Context::measured`); the pass reads
+  them with `ag_data(AG_DATA_AT_<ID> + i)` and sends them to the GPU again only
+  when the `Arc` is not the one it had, so a slider moves none of it.
 - **process.** Takes the input by reference and returns a new image, or
   `Ok(None)` for "nothing to do": the pipeline then keeps the input as the
   output rather than a copy.

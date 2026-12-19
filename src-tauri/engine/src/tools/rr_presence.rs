@@ -53,6 +53,7 @@ impl Tool for RrPresence {
         params: 1,
         detail: false,
         masks: Masks::Additive,
+        data: 0,
     });
     type Settings = Settings;
 

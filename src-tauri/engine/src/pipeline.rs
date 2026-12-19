@@ -29,7 +29,7 @@ use crate::cache::Cache;
 use crate::contract::{EditDocument, EditPatch, RenderTicket, Stage};
 use crate::develop::{self, DEVELOP_VERSION, Scale};
 use crate::frame::{Frame, Layout};
-use crate::pixels::{Params, Pixels};
+use crate::pixels::{Given, Pixels};
 use crate::registry::Registry;
 use crate::tool::{self, AnySettings, Context, Tool};
 use crate::{Anchor, Error, GpuSlot, Image, Measurements, Result, Rgb, Source};
@@ -461,15 +461,26 @@ impl Pipeline {
         source: &Source,
         input_key: u64,
         input: &Rgb,
-    ) -> Result<Params> {
-        tools
-            .map(|i| {
-                let info = &self.registry.infos()[i];
-                let cx = Context::for_tool(info.id, info.gpu, source, input_key, &self.gpu)
-                    .measuring(&self.measured, input, self.anchor, source.key);
-                self.registry.tools[i].pixel_params(self.settings[i].as_ref(), &cx)
-            })
-            .collect()
+    ) -> Result<Given> {
+        let (mut params, mut data) = (Vec::new(), Vec::new());
+        for i in tools {
+            let info = &self.registry.infos()[i];
+            let cx = Context::for_tool(info.id, info.gpu, source, input_key, &self.gpu).measuring(
+                &self.measured,
+                input,
+                self.anchor,
+                source.key,
+            );
+            let settings = self.settings[i].as_ref();
+            params.push(self.registry.tools[i].pixel_params(settings, &cx)?);
+            data.push(self.registry.tools[i].pixel_data(settings, &cx)?);
+        }
+        Ok(Given { params, data })
+    }
+
+    /// How many times a pass has sent its tools' data to the GPU.
+    pub fn data_uploads(&self) -> usize {
+        self.pixels.data_uploads()
     }
 
     /// What, besides its input, decides a step's result.
@@ -526,7 +537,7 @@ impl Pipeline {
                 let rgb = as_rgb("pixels", input)?;
                 let params = self.pixel_params(first..end, source, input_key, rgb)?;
                 // Nothing to do needs no GPU.
-                if params.iter().all(Option::is_none) {
+                if params.is_rest() {
                     return Ok(None);
                 }
                 let gpu = self.gpu.get()?;
