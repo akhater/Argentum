@@ -213,6 +213,7 @@ mod render_ab;
 mod render_check;
 pub mod restore;
 pub mod retired_keys;
+pub mod rm_output_sharpening;
 pub mod rr_demosaic;
 pub mod rr_shake_reduction;
 pub mod rt_profiles;

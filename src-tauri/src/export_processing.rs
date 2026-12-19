@@ -121,6 +121,10 @@ pub struct ExportSettings {
     pub subfolder: Option<String>,
     #[serde(default)]
     pub dpi: Option<u16>,
+    /// Sharpening for a screen or for paper, after the resize; off unless
+    /// asked for (mods/rm_output_sharpening.rs).
+    #[serde(default)]
+    pub output_sharpening: crate::mods::rm_output_sharpening::OutputSharpening,
     /// Develop the photo at the size it is written rather than at full size
     /// and then shrink it (mods/export_at_size.rs). The headless export's
     /// previews only; the export dialog keeps the full-size render.
@@ -761,6 +765,16 @@ fn relative_export_dir_for_preserved_folders(
         })
 }
 
+/// The photo at its final size, sharpened if the export asks for it, before
+/// a border, a pad or a watermark (mods/rm_output_sharpening.rs).
+fn sharpen_for_output(image: DynamicImage, export_settings: &ExportSettings) -> DynamicImage {
+    crate::mods::rm_output_sharpening::apply(
+        image,
+        &export_settings.output_sharpening,
+        export_settings.dpi,
+    )
+}
+
 fn apply_export_geometry(
     mut image: DynamicImage,
     export_settings: &ExportSettings,
@@ -773,6 +787,7 @@ fn apply_export_geometry(
             if target_w != src_w || target_h != src_h {
                 image = image.resize(target_w, target_h, imageops::FilterType::Lanczos3);
             }
+            image = sharpen_for_output(image, export_settings);
 
             let (width, height) = image.dimensions();
             Ok((
@@ -797,6 +812,7 @@ fn apply_export_geometry(
                     imageops::FilterType::Lanczos3,
                 );
             }
+            image = sharpen_for_output(image, export_settings);
 
             let pad_color = fill_color(export_settings.pad.as_ref().map(|pad| pad.color.as_str()));
             let border_color = fill_color(
@@ -2127,6 +2143,7 @@ pub async fn run_headless_export(
         destination_type: None,
         subfolder: None,
         dpi: None,
+        output_sharpening: Default::default(),
         develop_at_output_size: true,
     };
 
@@ -2759,6 +2776,44 @@ mod export_size_limit_tests {
             "watermark": null,
         }))
         .unwrap()
+    }
+
+    fn photo_with_an_edge() -> DynamicImage {
+        DynamicImage::ImageRgb8(image::RgbImage::from_fn(240, 160, |x, y| {
+            let t = ((x as f32 - 120.0) / 9.0 + 0.5).clamp(0.0, 1.0);
+            let v = (60.0 + 130.0 * t + ((x * 5 + y * 3) % 4) as f32) as u8;
+            image::Rgb([v, v, v])
+        }))
+    }
+
+    /// An export that does not ask for output sharpening is the export it
+    /// always was, byte for byte, resized or not; asking for it changes it.
+    #[test]
+    fn output_sharpening_is_off_unless_the_export_asks_and_then_follows_the_resize() {
+        let off = settings("longEdge", 120, false);
+        assert!(!off.output_sharpening.enabled);
+        let (plain, _) = apply_export_geometry(photo_with_an_edge(), &off).unwrap();
+        let by_hand = photo_with_an_edge().resize(120, 80, imageops::FilterType::Lanczos3);
+        assert_eq!(plain.as_bytes(), by_hand.as_bytes());
+
+        let mut on = settings("longEdge", 120, false);
+        on.output_sharpening.enabled = true;
+        let (sharp, geometry) = apply_export_geometry(photo_with_an_edge(), &on).unwrap();
+        assert_eq!((geometry.canvas_w, geometry.canvas_h), (120, 80));
+        assert_ne!(sharp.as_bytes(), plain.as_bytes());
+        // Sharpened after the resize: what it equals is the resized picture
+        // sharpened, not the full-size picture sharpened and shrunk.
+        let want = crate::mods::rm_output_sharpening::apply(by_hand, &on.output_sharpening, None);
+        assert_eq!(sharp.as_bytes(), want.as_bytes());
+
+        // A border is not sharpened: the pad colour stays flat.
+        let mut padded = with_border_and_pad(settings("longEdge", 120, false));
+        padded.output_sharpening.enabled = true;
+        let (canvas, geometry) = apply_export_geometry(photo_with_an_edge(), &padded).unwrap();
+        let rgb = canvas.to_rgb8();
+        let corner = *rgb.get_pixel(0, 0);
+        assert!(geometry.canvas_w >= geometry.photo_w);
+        assert_eq!(corner, *rgb.get_pixel(1, 1));
     }
 
     #[test]
