@@ -183,8 +183,8 @@ pub fn app_source(registry: &Registry) -> String {
 /// anchor by anchor, as `app_source` lays them out.
 ///
 /// The app defines `ag_param(i)` itself and adds each mask's share to the
-/// slots of the tools whose `masks` is `Masks::Additive`; this is where it
-/// reads which slots those are.
+/// slots of the tools whose `masks` says so (`Masks::added_slots`); this is
+/// where it reads which slots those are.
 pub fn app_slots(registry: &Registry) -> Vec<AppSlots> {
     let mut out = Vec::new();
     let mut at = 0;
@@ -195,7 +195,12 @@ pub fn app_slots(registry: &Registry) -> Vec<AppSlots> {
                     tool: info.id,
                     stage: anchor,
                     slots: at..at + pixel.params,
-                    additive: pixel.masks == crate::Masks::Additive,
+                    additive: pixel
+                        .masks
+                        .added_slots(pixel.params)
+                        .into_iter()
+                        .map(|s| at + s)
+                        .collect(),
                 });
                 at += pixel.params;
             }
@@ -214,27 +219,31 @@ pub fn app_params(
     registry: &Registry,
     doc: &crate::contract::EditDocument,
 ) -> Result<Vec<[f32; 4]>> {
-    packed_for_app(registry, doc, None)
+    packed_for_app(registry, doc, &[], None)
 }
 
 /// [`app_params`] for a photo whose tools measure it (`Context::measured`):
 /// `input` is the picture they measure and the anchor they measure it
 /// through, `measured` where the measurements are kept. A tick that changes
-/// neither finds each measurement kept and measures nothing. A mask's call
-/// stays [`app_params`]: a mask adds to the slots of tools that are
-/// `Masks::Additive`, which a measured tool is not.
+/// neither finds each measurement kept and measures nothing. A mask's own
+/// call stays [`app_params`]: its slider is what it adds, in the slots the tool
+/// names (`Masks::AdditiveSlots`). `masks` are the masks' documents: where the
+/// edit leaves a tool at rest and one of them does not, the tool's table is
+/// laid out for that mask, its added slots left 0.
 pub fn app_params_measured(
     registry: &Registry,
     doc: &crate::contract::EditDocument,
+    masks: &[crate::contract::EditDocument],
     measured: &crate::Measurements,
     input: &crate::MeasuredInput<'_>,
 ) -> Result<Vec<[f32; 4]>> {
-    packed_for_app(registry, doc, Some((measured, input)))
+    packed_for_app(registry, doc, masks, Some((measured, input)))
 }
 
 fn packed_for_app(
     registry: &Registry,
     doc: &crate::contract::EditDocument,
+    masks: &[crate::contract::EditDocument],
     measuring: Option<(&crate::Measurements, &crate::MeasuredInput<'_>)>,
 ) -> Result<Vec<[f32; 4]>> {
     let settings = registry.read_edit(doc)?;
@@ -253,7 +262,25 @@ fn packed_for_app(
                 cx.input_key = input.key;
                 cx = cx.measuring(measured, input.rgb, input.anchor, input.key);
             }
-            let given = registry.tools[i].pixel_params(settings[i].as_ref(), &cx)?;
+            let mut given = registry.tools[i].pixel_params(settings[i].as_ref(), &cx)?;
+            // The edit leaves the tool at rest but a mask does not: the table the
+            // mask's slider needs is laid out from the first mask that asks, and
+            // the slots a mask adds to stay 0 here, the global edit's share.
+            let added = pixel.masks.added_slots(pixel.params);
+            if given.is_none() && !added.is_empty() {
+                for mask in masks {
+                    let theirs = registry.read_edit(mask)?;
+                    if let Some(mut table) =
+                        registry.tools[i].pixel_params(theirs[i].as_ref(), &cx)?
+                    {
+                        for slot in &added {
+                            table[*slot] = [0.0; 4];
+                        }
+                        given = Some(table);
+                        break;
+                    }
+                }
+            }
             out.extend(given.unwrap_or_else(|| vec![[0.0; 4]; pixel.params]));
         }
     }
@@ -267,7 +294,8 @@ pub struct AppSlots {
     /// The anchor it runs at.
     pub stage: Stage,
     pub slots: Range<usize>,
-    pub additive: bool,
+    /// The slots (counted as `slots` is) a mask adds to: none, some or all.
+    pub additive: Vec<usize>,
 }
 
 /// Each tool's WGSL, and one call per tool in the order given, each handed
@@ -406,7 +434,7 @@ mod tests {
         }
         assert!(slots.windows(2).all(|w| w[0].slots.end == w[1].slots.start));
         assert!(
-            slots.iter().all(|s| !s.additive),
+            slots.iter().all(|s| s.additive.is_empty()),
             "the test tools add nothing"
         );
     }
@@ -414,16 +442,18 @@ mod tests {
     /// The standard registry's additive tools, by slot: what the app sums
     /// the masks' share into.
     #[test]
-    fn the_standard_additive_slots_are_exposure_basic_tone_hsl_hue_and_presence() {
+    fn the_standard_additive_slots_are_the_tools_a_mask_adds_to() {
         let additive: Vec<_> = app_slots(&crate::standard())
             .into_iter()
-            .filter(|s| s.additive)
+            .filter(|s| !s.additive.is_empty())
             .map(|s| s.tool)
             .collect();
         assert_eq!(
             additive,
             [
                 "ag_exposure",
+                "rm_whites",
+                "rm_blacks",
                 "rr_basic_tone",
                 "rr_hsl",
                 "rr_hue",

@@ -10,6 +10,12 @@
 //! white curve. The gains for the render's Exposure are laid out from those
 //! on each tick, 1,593 values.
 //!
+//! Masks: the slider is the one slot a mask adds to (`Masks::AdditiveSlots`), the
+//! app's `t_blacks` sum, and the clamp and the rule are the shader's on the sum;
+//! the table is the edit's, laid out for the first mask that asks when the edit
+//! itself leaves Blacks at rest. The sum's sign decides which tool acts: this
+//! one below 0, `rr_basic_tone` above (see the wiring note in the pull request).
+//!
 //! Only Blacks below 0. A positive Blacks, and RapidRAW's own negative one
 //! for an edit made before the rule, are `rr_basic_tone`'s.
 //!
@@ -76,8 +82,8 @@ struct Measured {
 #[derive(Default)]
 pub struct RmBlacks;
 
-/// How many parameters the tool takes: its own, then the gains, four to one.
-const PARAMS: usize = 1 + layout::LEN.div_ceil(4);
+/// How many parameters the tool takes: two of its own, then the gains, four to one.
+const PARAMS: usize = 2 + layout::LEN.div_ceil(4);
 
 impl Tool for RmBlacks {
     const ID: &'static str = "rm_blacks";
@@ -87,7 +93,7 @@ impl Tool for RmBlacks {
         wgsl: WGSL,
         params: PARAMS,
         detail: false,
-        masks: Masks::None,
+        masks: Masks::AdditiveSlots(&[0]),
     });
     type Settings = Settings;
 
@@ -109,19 +115,23 @@ impl Tool for RmBlacks {
                     .then(|| Measures::of(&scene, &flat, w, h, anchor.sensor_white)),
             };
             (measured, std::mem::size_of::<Measured>())
-        })?;
-        // The gains for this Exposure, from the kept keys.
-        let gains = match measured.measures {
+        });
+        // The gains for this Exposure, from the kept keys; none for a call with no
+        // photo (a mask's own), which lays out the slider alone.
+        let gains = measured.as_deref().map(|measured| match measured.measures {
             Some(m) if rolled => {
                 let white = DefaultWhite::new(m, anchor.exposure, anchor.offset);
                 Blacks::rolled(measured.keys, anchor.exposure, anchor.offset, &white)
             }
             _ => Blacks::new(measured.keys, anchor.exposure),
-        };
-        let s = (settings.blacks / SLIDER_SCALE).max(-1.0);
-        // The second number says the model: 1 the rule, 2 the white roll.
-        let mut params = vec![[s, if rolled { 2.0 } else { 1.0 }, 0.0, 0.0]];
-        params.extend(gains.gpu_data().chunks(4).map(|four| {
+        });
+        // The slider alone in the slot a mask adds to; the rule and the clamp are
+        // the shader's. The second slot says the model: 1 the rule, 2 the white
+        // roll, 0 when no table is handed over.
+        let model = if gains.is_none() { 0.0 } else if rolled { 2.0 } else { 1.0 };
+        let mut params = vec![[settings.blacks / SLIDER_SCALE, 0.0, 0.0, 0.0], [model, 0.0, 0.0, 0.0]];
+        let table = gains.map_or_else(|| vec![0.0; layout::LEN], |g| g.gpu_data().to_vec());
+        params.extend(table.chunks(4).map(|four| {
             let mut v = [0.0; 4];
             v[..four.len()].copy_from_slice(four);
             v
@@ -132,8 +142,9 @@ impl Tool for RmBlacks {
 
 const WGSL: &str = r#"
 // `rm_blacks` of src-tauri/src/shaders/modules.wgsl, the gains read from the
-// tool's parameters: `ag_param(p)` holds Blacks over 100 (x) and the model
-// (y; 0 at rest, 1 the rule, 2 the white roll), and the gains follow, four to
+// tool's parameters: `ag_param(p)` holds the summed slider, Blacks over 100
+// (x, the global edit's and each mask's share, clamped here), `ag_param(p + 1)` the
+// model (x; 0 with no table handed over, 1 the rule, 2 the white roll), and the gains follow, four to
 // a parameter, a row of 177 samples for each of Blacks -1 to 0 in eighths.
 // One exit, no branch around a read, as the app's (WARP).
 const RM_BLACKS_SAMPLES: u32 = 177u;
@@ -152,7 +163,7 @@ const RM_BLACKS_FROM_PRO = mat3x3<f32>(
 );
 
 fn rm_blacks_gain_at(p: u32, i: u32) -> f32 {
-    return ag_param(p + 1u + i / 4u)[i % 4u];
+    return ag_param(p + 2u + i / 4u)[i % 4u];
 }
 
 /// The gain of row `r` at sample `k` and `t` of the way to the next.
@@ -163,7 +174,8 @@ fn rm_blacks_row_sample(p: u32, r: u32, k: u32, t: f32) -> f32 {
 
 fn rm_blacks(c: vec3<f32>, px: Px) -> vec3<f32> {
     let head = ag_param(px.p);
-    let s = head.x;
+    let aux = ag_param(px.p + 1u);
+    let s = clamp(head.x, -1.0, 0.0);
     let pro = RM_BLACKS_TO_PRO * c;
     let fs = clamp((s + 1.0) * 8.0, 0.0, 8.0);
     let r = min(u32(fs), 7u);
@@ -186,9 +198,9 @@ fn rm_blacks(c: vec3<f32>, px: Px) -> vec3<f32> {
         rm_blacks_row_sample(px.p, r + 1u, k.z, ty.z),
     );
     // Values at and above 1 keep theirs, but under the white roll, whose gains reach on.
-    let top = select(1.0, 3.0e38, head.y == 2.0);
+    let top = select(1.0, 3.0e38, aux.x == 2.0);
     let gain = select(lo * (1.0 - ts) + hi * ts, vec3<f32>(1.0), pro >= vec3<f32>(top));
     let out = RM_BLACKS_FROM_PRO * (pro * gain);
-    return select(c, out, head.y > 0.0);
+    return select(c, out, aux.x > 0.0 && head.x < 0.0);
 }
 "#;

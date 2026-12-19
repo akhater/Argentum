@@ -147,6 +147,7 @@ fn params(
     app_params_measured(
         registry,
         &p.edit().unwrap(),
+        &[],
         m,
         &MeasuredInput {
             key: 1,
@@ -176,9 +177,9 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
             at,
             serde_json::json!({ "whites": i as f32 }),
         );
-        assert_eq!(got.len(), 652);
+        assert_eq!(got.len(), 653);
         assert!((got[0][0] - i as f32 / 100.0).abs() < 1e-6);
-        assert_eq!(got[0][2], 1.0);
+        assert_eq!(got[1][1], 1.0);
     }
     eprintln!(
         "  20 ticks, the first measuring a 24,000 px copy: {:?}",
@@ -215,15 +216,97 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
 }
 
 #[test]
-fn the_share_table_takes_six_hundred_and_fifty_two_parameters() {
+fn the_share_table_takes_six_hundred_and_fifty_three_parameters() {
     let pixel = <RmWhites as argentum_engine::Tool>::PIXEL.unwrap();
-    assert_eq!(pixel.params, 652);
-    // The app's slots for it are all 652, and masks do not add to them.
+    assert_eq!(pixel.params, 653);
+    // The app's slots for it are 653 and a mask adds to the first alone: its
+    // row is one slot, not a table.
     let slots = argentum_engine::app_slots(&argentum_engine::standard());
     let mine = slots.iter().find(|s| s.tool == "rm_whites").unwrap();
-    assert_eq!((mine.slots.len(), mine.additive), (652, false));
+    assert_eq!(mine.slots.len(), 653);
+    assert_eq!(mine.additive, vec![mine.slots.start]);
     assert_eq!(
         pixel.params,
-        1 + (layout::ROWS * layout::SAMPLES).div_ceil(4)
+        2 + (layout::ROWS * layout::SAMPLES).div_ceil(4)
     );
+}
+
+fn doc(patch: serde_json::Value) -> argentum_engine::contract::EditDocument {
+    let mut p = Pipeline::new(Registry::new().with::<RmWhites>()).unwrap();
+    p.apply(&serde_json::from_value(serde_json::json!({ "rm_whites": patch })).unwrap())
+        .unwrap();
+    p.edit().unwrap()
+}
+
+fn with_masks(
+    m: &Measurements,
+    rgb: &Rgb,
+    global: serde_json::Value,
+    masks: &[serde_json::Value],
+) -> Vec<[f32; 4]> {
+    let registry = Registry::new().with::<RmWhites>();
+    let masks: Vec<_> = masks.iter().cloned().map(doc).collect();
+    app_params_measured(
+        &registry,
+        &doc(global),
+        &masks,
+        m,
+        &MeasuredInput {
+            key: 1,
+            rgb,
+            anchor: anchor(0.0),
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_mask_alone_gets_the_table_and_the_global_share_stays_zero() {
+    let (m, rgb) = (Measurements::default(), scene(400, 60));
+    // The edit's own Whites is at rest, a mask's is not: the table is laid out,
+    // for the mask's settings, and the slot a mask adds to is the edit's own, 0.
+    let got = with_masks(
+        &m,
+        &rgb,
+        serde_json::json!({}),
+        &[serde_json::json!({ "whites": 40 })],
+    );
+    assert_eq!(got.len(), 653);
+    assert_eq!(got[0], [0.0; 4]);
+    assert_eq!(got[1][1], 1.0, "a table is handed over");
+    assert!(got[2..].iter().any(|v| *v != [0.0; 4]));
+    assert_eq!(m.len(), 1);
+    // The edit's own Whites decides its own slot, and the table is the same.
+    let own = with_masks(
+        &m,
+        &rgb,
+        serde_json::json!({ "whites": 30 }),
+        &[serde_json::json!({ "whites": 40 })],
+    );
+    assert!((own[0][0] - 0.30).abs() < 1e-6);
+    assert_eq!(own[1..], got[1..]);
+    // Nothing at rest anywhere: nothing laid out, nothing measured.
+    let fresh = Measurements::default();
+    let rest = with_masks(
+        &fresh,
+        &rgb,
+        serde_json::json!({}),
+        &[serde_json::json!({})],
+    );
+    assert!(rest.iter().all(|v| *v == [0.0; 4]));
+    assert_eq!(fresh.len(), 0);
+}
+
+/// What a mask carries for the measured tools: its slider, not their tables.
+#[test]
+fn a_masks_row_holds_the_sliders_and_no_table() {
+    let slots = argentum_engine::app_slots(&argentum_engine::standard());
+    let row = |id: &str| slots.iter().find(|s| s.tool == id).unwrap();
+    let (whites, blacks) = (row("rm_whites"), row("rm_blacks"));
+    assert_eq!(whites.additive.len() + blacks.additive.len(), 2);
+    let tables = whites.slots.len() + blacks.slots.len();
+    assert_eq!(tables, 653 + 401);
+    // Each slot is a vec4 of 16 bytes: a mask's row grows by 32 bytes, not by 16,864.
+    assert_eq!(16 * (whites.additive.len() + blacks.additive.len()), 32);
+    assert_eq!(16 * tables, 16_864);
 }
