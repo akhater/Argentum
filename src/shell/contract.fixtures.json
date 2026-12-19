@@ -1246,7 +1246,7 @@
       "origin": "rr",
       "label": "tools.rr_curves.label",
       "section": "color",
-      "order": 16,
+      "order": 17,
       "stage": "color",
       "version": 1,
       "settings": [

@@ -240,5 +240,5 @@ fn the_table_covers_the_standard_per_pixel_tools() {
     ] {
         assert!(ids.contains(&id.to_string()), "{id}");
     }
-    assert_eq!(ids.len(), 17, "a new tool: add its row to the table");
+    assert_eq!(ids.len(), 18, "a new tool: add its row to the table");
 }
