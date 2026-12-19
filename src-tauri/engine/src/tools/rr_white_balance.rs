@@ -47,6 +47,17 @@ pub struct Settings {
     /// Off the locus: positive is magenta, negative green, in the DNG SDK's
     /// tint units.
     pub tint: f64,
+    /// The app's relative sliders, a mask's: the light moved from the one above
+    /// (`shifted`). 0 for a photo's own edit. A mask's document carries the
+    /// photo's temperature and tint with its own shifts, and what it adds is
+    /// the move from the first to the second.
+    pub shift_temperature: f64,
+    pub shift_tint: f64,
+    /// The light the photo was shot in, when the host hands it (the app reads it
+    /// from the file; `app_params` has no photo to read it from): 0 reads it from
+    /// the photo, as the engine's own pipeline does.
+    pub as_shot_temperature_k: f64,
+    pub as_shot_tint: f64,
 }
 
 /// D65, as the app takes a photo whose light it cannot read. A photo's own
@@ -66,6 +77,17 @@ impl crate::Settings for Settings {
             .unit("K")
             .log(),
         Field::new("tint").range(-MAX_TINT, MAX_TINT).step(1.0),
+        Field::new("shift_temperature").range(-100.0, 100.0).step(1.0),
+        Field::new("shift_tint").range(-100.0, 100.0).step(1.0),
+        Field::new("as_shot_temperature_k")
+            .range(0.0, MAX_TEMPERATURE_K)
+            .step(10.0)
+            .unit("K")
+            .advanced(),
+        Field::new("as_shot_tint")
+            .range(-MAX_TINT, MAX_TINT)
+            .step(1.0)
+            .advanced(),
     ];
 }
 
@@ -74,6 +96,10 @@ impl From<WhiteBalance> for Settings {
         Self {
             temperature_k: wb.temperature,
             tint: wb.tint,
+            shift_temperature: 0.0,
+            shift_tint: 0.0,
+            as_shot_temperature_k: 0.0,
+            as_shot_tint: 0.0,
         }
     }
 }
@@ -90,9 +116,9 @@ impl Tool for RrWhiteBalance {
     const SECTION: Section = Section::Basic;
     const PIXEL: Option<Pixel> = Some(Pixel {
         wgsl: WGSL,
-        params: 7,
+        params: 8,
         detail: false,
-        masks: Masks::None,
+        masks: Masks::AdditiveSlots(&[7]),
         data: 0,
     });
     type Settings = Settings;
@@ -104,14 +130,28 @@ impl Tool for RrWhiteBalance {
     /// RGB to LMS and back, column by column, as the app hands them to its
     /// shader, then the cone gains from the light the camera measured to the
     /// one set.
+    ///
+    /// Slot 6 is the photo's own gains (from the as-shot light to the one set),
+    /// slot 7 what a mask adds: from the light to the light shifted. The shader
+    /// sums them, as the app sums the photo's log gains and each mask's.
     fn pixel_params(&self, settings: &Settings, cx: &Context) -> Option<Vec<[f32; 4]>> {
         let target = WhiteBalance {
             temperature: settings.temperature_k,
             tint: settings.tint,
         };
-        let [l, m, s] = adaptation_log_gains(self.as_shot(cx.source), target);
+        let shot = if settings.as_shot_temperature_k > 0.0 {
+            WhiteBalance {
+                temperature: settings.as_shot_temperature_k,
+                tint: settings.as_shot_tint,
+            }
+        } else {
+            self.as_shot(cx.source)
+        };
+        let own = adaptation_log_gains(shot, target);
+        let shifted = target.shifted(settings.shift_temperature, settings.shift_tint);
+        let added = adaptation_log_gains(target, shifted);
         // As the shader: no gains, no change.
-        if [l, m, s] == [0.0; 3] {
+        if own == [0.0; 3] && added == [0.0; 3] {
             return None;
         }
         let to_lms = rgb_to_lms();
@@ -119,7 +159,8 @@ impl Tool for RrWhiteBalance {
         let columns = |m: Mat3| [0, 1, 2].map(|i| m.col(i).extend(0.0).to_array());
         let mut params = columns(to_lms).to_vec();
         params.extend(columns(from_lms));
-        params.push([l, m, s, 0.0]);
+        params.push([own[0], own[1], own[2], 0.0]);
+        params.push([added[0], added[1], added[2], 0.0]);
         Some(params)
     }
 }
@@ -171,6 +212,9 @@ pub fn as_shot(raw_image: &RawImage) -> Option<WhiteBalance> {
 // ---------------------------------------------------------------------------
 // Copied from src-tauri/src/white_balance.rs @ c786c146 (RapidRAW 1.6.5).
 // ---------------------------------------------------------------------------
+
+pub const MIRED_PER_RELATIVE_UNIT: f64 = 1.5;
+pub const TINT_PER_RELATIVE_UNIT: f64 = 1.5;
 
 const TINT_SCALE: f64 = -3000.0;
 const ILLUMINANT_A_TEMPERATURE: f64 = 2856.0;
@@ -224,6 +268,27 @@ fn isotherm_direction(slope: f64) -> (f64, f64) {
 }
 
 impl WhiteBalance {
+    pub fn clamped(self) -> Self {
+        Self {
+            temperature: self.temperature.clamp(MIN_TEMPERATURE_K, MAX_TEMPERATURE_K),
+            tint: self.tint.clamp(-MAX_TINT, MAX_TINT),
+        }
+    }
+
+    /// The light moved by the app's relative sliders (a mask's): `white_balance.rs`
+    /// `shifted`, in mired for the temperature.
+    pub fn shifted(self, relative_temperature: f64, relative_tint: f64) -> Self {
+        if relative_temperature == 0.0 && relative_tint == 0.0 {
+            return self;
+        }
+        let mired = 1.0e6 / self.temperature - relative_temperature * MIRED_PER_RELATIVE_UNIT;
+        Self {
+            temperature: 1.0e6 / mired.max(1.0e6 / MAX_TEMPERATURE_K),
+            tint: self.tint + relative_tint * TINT_PER_RELATIVE_UNIT,
+        }
+        .clamped()
+    }
+
     pub fn reference() -> Self {
         Self::from_xy(WP_D65.x as f64, WP_D65.y as f64)
     }
@@ -400,10 +465,10 @@ fn primaries_to_xyz_matrix(primaries: &[Vec2; 3], white_point: Vec2) -> Mat3 {
 }
 
 const WGSL: &str = r#"
-// apply_white_balance, src-tauri/src/shaders/shader.wgsl @ c786c146
+// `apply_white_balance`, src-tauri/src/shaders/shader.wgsl @ c786c146
 // (RapidRAW 1.6.5), with its two matrices handed in rather than read from
 // RapidRAW's uniform.
-fn apply_white_balance(
+fn rr_white_balance_apply(
     color: vec3<f32>,
     log_gains: vec3<f32>,
     rgb_to_lms: mat3x3<f32>,
@@ -421,7 +486,7 @@ fn rr_white_balance(c: vec3<f32>, px: Px) -> vec3<f32> {
     let p = px.p;
     let rgb_to_lms = mat3x3<f32>(ag_param(p).xyz, ag_param(p + 1u).xyz, ag_param(p + 2u).xyz);
     let lms_to_rgb = mat3x3<f32>(ag_param(p + 3u).xyz, ag_param(p + 4u).xyz, ag_param(p + 5u).xyz);
-    return apply_white_balance(c, ag_param(p + 6u).xyz, rgb_to_lms, lms_to_rgb);
+    return rr_white_balance_apply(c, ag_param(p + 6u).xyz + ag_param(p + 7u).xyz, rgb_to_lms, lms_to_rgb);
 }
 "#;
 

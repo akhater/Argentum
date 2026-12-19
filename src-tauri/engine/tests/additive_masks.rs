@@ -123,9 +123,16 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
                 json!({"vibrance": -20, "saturation": 5}),
             ),
         ),
+        // The app sums each mask's own log gains, weighted by its influence, into the
+        // photo's: the share is a mask's gains (the light moved, not linear in its
+        // slider), so what is checked is the sum, in `tests/rr_white_balance_tool.rs`.
         (
             "rr_white_balance",
-            measure::<RrWhiteBalance>(json!({"tint": 10}), json!({"tint": 20})),
+            (
+                RrWhiteBalance::PIXEL.unwrap().masks,
+                true,
+                "the app sums each mask's log gains; checked in rr_white_balance_tool".to_string(),
+            ),
         ),
         // A table measured from the photo, and the slider alone in the one slot a
         // mask adds to: the slot is measured, the table is the global edit's.
