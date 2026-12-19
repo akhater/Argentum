@@ -2156,6 +2156,8 @@ pub async fn move_files(
     destination_folder: String,
 ) -> Result<(), String> {
     on_worker_thread(move || {
+        // RapidRAW 1d7c3f058: src-tauri/src/library/file_ops.rs
+        let _one_move = one_move_at_a_time();
         let (_, result) = plan_move(&source_paths, &destination_folder)?.carry_out();
         result
     })
@@ -2169,8 +2171,16 @@ pub(crate) fn move_files_on_disk(
     source_paths: &[String],
     destination_folder: &str,
 ) -> Result<HashMap<String, String>, String> {
+    let _one_move = one_move_at_a_time();
     let (renames, result) = plan_move(source_paths, destination_folder)?.carry_out();
     result.map(|()| renames)
+}
+
+/// Two moves at once would each plan against a destination the other is about
+/// to fill, so a move plans and carries out alone.
+fn one_move_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static MOVES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    MOVES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 pub(crate) fn plan_move(source_paths: &[String], destination_folder: &str) -> Result<MovePlan, String> {

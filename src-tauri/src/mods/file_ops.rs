@@ -1637,6 +1637,42 @@ mod tests {
     }
 
     #[test]
+    fn two_moves_at_once_into_one_folder_overwrite_nothing() {
+        for _ in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            let a = dir.path().join("a").join("IMG.CR2");
+            let b = dir.path().join("b").join("IMG.CR2");
+            let target = dir.path().join("target");
+            write(&a, "photo a");
+            write(&b, "photo b");
+            fs::create_dir_all(&target).unwrap();
+            let start = std::sync::Barrier::new(2);
+
+            let (first, second) = std::thread::scope(|scope| {
+                let one = scope.spawn(|| {
+                    start.wait();
+                    move_files_on_disk(&[text(&a)], &text(&target))
+                });
+                let two = scope.spawn(|| {
+                    start.wait();
+                    move_files_on_disk(&[text(&b)], &text(&target))
+                });
+                (one.join().unwrap(), two.join().unwrap())
+            });
+
+            // One of them lands; the other is refused and stays where it was.
+            assert_eq!(first.is_ok() as u8 + second.is_ok() as u8, 1);
+            let landed = read(&target.join("IMG.CR2"));
+            let kept = if first.is_ok() { &b } else { &a };
+            assert_eq!(landed, if first.is_ok() { "photo a" } else { "photo b" });
+            assert_eq!(
+                read(kept),
+                if first.is_ok() { "photo b" } else { "photo a" }
+            );
+        }
+    }
+
+    #[test]
     fn a_file_already_at_the_destination_is_never_overwritten() {
         let dir = tempfile::tempdir().unwrap();
         let photo = dir.path().join("a").join("IMG.CR2");
