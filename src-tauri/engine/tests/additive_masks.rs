@@ -14,10 +14,10 @@ mod common;
 
 use argentum_engine::tools::{
     ag_dng_standard::AgDngStandard, ag_exposure::AgExposure, rm_black_white::RmBlackWhite,
-    rm_blacks::RmBlacks, rm_color_grade::RmColorGrade, rm_dehaze::RmDehaze,
-    rm_local_tone::RmLocalTone, rm_whites::RmWhites, rr_basic_tone::RrBasicTone,
-    rr_color_calibration::RrColorCalibration, rr_curves::RrCurves, rr_hsl::RrHsl, rr_hue::RrHue,
-    rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
+    rm_blacks::RmBlacks, rm_camera_look::RmCameraLook, rm_color_grade::RmColorGrade,
+    rm_dehaze::RmDehaze, rm_local_tone::RmLocalTone, rm_whites::RmWhites,
+    rr_basic_tone::RrBasicTone, rr_color_calibration::RrColorCalibration, rr_curves::RrCurves,
+    rr_hsl::RrHsl, rr_hue::RrHue, rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
 };
 use argentum_engine::{Context, GpuSlot, Masks, Tool};
 use serde_json::{Value, json};
@@ -172,6 +172,14 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
                 false,
                 "a mask's curves are applied to the colour so far and mixed in by its influence"
                     .to_string(),
+            ),
+        ),
+        (
+            "rm_camera_look",
+            (
+                RmCameraLook::PIXEL.unwrap().masks,
+                false,
+                "the look is the photo's, the app's masks carry none".to_string(),
             ),
         ),
         (

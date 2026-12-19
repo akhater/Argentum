@@ -157,6 +157,7 @@ fn the_interface_is_told_about_it_too() {
             "rm_blacks",
             "rr_basic_tone",
             "ag_dng_standard",
+            "rm_camera_look",
             "rr_color_calibration",
             "rr_hsl",
             "rr_hue",

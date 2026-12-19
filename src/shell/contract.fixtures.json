@@ -525,11 +525,39 @@
       ]
     },
     {
+      "id": "rm_camera_look",
+      "origin": "rm",
+      "label": "tools.rm_camera_look.label",
+      "section": "color",
+      "order": 10,
+      "stage": "scene",
+      "version": 1,
+      "settings": [
+        {
+          "key": "film_look",
+          "label": "tools.rm_camera_look.film_look",
+          "kind": "int",
+          "default": 0,
+          "min": 0.0,
+          "max": 32.0,
+          "step": 1.0,
+          "advanced": false
+        },
+        {
+          "key": "fitted",
+          "label": "tools.rm_camera_look.fitted",
+          "kind": "bool",
+          "default": false,
+          "advanced": false
+        }
+      ]
+    },
+    {
       "id": "rr_color_calibration",
       "origin": "rr",
       "label": "tools.rr_color_calibration.label",
       "section": "color",
-      "order": 10,
+      "order": 11,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -617,7 +645,7 @@
       "origin": "rr",
       "label": "tools.rr_hsl.label",
       "section": "color",
-      "order": 11,
+      "order": 12,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -892,7 +920,7 @@
       "origin": "rr",
       "label": "tools.rr_hue.label",
       "section": "basic",
-      "order": 12,
+      "order": 13,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -914,7 +942,7 @@
       "origin": "rr",
       "label": "tools.rr_presence.label",
       "section": "basic",
-      "order": 13,
+      "order": 14,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -947,7 +975,7 @@
       "origin": "rm",
       "label": "tools.rm_black_white.label",
       "section": "color",
-      "order": 14,
+      "order": 15,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -1053,7 +1081,7 @@
       "origin": "rm",
       "label": "tools.rm_color_grade.label",
       "section": "color",
-      "order": 15,
+      "order": 16,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -2716,6 +2744,13 @@
           "model": "rolled"
         }
       },
+      "rm_camera_look": {
+        "v": 1,
+        "settings": {
+          "film_look": 0,
+          "fitted": false
+        }
+      },
       "rm_color_grade": {
         "v": 1,
         "settings": {
@@ -3043,6 +3078,13 @@
             "model": "rolled"
           }
         },
+        "rm_camera_look": {
+          "v": 1,
+          "settings": {
+            "film_look": 0,
+            "fitted": false
+          }
+        },
         "rm_color_grade": {
           "v": 1,
           "settings": {
@@ -3367,6 +3409,13 @@
               "model": "rolled"
             }
           },
+          "rm_camera_look": {
+            "v": 1,
+            "settings": {
+              "film_look": 0,
+              "fitted": false
+            }
+          },
           "rm_color_grade": {
             "v": 1,
             "settings": {
@@ -3685,6 +3734,13 @@
             "settings": {
               "blacks": 0.0,
               "model": "rolled"
+            }
+          },
+          "rm_camera_look": {
+            "v": 1,
+            "settings": {
+              "film_look": 0,
+              "fitted": false
             }
           },
           "rm_color_grade": {
@@ -4011,6 +4067,13 @@
               "model": "rolled"
             }
           },
+          "rm_camera_look": {
+            "v": 1,
+            "settings": {
+              "film_look": 0,
+              "fitted": false
+            }
+          },
           "rm_color_grade": {
             "v": 1,
             "settings": {
@@ -4330,6 +4393,13 @@
             "settings": {
               "blacks": 0.0,
               "model": "rolled"
+            }
+          },
+          "rm_camera_look": {
+            "v": 1,
+            "settings": {
+              "film_look": 0,
+              "fitted": false
             }
           },
           "rm_color_grade": {
@@ -4720,6 +4790,13 @@
           "settings": {
             "blacks": 0.0,
             "model": "rolled"
+          }
+        },
+        "rm_camera_look": {
+          "v": 1,
+          "settings": {
+            "film_look": 0,
+            "fitted": false
           }
         },
         "rm_color_grade": {
