@@ -44,6 +44,7 @@ impl Tool for AgTint {
         params: 1,
         detail: false,
         masks: Masks::None,
+        data: 0,
     });
     type Settings = Settings;
 

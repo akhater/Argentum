@@ -48,6 +48,7 @@ impl Tool for AgExposure {
         params: 1,
         detail: false,
         masks: Masks::Additive,
+        data: 0,
     });
     type Settings = Settings;
 

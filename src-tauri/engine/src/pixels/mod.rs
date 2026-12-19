@@ -32,6 +32,19 @@ const COMMON: &str = include_str!("common.wgsl");
 /// alone, which the pass hands zeros.
 pub(crate) type Params = Vec<Option<Vec<[f32; 4]>>>;
 
+/// What a pass is given, tool by tool: its parameters and its data.
+pub(crate) struct Given {
+    pub params: Params,
+    pub data: Vec<Option<crate::Data>>,
+}
+
+impl Given {
+    /// Whether every tool leaves its input alone.
+    pub fn is_rest(&self) -> bool {
+        self.params.iter().all(Option::is_none) && self.data.iter().all(Option::is_none)
+    }
+}
+
 /// The pixel passes of one pipeline: one per run of the registry, each
 /// built the first time it runs, keeping the picture it last ran on.
 #[derive(Default)]
@@ -50,6 +63,11 @@ impl Pixels {
         }
     }
 
+    /// How many times a run has sent its tools' data to the GPU.
+    pub fn data_uploads(&self) -> usize {
+        self.runs.values().map(gpu::Run::data_uploads).sum()
+    }
+
     /// The tools `tools` of `registry` on `input`, linear light out, or
     /// `None` when every one of them leaves it alone.
     pub fn linear(
@@ -57,16 +75,17 @@ impl Pixels {
         gpu: &Arc<Gpu>,
         registry: &Registry,
         tools: Range<usize>,
-        params: &[Option<Vec<[f32; 4]>>],
+        given: &Given,
         input: &Rgb,
         input_key: u64,
     ) -> Result<Option<Rgb>> {
-        if params.iter().all(Option::is_none) {
+        if given.is_rest() {
             return Ok(None);
         }
         let (run, guided) = self.run(gpu, registry, tools)?;
-        let packed = pack(&run.shader, params);
-        run.linear(guided, &packed, input, input_key).map(Some)
+        let packed = pack(&run.shader, &given.params);
+        run.linear(guided, &packed, &given.data, input, input_key)
+            .map(Some)
     }
 
     /// The same, straight to `layout`'s frame of a view: cut, zoomed and
@@ -77,15 +96,23 @@ impl Pixels {
         gpu: &Arc<Gpu>,
         registry: &Registry,
         tools: Range<usize>,
-        params: &[Option<Vec<[f32; 4]>>],
+        given: &Given,
         input: &Rgb,
         input_key: u64,
         layout: &Layout,
         ticket: RenderTicket,
     ) -> Result<Frame> {
         let (run, guided) = self.run(gpu, registry, tools)?;
-        let packed = pack(&run.shader, params);
-        run.frame(guided, &packed, input, input_key, layout, ticket)
+        let packed = pack(&run.shader, &given.params);
+        run.frame(
+            guided,
+            &packed,
+            &given.data,
+            input,
+            input_key,
+            layout,
+            ticket,
+        )
     }
 
     /// The run of `tools`, built the first time it is asked for, and the
@@ -126,6 +153,9 @@ pub(crate) struct Shader {
     pub offsets: Vec<usize>,
     /// How many parameters it reads in all.
     pub params: usize,
+    /// Where each tool's data starts, in values, and how many values in all.
+    pub data_offsets: Vec<usize>,
+    pub data: usize,
     /// Whether a tool reads the guided filter.
     pub detail: bool,
 }
@@ -133,15 +163,17 @@ pub(crate) struct Shader {
 /// The template with the shared helpers, each tool's WGSL, and one call per
 /// tool in the order given, each handed where its parameters start.
 pub(crate) fn source(tools: &[(&'static str, Pixel)]) -> Shader {
-    let (bodies, calls, offsets, params) = chain(tools, 0, "coord, input");
+    let chained = chain(tools, 0, 0, "coord, input");
     let wgsl = PASS
         .replace("//@common", COMMON)
-        .replace("//@tools", &bodies)
-        .replace("//@calls", &calls);
+        .replace("//@tools", &chained.bodies)
+        .replace("//@calls", &chained.calls);
     Shader {
         wgsl,
-        offsets,
-        params,
+        offsets: chained.offsets,
+        params: chained.params,
+        data_offsets: chained.data_offsets,
+        data: chained.data,
         detail: tools.iter().any(|(_, p)| p.detail),
     }
 }
@@ -151,7 +183,9 @@ pub(crate) fn source(tools: &[(&'static str, Pixel)]) -> Shader {
 /// the colour so far. The tools read `ag_params` from where they sit among
 /// all the registry's per-pixel tools, so one buffer serves every anchor.
 /// The app supplies the template: `Px`, the helpers, `ag_params` and
-/// `ag_param(i)`, which the tools read their parameters through, as
+/// `ag_param(i)`, which the tools read their parameters through, and `ag_data(i)`,
+/// which the tools with data read it through (`AG_DATA_AT_<ID>` is where each
+/// tool's starts, counted as `AppSlots::data` is), as
 /// `pass.wgsl` does for the engine's own pass. An anchor with no tool is a
 /// function that returns `c`.
 pub fn app_source(registry: &Registry) -> String {
@@ -161,7 +195,7 @@ pub fn app_source(registry: &Registry) -> String {
         .filter_map(|t| t.pixel.map(|p| (t.stage, t.id, p)))
         .collect();
     let mut out = String::new();
-    let mut at = 0;
+    let (mut at, mut data_at) = (0, 0);
     for anchor in Stage::ANCHORS {
         let name = anchor.anchor().expect("an anchor has a name");
         let tools: Vec<_> = pixels
@@ -169,8 +203,10 @@ pub fn app_source(registry: &Registry) -> String {
             .filter(|(stage, ..)| *stage == anchor)
             .map(|(_, id, p)| (*id, *p))
             .collect();
-        let (bodies, calls, _, params) = chain(&tools, at, "px.coord, px.input");
-        at += params;
+        let chained = chain(&tools, at, data_at, "px.coord, px.input");
+        let (bodies, calls) = (chained.bodies, chained.calls);
+        at += chained.params;
+        data_at += chained.data;
         out.push_str(&format!(
             "// anchor: {name}\n{bodies}fn ag_engine_{name}(c_in: vec3<f32>, px: Px) -> vec3<f32> {{\n    var c = c_in;\n{calls}    return c;\n}}\n\n"
         ));
@@ -187,11 +223,12 @@ pub fn app_source(registry: &Registry) -> String {
 /// where it reads which slots those are.
 pub fn app_slots(registry: &Registry) -> Vec<AppSlots> {
     let mut out = Vec::new();
-    let mut at = 0;
+    let (mut at, mut data_at) = (0, 0);
     for anchor in Stage::ANCHORS {
         for info in registry.infos().iter().filter(|t| t.stage == anchor) {
             if let Some(pixel) = info.pixel {
                 out.push(AppSlots {
+                    data: data_at..data_at + pixel.data,
                     tool: info.id,
                     stage: anchor,
                     slots: at..at + pixel.params,
@@ -203,6 +240,7 @@ pub fn app_slots(registry: &Registry) -> Vec<AppSlots> {
                         .collect(),
                 });
                 at += pixel.params;
+                data_at += pixel.data;
             }
         }
     }
@@ -296,28 +334,52 @@ pub struct AppSlots {
     pub slots: Range<usize>,
     /// The slots (counted as `slots` is) a mask adds to: none, some or all.
     pub additive: Vec<usize>,
+    /// The values of data it reads (`AG_DATA_AT_<ID> + i` in `ag_data`), counted
+    /// over all the registry's tools: the app lays its own data out there.
+    pub data: Range<usize>,
 }
 
 /// Each tool's WGSL, and one call per tool in the order given, each handed
 /// where its parameters start (counting from `first`, with `place` as its
 /// first two arguments to `Px`), then where each starts and how many there
 /// are in all.
-fn chain(
-    tools: &[(&'static str, Pixel)],
-    first: usize,
-    place: &str,
-) -> (String, String, Vec<usize>, usize) {
-    let mut offsets = Vec::with_capacity(tools.len());
-    let mut bodies = String::new();
-    let mut calls = String::new();
-    let mut at = first;
+fn chain(tools: &[(&'static str, Pixel)], first: usize, data_first: usize, place: &str) -> Chained {
+    let mut chained = Chained::default();
+    let (mut at, mut data_at) = (first, data_first);
     for (id, pixel) in tools {
-        offsets.push(at);
-        bodies.push_str(&format!("// {id}\n{}\n", pixel.wgsl));
-        calls.push_str(&format!("    c = {id}(c, Px({place}, {at}u));\n"));
+        chained.offsets.push(at);
+        chained.data_offsets.push(data_at);
+        // Where its data starts: the tool reads `ag_data(AG_DATA_AT_<ID> + i)`.
+        if pixel.data > 0 {
+            chained.bodies.push_str(&format!(
+                "const AG_DATA_AT_{}: u32 = {data_at}u;\n",
+                id.to_uppercase()
+            ));
+        }
+        chained
+            .bodies
+            .push_str(&format!("// {id}\n{}\n", pixel.wgsl));
+        chained
+            .calls
+            .push_str(&format!("    c = {id}(c, Px({place}, {at}u));\n"));
         at += pixel.params;
+        data_at += pixel.data;
     }
-    (bodies, calls, offsets, at - first)
+    chained.params = at - first;
+    chained.data = data_at - data_first;
+    chained
+}
+
+/// What `chain` writes: the tools' WGSL and calls, and where each reads its
+/// parameters and its data, and how many of each in all.
+#[derive(Default)]
+struct Chained {
+    bodies: String,
+    calls: String,
+    offsets: Vec<usize>,
+    params: usize,
+    data_offsets: Vec<usize>,
+    data: usize,
 }
 
 /// Every tool's parameters at its offset, zeros for a tool with none. Never
@@ -341,12 +403,14 @@ mod tests {
         params: 2,
         detail: false,
         masks: crate::Masks::None,
+        data: 0,
     };
     const B: Pixel = Pixel {
         wgsl: "fn ag_b(c: vec3<f32>, px: Px) -> vec3<f32> { return c; }",
         params: 3,
         detail: true,
         masks: crate::Masks::None,
+        data: 0,
     };
 
     #[test]
@@ -395,6 +459,7 @@ mod tests {
                     params: $params,
                     detail: false,
                     masks: crate::Masks::None,
+                    data: 0,
                 });
                 type Settings = Nothing;
             }

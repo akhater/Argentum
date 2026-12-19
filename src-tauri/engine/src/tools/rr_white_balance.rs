@@ -93,6 +93,7 @@ impl Tool for RrWhiteBalance {
         params: 7,
         detail: false,
         masks: Masks::None,
+        data: 0,
     });
     type Settings = Settings;
 

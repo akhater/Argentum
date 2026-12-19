@@ -16,7 +16,7 @@ use crate::reference::{
     GF_COARSE_DIV, GF_STRUCTURE_EPS, GF_STRUCTURE_RADIUS_PX, GF_TONAL_EPS, GF_TONAL_RADIUS_PX,
     REFERENCE_DIMENSION_PX,
 };
-use crate::{Error, Gpu, Result, Rgb};
+use crate::{Data, Error, Gpu, Result, Rgb};
 
 /// The app's guided filter, used in place: its passes are the app's own
 /// file, not a copy.
@@ -40,6 +40,9 @@ pub(super) struct Run {
     frame_layout: wgpu::BindGroupLayout,
     linear_layout: wgpu::BindGroupLayout,
     resident: Option<Resident>,
+    /// The data the tools gave the last time, and the buffer it is in.
+    data: Option<(Vec<Option<Data>>, wgpu::Buffer)>,
+    uploads: usize,
 }
 
 /// The input picture on the GPU, and its guided filter.
@@ -149,6 +152,7 @@ impl Run {
             storage_entry(1),
             texture_entry(2),
             texture_entry(3),
+            storage_entry(8),
         ];
         let layout = |extra: &[wgpu::BindGroupLayoutEntry]| {
             let entries: Vec<_> = common.iter().chain(extra).copied().collect();
@@ -176,7 +180,44 @@ impl Run {
             frame_layout,
             linear_layout,
             resident: None,
+            data: None,
+            uploads: 0,
         })
+    }
+
+    /// How many times the tools' data has been sent: only when a tool gave
+    /// another one than last time.
+    pub fn data_uploads(&self) -> usize {
+        self.uploads
+    }
+
+    /// The buffer of the tools' data, sent again only when a tool's is not the
+    /// `Arc` it was.
+    fn data_buffer(&mut self, data: &[Option<Data>]) -> wgpu::Buffer {
+        let same = self.data.as_ref().is_some_and(|(held, _)| {
+            held.len() == data.len()
+                && held.iter().zip(data).all(|pair| match pair {
+                    (None, None) => true,
+                    (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                    _ => false,
+                })
+        });
+        if !same {
+            // Never empty: a storage buffer cannot be.
+            let mut packed = vec![0f32; self.shader.data.max(4)];
+            for (at, d) in self.shader.data_offsets.iter().zip(data) {
+                if let Some(d) = d {
+                    packed[*at..*at + d.len()].copy_from_slice(d);
+                }
+            }
+            let buffer = self.buffer(bytemuck::cast_slice(&packed));
+            self.uploads += 1;
+            self.data = Some((data.to_vec(), buffer));
+        }
+        self.data
+            .as_ref()
+            .map(|(_, b)| b.clone())
+            .expect("just kept")
     }
 
     /// Let go of the picture kept.
@@ -189,6 +230,7 @@ impl Run {
         &mut self,
         guided: Option<&Guided>,
         params: &[[f32; 4]],
+        data: &[Option<Data>],
         input: &Rgb,
         input_key: u64,
     ) -> Result<Rgb> {
@@ -204,6 +246,7 @@ impl Run {
         );
         let out_view = out.create_view(&Default::default());
         let params = self.buffer(bytemuck::cast_slice(params));
+        let data = self.data_buffer(data);
         let r = self.resident()?;
         let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pixel pass linear"),
@@ -214,6 +257,7 @@ impl Run {
                 bind_view(2, &r.tonal),
                 bind_view(3, &r.coarse),
                 bind_view(5, &out_view),
+                bind_buffer(8, &data),
             ],
         });
         self.dispatch(&self.linear, &bind_group, size);
@@ -235,10 +279,12 @@ impl Run {
 
     /// `input` through the run, as `layout`'s frame of a view: each frame
     /// pixel from the render pixel `layout` picks for it, encoded as sRGB.
+    #[allow(clippy::too_many_arguments)]
     pub fn frame(
         &mut self,
         guided: Option<&Guided>,
         params: &[[f32; 4]],
+        data: &[Option<Data>],
         input: &Rgb,
         input_key: u64,
         layout: &Layout,
@@ -260,6 +306,7 @@ impl Run {
         let params = self.buffer(bytemuck::cast_slice(params));
         let columns = self.buffer(bytemuck::cast_slice(&columns));
         let rows = self.buffer(bytemuck::cast_slice(&rows));
+        let data = self.data_buffer(data);
         let r = self.resident()?;
         let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pixel pass frame"),
@@ -272,6 +319,7 @@ impl Run {
                 bind_view(4, &out_view),
                 bind_buffer(6, &columns),
                 bind_buffer(7, &rows),
+                bind_buffer(8, &data),
             ],
         });
         self.dispatch(&self.frame, &bind_group, size);

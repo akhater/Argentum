@@ -15,6 +15,7 @@
 @group(0) @binding(5) var ag_linear: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(6) var<storage, read> ag_columns: array<u32>;
 @group(0) @binding(7) var<storage, read> ag_rows: array<u32>;
+@group(0) @binding(8) var<storage, read> ag_data_values: array<f32>;
 
 /// What a tool's function is given besides the colour so far.
 struct Px {
@@ -30,6 +31,12 @@ struct Px {
 /// otherwise (the app's, in the app's shader).
 fn ag_param(i: u32) -> vec4<f32> {
     return ag_params[i];
+}
+
+/// The data a tool reads besides its parameters, one value at a time, from
+/// `AG_DATA_AT_<ID> + i`; the host defines the function, as `ag_param`'s.
+fn ag_data(i: u32) -> f32 {
+    return ag_data_values[i];
 }
 
 //@common

@@ -82,6 +82,7 @@ impl Tool for RmWhites {
         params: PARAMS,
         detail: false,
         masks: Masks::AdditiveSlots(&[0]),
+        data: 0,
     });
     type Settings = Settings;
 

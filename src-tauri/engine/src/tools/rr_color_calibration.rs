@@ -65,6 +65,7 @@ impl Tool for RrColorCalibration {
         params: 2,
         detail: false,
         masks: Masks::None,
+        data: 0,
     });
     type Settings = Settings;
 

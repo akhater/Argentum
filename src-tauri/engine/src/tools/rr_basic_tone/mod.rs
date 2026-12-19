@@ -78,6 +78,7 @@ impl Tool for RrBasicTone {
         params: 2,
         detail: true,
         masks: Masks::Additive,
+        data: 0,
     });
     type Settings = Settings;
 

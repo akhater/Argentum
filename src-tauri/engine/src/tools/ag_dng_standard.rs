@@ -98,6 +98,7 @@ impl Tool for AgDngStandard {
         params: 1 + CURVE_PARAMS,
         detail: false,
         masks: Masks::None,
+        data: 0,
     });
     type Settings = Settings;
 

@@ -169,6 +169,10 @@ pub struct Pixel {
     pub detail: bool,
     /// Whether the app's masks may add its parameters: see [`Masks`].
     pub masks: Masks,
+    /// How many `f32` of data it reads, at most, from `ag_data(AG_DATA_AT_<ID> + i)`:
+    /// a table too big to be parameters, measured from the photo, which the pass
+    /// keeps on the GPU while it stays the same (`Tool::pixel_data`). 0 for none.
+    pub data: usize,
 }
 
 /// How a mask's adjustment of a tool combines with the global one.
@@ -206,6 +210,9 @@ impl Masks {
         }
     }
 }
+
+/// A tool's data for a pass: shared, so a measurement kept is the one uploaded.
+pub type Data = Arc<Vec<f32>>;
 
 /// One tool.
 pub trait Tool: Default + Send + Sync + 'static {
@@ -252,6 +259,15 @@ pub trait Tool: Default + Send + Sync + 'static {
     /// them: `None` when its settings change nothing, and the pass then
     /// hands it zeros.
     fn pixel_params(&self, settings: &Self::Settings, cx: &Context) -> Option<Vec<[f32; 4]>> {
+        let _ = (settings, cx);
+        None
+    }
+
+    /// The data a per-pixel tool reads besides its parameters, at most `PIXEL`'s
+    /// `data` values: `None` when it has none. The pass uploads it again only when
+    /// it is not the `Arc` it last had, so a tool returns the one it keeps
+    /// (`Context::measured`), not a copy.
+    fn pixel_data(&self, settings: &Self::Settings, cx: &Context) -> Option<Data> {
         let _ = (settings, cx);
         None
     }
@@ -646,6 +662,7 @@ pub(crate) trait AnyTool: Send + Sync {
         settings: &dyn AnySettings,
         cx: &Context,
     ) -> Result<Option<Vec<[f32; 4]>>>;
+    fn pixel_data(&self, settings: &dyn AnySettings, cx: &Context) -> Result<Option<Data>>;
 }
 
 pub(crate) struct Registered<T: Tool>(pub T);
@@ -727,6 +744,21 @@ impl<T: Tool> AnyTool for Registered<T> {
                 message: format!("gave {} parameters to a pass that reads {wanted}", p.len()),
             }),
             params => Ok(params),
+        }
+    }
+
+    fn pixel_data(&self, settings: &dyn AnySettings, cx: &Context) -> Result<Option<Data>> {
+        let data = self.0.pixel_data(self.settings(settings)?, cx);
+        let most = T::PIXEL.map_or(0, |p| p.data);
+        match data {
+            Some(d) if d.len() > most => Err(Error::Tool {
+                tool: T::ID,
+                message: format!(
+                    "gave {} values of data to a pass that reads {most} at most",
+                    d.len()
+                ),
+            }),
+            data => Ok(data),
         }
     }
 }
