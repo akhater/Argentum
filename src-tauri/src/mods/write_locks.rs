@@ -227,7 +227,21 @@ mod tests {
             .map(|i| std::path::PathBuf::from(format!("/q/{i}.agdata")))
             .find(|p| stripe_of(p) != stripe_of(held))
             .unwrap();
-        drop(lock_sidecar_beside(held, &other).unwrap().expect("taken"));
+        // The stripes are one table for the whole process, and the crate's other
+        // tests run alongside and hold them (a save, an EXIF copy waiting for one):
+        // a stripe found held is asked for again, as a pass that can wait would,
+        // until whoever holds it lets go. What is asserted is unchanged: a stripe
+        // that is free is taken, not given up on.
+        let taken_when_free = (0..60).find_map(|_| match lock_sidecar_beside(held, &other) {
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => None,
+            result => Some(result),
+        });
+        drop(
+            taken_when_free
+                .expect("held for a minute")
+                .unwrap()
+                .expect("taken"),
+        );
 
         let (taken, release) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
         let keeper = {
