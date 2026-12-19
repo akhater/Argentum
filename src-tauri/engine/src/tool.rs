@@ -152,7 +152,10 @@ pub trait Settings:
 /// pixel's place in the pass's input (`coord`), its colour as the pass
 /// received it (`input`), and where the tool's parameters start in
 /// `ag_param(i)` (`p`). A tool reads its parameters with `ag_param(px.p + k)`,
-/// never `ag_params` itself: the host defines the function, as the storage
+/// never `ag_params` itself, except for a table that no mask adds to and that the
+/// tool walks several times a pixel: a function around such reads is not inlined
+/// by every compiler (DX12's costs 5 to 9 % on Blacks' table), so it reads
+/// `ag_params[px.p + k]` as the host binds it. The host defines the function, as the storage
 /// read in the engine's pass and as that plus the masks' share in the app. The
 /// pass also provides `ag_input` (the input picture),
 /// `ag_gf_tonal` and `ag_gf_coarse` (its guided filter, for a tool with
