@@ -65,8 +65,9 @@ pub const MAX_SIGMA: f32 = 3.5;
 /// What paper media take when the export names no resolution.
 pub const DEFAULT_PPI: u32 = 300;
 
-/// What the export is sharpened for.
+/// What the export is sharpened for. The interface's type is generated from this.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub enum SharpenMedia {
     #[default]
     Screen,
@@ -77,6 +78,7 @@ pub enum SharpenMedia {
 
 /// A preset's strength.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub enum SharpenAmount {
     Low,
     #[default]
@@ -86,6 +88,7 @@ pub enum SharpenAmount {
 
 /// The export's output sharpening choice. Off by default.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(default, rename_all = "camelCase")]
 pub struct OutputSharpening {
     pub enabled: bool,
@@ -128,6 +131,36 @@ pub struct Params {
 }
 
 impl OutputSharpening {
+    /// What the headless `export` command's `--sharpen-for` and
+    /// `--sharpen-amount` name: `screen`, `matte` or `glossy` (and `off`), and
+    /// `low`, `standard` or `high`.
+    pub fn from_flags(for_: Option<&str>, amount: Option<&str>) -> Result<Self, String> {
+        let mut choice = Self::default();
+        match for_.map(str::to_ascii_lowercase).as_deref() {
+            None | Some("off") => {}
+            Some("screen") => (choice.enabled, choice.media) = (true, SharpenMedia::Screen),
+            Some("matte") => (choice.enabled, choice.media) = (true, SharpenMedia::MattePaper),
+            Some("glossy") => (choice.enabled, choice.media) = (true, SharpenMedia::GlossyPaper),
+            Some(other) => {
+                return Err(format!(
+                    "Invalid --sharpen-for '{other}'; expected off, screen, matte or glossy."
+                ));
+            }
+        }
+        match amount.map(str::to_ascii_lowercase).as_deref() {
+            None => {}
+            Some("low") => choice.amount = SharpenAmount::Low,
+            Some("standard") => choice.amount = SharpenAmount::Standard,
+            Some("high") => choice.amount = SharpenAmount::High,
+            Some(other) => {
+                return Err(format!(
+                    "Invalid --sharpen-amount '{other}'; expected low, standard or high."
+                ));
+            }
+        }
+        Ok(choice)
+    }
+
     /// The mask for an export at `ppi` pixels per inch; `None` when off or
     /// when a custom amount of 0 asks for nothing.
     pub fn resolve(self, ppi: u32) -> Option<Params> {
@@ -394,6 +427,39 @@ mod tests {
 
     fn mean(img: &image::RgbImage) -> f64 {
         img.as_raw().iter().map(|&v| v as f64).sum::<f64>() / img.as_raw().len() as f64
+    }
+
+    #[test]
+    fn the_headless_flags_name_the_choice() {
+        assert_eq!(
+            OutputSharpening::from_flags(None, None).unwrap(),
+            OutputSharpening::default()
+        );
+        let matte = OutputSharpening::from_flags(Some("Matte"), Some("high")).unwrap();
+        assert_eq!(
+            (matte.enabled, matte.media, matte.amount),
+            (true, SharpenMedia::MattePaper, SharpenAmount::High)
+        );
+        // An amount alone does not turn it on.
+        assert!(
+            !OutputSharpening::from_flags(None, Some("low"))
+                .unwrap()
+                .enabled
+        );
+        assert!(OutputSharpening::from_flags(Some("print"), None).is_err());
+        assert!(OutputSharpening::from_flags(Some("screen"), Some("max")).is_err());
+    }
+
+    #[test]
+    fn a_saved_choice_reads_back_and_an_old_one_without_it_is_off() {
+        let on = OutputSharpening::from_flags(Some("glossy"), Some("low")).unwrap();
+        let json = serde_json::to_string(&on).unwrap();
+        assert!(json.contains("GlossyPaper"), "{json}");
+        assert_eq!(serde_json::from_str::<OutputSharpening>(&json).unwrap(), on);
+        assert_eq!(
+            serde_json::from_str::<OutputSharpening>("{}").unwrap(),
+            OutputSharpening::default()
+        );
     }
 
     #[test]

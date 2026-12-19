@@ -22,11 +22,11 @@ pub struct FilterCriteria {
     pub raw_status: String,
     #[serde(default)]
     pub edited_status: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub flag_status: Option<String>,
     #[serde(default)]
     pub colors: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub rating_operator: Option<String>,
 }
 
@@ -316,6 +316,11 @@ pub struct ExportPreset {
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     pub preserve_timestamps: Option<bool>,
+    /// Sharpening after the resize (mods/rm_output_sharpening.rs). Missing in
+    /// a preset saved before it existed, which reads as off.
+    #[serde(default)]
+    #[cfg_attr(test, ts(type = "Partial<OutputSharpening> | null", optional))]
+    pub output_sharpening: Option<crate::mods::rm_output_sharpening::OutputSharpening>,
 }
 
 pub fn default_export_presets() -> Vec<ExportPreset> {
@@ -355,6 +360,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             subfolder: Some("".to_string()),
             tiff_bit_depth: Some(16),
             preserve_timestamps: Some(false),
+            output_sharpening: None,
         },
         ExportPreset {
             id: "default-fast".to_string(),
@@ -391,6 +397,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             subfolder: Some("".to_string()),
             tiff_bit_depth: Some(16),
             preserve_timestamps: Some(false),
+            output_sharpening: None,
         },
     ]
 }
@@ -561,7 +568,7 @@ pub struct AppSettings {
     pub editor_neutral_grey_bg: Option<bool>,
     #[serde(default)]
     pub canvas_input_mode: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub white_balance_mode: Option<String>,
     #[serde(default)]
     pub zoom_speed_multiplier: Option<f32>,

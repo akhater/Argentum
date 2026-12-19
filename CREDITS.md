@@ -295,6 +295,14 @@ lift below its shoulder and its share of the room to white near it, in
 `src-tauri/engine/src/rm_whites.rs`.
 Edits saved before keep Argentum's earlier Whites, and negative Whites is unchanged.
 
+**Output sharpening at export** (Export > Image Sizing > Sharpen for) is RAWmakase's
+(v0.14.0 @ `a5ed45fd`; `crates/rawmakase-model/src/model/output_sharpening.rs` for the
+Screen, Matte paper and Glossy paper strengths and how paper widens with the
+resolution, and `crates/rawmakase-engine/src/develop/quality/detail.rs` for the
+luminance unsharp mask with its threshold and halo limit): applied after the
+resize and before a border or watermark, in `src-tauri/src/mods/rm_output_sharpening.rs`.
+The Custom amount, radius and threshold, and the GPU and HDR paths, are not taken.
+
 **The names Adobe profiles some cameras under** - the Lumix G97 and its twins as
 the DC-G99, the E-M10 Mark III S as the Mark III, and a few more - are RAWmakase's
 (`data/adobe-camera-names.toml`), each checked by its contributors against what

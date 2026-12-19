@@ -1,5 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { BorderBasis, DEFAULT_EXPORT_DPI, FileFormats, WatermarkAnchor } from '../components/ui/ExportImportProperties';
+import type { SharpenSetting } from '../argentum/outputSharpening';
+import { SHARPEN_OFF, readSharpening } from '../argentum/outputSharpening';
 import { keepExportSettings, keptExportSettings, type SessionSettings } from '../argentum/exportSession';
 
 export function useExportSettings() {
@@ -8,6 +10,7 @@ export function useExportSettings() {
   const [fileFormat, setFileFormat] = useState('jpeg');
   const [jpegQuality, setJpegQuality] = useState(90);
   const [dpi, setDpi] = useState(DEFAULT_EXPORT_DPI);
+  const [outputSharpening, setOutputSharpening] = useState<SharpenSetting>(SHARPEN_OFF);
   const [enableResize, setEnableResize] = useState(false);
   const [resizeMode, setResizeMode] = useState('longEdge');
   const [resizeValue, setResizeValue] = useState(2048);
@@ -40,6 +43,7 @@ export function useExportSettings() {
     setFileFormat(preset.fileFormat);
     setJpegQuality(preset.jpegQuality);
     setDpi(preset.dpi ?? DEFAULT_EXPORT_DPI);
+    setOutputSharpening(readSharpening(preset.outputSharpening));
     setEnableResize(preset.enableResize);
     setResizeMode(preset.resizeMode);
     setResizeValue(preset.resizeValue);
@@ -74,6 +78,7 @@ export function useExportSettings() {
       fileFormat,
       jpegQuality,
       dpi,
+      outputSharpening,
       enableResize,
       resizeMode,
       resizeValue,
@@ -106,6 +111,7 @@ export function useExportSettings() {
       fileFormat,
       jpegQuality,
       dpi,
+      outputSharpening,
       enableResize,
       resizeMode,
       resizeValue,
@@ -168,6 +174,8 @@ export function useExportSettings() {
     setJpegQuality,
     dpi,
     setDpi,
+    outputSharpening,
+    setOutputSharpening,
     enableResize,
     setEnableResize,
     resizeMode,
