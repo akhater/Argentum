@@ -277,3 +277,67 @@ fn the_gain_table_takes_four_hundred_and_one_parameters() {
         .div_ceil(4)
     );
 }
+
+fn doc(patch: serde_json::Value) -> argentum_engine::contract::EditDocument {
+    let mut p = Pipeline::new(Registry::new().with::<RmBlacks>()).unwrap();
+    p.apply(&serde_json::from_value(serde_json::json!({ "rm_blacks": patch })).unwrap())
+        .unwrap();
+    p.edit().unwrap()
+}
+
+fn with_masks(
+    m: &Measurements,
+    rgb: &Rgb,
+    global: serde_json::Value,
+    masks: &[serde_json::Value],
+) -> Vec<[f32; 4]> {
+    let masks: Vec<_> = masks.iter().cloned().map(doc).collect();
+    app_params_measured(
+        &Registry::new().with::<RmBlacks>(),
+        &doc(global),
+        &masks,
+        m,
+        &MeasuredInput {
+            key: 1,
+            rgb,
+            anchor: anchor(0.0),
+        },
+    )
+    .unwrap()
+}
+
+/// The slider is signed so a sum of the edit's and the masks' keeps its sign: a
+/// positive global Blacks is `rr_basic_tone`'s and acts nothing here, but it is
+/// the global share of the sum a mask's negative Blacks is added to.
+#[test]
+fn a_positive_global_blacks_is_the_global_share_and_a_masks_table_is_still_laid_out() {
+    let (m, rgb) = (Measurements::default(), scene(400, 60));
+    // Alone: the slider, no table, nothing measured.
+    let alone = with_masks(&m, &rgb, serde_json::json!({ "blacks": 30 }), &[]);
+    assert_eq!(alone.len(), 401);
+    assert!((alone[0][0] - 0.30).abs() < 1e-6);
+    assert!(alone[1..].iter().all(|v| *v == [0.0; 4]));
+    assert_eq!(m.len(), 0);
+    // A mask below 0: its table, with the edit's +0.30 kept as the global share.
+    let got = with_masks(
+        &m,
+        &rgb,
+        serde_json::json!({ "blacks": 30 }),
+        &[
+            serde_json::json!({ "blacks": 10 }),
+            serde_json::json!({ "blacks": -50 }),
+        ],
+    );
+    assert!((got[0][0] - 0.30).abs() < 1e-6);
+    assert!(got[1][0] > 0.0, "a table is handed over");
+    assert!(got[2..].iter().any(|v| *v != [0.0; 4]));
+    assert_eq!(m.len(), 1);
+    // A mask's own call (no photo): its slider, either sign, and no table.
+    let own = argentum_engine::app_params(
+        &Registry::new().with::<RmBlacks>(),
+        &doc(serde_json::json!({ "blacks": 10 })),
+    )
+    .unwrap();
+    assert!((own[0][0] - 0.10).abs() < 1e-6);
+    assert!(own[1..].iter().all(|v| *v == [0.0; 4]));
+}

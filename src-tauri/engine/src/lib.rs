@@ -50,6 +50,7 @@ pub use measure::{Anchor, MEASURED_BUDGET_BYTES, MeasuredInput, Measurements};
 pub use pipeline::{Pipeline, Size, Step};
 pub use pixels::{
     AppSlots, app_data_measured, app_params, app_params_measured, app_slots, app_source,
+    app_source_sited, site_call,
 };
 pub use registry::{Registry, standard, tools};
 pub use source::Source;

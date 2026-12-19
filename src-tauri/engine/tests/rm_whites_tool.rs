@@ -310,3 +310,39 @@ fn a_masks_row_holds_the_sliders_and_no_table() {
     assert_eq!(16 * (whites.additive.len() + blacks.additive.len()), 32);
     assert_eq!(16 * tables, 16_864);
 }
+
+/// The slider is signed so a sum of the edit's and the masks' keeps its sign:
+/// a negative global Whites is `rr_basic_tone`'s and acts nothing here, but it is
+/// the global share of the sum a mask's positive Whites is added to.
+#[test]
+fn a_negative_global_whites_is_the_global_share_and_a_masks_table_is_still_laid_out() {
+    let (m, rgb) = (Measurements::default(), scene(400, 60));
+    // Alone: the slider, no table, nothing measured.
+    let alone = with_masks(&m, &rgb, serde_json::json!({ "whites": -30 }), &[]);
+    assert_eq!(alone.len(), 653);
+    assert!((alone[0][0] + 0.30).abs() < 1e-6);
+    assert!(alone[1..].iter().all(|v| *v == [0.0; 4]));
+    assert_eq!(m.len(), 0);
+    // A mask above 0: its table, with the edit's -0.30 kept as the global share.
+    let got = with_masks(
+        &m,
+        &rgb,
+        serde_json::json!({ "whites": -30 }),
+        &[
+            serde_json::json!({ "whites": -10 }),
+            serde_json::json!({ "whites": 40 }),
+        ],
+    );
+    assert!((got[0][0] + 0.30).abs() < 1e-6);
+    assert_eq!(got[1][1], 1.0, "a table is handed over");
+    assert!(got[2..].iter().any(|v| *v != [0.0; 4]));
+    assert_eq!(m.len(), 1);
+    // A mask's own call (no photo): its slider, positive or negative, and no table.
+    let own = argentum_engine::app_params(
+        &Registry::new().with::<RmWhites>(),
+        &doc(serde_json::json!({ "whites": -10 })),
+    )
+    .unwrap();
+    assert!((own[0][0] + 0.10).abs() < 1e-6);
+    assert!(own[1..].iter().all(|v| *v == [0.0; 4]));
+}
