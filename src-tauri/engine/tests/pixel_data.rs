@@ -97,12 +97,13 @@ fn the_apps_source_says_where_each_tools_data_starts() {
     let slots = app_slots(&registry);
     assert_eq!(slots.len(), 1);
     assert_eq!(slots[0].data, 0..4);
-    // The standard tools read none.
-    assert!(
-        app_slots(&argentum_engine::standard())
-            .iter()
-            .all(|s| s.data.is_empty())
-    );
+    // Of the standard tools, Dehaze alone reads any.
+    let with_data: Vec<_> = app_slots(&argentum_engine::standard())
+        .into_iter()
+        .filter(|s| !s.data.is_empty())
+        .map(|s| s.tool)
+        .collect();
+    assert_eq!(with_data, ["rm_dehaze"]);
 }
 
 #[test]

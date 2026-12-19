@@ -183,7 +183,7 @@ pub(crate) fn source(tools: &[(&'static str, Pixel)]) -> Shader {
 /// the colour so far. The tools read `ag_params` from where they sit among
 /// all the registry's per-pixel tools, so one buffer serves every anchor.
 /// The app supplies the template: `Px`, the helpers, `ag_params` and
-/// `ag_param(i)`, which the tools read their parameters through, and `ag_data(i)`,
+/// `ag_size()`, the input picture's size, /// `ag_param(i)`, which the tools read their parameters through, and `ag_data(i)`,
 /// which the tools with data read it through (`AG_DATA_AT_<ID>` is where each
 /// tool's starts, counted as `AppSlots::data` is), as
 /// `pass.wgsl` does for the engine's own pass. An anchor with no tool is a
@@ -276,6 +276,40 @@ pub fn app_params_measured(
     input: &crate::MeasuredInput<'_>,
 ) -> Result<Vec<[f32; 4]>> {
     packed_for_app(registry, doc, masks, Some((measured, input)))
+}
+
+/// The data of the tools that read some (`Pixel::data`) for a photo whose tools
+/// measure it, by tool id: each goes where `AppSlots::data` says, the values the
+/// tool gave, at most the size it declared. A tool the edit leaves at rest but a
+/// mask does not is asked with that mask's settings, as in [`app_params_measured`].
+pub fn app_data_measured(
+    registry: &Registry,
+    doc: &crate::contract::EditDocument,
+    masks: &[crate::contract::EditDocument],
+    measured: &crate::Measurements,
+    input: &crate::MeasuredInput<'_>,
+) -> Result<Vec<(&'static str, crate::Data)>> {
+    let settings = registry.read_edit(doc)?;
+    let (source, gpu) = (crate::Source::blank(), crate::GpuSlot::new());
+    let mut out = Vec::new();
+    for (i, info) in registry.infos().iter().enumerate() {
+        if info.pixel.is_none_or(|p| p.data == 0) {
+            continue;
+        }
+        let mut cx = crate::Context::for_tool(info.id, info.gpu, &source, 0, &gpu);
+        cx.input_key = input.key;
+        cx = cx.measuring(measured, input.rgb, input.anchor, input.key);
+        let mut given = registry.tools[i].pixel_data(settings[i].as_ref(), &cx)?;
+        for mask in masks {
+            if given.is_some() {
+                break;
+            }
+            let theirs = registry.read_edit(mask)?;
+            given = registry.tools[i].pixel_data(theirs[i].as_ref(), &cx)?;
+        }
+        out.extend(given.map(|data| (info.id, data)));
+    }
+    Ok(out)
 }
 
 fn packed_for_app(
@@ -517,6 +551,7 @@ mod tests {
             additive,
             [
                 "ag_exposure",
+                "rm_dehaze",
                 "rm_whites",
                 "rm_blacks",
                 "rr_basic_tone",
