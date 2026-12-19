@@ -247,7 +247,7 @@ fn rm_dehaze(c: vec3<f32>, px: Px) -> vec3<f32> {
         ag_data(RM_DEHAZE_AT + RM_DEHAZE_AIR_AT + 2u),
     );
     // Positive Dehaze keeps the airlight above 1e-9, negative does not.
-    let air = select(air0 * aux.x, max(air0 * aux.x, vec3<f32>(1e-9)), positive);
+    let air = select(air0 * aux.x * exp2(ag_log_gain), max(air0 * aux.x * exp2(ag_log_gain), vec3<f32>(1e-9)), positive);
     let y = max(dot(pro, RM_DEHAZE_LW), 0.0);
     let y_rel = y / max(dot(air, RM_DEHAZE_LW), 1e-9);
     // One density read for both signs: positive Dehaze reads it at y_rel only for

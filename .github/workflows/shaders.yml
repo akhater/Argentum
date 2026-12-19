@@ -153,6 +153,17 @@ jobs:
         shell: bash
         run: node ../scripts/tests-ran.mjs cargo test --lib mods::sharpen_gpu::tests::every_backend_we_offer -- --ignored --exact --nocapture
 
+      # The engine's pixel pass with Local tone then Dehaze (the gain one leaves in
+      # a private variable for the other), against the app's shader, on each
+      # backend: DirectX 12's WARP (FXC) has miscompiled values carried between
+      # sites of the app's shader.
+      - name: Engine pixel pass, Local tone then Dehaze
+        working-directory: src-tauri/engine
+        shell: bash
+        env:
+          AG_REQUIRE_GPU: '1'
+        run: cargo test --test rm_local_tone_tool --test rm_dehaze_tool
+
       # The preview's Metal layer is tagged sRGB through every configure
       # (src-tauri/src/mods/preview_surface.rs), on a bare layer, no window.
       - name: Preview surface tagged sRGB

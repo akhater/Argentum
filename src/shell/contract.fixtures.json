@@ -206,11 +206,78 @@
       ]
     },
     {
+      "id": "rm_local_tone",
+      "origin": "rm",
+      "label": "tools.rm_local_tone.label",
+      "section": "basic",
+      "order": 4,
+      "stage": "scene",
+      "version": 1,
+      "settings": [
+        {
+          "key": "shadows",
+          "label": "tools.rm_local_tone.shadows",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "highlights",
+          "label": "tools.rm_local_tone.highlights",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "model",
+          "label": "tools.rm_local_tone.model",
+          "kind": "choice",
+          "default": "skies",
+          "choices": [
+            {
+              "value": "skies",
+              "label": "tools.rm_local_tone.model.skies"
+            },
+            {
+              "value": "v0_11",
+              "label": "tools.rm_local_tone.model.v0_11"
+            }
+          ],
+          "advanced": false
+        },
+        {
+          "key": "kind",
+          "label": "tools.rm_local_tone.kind",
+          "kind": "choice",
+          "default": "raw",
+          "choices": [
+            {
+              "value": "raw",
+              "label": "tools.rm_local_tone.kind.raw"
+            },
+            {
+              "value": "rendered",
+              "label": "tools.rm_local_tone.kind.rendered"
+            }
+          ],
+          "advanced": false
+        }
+      ]
+    },
+    {
       "id": "rm_dehaze",
       "origin": "rm",
       "label": "tools.rm_dehaze.label",
       "section": "basic",
-      "order": 4,
+      "order": 5,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -249,7 +316,7 @@
       "origin": "rm",
       "label": "tools.rm_whites.label",
       "section": "basic",
-      "order": 5,
+      "order": 6,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -282,7 +349,7 @@
       "origin": "rm",
       "label": "tools.rm_blacks.label",
       "section": "basic",
-      "order": 6,
+      "order": 7,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -321,7 +388,7 @@
       "origin": "rr",
       "label": "tools.rr_basic_tone.label",
       "section": "basic",
-      "order": 7,
+      "order": 8,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -387,7 +454,7 @@
       "origin": "ag",
       "label": "tools.ag_dng_standard.label",
       "section": "tone",
-      "order": 8,
+      "order": 9,
       "stage": "scene",
       "version": 1,
       "settings": [
@@ -417,7 +484,7 @@
       "origin": "rr",
       "label": "tools.rr_color_calibration.label",
       "section": "color",
-      "order": 9,
+      "order": 10,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -505,7 +572,7 @@
       "origin": "rr",
       "label": "tools.rr_hsl.label",
       "section": "color",
-      "order": 10,
+      "order": 11,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -780,7 +847,7 @@
       "origin": "rr",
       "label": "tools.rr_hue.label",
       "section": "basic",
-      "order": 11,
+      "order": 12,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -802,7 +869,7 @@
       "origin": "rr",
       "label": "tools.rr_presence.label",
       "section": "basic",
-      "order": 12,
+      "order": 13,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -865,6 +932,15 @@
         "settings": {
           "dehaze": 0.0,
           "kind": "raw"
+        }
+      },
+      "rm_local_tone": {
+        "v": 1,
+        "settings": {
+          "highlights": 0.0,
+          "kind": "raw",
+          "model": "skies",
+          "shadows": 0.0
         }
       },
       "rm_whites": {
@@ -1011,6 +1087,15 @@
             "kind": "raw"
           }
         },
+        "rm_local_tone": {
+          "v": 1,
+          "settings": {
+            "highlights": 0.0,
+            "kind": "raw",
+            "model": "skies",
+            "shadows": 0.0
+          }
+        },
         "rm_whites": {
           "v": 1,
           "settings": {
@@ -1152,6 +1237,15 @@
               "kind": "raw"
             }
           },
+          "rm_local_tone": {
+            "v": 1,
+            "settings": {
+              "highlights": 0.0,
+              "kind": "raw",
+              "model": "skies",
+              "shadows": 0.0
+            }
+          },
           "rm_whites": {
             "v": 1,
             "settings": {
@@ -1287,6 +1381,15 @@
             "settings": {
               "dehaze": 0.0,
               "kind": "raw"
+            }
+          },
+          "rm_local_tone": {
+            "v": 1,
+            "settings": {
+              "highlights": 0.0,
+              "kind": "raw",
+              "model": "skies",
+              "shadows": 0.0
             }
           },
           "rm_whites": {
@@ -1430,6 +1533,15 @@
               "kind": "raw"
             }
           },
+          "rm_local_tone": {
+            "v": 1,
+            "settings": {
+              "highlights": 0.0,
+              "kind": "raw",
+              "model": "skies",
+              "shadows": 0.0
+            }
+          },
           "rm_whites": {
             "v": 1,
             "settings": {
@@ -1566,6 +1678,15 @@
             "settings": {
               "dehaze": 0.0,
               "kind": "raw"
+            }
+          },
+          "rm_local_tone": {
+            "v": 1,
+            "settings": {
+              "highlights": 0.0,
+              "kind": "raw",
+              "model": "skies",
+              "shadows": 0.0
             }
           },
           "rm_whites": {
@@ -1773,6 +1894,15 @@
           "settings": {
             "dehaze": 0.0,
             "kind": "raw"
+          }
+        },
+        "rm_local_tone": {
+          "v": 1,
+          "settings": {
+            "highlights": 0.0,
+            "kind": "raw",
+            "model": "skies",
+            "shadows": 0.0
           }
         },
         "rm_whites": {

@@ -19,9 +19,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::Rgb;
 
-/// What all measurements may hold together. An estimate until the first tool
-/// measures its own: one photo's copy at 512 px on the long edge is about
-/// 3.1 MB, and the local tone map beside it about 4.2 MB.
+/// What all measurements may hold together. Measured with every tool in: one photo
+/// keeps at most 4.2 MB for Local tone's map (a square copy at 512 px; a 3:2 photo
+/// 2.8 MB), 2.1 MB for a rendered file's haze (1.0 MB for a raw file's) and a few
+/// hundred bytes each for Blacks and Whites: 6.3 MB at the very most, so 16 MiB holds
+/// two photos at their largest, or an Exposure drag's new map beside the last two
+/// (`tests/rm_local_tone_tool.rs`).
 pub const MEASURED_BUDGET_BYTES: usize = 16 << 20;
 
 /// What a measurement is taken through. The caller owns all of it.
