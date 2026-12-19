@@ -490,7 +490,7 @@ pub async fn tether_capture(
             let output_path = save_capture(
                 std::path::Path::new(&save_dir),
                 &camera_file_path.name,
-                &file.data().map_err(|e| e.to_string())?,
+                file.data().map_err(|e| e.to_string())?,
             )
             .map_err(|e| format!("Failed to save captured file: {}", e))?;
 
@@ -513,7 +513,7 @@ pub async fn tether_capture(
 fn save_capture(
     dir: &std::path::Path,
     camera_name: &str,
-    data: &[u8],
+    data: impl AsRef<[u8]>,
 ) -> std::io::Result<std::path::PathBuf> {
     use std::io::Write;
     let name = std::path::Path::new(camera_name);
@@ -522,7 +522,9 @@ fn save_capture(
         .and_then(|stem| stem.to_str())
         .ok_or_else(|| std::io::Error::other("Missing capture filename"))?;
     let extension = name.extension().and_then(|ext| ext.to_str()).unwrap_or("");
-    crate::mods::file_ops::write_unique_output(dir, stem, extension, |file| file.write_all(data))
+    crate::mods::file_ops::write_unique_output(dir, stem, extension, |file| {
+        file.write_all(data.as_ref())
+    })
 }
 
 #[cfg(test)]
