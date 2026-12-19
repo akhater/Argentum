@@ -2054,24 +2054,35 @@ pub(crate) mod tests {
             };
             // (label, masks, whether Saturation, Vibrance, Hue, HSL and Calibration are in the edit,
             // the masks' included)
-            for (label, n, colour) in [
-                ("no masks", 0usize, 0i64),
-                ("two eye masks", 2, 0),
-                ("whole-frame mask", 3, 0),
-                ("eight whole-frame masks", 8, 0),
+            for (label, n, colour, blacks) in [
+                ("no masks", 0usize, 0i64, 0i64),
+                ("two eye masks", 2, 0, 0),
+                ("whole-frame mask", 3, 0, 0),
+                ("eight whole-frame masks", 8, 0, 0),
+                ("blacks -40 only", 0, 0, -40),
+                ("blacks +40 only (the hand call)", 0, 0, 40),
+                ("two eye masks and blacks -40", 2, 0, -40),
                 (
                     "no masks, saturation, vibrance, hue, hsl, calibration and blacks",
                     0,
                     1,
+                    0,
                 ),
                 (
                     "two eye masks, saturation, vibrance, hue, hsl, calibration and blacks",
                     2,
                     1,
+                    0,
                 ),
             ] {
+                // AG_PROBE_ONLY=a,b runs the rows whose label contains one of them.
+                if let Ok(only) = std::env::var("AG_PROBE_ONLY")
+                    && !only.split(',').any(|part| label.contains(part))
+                {
+                    continue;
+                }
                 let edit = serde_json::json!({ "exposure": 0.2,
-                    "saturation": colour * 25, "vibrance": colour * 35, "hue": colour * 30, "blacks": colour * -40,
+                    "saturation": colour * 25, "vibrance": colour * 35, "hue": colour * 30, "blacks": colour * -40 + blacks,
                     "colorCalibration": { "redHue": colour * 40, "blueSaturation": colour * -30, "shadowsTint": colour * 20 },
                     "hsl": { "reds": { "hue": colour * 25 }, "yellows": { "saturation": colour * -30 }, "aquas": { "luminance": colour * 20 } },
                     "masks": (0..n).map(|i| mask(i, colour)).collect::<Vec<_>>() });
@@ -2104,14 +2115,16 @@ pub(crate) mod tests {
                     };
                     let started = Instant::now();
                     set.1.hand_local_tone(&set.0, Some(1), &mut request);
+                    let prepared = started.elapsed().as_secs_f64() * 1000.0;
                     set.1
                         .run(&set.2, &set.3, &set.4, w, h, request, true)
                         .expect("renders");
                     let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
-                    started.elapsed().as_secs_f64() * 1000.0
+                    (started.elapsed().as_secs_f64() * 1000.0, prepared)
                 };
                 let pairs = if w == 6960 { 21 } else { 8 };
                 let (mut ratios, mut cs, mut es) = (Vec::new(), Vec::new(), Vec::new());
+                let (mut cp, mut ep) = (Vec::new(), Vec::new());
                 // Two built-the-other-way-round pairs of processors; in each,
                 // the one that goes first alternates every round.
                 for (c_set, e_set) in [(&classic, &engine), (&classic_second, &engine_first)] {
@@ -2127,25 +2140,29 @@ pub(crate) mod tests {
                             let e = render(e_set);
                             (render(c_set), e)
                         };
-                        ratios.push(e / c);
-                        cs.push(c);
-                        es.push(e);
+                        ratios.push(e.0 / c.0);
+                        cs.push(c.0);
+                        es.push(e.0);
+                        cp.push(c.1);
+                        ep.push(e.1);
                     }
                 }
                 let pairs = ratios.len();
-                for v in [&mut ratios, &mut cs, &mut es] {
+                for v in [&mut ratios, &mut cs, &mut es, &mut cp, &mut ep] {
                     v.sort_by(f64::total_cmp);
                 }
                 let at = |v: &Vec<f64>, q: usize| v[(v.len() - 1) * q / 100];
                 let median = at(&ratios, 50);
                 eprintln!(
-                    "ratio {w}x{h} {label}: median {median:.3} (quartiles {:.3} - {:.3}; min {:.3}, max {:.3}) of {pairs} pairs; Classic {:.1} ms, Argentum {:.1} ms",
+                    "ratio {w}x{h} {label}: median {median:.3} (quartiles {:.3} - {:.3}; min {:.3}, max {:.3}) of {pairs} pairs; Classic {:.1} ms, Argentum {:.1} ms; CPU before the GPU: Classic {:.2} ms, Argentum {:.2} ms",
                     at(&ratios, 25),
                     at(&ratios, 75),
                     ratios[0],
                     ratios[pairs - 1],
                     at(&cs, 50),
-                    at(&es, 50)
+                    at(&es, 50),
+                    at(&cp, 50),
+                    at(&ep, 50)
                 );
                 if w == 6960 && median > 1.01 {
                     over.push(format!("{label}: {median:.3}"));

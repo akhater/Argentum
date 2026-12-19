@@ -172,8 +172,9 @@ const RM_BLACKS_FROM_PRO = mat3x3<f32>(
     vec3<f32>(-0.3067417, -0.0029169, 1.1618564),
 );
 
+// The table is read from `ag_params` itself, not through `ag_param`: a function around the read, called two dozen times a pixel, costs the app's shader 5 to 9 % on DX12 (measured), and no mask adds to these slots.
 fn rm_blacks_gain_at(p: u32, i: u32) -> f32 {
-    return ag_param(p + 2u + i / 4u)[i % 4u];
+    return ag_params[p + 2u + i / 4u][i % 4u];
 }
 
 /// The gain of row `r` at sample `k` and `t` of the way to the next.
