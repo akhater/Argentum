@@ -193,6 +193,7 @@ fn the_tool_is_the_apps_curves_on_a_picture() {
     let Some(gpu) = common::gpu("the_tool_is_the_apps_curves_on_a_picture") else {
         return;
     };
+    let _one = common::one_big_compile();
     let shader = AppShader::new(gpu.clone(), APP_GLOBAL);
     for (w, h) in [(300, 200), (1200, 800)] {
         let rgb = picture(w, h);
@@ -222,6 +223,7 @@ fn a_masks_curves_mixed_in_by_influence_are_the_apps() {
     let Some(gpu) = common::gpu("a_masks_curves_mixed_in_by_influence_are_the_apps") else {
         return;
     };
+    let _one = common::one_big_compile();
     let shader = AppShader::new(gpu.clone(), APP_MASKED);
     let all = sets();
     for (w, h) in [(300, 200), (1200, 800)] {
