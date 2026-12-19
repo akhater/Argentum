@@ -394,6 +394,19 @@ pub struct AppSlots {
     pub data: Range<usize>,
 }
 
+impl AppSlots {
+    /// Where mask `mask`'s own parameters lie, for a tool the host calls once
+    /// per mask (`site_call_at`): the host packs the mask's document through
+    /// `app_params` (the same layout as the photo's, so this tool's share is
+    /// `slots.len()` values) and puts each mask's share one after another from
+    /// `base`, a slot of its own past all the registry's, in mask order. The
+    /// slot WGSL passes is `base + mask * AG_LEN_<ID>`.
+    pub fn mask_slots(&self, base: usize, mask: usize) -> Range<usize> {
+        let at = base + mask * self.slots.len();
+        at..at + self.slots.len()
+    }
+}
+
 /// Each tool's WGSL, and one call per tool in the order given, each handed
 /// where its parameters start (counting from `first`, with `place` as its
 /// first two arguments to `Px`), then where each starts and how many there
@@ -420,8 +433,9 @@ fn chain(
         let called_by_host = own.contains(id);
         if called_by_host {
             chained.bodies.push_str(&format!(
-                "const AG_AT_{}: u32 = {at}u;\n",
-                id.to_uppercase()
+                "const AG_AT_{0}: u32 = {at}u;\nconst AG_LEN_{0}: u32 = {1}u;\n",
+                id.to_uppercase(),
+                pixel.params
             ));
         }
         chained
@@ -451,11 +465,15 @@ fn call(id: &str, place: &str, at: &str) -> String {
 /// on the colour `c` in scope there, at `coord` with `input` for `Px`'s
 /// first two fields.
 pub fn site_call(id: &str, coord: &str, input: &str) -> String {
-    call(
-        id,
-        &format!("{coord}, {input}"),
-        &format!("AG_AT_{}", id.to_uppercase()),
-    )
+    site_call_at(id, coord, input, &format!("AG_AT_{}", id.to_uppercase()))
+}
+
+/// [`site_call`] with the slot where the tool's parameters start given as a
+/// WGSL `u32` expression, for a tool the host calls on more than one source of
+/// parameters: the photo's, then each mask's own (`AppSlots::mask_slots`
+/// says where a mask's lie, `AG_LEN_<ID>` is their count in WGSL).
+pub fn site_call_at(id: &str, coord: &str, input: &str, slot: &str) -> String {
+    call(id, &format!("{coord}, {input}"), slot)
 }
 
 /// What `chain` writes: the tools' WGSL and calls, and where each reads its
@@ -823,5 +841,45 @@ mod site_tests {
         )
         .validate(&module)
         .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&wgsl)));
+    }
+
+    /// A tool the host calls on each mask's own parameters: the call takes the
+    /// slot as an expression, the tool's length is a constant, and the engine
+    /// says where a mask's share lies.
+    #[test]
+    fn a_site_can_call_a_tool_at_a_masks_own_slot() {
+        let slot = "AG_AT_AG_B + 2u * AG_LEN_AG_B";
+        assert_eq!(
+            site_call_at("ag_b", "coord", "c", slot),
+            "c = ag_b(c, Px(coord, c, AG_AT_AG_B + 2u * AG_LEN_AG_B));"
+        );
+        // The photo's call is the same call at the tool's own slot.
+        assert_eq!(
+            site_call_at("ag_b", "coord", "c", "AG_AT_AG_B"),
+            site_call("ag_b", "coord", "c")
+        );
+        let sited = app_source_sited(&registry(), &["ag_b"]);
+        assert!(sited.contains("const AG_LEN_AG_B: u32 = 3u;"));
+        assert!(!sited.contains("AG_LEN_AG_A"));
+        let wgsl = format!(
+            "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}\n\
+             @group(0) @binding(1) var<storage, read> ag_params: array<vec4<f32>>;\n\
+             {COMMON}\n{sited}\n\
+             fn host(coord: vec2<u32>, c_in: vec3<f32>, mask: u32) -> vec3<f32> {{ var c = c_in; {} {} return c; }}",
+            site_call("ag_b", "coord", "c"),
+            site_call_at("ag_b", "coord", "c", "AG_AT_AG_B + 8u + mask * AG_LEN_AG_B")
+        );
+        let module = naga::front::wgsl::parse_str(&wgsl)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&wgsl)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&wgsl)));
+        let slots = app_slots(&registry());
+        let b = &slots[1];
+        assert_eq!(b.mask_slots(10, 0), 10..13);
+        assert_eq!(b.mask_slots(10, 2), 16..19);
     }
 }
