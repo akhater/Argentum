@@ -1683,13 +1683,21 @@ impl GpuProcessor {
         }
         let adjustments = &request.adjustments;
         if adjustments.global.ag_local_tone.blacks != 0 {
-            match crate::mods::blacks::prepare(base_image, picture, adjustments) {
-                Some(gains) => write(
-                    &self.ag_blacks_held,
-                    crate::mods::local_tone::BLACKS_AT,
-                    &gains,
-                ),
-                None => request.adjustments.global.ag_local_tone.blacks = 0,
+            // The engine path measures for the engine's Blacks (mods/engine_params.rs); the
+            // hand rule's gains are not laid out for it.
+            if let Some(params) = &self.ag_engine_params {
+                if !params.prepare(base_image, picture, adjustments) {
+                    request.adjustments.global.ag_local_tone.blacks = 0;
+                }
+            } else {
+                match crate::mods::blacks::prepare(base_image, picture, adjustments) {
+                    Some(gains) => write(
+                        &self.ag_blacks_held,
+                        crate::mods::local_tone::BLACKS_AT,
+                        &gains,
+                    ),
+                    None => request.adjustments.global.ag_local_tone.blacks = 0,
+                }
             }
         }
         let adjustments = &request.adjustments;

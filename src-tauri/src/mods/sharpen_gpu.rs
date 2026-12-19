@@ -2045,7 +2045,7 @@ pub(crate) mod tests {
                 serde_json::json!({ "id": format!("m{n}"), "name": "m", "visible": true,
                     "invert": false, "adjustments": { "exposure": 0.3 + n as f64 * 0.1,
                                    "saturation": colour * (20 + n * 5), "vibrance": colour * (30 - n * 5),
-                                   "hue": colour * (15 + n * 5),
+                                   "hue": colour * (15 + n * 5), "blacks": colour * -(10 + n * 3),
                                    "hsl": { "reds": { "hue": colour * (10 + n * 3), "saturation": colour * 20 },
                                             "greens": { "luminance": colour * (-20 + n * 4) },
                                             "blues": { "hue": colour * -15, "saturation": colour * (n * 5) } } },
@@ -2060,18 +2060,18 @@ pub(crate) mod tests {
                 ("whole-frame mask", 3, 0),
                 ("eight whole-frame masks", 8, 0),
                 (
-                    "no masks, saturation, vibrance, hue, hsl and calibration",
+                    "no masks, saturation, vibrance, hue, hsl, calibration and blacks",
                     0,
                     1,
                 ),
                 (
-                    "two eye masks, saturation, vibrance, hue, hsl and calibration",
+                    "two eye masks, saturation, vibrance, hue, hsl, calibration and blacks",
                     2,
                     1,
                 ),
             ] {
                 let edit = serde_json::json!({ "exposure": 0.2,
-                    "saturation": colour * 25, "vibrance": colour * 35, "hue": colour * 30,
+                    "saturation": colour * 25, "vibrance": colour * 35, "hue": colour * 30, "blacks": colour * -40,
                     "colorCalibration": { "redHue": colour * 40, "blueSaturation": colour * -30, "shadowsTint": colour * 20 },
                     "hsl": { "reds": { "hue": colour * 25 }, "yellows": { "saturation": colour * -30 }, "aquas": { "luminance": colour * 20 } },
                     "masks": (0..n).map(|i| mask(i, colour)).collect::<Vec<_>>() });
@@ -2089,22 +2089,23 @@ pub(crate) mod tests {
                         Default::default(),
                         None,
                     );
+                    let mut adjustments = adjustments;
+                    // Blacks by the rule, as the photo's edit was made under it.
+                    adjustments.global.ag_local_tone = crate::mods::local_tone::Params::of(
+                        crate::mods::highlight_rule::Rule::LATEST,
+                        &adjustments.global,
+                        &adjustments.mask_adjustments[..adjustments.mask_count as usize],
+                    );
+                    let mut request = crate::gpu_processing::RenderRequest {
+                        adjustments,
+                        mask_bitmaps: &bitmaps[..n],
+                        lut: None,
+                        roi: None,
+                    };
                     let started = Instant::now();
+                    set.1.hand_local_tone(&set.0, Some(1), &mut request);
                     set.1
-                        .run(
-                            &set.2,
-                            &set.3,
-                            &set.4,
-                            w,
-                            h,
-                            crate::gpu_processing::RenderRequest {
-                                adjustments,
-                                mask_bitmaps: &bitmaps[..n],
-                                lut: None,
-                                roi: None,
-                            },
-                            true,
-                        )
+                        .run(&set.2, &set.3, &set.4, w, h, request, true)
                         .expect("renders");
                     let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
                     started.elapsed().as_secs_f64() * 1000.0

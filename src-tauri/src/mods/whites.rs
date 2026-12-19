@@ -183,6 +183,16 @@ fn source_of(image: &DynamicImage, picture: Option<u64>) -> Option<Arc<DynamicIm
     ((aspect(&full) / aspect(image) - 1.0).abs() < 0.01).then_some(full)
 }
 
+/// The sensor's white at the anchor, log2: the decode's neutral at it, carried through
+/// the profile and white balance.
+pub(crate) fn anchored_sensor_white(global: &GlobalAdjustments) -> f32 {
+    let white = mul(
+        SRGB_TO_PROPHOTO,
+        (anchor(global) * glam::Vec3::ONE).to_array(),
+    );
+    global.ag_local_tone.sensor_white + luminance(white).max(1e-6).log2()
+}
+
 /// The measures of `image` at the anchor of `adjustments`, at Exposure 0. `picture`
 /// names the picture as the GPU's image cache does; one with none (an export's) is
 /// measured fresh and not kept.
@@ -196,9 +206,7 @@ fn measures(
         return None;
     }
     let to_anchor = anchor(global);
-    // The sensor's white is the decode's neutral at it, carried to the anchor.
-    let white = mul(SRGB_TO_PROPHOTO, (to_anchor * glam::Vec3::ONE).to_array());
-    let sensor = global.ag_local_tone.sensor_white + luminance(white).max(1e-6).log2();
+    let sensor = anchored_sensor_white(global);
     let mut setting = [0u32; 10];
     setting[..9].copy_from_slice(&to_anchor.to_cols_array().map(f32::to_bits));
     setting[9] = sensor.to_bits();
