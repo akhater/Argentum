@@ -1,0 +1,1 @@
+- Two photo moves started together can no longer land on each other: they now run one after the other.
