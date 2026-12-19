@@ -623,6 +623,7 @@ mod tests {
             additive,
             [
                 "ag_exposure",
+                "rr_white_balance",
                 "rm_local_tone",
                 "rm_dehaze",
                 "rm_whites",
