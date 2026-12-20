@@ -17,6 +17,7 @@
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
 use argentum_engine::tools::rm_blacks::RmBlacks;
+use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
@@ -27,7 +28,7 @@ use serde_json::{Value, json};
 use crate::image_processing::{
     BLACKS_SCALE, CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, EXPOSURE_SCALE,
     GlobalAdjustments, HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE, HSL_SATURATION_SCALE, HUE_SCALE,
-    HslColor, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE, is_section_visible,
+    HslColor, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE, WHITES_SCALE, is_section_visible,
 };
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
@@ -38,7 +39,6 @@ pub const LEFT_OUT: &[&str] = &[
     "contrast",
     "highlights",
     "shadows",
-    "whites",
     "baselineExposure",
 ];
 
@@ -158,6 +158,28 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             },
         );
     }
+    // Whites likewise: positive Whites by the rule is the tool's, on RAWs (`whitesRule` 1);
+    // `whitesWhite` is where the rendering reaches white, the table's.
+    let whites = slider("whites");
+    if is_section_visible(adjustments, "basic")
+        && whites != 0.0
+        && adjustments["whitesRule"].as_u64() == Some(1)
+    {
+        doc.tools.insert(
+            RmWhites::ID.to_string(),
+            ToolEdit {
+                v: <argentum_engine::tools::rm_whites::Settings as argentum_engine::Settings>::VERSION,
+                settings: [
+                    ("whites".to_string(), json!(whites)),
+                    (
+                        "white".to_string(),
+                        json!(adjustments["whitesWhite"].as_f64().unwrap_or(1.0)),
+                    ),
+                ]
+                .into(),
+            },
+        );
+    }
     doc
 }
 
@@ -200,6 +222,9 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "colorCalibration": resolved.calibration_sliders(),
         "blacks": (resolved.blacks * BLACKS_SCALE) as f64,
         "blacksModel": resolved.blacks_model,
+        "whites": (resolved.whites * WHITES_SCALE) as f64,
+        "whitesRule": resolved.whites_rule,
+        "whitesWhite": resolved.white,
     }))
 }
 
@@ -227,12 +252,20 @@ pub struct Resolved {
     /// render's, a mask's included (`Resolved::under`).
     pub blacks: f32,
     pub blacks_model: u32,
+    /// Whites as the shader takes it, whether the rule takes it (`ag_local_tone.whites`,
+    /// 0 for none) and where the rendering reaches white (`whites::rendering_white`):
+    /// the render's, a mask's included.
+    pub whites: f32,
+    pub whites_rule: u32,
+    pub white: f32,
 }
 
 impl Resolved {
-    /// A mask's values under the render's rule for Blacks.
-    pub fn under(mut self, blacks_model: u32) -> Self {
-        self.blacks_model = blacks_model;
+    /// A mask's values under the render's rules for Blacks and Whites.
+    pub fn under(mut self, global: &GlobalAdjustments) -> Self {
+        self.blacks_model = global.ag_local_tone.blacks;
+        self.whites_rule = global.ag_local_tone.whites;
+        self.white = crate::mods::whites::rendering_white(global);
         self
     }
 
@@ -304,6 +337,13 @@ impl From<&GlobalAdjustments> for Resolved {
             },
             blacks: g.blacks,
             blacks_model: g.ag_local_tone.blacks,
+            whites: g.whites,
+            whites_rule: g.ag_local_tone.whites,
+            white: if g.ag_local_tone.whites != 0 {
+                crate::mods::whites::rendering_white(g)
+            } else {
+                1.0
+            },
         }
     }
 }
@@ -319,6 +359,9 @@ impl From<&MaskAdjustments> for Resolved {
             calibration: [0.0; 7],
             blacks: m.blacks,
             blacks_model: 0,
+            whites: m.whites,
+            whites_rule: 0,
+            white: 1.0,
         }
     }
 }
