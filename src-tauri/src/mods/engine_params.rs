@@ -1668,6 +1668,31 @@ pub(crate) mod tests {
         assert_eq!(export.measured.len(), 0);
     }
 
+    /// Dragging Exposure does not measure Blacks or Whites again: their 512 px copy is
+    /// the picture's, kept; only the table built from it follows Exposure.
+    #[test]
+    fn an_exposure_drag_measures_blacks_and_whites_once() {
+        let image = dark_picture();
+        let measuring = Measuring::default();
+        for tick in 0..12 {
+            let mut all = blacks_adjustments(-40.0, None);
+            all.global.whites = 30.0 / crate::image_processing::WHITES_SCALE;
+            all.global.exposure = tick as f32 * 0.07;
+            all.global.ag_local_tone = crate::mods::local_tone::Params::of(
+                crate::mods::highlight_rule::Rule::LATEST,
+                &all.global,
+                &all.mask_adjustments[..0],
+            );
+            assert!(measuring.prepare(&image, Some(21), &all));
+            assert!(measuring.take_for(&Resolved::from(&all.global)).is_some());
+        }
+        assert_eq!(
+            measuring.measured.len(),
+            2,
+            "one each, whatever Exposure did"
+        );
+    }
+
     /// The engine's measuring goes on while every worker of rayon's global pool waits
     /// on a lock, as the hand rules' does (mods/gpu_side_pool.rs).
     #[test]
