@@ -151,7 +151,7 @@ export const MASK_ICON_MAP: Record<Mask, any> = {
 };
 
 /** The icon of a mask type. A type an edit file made up ("constructor") is not in the map and gets the circle, not what every object inherits. */
-export function maskIconFor(type: string): any {
+export function maskIconFor(type: string): typeof Circle {
   return Object.prototype.hasOwnProperty.call(MASK_ICON_MAP, type) ? MASK_ICON_MAP[type as Mask] : Circle;
 }
 
