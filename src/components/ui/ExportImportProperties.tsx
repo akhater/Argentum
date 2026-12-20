@@ -1,5 +1,6 @@
 import { Progress } from './AppProperties';
 import type { SharpenSetting } from '../../argentum/outputSharpening';
+import type { ResizeRequest } from '../../argentum/exportResize';
 
 export enum FileFormats {
   Jpeg = 'jpeg',
@@ -47,11 +48,7 @@ export interface ExportSettings {
   jpegQuality: number;
   keepMetadata: boolean;
   preserveTimestamps: boolean;
-  resize: {
-    mode: string;
-    value: number;
-    dontEnlarge: boolean;
-  } | null;
+  resize: ResizeRequest | null;
   border: {
     basis: BorderBasis;
     horizontalPercent: number;

@@ -52,6 +52,7 @@ use crate::{
 };
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ResizeMode {
     #[default]
@@ -73,6 +74,30 @@ pub enum ResizeMode {
     PrintSize,
 }
 
+/// The numbers the new Resize to Fit sizes take besides `ResizeOptions::value`;
+/// the export panel keeps them with its other settings and in presets.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FitValues {
+    /// The box's height in pixels (WidthHeight, Dimensions).
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub height_px: Option<u32>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub megapixels: Option<f64>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub percent: Option<f64>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub width_mm: Option<f64>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub height_mm: Option<f64>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ResizeOptions {
@@ -81,20 +106,56 @@ pub struct ResizeOptions {
     /// pixels leave it 0.
     pub value: u32,
     pub dont_enlarge: bool,
-    /// The box's height in pixels (WidthHeight, Dimensions).
-    #[serde(default)]
-    pub height_px: Option<u32>,
-    #[serde(default)]
-    pub megapixels: Option<f64>,
-    #[serde(default)]
-    pub percent: Option<f64>,
-    #[serde(default)]
-    pub width_mm: Option<f64>,
-    #[serde(default)]
-    pub height_mm: Option<f64>,
+    /// Flat in the request, as before they were grouped.
+    #[serde(flatten)]
+    pub fit_values: FitValues,
 }
 
 impl ResizeOptions {
+    /// What the headless `--fit` flag names: `dimensions:1080x1350` (pixels),
+    /// `megapixels:12`, `percent:50` or `print:15x10` (centimetres, at the
+    /// export's resolution). Never enlarges, as the headless long edge.
+    pub fn from_fit_flag(spec: &str) -> Result<Self, String> {
+        let bad = || {
+            format!(
+                "Invalid --fit '{spec}'; expected dimensions:WxH, megapixels:N, percent:N or print:WxH (cm)."
+            )
+        };
+        let (kind, rest) = spec.split_once(':').ok_or_else(bad)?;
+        let pair = |text: &str| -> Option<(f64, f64)> {
+            let (a, b) = text.split_once(['x', 'X'])?;
+            Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+        };
+        let mut options = Self { dont_enlarge: true, ..Self::default() };
+        match kind.to_ascii_lowercase().as_str() {
+            "dimensions" => {
+                let (w, h) = pair(rest).ok_or_else(bad)?;
+                options.mode = ResizeMode::Dimensions;
+                options.value = w as u32;
+                options.fit_values.height_px = Some(h as u32);
+            }
+            "megapixels" => {
+                options.mode = ResizeMode::Megapixels;
+                options.fit_values.megapixels = Some(rest.trim().parse().map_err(|_| bad())?);
+            }
+            "percent" => {
+                options.mode = ResizeMode::Percent;
+                options.fit_values.percent = Some(rest.trim().parse().map_err(|_| bad())?);
+            }
+            "print" => {
+                let (w, h) = pair(rest).ok_or_else(bad)?;
+                options.mode = ResizeMode::PrintSize;
+                options.fit_values.width_mm = Some(w * 10.0);
+                options.fit_values.height_mm = Some(h * 10.0);
+            }
+            _ => return Err(bad()),
+        }
+        match options.fit() {
+            Some(Ok(fit)) => fit.validate(false).map(|()| options),
+            _ => Err(bad()),
+        }
+    }
+
     /// The Resize to Fit size these ask for, or None for today's four
     /// (an edge, a width, a height). A size that is missing its numbers is an
     /// error, not a default.
@@ -105,22 +166,22 @@ impl ResizeOptions {
             ResizeMode::LongEdge | ResizeMode::ShortEdge | ResizeMode::Width | ResizeMode::Height => {
                 return None;
             }
-            ResizeMode::WidthHeight | ResizeMode::Dimensions => match self.height_px {
+            ResizeMode::WidthHeight | ResizeMode::Dimensions => match self.fit_values.height_px {
                 None => missing("height"),
                 Some(height_px) if matches!(self.mode, ResizeMode::WidthHeight) => {
                     Ok(Fit::WidthHeight { width_px: self.value, height_px })
                 }
                 Some(height_px) => Ok(Fit::Dimensions { width_px: self.value, height_px }),
             },
-            ResizeMode::Megapixels => match self.megapixels {
+            ResizeMode::Megapixels => match self.fit_values.megapixels {
                 Some(megapixels) => Ok(Fit::Megapixels { megapixels }),
                 None => missing("megapixels"),
             },
-            ResizeMode::Percent => match self.percent {
+            ResizeMode::Percent => match self.fit_values.percent {
                 Some(percent) => Ok(Fit::Percent { percent }),
                 None => missing("percentage"),
             },
-            ResizeMode::PrintSize => match (self.width_mm, self.height_mm) {
+            ResizeMode::PrintSize => match (self.fit_values.width_mm, self.fit_values.height_mm) {
                 (Some(width_mm), Some(height_mm)) => Ok(Fit::Print { width_mm, height_mm }),
                 _ => missing("width and height"),
             },
@@ -866,7 +927,21 @@ fn apply_export_geometry(
 
     match compute_export_geometry(src_w, src_h, export_settings) {
         None => {
-            let (target_w, target_h) = resize_target(src_w, src_h, export_settings.resize.as_ref(), export_ppi(export_settings));
+            // A Resize to Fit size is relative to the photo (a percentage of it), so
+            // it is not worked out twice: developed at the output size, the photo
+            // has been written at it already (process_image_for_export_pipeline).
+            let written_already = export_settings.develop_at_output_size
+                && export_settings.resize.as_ref().is_some_and(|r| r.fit().is_some());
+            let (target_w, target_h) = if written_already {
+                (src_w, src_h)
+            } else {
+                resize_target(
+                    src_w,
+                    src_h,
+                    export_settings.resize.as_ref(),
+                    export_ppi(export_settings),
+                )
+            };
             if target_w != src_w || target_h != src_h {
                 image = image.resize(target_w, target_h, imageops::FilterType::Lanczos3);
             }
@@ -1063,10 +1138,18 @@ fn process_image_for_export_pipeline(
     // The size the photo is written at, as the full-size export's resize makes it.
     let (full_w, full_h) = transformed_image.dimensions();
     check_export_size(full_w, full_h, export_settings)?;
-    let written = export_at_size::fit_within(
-        (full_w, full_h),
-        export_photo_size(full_w, full_h, export_settings),
-    );
+    let target = export_photo_size(full_w, full_h, export_settings);
+    // A Resize to Fit size is already rounded the way RAWmakase rounds it (the
+    // long edge first); fitting its bounds again could move an edge by a pixel.
+    let written = if export_settings
+        .resize
+        .as_ref()
+        .is_some_and(|r| r.fit().is_some())
+    {
+        target
+    } else {
+        export_at_size::fit_within((full_w, full_h), target)
+    };
     let (transformed_image, px_scale) = if export_settings.develop_at_output_size {
         export_at_size::shrink_to(transformed_image, export_at_size::develop_size(written))
     } else {
@@ -2209,11 +2292,13 @@ pub async fn run_headless_export(
 
     let export_settings = ExportSettings {
         jpeg_quality: session.quality,
-        resize: session.long_edge.map(|value| ResizeOptions {
-            mode: ResizeMode::LongEdge,
-            value,
-            dont_enlarge: true,
-            ..Default::default()
+        resize: session.fit.clone().or_else(|| {
+            session.long_edge.map(|value| ResizeOptions {
+                mode: ResizeMode::LongEdge,
+                value,
+                dont_enlarge: true,
+                ..Default::default()
+            })
         }),
         border: None,
         pad: None,
@@ -2956,6 +3041,9 @@ mod export_size_limit_tests {
         );
         assert_eq!(compute_export_output_size(6000, 4000, &print(Some(300))), (1772, 1181));
         assert_eq!(compute_export_output_size(6000, 4000, &print(Some(600))), (3543, 2362));
+        // A 6960 x 4640 photo (a 32 MP camera): 1771.65 px is the long edge asked for.
+        let got = compute_export_output_size(6960, 4640, &print(Some(300)));
+        assert_eq!(got, (1772, 1181), "{got:?}");
         // No resolution (a format without one): 300.
         assert_eq!(compute_export_output_size(6000, 4000, &print(None)), (1772, 1181));
     }
@@ -2991,6 +3079,52 @@ mod export_size_limit_tests {
         let (w, h) = compute_export_output_size(6000, 4000, &s);
         let (bw, bh) = compute_export_output_size(6000, 4000, &{ let mut p = s.clone(); p.border = None; p });
         assert!(w > bw && h > bh, "{w}x{h} vs {bw}x{bh}");
+    }
+
+    #[test]
+    fn the_headless_fit_flag_names_each_new_size() {
+        let size = |spec: &str, dpi| {
+            let options = ResizeOptions::from_fit_flag(spec).unwrap();
+            let s = with_resize(serde_json::to_value(&options).unwrap(), dpi);
+            compute_export_output_size(6000, 4000, &s)
+        };
+        assert_eq!(size("dimensions:1080x1350", None), (1350, 900));
+        assert_eq!(size("megapixels:6", None), (3000, 2000));
+        assert_eq!(size("percent:25", None), (1500, 1000));
+        assert_eq!(size("print:15x10", Some(300)), (1772, 1181));
+        assert!(ResizeOptions::from_fit_flag("print:15").is_err());
+        assert!(ResizeOptions::from_fit_flag("percent:150").is_err());
+        assert!(ResizeOptions::from_fit_flag("fit:3").is_err());
+        assert!(ResizeOptions::from_fit_flag("megapixels:x").is_err());
+    }
+
+    #[test]
+    fn the_request_is_flat_as_before_and_grouped_in_the_panel_s_preset() {
+        let options: ResizeOptions = serde_json::from_value(serde_json::json!({
+            "mode": "megapixels", "value": 0, "dontEnlarge": true, "megapixels": 8.0
+        }))
+        .unwrap();
+        assert_eq!(options.fit_values.megapixels, Some(8.0));
+        let back = serde_json::to_value(&options).unwrap();
+        assert_eq!(back["megapixels"], 8.0);
+        assert!(back.get("fitValues").is_none());
+    }
+
+    #[test]
+    fn a_relative_size_is_not_applied_again_to_a_photo_developed_at_the_output_size() {
+        // 25 % of 6000 x 4000 is 1500 x 1000: that photo, written already, must stay so.
+        let already = DynamicImage::ImageRgb8(image::RgbImage::new(1500, 1000));
+        let mut s = with_resize(
+            serde_json::json!({ "mode": "percent", "value": 0, "percent": 25.0, "dontEnlarge": true }),
+            None,
+        );
+        s.develop_at_output_size = true;
+        let (out, _) = apply_export_geometry(already.clone(), &s).unwrap();
+        assert_eq!(out.dimensions(), (1500, 1000));
+        // Rendered at full size instead, the one resize is here.
+        s.develop_at_output_size = false;
+        let (out, _) = apply_export_geometry(DynamicImage::ImageRgb8(image::RgbImage::new(600, 400)), &s).unwrap();
+        assert_eq!(out.dimensions(), (150, 100));
     }
 
     #[test]

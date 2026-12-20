@@ -321,6 +321,11 @@ pub struct ExportPreset {
     #[serde(default)]
     #[cfg_attr(test, ts(type = "Partial<OutputSharpening> | null", optional))]
     pub output_sharpening: Option<crate::mods::rm_output_sharpening::OutputSharpening>,
+    /// The numbers of the Resize to Fit sizes beyond a single edge (export_processing.rs
+    /// `FitValues`). Missing in a preset saved before, which reads as none.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub resize_fit: Option<crate::export_processing::FitValues>,
 }
 
 pub fn default_export_presets() -> Vec<ExportPreset> {
@@ -361,6 +366,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             tiff_bit_depth: Some(16),
             preserve_timestamps: Some(false),
             output_sharpening: None,
+            resize_fit: None,
         },
         ExportPreset {
             id: "default-fast".to_string(),
@@ -398,6 +404,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             tiff_bit_depth: Some(16),
             preserve_timestamps: Some(false),
             output_sharpening: None,
+            resize_fit: None,
         },
     ]
 }
@@ -981,6 +988,21 @@ mod tests {
         // And what the panel then sends for the export is the default: off.
         let none = settings.export_presets[0].output_sharpening.unwrap_or_default();
         assert!(!none.enabled);
+    }
+
+    #[test]
+    fn an_export_preset_keeps_its_resize_fit_numbers_and_an_old_one_has_none() {
+        let text = settings_text_with_preset(
+            r#", "resizeFit": { "widthMm": 150.0, "heightMm": 100.0 }"#,
+        );
+        let settings = through_the_settings_file(&text);
+        let fit = settings.export_presets[0].resize_fit.clone().expect("kept");
+        assert_eq!((fit.width_mm, fit.height_mm), (Some(150.0), Some(100.0)));
+        let old = through_the_settings_file(&settings_text_with_preset(""));
+        assert!(old.export_presets[0].resize_fit.is_none());
+        // And the mode and value a preset always had still read as they did.
+        assert_eq!(old.export_presets[0].resize_mode, "longEdge");
+        assert_eq!(old.export_presets[0].resize_value, 2048);
     }
 
     /// The number after `export const <name> =` in src/store/useUIStore.ts.
