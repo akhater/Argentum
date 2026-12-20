@@ -127,8 +127,8 @@ use crate::mods::highlight_rule::Rule;
 ///     shadows too, as photos with no edit yet do: the shadow rule is retired
 ///     (`mods/rr_demosaic.rs`, `raw_processing.rs`, `mods/highlight_rule.rs`).
 /// 31. The RAW reader follows dnglab 70760326: the camera colour matrices it
-///     brings (about 77 bodies, a second illuminant for many, the Sony ILCE-7M4
-///     among them) and the Canon EOS R6 Mark III's even active area change a few
+///     brings (41 bodies: 8 corrected main matrices, 33 with a second illuminant,
+///     the Sony ILCE-7M4 among them) and the Canon EOS R6 Mark III's even active area change a few
 ///     pixels and the colour of those bodies (`Cargo.toml`, `engine/src/rawler_develop`).
 pub const PIPELINE: u32 = 31;
 
