@@ -324,7 +324,7 @@ impl<'a> Context<'a> {
         input: &'a Rgb,
         anchor: Anchor,
         photo: u64,
-        laplacian: Option<&'a crate::measure::HostLaplacian>,
+        laplacian: Option<&'a crate::measure::HostLaplacian<'a>>,
     ) -> Self {
         self.lent = Some(Lent {
             measured,
@@ -408,7 +408,7 @@ impl<'a> Context<'a> {
     }
 
     /// The host's local Laplacian filter, when it lent one.
-    pub fn laplacian(&self) -> Option<&'a measure::HostLaplacian> {
+    pub fn laplacian(&self) -> Option<&'a measure::HostLaplacian<'a>> {
         self.lent.as_ref().and_then(|l| l.laplacian)
     }
 

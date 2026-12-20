@@ -2598,9 +2598,11 @@ pub(crate) mod tests {
                 // and positive Whites (whites.rs) by Camera Raw's response. A tick that
                 // measures the photo from its picture, and a tick of the slider that
                 // finds the measures kept.
-                let slid = |slider: &str, picture: u64, amount: f32| {
+                let slid = |slider: &str, picture: u64, amount: f32, exposure: f32, drag: bool| {
                     let mut adjustments = adjustments();
                     let global = &mut adjustments.global;
+                    global.exposure = exposure;
+                    global.ag_local_tone.drag = u32::from(drag);
                     match slider {
                         "dehaze" => (global.dehaze, global.ag_local_tone.dehaze) = (amount, 1),
                         "blacks" => (global.blacks, global.ag_local_tone.blacks) = (amount, 1),
@@ -2630,22 +2632,25 @@ pub(crate) mod tests {
                     gpu_ms(&ctx, started)
                 };
                 photo += 1;
-                let dehaze_first = slid("dehaze", photo, 0.04);
-                let dehaze_tick = slid("dehaze", photo, 0.05);
+                let dehaze_first = slid("dehaze", photo, 0.04, 0.0, false);
+                let dehaze_tick = slid("dehaze", photo, 0.05, 0.0, false);
+                let dehaze_drag = slid("dehaze", photo, 0.05, 0.2, true);
                 eprintln!(
-                    "{name} {w}x{h}: dehaze first {dehaze_first:.0} ms, tick {dehaze_tick:.0} ms"
+                    "{name} {w}x{h}: dehaze first {dehaze_first:.0} ms, tick {dehaze_tick:.0} ms, Exposure dragged {dehaze_drag:.0} ms"
                 );
                 photo += 1;
-                let blacks_first = slid("blacks", photo, -1.0);
-                let blacks_tick = slid("blacks", photo, -1.25);
+                let blacks_first = slid("blacks", photo, -1.0, 0.0, false);
+                let blacks_tick = slid("blacks", photo, -1.25, 0.0, false);
+                let blacks_drag = slid("blacks", photo, -1.25, 0.2, true);
                 eprintln!(
-                    "{name} {w}x{h}: blacks first {blacks_first:.0} ms, tick {blacks_tick:.0} ms"
+                    "{name} {w}x{h}: blacks first {blacks_first:.0} ms, tick {blacks_tick:.0} ms, Exposure dragged {blacks_drag:.0} ms"
                 );
                 photo += 1;
-                let whites_first = slid("whites", photo, 1.0);
-                let whites_tick = slid("whites", photo, 1.25);
+                let whites_first = slid("whites", photo, 1.0, 0.0, false);
+                let whites_tick = slid("whites", photo, 1.25, 0.0, false);
+                let whites_drag = slid("whites", photo, 1.25, 0.2, true);
                 eprintln!(
-                    "{name} {w}x{h}: whites first {whites_first:.0} ms, tick {whites_tick:.0} ms"
+                    "{name} {w}x{h}: whites first {whites_first:.0} ms, tick {whites_tick:.0} ms, Exposure dragged {whites_drag:.0} ms"
                 );
 
                 // Theirs judging the picture in Melissa RGB (judge.rs): a tick at

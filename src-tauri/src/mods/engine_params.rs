@@ -42,8 +42,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use argentum_engine::{
-    Anchor, AppSlots, Data, MeasuredInput, Measurements, Registry, Rgb, Stage, app_data_measured,
-    app_params, app_params_measured, app_slots, app_source_sited, site_call, site_call_at,
+    Anchor, AppSlots, Data, HostLaplacian, MeasuredInput, Measurements, Registry, Rgb, Stage,
+    app_data_measured, app_params, app_params_measured, app_slots, app_source_sited, site_call,
+    site_call_at,
 };
 use image::DynamicImage;
 use serde::{Deserialize, Serialize};
@@ -772,14 +773,17 @@ impl Params {
         }
     }
 
-    /// [`Measuring::prepare`] for this render.
+    /// [`Measuring::prepare_with`] for this render, with the host's local Laplacian filter
+    /// for the map of Shadows and Highlights (the CPU's runs without or when it gives none).
     pub fn prepare(
         &self,
         image: &DynamicImage,
         picture: Option<u64>,
         adjustments: &AllAdjustments,
+        laplacian: Option<&HostLaplacian<'_>>,
     ) -> bool {
-        self.measuring.prepare(image, picture, adjustments)
+        self.measuring
+            .prepare_with(image, picture, adjustments, laplacian)
     }
 }
 
@@ -805,13 +809,25 @@ impl Measuring {
     /// not be measured: the render then takes the tools as at rest (the caller
     /// clears `ag_local_tone.blacks` and `.whites`, as the hand rules' are). It runs
     /// on the GPU-side pool, as the hand rules' do (mods/gpu_side_pool.rs).
+    #[cfg(test)]
     pub(crate) fn prepare(
         &self,
         image: &DynamicImage,
         picture: Option<u64>,
         adjustments: &AllAdjustments,
     ) -> bool {
-        super::whites::on_side_pool(|| self.laid_out(image, picture, adjustments))
+        self.prepare_with(image, picture, adjustments, None)
+    }
+
+    /// [`Self::prepare`] with the host's local Laplacian filter.
+    pub(crate) fn prepare_with(
+        &self,
+        image: &DynamicImage,
+        picture: Option<u64>,
+        adjustments: &AllAdjustments,
+        laplacian: Option<&HostLaplacian<'_>>,
+    ) -> bool {
+        super::whites::on_side_pool(|| self.laid_out(image, picture, adjustments, laplacian))
     }
 
     fn laid_out(
@@ -819,6 +835,7 @@ impl Measuring {
         image: &DynamicImage,
         picture: Option<u64>,
         adjustments: &AllAdjustments,
+        laplacian: Option<&HostLaplacian<'_>>,
     ) -> bool {
         *lock(&self.prepared) = None;
         let global = &adjustments.global;
@@ -863,13 +880,14 @@ impl Measuring {
             exposure: global.exposure,
             sensor_white: super::whites::anchored_sensor_white(global),
             offset: super::whites::rendering_offset(global),
-            drag: false,
+            // A dragged slider reads the picture's last measurement, as the hand rules do.
+            drag: global.ag_local_tone.drag != 0,
         };
         let input = MeasuredInput {
             key,
             rgb: &rgb,
             anchor,
-            laplacian: None,
+            laplacian,
         };
         let throwaway;
         let store = if picture.is_some() {

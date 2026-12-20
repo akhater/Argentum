@@ -1688,7 +1688,9 @@ impl GpuProcessor {
         let local = adjustments.global.ag_local_tone;
         if let Some(params) = engine
             && (local.on != 0 || local.dehaze != 0 || local.blacks != 0 || local.whites != 0)
-            && !params.prepare(base_image, picture, adjustments)
+            && !params.prepare(base_image, picture, adjustments, Some(&|logs, w, h, levels, sym| {
+                self.local_laplacian(logs, w, h, levels, sym)
+            }))
         {
             request.adjustments.global.ag_local_tone.on = 0;
             request.adjustments.global.ag_local_tone.dehaze = 0;

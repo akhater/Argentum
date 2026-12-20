@@ -82,14 +82,14 @@ pub struct MeasuredInput<'a> {
     /// The host's GPU local Laplacian filter, when it has one, for the map of
     /// Shadows and Highlights (`rm_local_tone::LaplacianFn`): the CPU's runs when
     /// it is `None` or gives no result.
-    pub laplacian: Option<&'a HostLaplacian>,
+    pub laplacian: Option<&'a HostLaplacian<'a>>,
 }
 
 /// The host's local Laplacian filter (`rm_local_tone::LaplacianFn`) as the engine
 /// calls it from any thread while it measures: `Sync`, so the host serialises its
 /// own device use.
-pub type HostLaplacian =
-    dyn Fn(&[f32], usize, usize, usize, bool) -> Option<Vec<f32>> + Send + Sync;
+pub type HostLaplacian<'a> =
+    dyn Fn(&[f32], usize, usize, usize, bool) -> Option<Vec<f32>> + Send + Sync + 'a;
 
 struct Entry {
     value: Arc<dyn Any + Send + Sync>,
@@ -290,7 +290,7 @@ pub(crate) struct Lent<'a> {
     pub input: &'a Rgb,
     pub anchor: Anchor,
     pub photo: u64,
-    pub laplacian: Option<&'a HostLaplacian>,
+    pub laplacian: Option<&'a HostLaplacian<'a>>,
 }
 
 /// The measurement copy of a picture as the app measures it: boxes of whole
