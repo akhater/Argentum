@@ -1,0 +1,1 @@
+- Updated the JSON library (serde_json 1.0.151 to 1.0.157), which fixes a stack overflow on deeply nested input in an edit file.
