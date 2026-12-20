@@ -28,8 +28,8 @@
 
 use argentum_engine::tools::ag_exposure::AgExposure;
 use argentum_engine::tools::rm_blacks::RmBlacks;
-use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
+use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
@@ -535,7 +535,11 @@ pub fn params_of(adjustments: &AllAdjustments) -> Vec<[f32; 4]> {
 
 /// The same for one mask's own adjustments: all the slots, of which the
 /// additive ones are its row.
-pub fn mask_params_of(mask: &MaskAdjustments, global: &GlobalAdjustments, graded: bool) -> Vec<[f32; 4]> {
+pub fn mask_params_of(
+    mask: &MaskAdjustments,
+    global: &GlobalAdjustments,
+    graded: bool,
+) -> Vec<[f32; 4]> {
     packed_by_engine(&Resolved::from(mask).under(global).marked(graded))
 }
 
@@ -1155,9 +1159,7 @@ pub(crate) mod tests {
     /// places the hand function was called.
     #[test]
     fn a_marked_masks_grading_is_a_block_of_its_own() {
-        let grading = |sat: i32| {
-            serde_json::json!({ "agLightroom": 1, "blending": 60, "shadows": { "hue": 210, "saturation": sat, "luminance": 5 } })
-        };
+        let grading = |sat: i32| serde_json::json!({ "agLightroom": 1, "blending": 60, "shadows": { "hue": 210, "saturation": sat, "luminance": 5 } });
         let mask = |id: &str, adjustments: serde_json::Value| {
             serde_json::json!({
                 "id": id, "name": id, "visible": true, "invert": false,
@@ -1185,8 +1187,11 @@ pub(crate) mod tests {
         let buffer = packed(&all, &layout, None);
         assert_eq!(buffer.len(), layout.len());
         let want = |adjustments: &serde_json::Value| {
-            app_params(registry(), &crate::mods::engine_adapter::edit_of(adjustments)).unwrap()
-                [slots.clone()]
+            app_params(
+                registry(),
+                &crate::mods::engine_adapter::edit_of(adjustments),
+            )
+            .unwrap()[slots.clone()]
             .to_vec()
         };
         near(&buffer[slots.clone()], &want(&edit), "the photo's grade");
@@ -1196,12 +1201,23 @@ pub(crate) mod tests {
         };
         near(block(0), &want(&edit["masks"][0]["adjustments"]), "mask a");
         assert!(block(0).iter().any(|s| s[3] == 1.0), "mask a grades");
-        assert!(block(1).iter().all(|s| *s == [0.0; 4]), "mask b is RapidRAW's own");
-        assert!(block(5).iter().all(|s| *s == [0.0; 4]), "a mask that is not there");
+        assert!(
+            block(1).iter().all(|s| *s == [0.0; 4]),
+            "mask b is RapidRAW's own"
+        );
+        assert!(
+            block(5).iter().all(|s| *s == [0.0; 4]),
+            "a mask that is not there"
+        );
         let source = argentum_source(SHADER_SOURCE).unwrap();
         assert!(!source.contains("rm_grade(linear, 0u)"));
         assert!(!source.contains("rm_grade(linear, i + 1u)"));
-        assert_eq!(source.matches("rm_color_grade(c, Px(coord, linear, AG_AT_RM_COLOR_GRADE))").count(), 1);
+        assert_eq!(
+            source
+                .matches("rm_color_grade(c, Px(coord, linear, AG_AT_RM_COLOR_GRADE))")
+                .count(),
+            1
+        );
         let at_mask = format!(
             "rm_color_grade(c, Px(coord, linear, {}u + i * {}u + {}u))",
             layout.blocks_at(),
@@ -1535,4 +1551,3 @@ pub(crate) mod tests {
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }
-

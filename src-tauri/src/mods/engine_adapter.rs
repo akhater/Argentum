@@ -17,8 +17,8 @@
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
 use argentum_engine::tools::rm_blacks::RmBlacks;
-use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
+use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
@@ -197,7 +197,10 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
                 settings.insert(format!("{name}_{what}"), json!(num(&wheel, what)));
             }
         }
-        let blending = block.get("blending").and_then(Value::as_f64).unwrap_or(50.0);
+        let blending = block
+            .get("blending")
+            .and_then(Value::as_f64)
+            .unwrap_or(50.0);
         settings.insert("blending".to_string(), json!(blending));
         settings.insert(
             "balance".to_string(),
@@ -379,11 +382,7 @@ impl Resolved {
 }
 
 /// A block's grading in the panel's units, from the shader's uniforms.
-fn grading_of(
-    regions: [ColorGradeSettings; 4],
-    blending: f32,
-    balance: f32,
-) -> [f32; 14] {
+fn grading_of(regions: [ColorGradeSettings; 4], blending: f32, balance: f32) -> [f32; 14] {
     let mut out = [0.0; 14];
     for (i, r) in regions.iter().enumerate() {
         out[i * 3] = r.hue;
@@ -674,8 +673,16 @@ mod tests {
             assert!((g - w).abs() < 1e-4, "{key}: {g} vs {w}");
         }
         // Not marked: the engine has none, whatever the uniforms hold.
-        let unmarked = Resolved { graded: false, ..resolved };
-        assert!(edit_of_resolved(&unmarked).tools.get("rm_color_grade").is_none());
+        let unmarked = Resolved {
+            graded: false,
+            ..resolved
+        };
+        assert!(
+            edit_of_resolved(&unmarked)
+                .tools
+                .get("rm_color_grade")
+                .is_none()
+        );
     }
 
     #[test]
