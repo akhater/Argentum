@@ -49,7 +49,7 @@ import {
   SubMask,
   SubMaskMode,
   ToolType,
-  MASK_ICON_MAP,
+  maskIconFor,
   AI_DIRECT_PATCH_TYPES,
   AI_TOUCH_UP_TYPES,
   AI_GENERATIVE_CREATION_TYPES,
@@ -1261,7 +1261,7 @@ export default function AIPanel() {
                 {(() => {
                   const item = activeDragItem.item as AiPatch;
                   const isStandalone = isStandaloneContainer(item);
-                  const Icon = isStandalone ? MASK_ICON_MAP[item.subMasks[0].type] || Circle : Wand2;
+                  const Icon = isStandalone ? maskIconFor(item.subMasks[0].type) : Wand2;
                   return <Icon size={18} className={TEXT_COLOR_KEYS[TextColors.secondary]} />;
                 })()}
                 <span className="flex-1 truncate">{(activeDragItem.item as AiPatch).name}</span>
@@ -1276,7 +1276,7 @@ export default function AIPanel() {
               >
                 {(() => {
                   const sm = activeDragItem.item as SubMask;
-                  const Icon = MASK_ICON_MAP[sm.type] || Circle;
+                  const Icon = maskIconFor(sm.type);
                   return <Icon size={16} className={`shrink-0 ml-1 ${TEXT_COLOR_KEYS[TextColors.secondary]}`} />;
                 })()}
                 <span className="flex-1 truncate">{getSubMaskName(activeDragItem.item as SubMask)}</span>
@@ -1541,7 +1541,7 @@ function ContainerRow({
               >
                 {isStandalone ? (
                   (() => {
-                    const StandaloneIcon = MASK_ICON_MAP[firstSubMask.type] || Circle;
+                    const StandaloneIcon = maskIconFor(firstSubMask.type);
                     return <StandaloneIcon size={18} />;
                   })()
                 ) : isExpanded ? (
@@ -1713,7 +1713,7 @@ function SubMaskRow({
     setNodeRef(node);
     setDroppableRef(node);
   };
-  const MaskIcon = MASK_ICON_MAP[subMask.type] || Circle;
+  const MaskIcon = maskIconFor(subMask.type);
   const { showContextMenu } = useContextMenu();
   const [isHovered, setIsHovered] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);

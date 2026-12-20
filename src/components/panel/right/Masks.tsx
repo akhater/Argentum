@@ -150,6 +150,11 @@ export const MASK_ICON_MAP: Record<Mask, any> = {
   [Mask.Retouch]: MopSparkles,
 };
 
+/** The icon of a mask type. A type an edit file made up ("constructor") is not in the map and gets the circle, not what every object inherits. */
+export function maskIconFor(type: string): typeof Circle {
+  return Object.prototype.hasOwnProperty.call(MASK_ICON_MAP, type) ? MASK_ICON_MAP[type as Mask] : Circle;
+}
+
 // Argentum: Subject, Object, Sky and Background are RAWmakase's
 // (argentum/selection); their Sky and their Object (SAM 1) give way to them.
 // Foreground stays. Text and Face are RapidRAW 1.6.7's (211ef559, 07ef9211), after Depth as theirs are.

@@ -610,6 +610,12 @@ fn interpolate_pixel(
 
     let x0 = x.floor() as usize;
     let y0 = y.floor() as usize;
+    // The check above is in f32, which cannot tell a side longer than 2^24
+    // pixels from the one before it: the pixel to the right and the row below
+    // must exist, said in integers, before anything is read unchecked.
+    if x0 + 1 >= src_width || y0 + 1 >= src_height {
+        return;
+    }
 
     let wx = x - x0 as f32;
     let wy = y - y0 as f32;
@@ -3816,6 +3822,35 @@ fn auto_adjustments_for_open_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bilinear_sampler_stays_inside_the_image_at_every_edge() {
+        // 3 x 2 pixels, one value per channel equal to its index.
+        let (w, h) = (3usize, 2usize);
+        let src: Vec<f32> = (0..w * h * 3).map(|i| i as f32).collect();
+        let mut out = [-1.0f32; 3];
+        // Inside: a quarter of the way along the first row.
+        interpolate_pixel(&src, w, h, 0.25, 0.0, &mut out);
+        assert_eq!(out, [0.75, 1.75, 2.75]);
+        // On or past the last column or row: nothing is read or written.
+        for (x, y) in [(2.0, 0.0), (1.9999, 1.0), (0.0, 1.0), (2.5, 0.5), (-0.1, 0.0)] {
+            let mut out = [-1.0f32; 3];
+            interpolate_pixel(&src, w, h, x, y, &mut out);
+            assert_eq!(out, [-1.0; 3], "{x},{y}");
+        }
+    }
+
+    #[test]
+    fn a_side_longer_than_two_to_the_24_never_reaches_the_unchecked_reads() {
+        // 16_777_219 wide: in f32, width - 1 rounds up to 16_777_220, so the
+        // float check let x = 16_777_218 through to the last column. The slice
+        // is empty: any read at all would be out of bounds.
+        let mut out = [-1.0f32; 3];
+        interpolate_pixel(&[], 16_777_219, 2, 16_777_218.0, 0.0, &mut out);
+        assert_eq!(out, [-1.0; 3]);
+        interpolate_pixel(&[], 4, 16_777_219, 0.0, 16_777_218.0, &mut out);
+        assert_eq!(out, [-1.0; 3]);
+    }
 
     fn tca_params() -> GeometryParams {
         GeometryParams {
