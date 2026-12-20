@@ -367,8 +367,9 @@ fn engine_ab_measure() {
         name: &'static str,
         sliders: [f64; 3],
         masks: Vec<MaskSpec>,
-        /// The fixture's edit is black & white; colour is what these cases test.
-        black_white: bool,
+        /// The fixture's edit is black & white; colour is what these cases test. `Some`
+        /// turns the treatment on, with the mix's eight bands in slider units.
+        black_white: Option<[f64; 8]>,
         /// Hue's degrees.
         hue: f32,
         /// The HSL panel's bands, in slider units.
@@ -392,7 +393,7 @@ fn engine_ab_measure() {
         name,
         sliders,
         masks,
-        black_white: false,
+        black_white: None,
         hue: 0.0,
         hsl: [[0.0; 3]; 8],
         calibration: [0.0; 7],
@@ -1236,11 +1237,48 @@ fn engine_ab_measure() {
             vec![grade_mask(GRADE_MID_F, false); crate::image_processing::MAX_MASKS],
         ),
         Case {
-            black_white: true,
+            black_white: Some([0.0; 8]),
             ..case(
                 "black & white, saturation +60 and vibrance +40",
                 [0.0, 60.0, 40.0],
                 vec![colour(30.0, 30.0, false)],
+            )
+        },
+        Case {
+            black_white: Some([40.0, 30.0, -20.0, 60.0, -50.0, -80.0, 25.0, 100.0]),
+            ..case("black & white, a mix", [0.0; 3], vec![])
+        },
+        Case {
+            black_white: Some([-100.0, 100.0, -100.0, 100.0, -100.0, 100.0, -100.0, 100.0]),
+            ..case("black & white, a mix at its ends", [0.0; 3], vec![])
+        },
+        Case {
+            black_white: Some([40.0, 30.0, -20.0, 60.0, -50.0, -80.0, 25.0, 100.0]),
+            hue: 40.0,
+            calibration: [10.0, 30.0, 20.0, -30.0, 40.0, 50.0, -60.0],
+            blacks: -40.0,
+            grade: Some(GRADE_MID),
+            ..case(
+                "black & white, a mix, with exposure, hue, calibration, blacks and grading",
+                [0.7, 30.0, 20.0],
+                vec![],
+            )
+        },
+        Case {
+            black_white: Some([40.0, 30.0, -20.0, 60.0, -50.0, -80.0, 25.0, 100.0]),
+            grade: Some(GRADE_ENDS),
+            ..case(
+                "black & white, a mix, under two masks of exposure, saturation and hue, one graded",
+                [0.0; 3],
+                vec![
+                    MaskSpec {
+                        exposure: 0.7,
+                        saturation: 40.0,
+                        hue: 60.0,
+                        ..Default::default()
+                    },
+                    grade_mask(GRADE_MID_F, true),
+                ],
             )
         },
     ];
@@ -1323,7 +1361,12 @@ fn engine_ab_measure() {
                 // RapidRAW's own block, at rest.
                 None => json!({}),
             };
-            edit["agBlackWhite"]["enabled"] = json!(*black_white);
+            edit["agBlackWhite"]["enabled"] = json!(black_white.is_some());
+            if let Some(mix) = black_white {
+                for (band, v) in crate::mods::black_white::BANDS.iter().zip(mix) {
+                    edit["agBlackWhite"][*band] = json!(v);
+                }
+            }
             let side = |engine| Config {
                 name: name.into(),
                 edit: edit.clone(),

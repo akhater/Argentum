@@ -27,6 +27,7 @@
 //! be the eighth storage buffer of the main pass, the least a GL device has.)
 
 use argentum_engine::tools::ag_exposure::AgExposure;
+use argentum_engine::tools::rm_black_white::RmBlackWhite;
 use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
 use argentum_engine::tools::rm_dehaze::RmDehaze;
@@ -43,8 +44,8 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use argentum_engine::{
     Anchor, AppSlots, Data, HostLaplacian, MeasuredInput, Measurements, Registry, Rgb, Stage,
-    app_data_measured, app_params, app_params_measured, app_slots, app_source_sited, site_call,
-    site_call_at,
+    app_data, app_data_measured, app_params, app_params_measured, app_slots, app_source_sited,
+    site_call, site_call_at,
 };
 use image::DynamicImage;
 use serde::{Deserialize, Serialize};
@@ -147,6 +148,7 @@ fn registry() -> &'static Registry {
             .with::<RrHsl>()
             .with::<RrHue>()
             .with::<RrPresence>()
+            .with::<RmBlackWhite>()
             .with::<RmWhites>()
             .with::<RmDehaze>()
             .with::<RmColorGrade>()
@@ -262,6 +264,9 @@ const COLOR: Swap = Swap {
     engine: "    composite_rgb_linear = ag_engine_color(composite_rgb_linear, Px(absolute_coord, color_from_texture, 0u));",
     stage: Stage::Color,
 };
+/// The hand stage of B&W, after the colour controls (`ag_stage_color`).
+const BLACK_WHITE_HAND: &str = "    composite_rgb_linear = ag_stage_color(composite_rgb_linear);  // Argentum: the colour anchor, see modules.wgsl
+";
 fn color_hand_lines() -> Vec<String> {
     let mut lines: Vec<String> = [
         "    var t_saturation = adjustments.global.saturation;
@@ -572,6 +577,9 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
     for line in color_hand_lines() {
         swapped = replaced(&swapped, &line, "")?;
     }
+    // B&W is the Color anchor's last tool: the hand stage that turned the photo grey stands
+    // aside for it.
+    swapped = replaced(&swapped, BLACK_WHITE_HAND, "")?;
     Ok(format!(
         "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}
          @group(0) @binding({BINDING}) var<storage, read> ag_params: array<vec4<f32>>;
@@ -739,7 +747,19 @@ impl Params {
             .measuring
             .take_for(&Resolved::from(&adjustments.global))
             .unzip();
-        self.write_data(queue, data.unwrap_or_default());
+        let mut data = data.unwrap_or_default();
+        // The data a tool makes from its settings alone (B&W's grid), kept by the tool: the
+        // same settings give the same data, which is sent once.
+        if adjustments.global.ag_black_white.is_on()
+            && let Ok(own) = app_data(
+                registry(),
+                &edit_of_resolved(&Resolved::from(&adjustments.global)),
+            )
+        {
+            let have: Vec<_> = data.iter().map(|(t, _)| *t).collect();
+            data.extend(own.into_iter().filter(|(tool, _)| !have.contains(tool)));
+        }
+        self.write_data(queue, data);
         queue.write_buffer(
             &self.buffer,
             0,
@@ -1138,7 +1158,7 @@ pub(crate) mod tests {
                                "mode": "additive", "parameters": {} }],
             })
         };
-        let edit = serde_json::json!({
+        let colour_edit = serde_json::json!({
             "exposure": 0.3, "saturation": 25, "vibrance": 35, "hue": 40, "blacks": -55,
             "colorCalibration": { "redHue": 40, "greenSaturation": -30, "shadowsTint": 25, "blueHue": -35 },
             "hsl": { "reds": { "hue": 30, "saturation": -20 }, "greens": { "luminance": 40 }, "blues": { "hue": -50, "saturation": 35 } },
@@ -1147,10 +1167,14 @@ pub(crate) mod tests {
                 mask("b", serde_json::json!({ "blacks": 25, "saturation": 60, "vibrance": -50, "hue": 90, "hsl": { "greens": { "hue": 50, "saturation": -50 }, "blues": { "luminance": -40 } } })),
             ],
         });
-        let render = |engine| {
+        // The same picture and masks, in black & white with a mix: the grid is the tool's data.
+        let mut grey_edit = colour_edit.clone();
+        grey_edit["agBlackWhite"] = serde_json::json!({ "enabled": true, "reds": 40, "oranges": 30,
+            "yellows": -20, "greens": 60, "aquas": -50, "blues": -80, "purples": 25, "magentas": 100 });
+        let render = |engine, edit: &serde_json::Value| {
             ctx.pipelines.select(engine);
             let all = crate::image_processing::get_all_adjustments_from_json(
-                &edit,
+                edit,
                 true,
                 crate::as_shot::AsShot::reference(),
                 Default::default(),
@@ -1182,18 +1206,21 @@ pub(crate) mod tests {
             .to_rgb32f()
             .into_raw()
         };
-        let classic = render(ProcessingEngine::Classic);
-        let engine = render(ProcessingEngine::Argentum);
-        ctx.pipelines.select(ProcessingEngine::Classic);
-        let worst = classic
-            .iter()
-            .zip(&engine)
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0f32, f32::max);
-        assert!(
-            worst < 2e-3,
-            "the engine path differs from Classic by {worst}"
-        );
+        for (what, edit) in [("colour", &colour_edit), ("black & white", &grey_edit)] {
+            let classic = render(ProcessingEngine::Classic, edit);
+            let engine = render(ProcessingEngine::Argentum, edit);
+            ctx.pipelines.select(ProcessingEngine::Classic);
+            let worst = classic
+                .iter()
+                .zip(&engine)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            assert!(
+                worst < 2e-3,
+                "{what}: the engine path differs from Classic by {worst}"
+            );
+        }
+        let classic = render(ProcessingEngine::Classic, &colour_edit);
         let spread = classic.iter().cloned().fold(0.0f32, f32::max)
             - classic.iter().cloned().fold(1.0f32, f32::min);
         assert!(spread > 0.2, "a picture, not a flat one: {spread}");
@@ -1290,10 +1317,11 @@ pub(crate) mod tests {
                     // Black & white leaves Hue, Saturation and Vibrance out of
                     // the render (mods/black_white.rs): the render's number is
                     // the truth.
+                    // Black & white itself is the render's: its slot stays.
                     let grade_start = layout()
                         .slots
                         .iter()
-                        .find(|s| s.tool == "rm_color_grade")
+                        .find(|s| s.tool == "rm_black_white")
                         .unwrap()
                         .slots
                         .start;
@@ -1420,11 +1448,11 @@ pub(crate) mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (1133, 13));
+        assert_eq!((layout.global, layout.per_mask), (1134, 13));
         let buffer = packed(&all, &layout, None);
-        assert_eq!(buffer.len(), 1133 + 13 * MAX_MASKS + 64 * MAX_MASKS);
-        near(&buffer[..1133], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[1133 + i * 13..1146 + i * 13];
+        assert_eq!(buffer.len(), 1134 + 13 * MAX_MASKS + 64 * MAX_MASKS);
+        near(&buffer[..1134], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[1134 + i * 13..1147 + i * 13];
         near(
             row(0),
             &[
@@ -1783,6 +1811,71 @@ pub(crate) mod tests {
         );
     }
 
+    /// Black & white: the photo's switch is the tool's one slot, its grid the tool's data
+    /// (the same as the app's own `gray_grid` to within the slider's round trip), the
+    /// colour controls the app leaves out stay out, and the hand stage that made the photo
+    /// grey is gone from the engine's source.
+    #[test]
+    fn black_and_white_is_one_slot_and_a_grid_from_the_edit() {
+        let edit = serde_json::json!({ "saturation": 30, "hue": 20, "agBlackWhite": {
+            "enabled": true, "reds": 40, "oranges": 30, "yellows": -20, "greens": 60,
+            "aquas": -50, "blues": -80, "purples": 25, "magentas": 100 } });
+        let all = crate::image_processing::get_all_adjustments_from_json(
+            &edit,
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        assert!(all.global.ag_black_white.is_on());
+        assert_eq!((all.global.saturation, all.global.hue), (0.0, 0.0));
+        let at = layout()
+            .slots
+            .iter()
+            .find(|s| s.tool == "rm_black_white")
+            .expect("the tool is registered")
+            .slots
+            .start;
+        let params = params_of(&all);
+        assert_eq!(params[at], [1.0, 0.0, 0.0, 0.0]);
+        let doc = edit_of_resolved(&Resolved::from(&all.global));
+        let data = app_data(registry(), &doc).unwrap();
+        assert_eq!(data.len(), 1);
+        assert_eq!(data[0].0, "rm_black_white");
+        let want = crate::mods::black_white::gray_grid(all.global.ag_black_white.mix);
+        assert_eq!(data[0].1.len(), want.len());
+        let worst = data[0]
+            .1
+            .iter()
+            .zip(want.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(worst < 1e-5, "{worst}");
+        // The same switch and mix hand the same grid again: sent to the GPU once.
+        let again = app_data(registry(), &doc).unwrap();
+        assert!(Arc::ptr_eq(&data[0].1, &again[0].1));
+        // In colour: no slot, no data.
+        let colour = crate::image_processing::get_all_adjustments_from_json(
+            &serde_json::json!({}),
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        assert_eq!(params_of(&colour)[at], [0.0; 4]);
+        assert!(
+            app_data(
+                registry(),
+                &edit_of_resolved(&Resolved::from(&colour.global))
+            )
+            .unwrap()
+            .is_empty()
+        );
+        let source = argentum_source(SHADER_SOURCE).unwrap();
+        assert!(!source.contains(BLACK_WHITE_HAND));
+        assert!(source.contains("rm_black_white("));
+    }
+
     /// The accessor and the loop's two calls come from the registry's slots,
     /// and the shader says so once each.
     #[test]
@@ -1791,7 +1884,7 @@ pub(crate) mod tests {
         // One pass over the masks before each of the two anchors, and none else.
         for held in 0..13 {
             let sum =
-                format!("ag_s{held} = ag_s{held} + ag_params[1133u + i * 13u + {held}u] * w;");
+                format!("ag_s{held} = ag_s{held} + ag_params[1134u + i * 13u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source
