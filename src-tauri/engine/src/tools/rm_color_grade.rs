@@ -150,7 +150,7 @@ impl Tool for RmColorGrade {
 const WGSL: &str = r#"
 // `rm_grade` of src-tauri/src/shaders/modules.wgsl (RAWmakase develop.wgsl
 // `grade`, v0.4.1): the colour is linear sRGB, graded as linear ProPhoto RGB. The
-// gains are read from the tool's parameters, slot `i` holding sample `i`'s
+// gains are read from the tool's parameters (from `ag_params` itself, not through `ag_param`: no mask adds to these slots, and a function around the table's reads, six a pixel, costs and, on WARP, was too much for FXC), slot `i` holding sample `i`'s
 // `[r, g, b, 1]`; at rest the slots are zeros and the colour passes unchanged. Each channel is a call (the app's comment on FXC): `sel` picks
 // its component without an index known only when it runs.
 const RM_COLOR_GRADE_BINS: u32 = 64u;
@@ -169,7 +169,7 @@ fn rm_color_grade_channel(v: f32, sel: vec4<f32>, p: u32) -> f32 {
     let f = pow(clamp(v, 0.0, 1.0), 1.0 / 2.2) * f32(RM_COLOR_GRADE_BINS - 1u);
     let i = min(u32(f), RM_COLOR_GRADE_BINS - 2u);
     let t = f - f32(i);
-    let g = dot(ag_param(p + i), sel) * (1.0 - t) + dot(ag_param(p + i + 1u), sel) * t;
+    let g = dot(ag_params[p + i], sel) * (1.0 - t) + dot(ag_params[p + i + 1u], sel) * t;
     return v * g;
 }
 
@@ -180,6 +180,6 @@ fn rm_color_grade(c: vec3<f32>, px: Px) -> vec3<f32> {
         rm_color_grade_channel(q.y, vec4<f32>(0.0, 1.0, 0.0, 0.0), px.p),
         rm_color_grade_channel(q.z, vec4<f32>(0.0, 0.0, 1.0, 0.0), px.p),
     );
-    return select(c, graded, ag_param(px.p).w > 0.5);
+    return select(c, graded, ag_params[px.p].w > 0.5);
 }
 "#;

@@ -28,6 +28,7 @@
 
 use argentum_engine::tools::ag_exposure::AgExposure;
 use argentum_engine::tools::rm_blacks::RmBlacks;
+use argentum_engine::tools::rm_color_grade::RmColorGrade;
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
@@ -40,7 +41,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use argentum_engine::{
     Anchor, AppSlots, MeasuredInput, Measurements, Registry, Rgb, Stage, app_params,
-    app_params_measured, app_slots, app_source_sited, site_call,
+    app_params_measured, app_slots, app_source_sited, site_call, site_call_at,
 };
 use image::DynamicImage;
 use serde::{Deserialize, Serialize};
@@ -140,6 +141,7 @@ fn registry() -> &'static Registry {
             .with::<RrHue>()
             .with::<RrPresence>()
             .with::<RmWhites>()
+            .with::<RmColorGrade>()
     });
     &REGISTRY
 }
@@ -167,8 +169,20 @@ const EXPOSURE: Swap = Swap {
 };
 
 /// The tools the shader calls at their own site, not at their anchor: Blacks, where
-/// the hand rule runs, in the local tone stage (`BLACKS`).
-const SITED: &[&str] = &["rm_blacks", "rm_whites"];
+/// the hand rule runs, in the local tone stage (`BLACKS`), Whites likewise, and Colour Grading in the
+/// grading stage (`GRADE_GLOBAL`, `GRADE_MASK`).
+const SITED: &[&str] = &["rm_blacks", "rm_whites", "rm_color_grade"];
+
+/// The tools a mask calls with parameters of its own, all of them (a mask's grade is
+/// mixed in by its influence, not added to the photo's): each mask has a block of the
+/// whole tool's slots after the masks' additive rows.
+const MASKED: &[&str] = &["rm_color_grade"];
+
+/// Colour grading in `ag_stage_grade` (modules.wgsl): the photo's block, and each marked
+/// mask's mixed in by its influence. The hand function `rm_grade` and its gains
+/// buffer stay for Classic.
+const GRADE_GLOBAL: &str = "        linear = rm_grade(linear, 0u);";
+const GRADE_MASK: &str = "            linear = mix(linear, rm_grade(linear, i + 1u), influence);";
 
 /// Whose sums a pass makes: every tool at an anchor the anchor calls, or one tool.
 #[derive(Clone, Copy)]
@@ -259,16 +273,44 @@ struct Layout {
     slots: Vec<AppSlots>,
     global: usize,
     per_mask: usize,
+    /// Each `MASKED` tool: its slots among the global ones, and where in a mask's
+    /// block they start. The blocks follow the masks' additive rows.
+    blocks: Vec<(&'static str, std::ops::Range<usize>, usize)>,
+    block_len: usize,
+}
+
+impl Layout {
+    /// Where the first mask's block starts.
+    fn blocks_at(&self) -> usize {
+        self.global + MAX_MASKS * self.per_mask
+    }
+
+    /// The buffer's length in slots.
+    fn len(&self) -> usize {
+        self.blocks_at() + MAX_MASKS * self.block_len
+    }
 }
 
 fn layout() -> Layout {
     let slots = app_slots(registry());
     let global = slots.last().map_or(0, |s| s.slots.end);
     let per_mask = slots.iter().map(|s| s.additive.len()).sum();
+    let mut blocks = Vec::new();
+    let mut block_len = 0;
+    for tool in MASKED {
+        let s = slots
+            .iter()
+            .find(|s| s.tool == *tool)
+            .expect("a masked tool is in the registry");
+        blocks.push((*tool, s.slots.clone(), block_len));
+        block_len += s.slots.len();
+    }
     Layout {
         slots,
         global,
         per_mask,
+        blocks,
+        block_len,
     }
 }
 
@@ -430,6 +472,46 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
     );
     swapped = replaced(&swapped, WHITES_HAND, &whites)?;
     swapped = replaced(&swapped, WHITES_FN, WHITES_FN_RENAMED)?;
+    let grade_at = layout
+        .blocks
+        .iter()
+        .find(|(tool, ..)| *tool == "rm_color_grade")
+        .map(|(_, _, at)| *at)
+        .expect("the grade's block");
+    let grade_call = |slot: &str| {
+        format!(
+            "var c = linear;
+        {}",
+            site_call_at("rm_color_grade", "coord", "linear", slot)
+        )
+    };
+    swapped = replaced(
+        &swapped,
+        GRADE_GLOBAL,
+        &format!(
+            "        {{
+        {}
+        linear = c;
+        }}",
+            grade_call("AG_AT_RM_COLOR_GRADE")
+        ),
+    )?;
+    swapped = replaced(
+        &swapped,
+        GRADE_MASK,
+        &format!(
+            "            {{
+            {}
+            linear = mix(linear, c, influence);
+            }}",
+            grade_call(&format!(
+                "{}u + i * {}u + {}u",
+                layout.blocks_at(),
+                layout.block_len,
+                grade_at
+            ))
+        ),
+    )?;
     for line in color_hand_lines() {
         swapped = replaced(&swapped, &line, "")?;
     }
@@ -453,8 +535,12 @@ pub fn params_of(adjustments: &AllAdjustments) -> Vec<[f32; 4]> {
 
 /// The same for one mask's own adjustments: all the slots, of which the
 /// additive ones are its row.
-pub fn mask_params_of(mask: &MaskAdjustments, global: &GlobalAdjustments) -> Vec<[f32; 4]> {
-    packed_by_engine(&Resolved::from(mask).under(global))
+pub fn mask_params_of(
+    mask: &MaskAdjustments,
+    global: &GlobalAdjustments,
+    graded: bool,
+) -> Vec<[f32; 4]> {
+    packed_by_engine(&Resolved::from(mask).under(global).marked(graded))
 }
 
 fn packed_by_engine(resolved: &crate::mods::engine_adapter::Resolved) -> Vec<[f32; 4]> {
@@ -474,16 +560,21 @@ fn packed(
     measured: Option<Vec<[f32; 4]>>,
 ) -> Vec<[f32; 4]> {
     let mut out = measured.unwrap_or_else(|| params_of(adjustments));
-    out.resize(layout.global + MAX_MASKS * layout.per_mask, [0.0; 4]);
+    out.resize(layout.len(), [0.0; 4]);
     let masks = adjustments
         .mask_adjustments
         .iter()
         .take((adjustments.mask_count as usize).min(MAX_MASKS));
     for (i, mask) in masks.enumerate() {
-        let all = mask_params_of(mask, &adjustments.global);
+        let graded = adjustments.global.ag_grade.masks >> i & 1 != 0;
+        let all = mask_params_of(mask, &adjustments.global, graded);
         let row = layout.slots.iter().flat_map(|s| s.additive.clone());
         for (n, slot) in row.enumerate() {
             out[layout.global + i * layout.per_mask + n] = all[slot];
+        }
+        for (_, slots, at) in &layout.blocks {
+            let from = layout.blocks_at() + i * layout.block_len + at;
+            out[from..from + slots.len()].copy_from_slice(&all[slots.clone()]);
         }
     }
     out
@@ -525,7 +616,7 @@ impl Params {
     }
 
     fn bytes(layout: &Layout) -> u64 {
-        16 * (layout.global + MAX_MASKS * layout.per_mask) as u64
+        16 * layout.len() as u64
     }
 
     /// Its entry in the main shader's layout.
@@ -618,7 +709,12 @@ impl Measuring {
             .mask_adjustments
             .iter()
             .take((adjustments.mask_count as usize).min(MAX_MASKS))
-            .map(|m| Resolved::from(m).under(global))
+            .enumerate()
+            .map(|(i, m)| {
+                Resolved::from(m)
+                    .under(global)
+                    .marked(global.ag_grade.masks >> i & 1 != 0)
+            })
             .collect();
         // Nothing measured unless a rule is on and its slider acts: Blacks below 0,
         // Whites above.
@@ -995,11 +1091,11 @@ pub(crate) mod tests {
     /// numbers go back through the sliders' scale.
     fn near(got: &[[f32; 4]], want: &[[f32; 4]], what: &str) {
         assert_eq!(got.len(), want.len(), "{what}");
-        for (g, w) in got.iter().zip(want) {
+        for (n, (g, w)) in got.iter().zip(want).enumerate() {
             for c in 0..4 {
                 assert!(
                     (g[c] - w[c]).abs() <= 1e-5 * w[c].abs().max(1.0),
-                    "{what}: {g:?} vs {w:?}"
+                    "{what}: slot {n}: {g:?} vs {w:?}"
                 );
             }
         }
@@ -1041,13 +1137,96 @@ pub(crate) mod tests {
                     // Black & white leaves Hue, Saturation and Vibrance out of
                     // the render (mods/black_white.rs): the render's number is
                     // the truth.
-                    for slot in &mut want[calibration_end..] {
+                    let grade_start = layout()
+                        .slots
+                        .iter()
+                        .find(|s| s.tool == "rm_color_grade")
+                        .unwrap()
+                        .slots
+                        .start;
+                    for slot in &mut want[calibration_end..grade_start] {
                         *slot = [0.0; 4];
                     }
                 }
                 near(&params_of(&all), &want, &format!("{release} {name}"));
             }
         }
+    }
+
+    /// Colour grading: the photo's block is the engine's own slots, a marked mask's
+    /// block its own whole run of them after the additive rows, an unmarked one
+    /// (RapidRAW's own grading) nothing; and the shader calls the tool at the two
+    /// places the hand function was called.
+    #[test]
+    fn a_marked_masks_grading_is_a_block_of_its_own() {
+        let grading = |sat: i32| serde_json::json!({ "agLightroom": 1, "blending": 60, "shadows": { "hue": 210, "saturation": sat, "luminance": 5 } });
+        let mask = |id: &str, adjustments: serde_json::Value| {
+            serde_json::json!({
+                "id": id, "name": id, "visible": true, "invert": false,
+                "adjustments": adjustments,
+                "subMasks": [{ "id": "s", "type": "radial", "visible": true,
+                               "mode": "additive", "parameters": {} }],
+            })
+        };
+        let edit = serde_json::json!({
+            "colorGrading": grading(30),
+            "masks": [
+                mask("a", serde_json::json!({ "colorGrading": grading(70) })),
+                mask("b", serde_json::json!({ "colorGrading": { "shadows": { "hue": 10, "saturation": 40 } } })),
+            ],
+        });
+        let all = crate::image_processing::get_all_adjustments_from_json(
+            &edit,
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        let layout = layout();
+        let (_, slots, at) = layout.blocks[0].clone();
+        let buffer = packed(&all, &layout, None);
+        assert_eq!(buffer.len(), layout.len());
+        let want = |adjustments: &serde_json::Value| {
+            app_params(
+                registry(),
+                &crate::mods::engine_adapter::edit_of(adjustments),
+            )
+            .unwrap()[slots.clone()]
+            .to_vec()
+        };
+        near(&buffer[slots.clone()], &want(&edit), "the photo's grade");
+        let block = |i: usize| {
+            let from = layout.blocks_at() + i * layout.block_len + at;
+            &buffer[from..from + slots.len()]
+        };
+        near(block(0), &want(&edit["masks"][0]["adjustments"]), "mask a");
+        assert!(block(0).iter().any(|s| s[3] == 1.0), "mask a grades");
+        assert!(
+            block(1).iter().all(|s| *s == [0.0; 4]),
+            "mask b is RapidRAW's own"
+        );
+        assert!(
+            block(5).iter().all(|s| *s == [0.0; 4]),
+            "a mask that is not there"
+        );
+        let source = argentum_source(SHADER_SOURCE).unwrap();
+        assert!(!source.contains("rm_grade(linear, 0u)"));
+        assert!(!source.contains("rm_grade(linear, i + 1u)"));
+        assert_eq!(
+            source
+                .matches("rm_color_grade(c, Px(coord, linear, AG_AT_RM_COLOR_GRADE))")
+                .count(),
+            1
+        );
+        let at_mask = format!(
+            "rm_color_grade(c, Px(coord, linear, {}u + i * {}u + {}u))",
+            layout.blocks_at(),
+            layout.block_len,
+            at
+        );
+        assert_eq!(source.matches(&at_mask).count(), 1);
+        // The hand function stays for Classic.
+        assert!(source.contains("fn rm_grade("));
     }
 
     /// A mask's own adjustments map to the number the render packs for it, and
@@ -1082,17 +1261,17 @@ pub(crate) mod tests {
             let doc = crate::mods::engine_adapter::edit_of(&mask["adjustments"]);
             let want = app_params(registry(), &doc).unwrap();
             near(
-                &mask_params_of(&all.mask_adjustments[i], &all.global),
+                &mask_params_of(&all.mask_adjustments[i], &all.global, false),
                 &want,
                 &format!("mask {i}"),
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (1065, 11));
+        assert_eq!((layout.global, layout.per_mask), (1129, 11));
         let buffer = packed(&all, &layout, None);
-        assert_eq!(buffer.len(), 1065 + 11 * MAX_MASKS);
-        near(&buffer[..1065], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[1065 + i * 11..1076 + i * 11];
+        assert_eq!(buffer.len(), 1129 + 11 * MAX_MASKS + 64 * MAX_MASKS);
+        near(&buffer[..1129], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[1129 + i * 11..1140 + i * 11];
         near(
             row(0),
             &[
@@ -1338,7 +1517,7 @@ pub(crate) mod tests {
         let slots = params_of(&all);
         assert_eq!(slots[at], [0.0; 4]);
         assert_eq!(
-            mask_params_of(&all.mask_adjustments[0], &all.global)[at],
+            mask_params_of(&all.mask_adjustments[0], &all.global, false)[at],
             [0.0; 4]
         );
     }
@@ -1351,7 +1530,7 @@ pub(crate) mod tests {
         // One pass over the masks before each of the two anchors, and none else.
         for held in 0..11 {
             let sum =
-                format!("ag_s{held} = ag_s{held} + ag_params[1065u + i * 11u + {held}u] * w;");
+                format!("ag_s{held} = ag_s{held} + ag_params[1129u + i * 11u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source

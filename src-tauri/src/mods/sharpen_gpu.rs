@@ -2040,10 +2040,19 @@ pub(crate) mod tests {
             let whole = Arc::new(MaskBitmap::from_pixel(w, h, image::Luma([255])));
             let mut bitmaps = vec![eye(w * 2 / 5), eye(w * 3 / 5)];
             bitmaps.resize(8, whole);
-            let mask = |n: usize, colour: i64| {
+            // Colour grading, Lightroom's: the wheels, Blending and Balance, per row.
+            let grading = |g: i64, n: i64| {
+                serde_json::json!({ "agLightroom": 1, "blending": 50 + n * 5, "balance": g * -15,
+                    "shadows": { "hue": 220, "saturation": g * 21, "luminance": g * 4 },
+                    "midtones": { "hue": 200 + n * 10, "saturation": g * 9, "luminance": g * -3 },
+                    "highlights": { "hue": 55, "saturation": g * 18, "luminance": g * 6 },
+                    "global": { "hue": 40, "saturation": g * 12, "luminance": g * -5 } })
+            };
+            let mask = |n: usize, colour: i64, graded: i64| {
                 let n = n as i64;
                 serde_json::json!({ "id": format!("m{n}"), "name": "m", "visible": true,
                     "invert": false, "adjustments": { "exposure": 0.3 + n as f64 * 0.1,
+                                   "colorGrading": grading(graded, n),
                                    "saturation": colour * (20 + n * 5), "vibrance": colour * (30 - n * 5),
                                    "hue": colour * (15 + n * 5), "blacks": colour * -(10 + n * 3), "whites": colour * (8 + n * 3),
                                    "hsl": { "reds": { "hue": colour * (10 + n * 3), "saturation": colour * 20 },
@@ -2054,21 +2063,22 @@ pub(crate) mod tests {
             };
             // (label, masks, whether Saturation, Vibrance, Hue, HSL and Calibration are in the edit,
             // the masks' included)
-            for (label, n, colour, blacks, whites) in [
-                ("no masks", 0usize, 0i64, 0i64, 0i64),
-                ("two eye masks", 2, 0, 0, 0),
-                ("whole-frame mask", 3, 0, 0, 0),
-                ("eight whole-frame masks", 8, 0, 0, 0),
-                ("blacks -40 only", 0, 0, -40, 0),
-                ("blacks +40 only (the hand call)", 0, 0, 40, 0),
-                ("whites +40 only", 0, 0, 0, 40),
-                ("whites -40 only (the hand call)", 0, 0, 0, -40),
-                ("two eye masks and whites +40", 2, 0, 0, 40),
-                ("two eye masks and blacks -40", 2, 0, -40, 0),
+            for (label, n, colour, blacks, whites, graded) in [
+                ("no masks", 0usize, 0i64, 0i64, 0i64, 0),
+                ("two eye masks", 2, 0, 0, 0, 0),
+                ("whole-frame mask", 3, 0, 0, 0, 0),
+                ("eight whole-frame masks", 8, 0, 0, 0, 0),
+                ("blacks -40 only", 0, 0, -40, 0, 0),
+                ("blacks +40 only (the hand call)", 0, 0, 40, 0, 0),
+                ("whites +40 only", 0, 0, 0, 40, 0),
+                ("whites -40 only (the hand call)", 0, 0, 0, -40, 0),
+                ("two eye masks and whites +40", 2, 0, 0, 40, 0),
+                ("two eye masks and blacks -40", 2, 0, -40, 0, 0),
                 (
                     "no masks, saturation, vibrance, hue, hsl, calibration, blacks and whites",
                     0,
                     1,
+                    0,
                     0,
                     0,
                 ),
@@ -2078,7 +2088,11 @@ pub(crate) mod tests {
                     1,
                     0,
                     0,
+                    0,
                 ),
+                ("grading only", 0, 0, 0, 0, 1),
+                ("two eye masks and grading", 2, 0, 0, 0, 1),
+                ("eight whole-frame masks and grading", 8, 0, 0, 0, 1),
             ] {
                 // AG_PROBE_ONLY=a,b runs the rows whose label contains one of them.
                 if let Ok(only) = std::env::var("AG_PROBE_ONLY")
@@ -2090,7 +2104,8 @@ pub(crate) mod tests {
                     "saturation": colour * 25, "vibrance": colour * 35, "hue": colour * 30, "blacks": colour * -40 + blacks, "whites": colour * 35 + whites,
                     "colorCalibration": { "redHue": colour * 40, "blueSaturation": colour * -30, "shadowsTint": colour * 20 },
                     "hsl": { "reds": { "hue": colour * 25 }, "yellows": { "saturation": colour * -30 }, "aquas": { "luminance": colour * 20 } },
-                    "masks": (0..n).map(|i| mask(i, colour)).collect::<Vec<_>>() });
+                    "colorGrading": grading(graded, 0),
+                    "masks": (0..n).map(|i| mask(i, colour, graded)).collect::<Vec<_>>() });
                 let render = |set: &(
                     image::DynamicImage,
                     crate::gpu_processing::GpuProcessor,
