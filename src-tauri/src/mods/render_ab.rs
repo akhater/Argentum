@@ -57,6 +57,8 @@ pub(super) struct MaskSpec {
     /// Shadows and Highlights, in slider units.
     pub(super) shadows: f32,
     pub(super) highlights: f32,
+    /// Contrast, in slider units.
+    pub(super) contrast: f32,
     pub(super) invert: bool,
 }
 
@@ -141,6 +143,7 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
         }
         own.shadows = mask.shadows / crate::image_processing::SHADOWS_SCALE;
         own.highlights = mask.highlights / crate::image_processing::HIGHLIGHTS_SCALE;
+        own.contrast = mask.contrast / crate::image_processing::CONTRAST_SCALE;
         for (band, [h, s, l]) in own.hsl.iter_mut().zip(mask.hsl) {
             band.hue = h * crate::image_processing::HSL_HUE_MULTIPLIER;
             band.saturation = s / crate::image_processing::HSL_SATURATION_SCALE;
@@ -388,6 +391,8 @@ fn engine_ab_measure() {
         /// Shadows and Highlights, in slider units.
         shadows: f64,
         highlights: f64,
+        /// Contrast, in slider units.
+        contrast: f64,
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -403,6 +408,7 @@ fn engine_ab_measure() {
         grade: None,
         shadows: 0.0,
         highlights: 0.0,
+        contrast: 0.0,
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -449,6 +455,11 @@ fn engine_ab_measure() {
     let tone_mask = |shadows, highlights, invert| MaskSpec {
         shadows,
         highlights,
+        invert,
+        ..Default::default()
+    };
+    let contrast_mask = |contrast, invert| MaskSpec {
+        contrast,
         invert,
         ..Default::default()
     };
@@ -547,6 +558,7 @@ fn engine_ab_measure() {
                     grade: None,
                     shadows: 0.0,
                     highlights: 0.0,
+                    contrast: 0.0,
                 },
                 MaskSpec {
                     exposure: -1.0,
@@ -561,6 +573,7 @@ fn engine_ab_measure() {
                     grade: None,
                     shadows: 0.0,
                     highlights: 0.0,
+                    contrast: 0.0,
                 },
             ],
         ),
@@ -1092,6 +1105,90 @@ fn engine_ab_measure() {
             vec![tone_mask(3.0, 0.0, false); crate::image_processing::MAX_MASKS],
         ),
         Case {
+            contrast: 100.0,
+            ..case("contrast +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            contrast: -100.0,
+            ..case("contrast -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            contrast: 35.0,
+            ..case("contrast +35", [0.0; 3], vec![])
+        },
+        Case {
+            contrast: -45.0,
+            ..case("contrast -45", [0.0; 3], vec![])
+        },
+        Case {
+            contrast: 40.0,
+            ..case("contrast +40 with exposure +0.8", [0.8, 0.0, 0.0], vec![])
+        },
+        Case {
+            contrast: -30.0,
+            shadows: 40.0,
+            highlights: -30.0,
+            whites: 20.0,
+            blacks: -20.0,
+            ..case(
+                "contrast -30 with shadows, highlights, whites and blacks",
+                [-0.4, 0.0, 0.0],
+                vec![],
+            )
+        },
+        Case {
+            contrast: 25.0,
+            highlights: -60.0,
+            ..case("contrast +25 and highlights -60", [0.0; 3], vec![])
+        },
+        case(
+            "mask contrast +60 over 0",
+            [0.0; 3],
+            vec![contrast_mask(60.0, false)],
+        ),
+        Case {
+            contrast: -30.0,
+            ..case(
+                "mask contrast +50 over -30",
+                [0.0; 3],
+                vec![contrast_mask(50.0, false)],
+            )
+        },
+        Case {
+            contrast: 40.0,
+            ..case(
+                "inverted mask contrast -70 over +40",
+                [0.0; 3],
+                vec![contrast_mask(-70.0, true)],
+            )
+        },
+        Case {
+            contrast: 20.0,
+            ..case(
+                "two masks of exposure, contrast and shadows, over +20",
+                [0.2, 0.0, 0.0],
+                vec![
+                    MaskSpec {
+                        exposure: 0.5,
+                        contrast: 45.0,
+                        ..Default::default()
+                    },
+                    MaskSpec {
+                        exposure: -0.6,
+                        contrast: -35.0,
+                        shadows: 30.0,
+                        invert: true,
+                        ..Default::default()
+                    },
+                ],
+            )
+        },
+        case(
+            "32 masks of contrast +3",
+            [0.0; 3],
+            vec![contrast_mask(3.0, false); crate::image_processing::MAX_MASKS],
+        ),
+        Case {
             blacks: -100.0,
             ..case("blacks -100 (end)", [0.0; 3], vec![])
         },
@@ -1307,6 +1404,7 @@ fn engine_ab_measure() {
             grade,
             shadows,
             highlights,
+            contrast,
         } in &cases
         {
             let name = *name;
@@ -1320,6 +1418,7 @@ fn engine_ab_measure() {
             edit["dehaze"] = json!(*dehaze);
             edit["shadows"] = json!(*shadows);
             edit["highlights"] = json!(*highlights);
+            edit["contrast"] = json!(*contrast);
             edit["colorCalibration"] = {
                 let keys = [
                     "shadowsTint",
