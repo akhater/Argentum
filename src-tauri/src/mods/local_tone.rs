@@ -142,13 +142,11 @@ impl Params {
 /// `mask_tone` and `MASK_TONE_BOW`, measured there with Lightroom Classic 16.0.1 on 13
 /// photos (docs/records/hdr-stage1-results.md#mask-highlights).
 /// The renderer runs the shader twin; this one checks it and measures the change.
-#[cfg(test)]
 pub fn mask_tone(v: f32) -> f32 {
     v * (1.0 + MASK_TONE_BOW * (1.0 - v.abs()).max(0.0))
 }
 
 /// How far [`mask_tone`] bows above the identity: ±50 applies 1 + 0.35 / 2 times itself.
-#[cfg(test)]
 const MASK_TONE_BOW: f32 = 0.35;
 
 /// The map and curves of one picture at one Exposure, profile and white balance,

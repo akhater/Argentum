@@ -54,6 +54,9 @@ pub(super) struct MaskSpec {
     /// saturation, luminance (shadows, midtones, highlights, global), then
     /// Blending and Balance, in slider units.
     pub(super) grade: Option<[f32; 14]>,
+    /// Shadows and Highlights, in slider units.
+    pub(super) shadows: f32,
+    pub(super) highlights: f32,
     pub(super) invert: bool,
 }
 
@@ -136,6 +139,8 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
             own.color_grading_balance = g[13] / GRADING_BALANCE_SCALE;
             adjustments.global.ag_grade.masks |= 1 << i;
         }
+        own.shadows = mask.shadows / crate::image_processing::SHADOWS_SCALE;
+        own.highlights = mask.highlights / crate::image_processing::HIGHLIGHTS_SCALE;
         for (band, [h, s, l]) in own.hsl.iter_mut().zip(mask.hsl) {
             band.hue = h * crate::image_processing::HSL_HUE_MULTIPLIER;
             band.saturation = s / crate::image_processing::HSL_SATURATION_SCALE;
@@ -373,6 +378,9 @@ fn engine_ab_measure() {
         /// Colour grading of the photo, when Lightroom's: the wheels' hue, saturation,
         /// luminance (shadows, midtones, highlights, global), Blending, Balance.
         grade: Option<[f64; 14]>,
+        /// Shadows and Highlights, in slider units.
+        shadows: f64,
+        highlights: f64,
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -386,6 +394,8 @@ fn engine_ab_measure() {
         whites: 0.0,
         dehaze: 0.0,
         grade: None,
+        shadows: 0.0,
+        highlights: 0.0,
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -426,6 +436,12 @@ fn engine_ab_measure() {
     };
     let grade_mask = |grade: [f32; 14], invert| MaskSpec {
         grade: Some(grade),
+        invert,
+        ..Default::default()
+    };
+    let tone_mask = |shadows, highlights, invert| MaskSpec {
+        shadows,
+        highlights,
         invert,
         ..Default::default()
     };
@@ -522,6 +538,8 @@ fn engine_ab_measure() {
                     whites: 0.0,
                     dehaze: 0.0,
                     grade: None,
+                    shadows: 0.0,
+                    highlights: 0.0,
                 },
                 MaskSpec {
                     exposure: -1.0,
@@ -534,6 +552,8 @@ fn engine_ab_measure() {
                     whites: 0.0,
                     dehaze: 0.0,
                     grade: None,
+                    shadows: 0.0,
+                    highlights: 0.0,
                 },
             ],
         ),
@@ -954,6 +974,117 @@ fn engine_ab_measure() {
             vec![dehaze_mask(3.0, false); crate::image_processing::MAX_MASKS],
         ),
         Case {
+            shadows: 100.0,
+            ..case("shadows +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            shadows: 40.0,
+            ..case("shadows +40", [0.0; 3], vec![])
+        },
+        Case {
+            shadows: -60.0,
+            ..case("shadows -60", [0.0; 3], vec![])
+        },
+        Case {
+            highlights: -100.0,
+            ..case("highlights -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            highlights: 50.0,
+            ..case("highlights +50", [0.0; 3], vec![])
+        },
+        Case {
+            highlights: -35.0,
+            ..case("highlights -35", [0.0; 3], vec![])
+        },
+        Case {
+            shadows: 60.0,
+            highlights: -60.0,
+            ..case("shadows +60 and highlights -60", [0.0; 3], vec![])
+        },
+        Case {
+            shadows: 50.0,
+            highlights: 30.0,
+            ..case("shadows +50 and highlights +30", [0.0; 3], vec![])
+        },
+        Case {
+            shadows: 70.0,
+            highlights: -20.0,
+            ..case(
+                "shadows +70, highlights -20 with exposure +0.9",
+                [0.9, 0.0, 0.0],
+                vec![],
+            )
+        },
+        Case {
+            shadows: 55.0,
+            dehaze: 60.0,
+            ..case(
+                "shadows +55 and dehaze +60 with exposure -0.5",
+                [-0.5, 0.0, 0.0],
+                vec![],
+            )
+        },
+        Case {
+            highlights: -40.0,
+            dehaze: -50.0,
+            whites: 30.0,
+            ..case(
+                "highlights -40, dehaze -50 and whites +30",
+                [0.3, 0.0, 0.0],
+                vec![],
+            )
+        },
+        case(
+            "mask shadows +50 over 0",
+            [0.0; 3],
+            vec![tone_mask(50.0, 0.0, false)],
+        ),
+        Case {
+            highlights: 20.0,
+            ..case(
+                "mask highlights -60 over +20",
+                [0.0; 3],
+                vec![tone_mask(0.0, -60.0, false)],
+            )
+        },
+        Case {
+            shadows: -30.0,
+            highlights: 25.0,
+            ..case(
+                "inverted mask shadows +80, highlights -40 over -30 and +25",
+                [0.0; 3],
+                vec![tone_mask(80.0, -40.0, true)],
+            )
+        },
+        Case {
+            shadows: 25.0,
+            dehaze: 30.0,
+            ..case(
+                "two masks of exposure, shadows and dehaze, over +25",
+                [0.4, 0.0, 0.0],
+                vec![
+                    MaskSpec {
+                        exposure: 0.8,
+                        shadows: 60.0,
+                        dehaze: 40.0,
+                        ..Default::default()
+                    },
+                    MaskSpec {
+                        exposure: -0.6,
+                        highlights: -50.0,
+                        invert: true,
+                        ..Default::default()
+                    },
+                ],
+            )
+        },
+        case(
+            "32 masks of shadows +3",
+            [0.0; 3],
+            vec![tone_mask(3.0, 0.0, false); crate::image_processing::MAX_MASKS],
+        ),
+        Case {
             blacks: -100.0,
             ..case("blacks -100 (end)", [0.0; 3], vec![])
         },
@@ -1130,6 +1261,8 @@ fn engine_ab_measure() {
             whites,
             dehaze,
             grade,
+            shadows,
+            highlights,
         } in &cases
         {
             let name = *name;
@@ -1141,6 +1274,8 @@ fn engine_ab_measure() {
             edit["blacks"] = json!(*blacks);
             edit["whites"] = json!(*whites);
             edit["dehaze"] = json!(*dehaze);
+            edit["shadows"] = json!(*shadows);
+            edit["highlights"] = json!(*highlights);
             edit["colorCalibration"] = {
                 let keys = [
                     "shadowsTint",
@@ -1215,6 +1350,12 @@ fn engine_ab_measure() {
             } else if name == "dehaze -100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "dehaze -100 moved by {}", moved.max);
+            } else if name == "shadows +100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 1.0, "shadows +100 moved by {}", moved.max);
+            } else if name == "highlights -100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 1.0, "highlights -100 moved by {}", moved.max);
             } else if name == "blacks -100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "blacks -100 moved by {}", moved.max);
@@ -1239,6 +1380,8 @@ fn engine_ab_measure() {
                 "dehaze -100 (end)",
                 "grading mid",
                 "mask grading over none",
+                "shadows +100 (end)",
+                "highlights -100 (end)",
             ]
             .contains(&name)
             {

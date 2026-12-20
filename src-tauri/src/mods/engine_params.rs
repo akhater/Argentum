@@ -30,6 +30,7 @@ use argentum_engine::tools::ag_exposure::AgExposure;
 use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
 use argentum_engine::tools::rm_dehaze::RmDehaze;
+use argentum_engine::tools::rm_local_tone::RmLocalTone;
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
@@ -148,6 +149,7 @@ fn registry() -> &'static Registry {
             .with::<RmWhites>()
             .with::<RmDehaze>()
             .with::<RmColorGrade>()
+            .with::<RmLocalTone>()
     });
     &REGISTRY
 }
@@ -175,9 +177,15 @@ const EXPOSURE: Swap = Swap {
 };
 
 /// The tools the shader calls at their own site, not at their anchor: Blacks, where
-/// the hand rule runs, in the local tone stage (`BLACKS`), Whites and Dehaze likewise, and Colour Grading
+/// the hand rule runs, in the local tone stage (`BLACKS`), Whites, Dehaze and Local tone likewise, and Colour Grading
 /// in the grading stage (`GRADE_GLOBAL`, `GRADE_MASK`).
-const SITED: &[&str] = &["rm_blacks", "rm_whites", "rm_dehaze", "rm_color_grade"];
+const SITED: &[&str] = &[
+    "rm_blacks",
+    "rm_whites",
+    "rm_dehaze",
+    "rm_color_grade",
+    "rm_local_tone",
+];
 
 /// The tools a mask calls with parameters of its own, all of them (a mask's grade is
 /// mixed in by its influence, not added to the photo's): each mask has a block of the
@@ -218,6 +226,15 @@ const WHITES_HAND: &str = "    let handed = whites > 0.0 && ag_local_tone[AG_WH_
     c = select(c, rm_whites(c, whites), handed);";
 const WHITES_FN: &str = "fn rm_whites(color: vec3<f32>, s: f32) -> vec3<f32> {";
 const WHITES_FN_RENAMED: &str = "fn rm_whites_hand(color: vec3<f32>, s: f32) -> vec3<f32> {";
+
+/// Shadows and Highlights by RAWmakase's rule (`rm_local_tone`): the engine's call where
+/// the hand rule has its own, first in the stage, inside the hand take (the summed
+/// sliders, taken when the rule is on and either is set). The map and curves are the
+/// tool's data; the gain, log2, is left in `ag_log_gain` for Dehaze, as the hand rule's
+/// `log_gain` is.
+const LOCAL_TONE_HAND: &str =
+    "            log_gain = rm_local_tone_log_gain(vec2<f32>(coord), size, get_luma(c), s, h);
+            c *= exp2(log_gain);";
 
 /// Dehaze by RAWmakase's model (`rm_dehaze`): the engine's call where the hand rule has
 /// its own, first of the three, gated by the hand take (`dehaze`, the summed slider, 0
@@ -544,6 +561,13 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
             ))
         ),
     )?;
+    let local_tone = format!(
+        "{}            {}
+            log_gain = ag_log_gain;",
+        mask_sums(&layout, Sums::Tool("rm_local_tone"), "coord"),
+        site_call("rm_local_tone", "coord", "c"),
+    );
+    swapped = replaced(&swapped, LOCAL_TONE_HAND, &local_tone)?;
     for line in color_hand_lines() {
         swapped = replaced(&swapped, &line, "")?;
     }
@@ -819,7 +843,14 @@ impl Measuring {
         // Dehaze: a slider that acts under the model.
         let dehaze = global.ag_local_tone.dehaze != 0
             && (resolved.dehaze != 0.0 || masks.iter().any(|m| m.dehaze != 0.0));
-        if !blacks && !whites && !dehaze {
+        // Shadows and Highlights: either slider set, globally or in a mask.
+        let tones = global.ag_local_tone.on != 0
+            && (resolved.shadows != 0.0
+                || resolved.highlights != 0.0
+                || masks
+                    .iter()
+                    .any(|m| m.shadows != 0.0 || m.highlights != 0.0));
+        if !blacks && !whites && !dehaze && !tones {
             return true;
         }
         let Some((key, rgb)) = self.input_of(image, picture, global) else {
@@ -1225,7 +1256,9 @@ pub(crate) mod tests {
                     .white
                     .into();
                 edit["dehazeRule"] = all.global.ag_local_tone.dehaze.into();
-                edit["dehazeRendered"] = (all.global.is_raw_image == 0).into();
+                edit["rendered"] = (all.global.is_raw_image == 0).into();
+                edit["tonesRule"] = all.global.ag_local_tone.on.into();
+                edit["tonesModel"] = all.global.ag_local_tone.fit_v0_11.into();
                 let doc = crate::mods::engine_adapter::edit_of(&edit);
                 let mut want = app_params(registry(), &doc).unwrap();
                 if all.global.ag_black_white.is_on() {
@@ -1369,11 +1402,11 @@ pub(crate) mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (1131, 12));
+        assert_eq!((layout.global, layout.per_mask), (1133, 13));
         let buffer = packed(&all, &layout, None);
-        assert_eq!(buffer.len(), 1131 + 12 * MAX_MASKS + 64 * MAX_MASKS);
-        near(&buffer[..1131], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[1131 + i * 12..1143 + i * 12];
+        assert_eq!(buffer.len(), 1133 + 13 * MAX_MASKS + 64 * MAX_MASKS);
+        near(&buffer[..1133], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[1133 + i * 13..1146 + i * 13];
         near(
             row(0),
             &[
@@ -1383,6 +1416,8 @@ pub(crate) mod tests {
                 // Whites: none in this mask.
                 [0.0; 4],
                 // Dehaze: none in this mask.
+                [0.0; 4],
+                // Shadows and Highlights: none in this mask.
                 [0.0; 4],
                 // The panel: hues, saturations, luminances, bands 0-3 then 4-7.
                 [3.0, 0.0, 0.0, 0.0],
@@ -1410,12 +1445,13 @@ pub(crate) mod tests {
                 [0.0; 4],
                 [0.0; 4],
                 [0.0; 4],
+                [0.0; 4],
                 [-40.0, 0.0, 0.0, 0.0],
                 [0.0; 4],
             ],
             "Basic's eye is off",
         );
-        assert_eq!(row(3), [[0.0; 4]; 12], "no mask there");
+        assert_eq!(row(3), [[0.0; 4]; 13], "no mask there");
     }
 
     /// The adjustments of an edit with Blacks `global` and, optionally, one mask's, the
@@ -1735,9 +1771,9 @@ pub(crate) mod tests {
     fn the_masks_part_comes_from_the_registrys_slots() {
         let source = argentum_source(SHADER_SOURCE).unwrap();
         // One pass over the masks before each of the two anchors, and none else.
-        for held in 0..12 {
+        for held in 0..13 {
             let sum =
-                format!("ag_s{held} = ag_s{held} + ag_params[1131u + i * 12u + {held}u] * w;");
+                format!("ag_s{held} = ag_s{held} + ag_params[1133u + i * 13u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source
@@ -1753,10 +1789,11 @@ pub(crate) mod tests {
         assert!(source.contains("if (i == 1u) { v += ag_msum_1; }"));
         assert!(source.contains("if (i == 402u) { v += ag_msum_2; }"));
         assert!(source.contains("if (i == 1055u) { v += ag_msum_3; }"));
-        assert!(source.contains("if (i == 1059u) { v += ag_msum_4; }"));
+        assert!(source.contains("if (i == 1057u) { v += ag_msum_4; }"));
+        assert!(source.contains("if (i == 1061u) { v += ag_msum_5; }"));
         assert!(!source.contains("if (i == 403u)"));
-        assert!(!source.contains("if (i == 1057u)"));
-        assert!(source.contains("if (i == 1066u) { v += ag_msum_11; }"));
+        assert!(!source.contains("if (i == 1059u)"));
+        assert!(source.contains("if (i == 1068u) { v += ag_msum_12; }"));
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }
