@@ -309,7 +309,13 @@ pub fn app_data_measured(
         }
         let mut cx = crate::Context::for_tool(info.id, info.gpu, &source, 0, &gpu);
         cx.input_key = input.key;
-        cx = cx.measuring(measured, input.rgb, input.anchor, input.key);
+        cx = cx.measuring(
+            measured,
+            input.rgb,
+            input.anchor,
+            input.key,
+            input.laplacian,
+        );
         let mut given = registry.tools[i].pixel_data(settings[i].as_ref(), &cx)?;
         for mask in masks {
             if given.is_some() {
@@ -343,7 +349,13 @@ fn packed_for_app(
             let mut cx = crate::Context::for_tool(info.id, info.gpu, &source, 0, &gpu);
             if let Some((measured, input)) = measuring {
                 cx.input_key = input.key;
-                cx = cx.measuring(measured, input.rgb, input.anchor, input.key);
+                cx = cx.measuring(
+                    measured,
+                    input.rgb,
+                    input.anchor,
+                    input.key,
+                    input.laplacian,
+                );
             }
             let mut given = registry.tools[i].pixel_params(settings[i].as_ref(), &cx)?;
             // The edit leaves the tool at rest, or holds only the slider it adds to

@@ -324,12 +324,14 @@ impl<'a> Context<'a> {
         input: &'a Rgb,
         anchor: Anchor,
         photo: u64,
+        laplacian: Option<&'a crate::measure::HostLaplacian>,
     ) -> Self {
         self.lent = Some(Lent {
             measured,
             input,
             anchor,
             photo,
+            laplacian,
         });
         self
     }
@@ -364,6 +366,50 @@ impl<'a> Context<'a> {
             lent.measured
                 .get_or_make(lent.photo, key, || make(lent.input, &lent.anchor)),
         )
+    }
+
+    /// [`Self::measured`] for a measurement that follows the anchor's Exposure,
+    /// profile or white balance and is wanted while a slider is dragged (the
+    /// anchor's `drag`): `family` hashes what the measurement stays the same
+    /// through a drag (the photo's kind, the fit), `depends` what makes another one
+    /// (that, and the Exposure). While dragged and `depends` has no measurement
+    /// kept, the newest one of the family on this photo is handed back, with
+    /// nothing made or kept; the render that ends the drag is not dragged and has
+    /// its own, exactly.
+    pub fn measured_family<T: Send + Sync + 'static>(
+        &self,
+        family: u64,
+        depends: u64,
+        make: impl FnOnce(&Rgb, &Anchor) -> (T, usize),
+    ) -> Option<Arc<T>> {
+        let lent = self.lent.as_ref()?;
+        let key = measure::key(self.tool, self.input_key, &lent.anchor, depends);
+        let family = measure::family(self.tool, self.input_key, family);
+        Some(
+            lent.measured
+                .get_or_make_in(lent.photo, key, family, lent.anchor.drag, || {
+                    make(lent.input, &lent.anchor)
+                }),
+        )
+    }
+
+    /// The picture's measurement copy, the cells of its mean linear colour
+    /// ([`measure::Reduced`]): made once for the photo and shared by every tool that
+    /// measures, whatever its anchor, so a new Exposure or white balance does not
+    /// reduce the whole picture again. `None` with no picture to measure.
+    pub fn reduced(&self) -> Option<Arc<measure::Reduced>> {
+        let lent = self.lent.as_ref()?;
+        let key = measure::key("reduced", self.input_key, &Anchor::default(), 0);
+        Some(lent.measured.get_or_make(lent.photo, key, || {
+            let reduced = measure::Reduced::of(lent.input);
+            let bytes = reduced.bytes();
+            (reduced, bytes)
+        }))
+    }
+
+    /// The host's local Laplacian filter, when it lent one.
+    pub fn laplacian(&self) -> Option<&'a measure::HostLaplacian> {
+        self.lent.as_ref().and_then(|l| l.laplacian)
     }
 
     /// The engine's GPU device, opened the first time any tool asks.

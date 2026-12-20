@@ -57,7 +57,12 @@ fn tick(
     rgb: &Rgb,
     anchor: Anchor,
 ) -> f32 {
-    let input = MeasuredInput { key, rgb, anchor };
+    let input = MeasuredInput {
+        key,
+        rgb,
+        anchor,
+        laplacian: None,
+    };
     last(&app_params_measured(r, doc, &[], m, &input).unwrap())
 }
 
@@ -194,7 +199,7 @@ fn many_photos_never_take_more_than_the_budget() {
     tick(&r, &edit(1.0, 0.0, 5000.0), &m, 99, &rgb, Anchor::default());
     assert!(m.used_bytes() <= before);
     // The budget the pipeline starts with is a number, and holds.
-    assert_eq!(MEASURED_BUDGET_BYTES, 16 << 20);
+    assert_eq!(MEASURED_BUDGET_BYTES, 20 << 20);
     m.set_budget_bytes(300);
     assert!(m.used_bytes() <= 300);
 }

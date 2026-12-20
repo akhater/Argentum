@@ -470,6 +470,7 @@ impl Pipeline {
                 input,
                 self.anchor,
                 source.key,
+                None,
             );
             let settings = self.settings[i].as_ref();
             params.push(self.registry.tools[i].pixel_params(settings, &cx)?);

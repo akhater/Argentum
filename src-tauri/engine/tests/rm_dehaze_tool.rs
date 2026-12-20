@@ -167,7 +167,9 @@ fn the_haze_is_made_and_sent_once_across_twenty_ticks_and_again_when_the_kind_mo
     assert_eq!(p.data_uploads(), 1, "one haze, one upload");
     // The real bytes: the header and one plane of the copy (a 400 x 300 picture is
     // its own copy, under the 512 px edge).
-    let expected = 4 * (layout::DENSITY_AT + 400 * 300);
+    // Beside it, the measurement copy every tool is laid out from.
+    let copy = 4 * 3 * 400 * 300;
+    let expected = 4 * (layout::DENSITY_AT + 400 * 300) + copy;
     assert_eq!(p.measured_bytes(), expected);
     // Exposure only moves the gain, a number in the parameters.
     p.set_anchor(anchor(1.0));
@@ -203,6 +205,7 @@ fn the_app_gets_the_haze_by_slots_and_a_mask_alone_asks_for_it() {
         key: 1,
         rgb: &rgb,
         anchor: anchor(0.0),
+        laplacian: None,
     };
     let ask = |global: serde_json::Value, masks: &[serde_json::Value]| {
         let masks: Vec<_> = masks.iter().cloned().map(doc).collect();
@@ -226,7 +229,7 @@ fn the_app_gets_the_haze_by_slots_and_a_mask_alone_asks_for_it() {
     assert_eq!(data.len(), 1);
     assert_eq!(data[0].0, "rm_dehaze");
     assert_eq!(data[0].1.len(), layout::DENSITY_AT + 400 * 300);
-    assert_eq!(m.len(), 1);
+    assert_eq!(m.len(), 2);
     // The edit's own Dehaze decides its slot.
     let (own, _) = ask(
         serde_json::json!({ "dehaze": -30 }),

@@ -735,11 +735,13 @@ impl Measuring {
             exposure: global.exposure,
             sensor_white: super::whites::anchored_sensor_white(global),
             offset: super::whites::rendering_offset(global),
+            drag: false,
         };
         let input = MeasuredInput {
             key,
             rgb: &rgb,
             anchor,
+            laplacian: None,
         };
         let throwaway;
         let store = if picture.is_some() {

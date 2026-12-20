@@ -169,6 +169,7 @@ fn params(
             key: 1,
             rgb,
             anchor: a,
+            laplacian: None,
         },
     )
     .unwrap()
@@ -200,8 +201,9 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
         "  20 ticks, the first measuring a 24,000 px copy: {:?}",
         started.elapsed()
     );
-    assert_eq!(m.len(), 1);
-    let bytes = m.used_bytes();
+    assert_eq!(m.len(), 2);
+    // Beside the measurement copy every tool is laid out from.
+    let bytes = m.used_bytes() - argentum_engine::Reduced::of(&rgb).bytes();
     assert!(bytes > 0 && bytes < 256, "{bytes}");
     // Exposure and the offset only lay the gains out again.
     for e in [0.5, 1.0] {
@@ -213,7 +215,7 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
             serde_json::json!({ "blacks": -50 }),
         );
     }
-    assert_eq!(m.len(), 1);
+    assert_eq!(m.len(), 2);
     // The sensor's white is read by the white roll: another measurement; the rule does not read it.
     let other = Anchor {
         sensor_white: 2.0,
@@ -226,7 +228,7 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
         other,
         serde_json::json!({ "blacks": -50 }),
     );
-    assert_eq!(m.len(), 2);
+    assert_eq!(m.len(), 3);
     params(
         &registry,
         &m,
@@ -234,7 +236,7 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
         other,
         serde_json::json!({ "blacks": -50, "model": "rule" }),
     );
-    assert_eq!(m.len(), 3);
+    assert_eq!(m.len(), 4);
     params(
         &registry,
         &m,
@@ -242,7 +244,7 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
         at,
         serde_json::json!({ "blacks": -50, "model": "rule" }),
     );
-    assert_eq!(m.len(), 3);
+    assert_eq!(m.len(), 4);
     // Another model is another measurement: the rule's holds no white curve.
     let rule = params(
         &registry,
@@ -301,6 +303,7 @@ fn with_masks(
             key: 1,
             rgb,
             anchor: anchor(0.0),
+            laplacian: None,
         },
     )
     .unwrap()
@@ -331,7 +334,7 @@ fn a_positive_global_blacks_is_the_global_share_and_a_masks_table_is_still_laid_
     assert!((got[0][0] - 0.30).abs() < 1e-6);
     assert!(got[1][0] > 0.0, "a table is handed over");
     assert!(got[2..].iter().any(|v| *v != [0.0; 4]));
-    assert_eq!(m.len(), 1);
+    assert_eq!(m.len(), 2);
     // A mask's own call (no photo): its slider, either sign, and no table.
     let own = argentum_engine::app_params(
         &Registry::new().with::<RmBlacks>(),

@@ -117,12 +117,12 @@ impl Tool for RmBlacks {
         // The measurement reads the model, and the sensor's white for the roll.
         let mut h = DefaultHasher::new();
         (rolled, rolled.then(|| anchor.sensor_white.to_bits())).hash(&mut h);
-        let measured = cx.measured(h.finish(), |rgb, anchor| {
-            let (scene, flat, w, h) = crate::measure::anchored_copy(rgb, anchor);
+        let measured = cx.measured(h.finish(), |_, anchor| {
+            let reduced = cx.reduced().expect("a measurement has a picture");
+            let (scene, flat, w, h) = crate::measure::anchored_copy(&reduced, anchor);
             let measured = Measured {
                 keys: Keys::of(&scene),
-                measures: rolled
-                    .then(|| Measures::of(&scene, &flat, w, h, anchor.sensor_white)),
+                measures: rolled.then(|| Measures::of(&scene, &flat, w, h, anchor.sensor_white)),
             };
             (measured, std::mem::size_of::<Measured>())
         });
@@ -138,8 +138,17 @@ impl Tool for RmBlacks {
         // The slider alone in the slot a mask adds to; the rule and the clamp are
         // the shader's. The second slot says the model: 1 the rule, 2 the white
         // roll, 0 when no table is handed over.
-        let model = if gains.is_none() { 0.0 } else if rolled { 2.0 } else { 1.0 };
-        let mut params = vec![[settings.blacks / SLIDER_SCALE, 0.0, 0.0, 0.0], [model, 0.0, 0.0, 0.0]];
+        let model = if gains.is_none() {
+            0.0
+        } else if rolled {
+            2.0
+        } else {
+            1.0
+        };
+        let mut params = vec![
+            [settings.blacks / SLIDER_SCALE, 0.0, 0.0, 0.0],
+            [model, 0.0, 0.0, 0.0],
+        ];
         let table = gains.map_or_else(|| vec![0.0; layout::LEN], |g| g.gpu_data().to_vec());
         params.extend(table.chunks(4).map(|four| {
             let mut v = [0.0; 4];

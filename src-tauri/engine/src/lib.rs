@@ -46,7 +46,9 @@ pub use error::{Error, Result};
 pub use frame::{Frame, placement};
 pub use gpu::{Gpu, GpuSlot};
 pub use image::{Image, Rgb};
-pub use measure::{Anchor, MEASURED_BUDGET_BYTES, MeasuredInput, Measurements};
+pub use measure::{
+    Anchor, HostLaplacian, MEASURED_BUDGET_BYTES, MeasuredInput, Measurements, Reduced,
+};
 pub use pipeline::{Pipeline, Size, Step};
 pub use pixels::{
     AppSlots, app_data_measured, app_params, app_params_measured, app_slots, app_source,
