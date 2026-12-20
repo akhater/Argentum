@@ -1889,7 +1889,8 @@ impl FrameSource for MemorySource {
 }
 
 struct DiskSource {
-    dir: PathBuf,
+    /// A new folder of our own (random name, owner only), removed when this is dropped.
+    dir: tempfile::TempDir,
     n: usize,
     w: usize,
     h: usize,
@@ -1897,25 +1898,24 @@ struct DiskSource {
 
 impl DiskSource {
     fn create(n: usize, w: usize, h: usize) -> Result<Self, String> {
-        let dir = std::env::temp_dir().join(format!(
-            "rr-focusstack-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis())
-                .unwrap_or(0)
-        ));
-        fs::create_dir_all(&dir).map_err(|e| format!("Failed to create scratch dir: {}", e))?;
+        let dir = tempfile::Builder::new()
+            .prefix("rr-focusstack-")
+            .tempdir()
+            .map_err(|e| format!("Failed to create scratch dir: {}", e))?;
         Ok(DiskSource { dir, n, w, h })
     }
 
     fn path(&self, i: usize) -> PathBuf {
-        self.dir.join(format!("frame_{:05}.f32", i))
+        self.dir.path().join(format!("frame_{:05}.f32", i))
     }
 
     fn write(&self, i: usize, img: &PlanarRgb) -> Result<(), String> {
-        let mut f =
-            fs::File::create(self.path(i)).map_err(|e| format!("Scratch write failed: {}", e))?;
+        // New files in a folder only we can enter: nothing is followed or truncated.
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(self.path(i))
+            .map_err(|e| format!("Scratch write failed: {}", e))?;
         for ch in 0..3 {
             f.write_all(as_bytes(&img.c[ch].data))
                 .map_err(|e| format!("Scratch write failed: {}", e))?;
@@ -1940,12 +1940,6 @@ impl FrameSource for DiskSource {
                 .map_err(|e| format!("Scratch read failed: {}", e))?;
         }
         Ok(out)
-    }
-}
-
-impl Drop for DiskSource {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -2187,6 +2181,32 @@ fn write_focus_stack(first_path_str: &str, focus_image: &DynamicImage) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scratch_frames_round_trip_in_a_private_folder_that_goes_with_the_source() {
+        let a = DiskSource::create(2, 3, 2).unwrap();
+        let b = DiskSource::create(2, 3, 2).unwrap();
+        let (da, db) = (a.dir.path().to_path_buf(), b.dir.path().to_path_buf());
+        assert_ne!(da, db, "the name is not predictable from the process and the time");
+        assert!(da.file_name().unwrap().to_string_lossy().starts_with("rr-focusstack-"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&da).unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0, "other users can enter it: {mode:o}");
+        }
+        let mut frame = PlanarRgb::new(3, 2);
+        for ch in 0..3 {
+            for (i, v) in frame.c[ch].data.iter_mut().enumerate() {
+                *v = (ch * 10 + i) as f32;
+            }
+        }
+        a.write(0, &frame).unwrap();
+        assert!(a.write(0, &frame).is_err(), "a frame is written once");
+        assert_eq!(a.get(0).unwrap().c[2].data, frame.c[2].data);
+        drop(a);
+        assert!(!da.exists(), "the scratch folder is removed with its source");
+    }
 
     /// Saving a second stack from the same photos keeps the first one, and the
     /// new file does not take the edits left beside an earlier name.
