@@ -38,14 +38,18 @@ pub fn read(decoder: &dyn Decoder, file_bytes: &[u8], is_monochrome: bool) -> Ra
     .unwrap_or(0.0);
     RawExposure {
         scene_referred: !is_monochrome,
-        dng_baseline: dng_baseline(decoder),
+        dng_baseline: dng_baseline(decoder, file_bytes),
         highlight_preservation: highlight_preservation
             .clamp(HIGHLIGHT_BIAS_MIN, HIGHLIGHT_BIAS_MAX),
     }
 }
 
-fn dng_baseline(decoder: &dyn Decoder) -> f32 {
-    let Ok(Some(tags)) = decoder.ifd(WellKnownIFD::VirtualDngRootTags) else {
+fn dng_baseline(decoder: &dyn Decoder, file_bytes: &[u8]) -> f32 {
+    let Ok(Some(tags)) = decoder.ifd(
+        &rawler::rawsource::RawSource::new_from_slice(file_bytes),
+        &rawler::decoders::RawDecodeParams::default(),
+        WellKnownIFD::VirtualDngRootTags,
+    ) else {
         return 0.0;
     };
     [DngTag::BaselineExposure, DngTag::BaselineExposureOffset]

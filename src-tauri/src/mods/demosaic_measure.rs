@@ -7,12 +7,12 @@
 use std::path::PathBuf;
 
 use argentum_engine::colour::{delta_e2000, lab, luma};
+use argentum_engine::rawler_develop::bayer::{Demosaic, ppg::PPGDemosaic};
+use argentum_engine::rawler_develop::pixarray::PixF32;
+use argentum_engine::rawler_develop::xtrans::XTransDemosaic;
 use argentum_engine::rr_demosaic::Mosaic;
 use rawler::cfa::CFA;
-use rawler::imgop::sensor::bayer::{Demosaic, ppg::PPGDemosaic};
-use rawler::imgop::sensor::xtrans::demosaic::XTransDemosaic;
 use rawler::imgop::{Dim2, Point, Rect};
-use rawler::pixarray::PixF32;
 use rawler::rawimage::{
     BlackLevel, CFAConfig, RawImage, RawImageData, RawPhotometricInterpretation,
 };
@@ -43,7 +43,7 @@ struct Photo {
 fn photo(path: &PathBuf) -> Photo {
     let bytes = std::fs::read(path).expect("read");
     let raw = decoded(&bytes);
-    let black = raw.blacklevel.as_bayer_array()[0];
+    let black = argentum_engine::rawler_develop::scaling::black_as_bayer_array(&raw.blacklevel)[0];
     let white = *raw.whitelevel.0.first().expect("white") as f32;
     let wb = [
         raw.wb_coeffs[0] / raw.wb_coeffs[1],

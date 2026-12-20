@@ -1180,7 +1180,7 @@ pub fn apply_linear_to_srgb(image: DynamicImage) -> DynamicImage {
 
 pub fn apply_orientation(image: DynamicImage, orientation: Orientation) -> DynamicImage {
     match orientation {
-        Orientation::Normal | Orientation::Unknown => image,
+        Orientation::Normal => image,
         Orientation::HorizontalFlip => image.fliph(),
         Orientation::Rotate180 => image.rotate180(),
         Orientation::VerticalFlip => image.flipv(),

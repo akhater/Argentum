@@ -10,7 +10,7 @@ publish = false
 argentum-engine = { path = ".." }
 # sharpen.rs names `tauri::AppHandle` in one function the tests never call.
 tauri = { package = "argentum-engine-tauri-stub", path = "tauri-stub" }
-rawler = { git = "https://github.com/akhater/RapidRAW-DngLab.git", rev = "4412445521d457827c404f85991a00cf027ab80a" }
+rawler = { git = "https://github.com/akhater/RapidRAW-DngLab.git", rev = "dbfaba5d9cb833d399979f6080110b6db9690a07" }
 wgpu = "29.0"
 bytemuck = { version = "1.25", features = ["derive"] }
 image = { version = "0.25.10", default-features = false }

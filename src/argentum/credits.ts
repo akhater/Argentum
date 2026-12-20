@@ -167,7 +167,7 @@ export const CREDITS: CreditGroup[] = [
           'frame, crop and aspect-ratio modes included, and the correction is checked against ' +
           'Lensfun’s own output on RAWmakase’s reference cases. Some RAW files are read as ' +
           'RAWmakase measured them: the Canon EOS R8 Mark II’s colour data, and a few cameras’ colour ' +
-          'matrices and white levels, and the names Adobe profiles some cameras under (the Lumix ' +
+          'matrices and white levels, the white balance of Sony M-size and S-size small RAWs, and the names Adobe profiles some cameras under (the Lumix ' +
           'G97 as the G99). Noise below black is clipped where RAWmakase clips it, after ' +
           'demosaicing, and in new edits as RAWmakase clips it: each pixel keeps its own colour, ' +
           'so very high ISO deep shadows stay neutral. Highlight Recovery in new edits rebuilds clipped highlights by RAWmakase’s ' +

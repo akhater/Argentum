@@ -235,7 +235,11 @@ against what Lensfun itself computes on RAWmakase's six reference calibrations
 rawler (`akhater/RapidRAW-DngLab`): the Canon EOS R8 Mark II's colour data
 (ColorData version 67, `canon_cr3.rs` @ `3c54413`), and the corrected colour
 matrices and white levels of a few bodies (`data/raw-matrices.toml` and
-`data/raw-cameras.toml` @ `a8c5d6d7`), which carry Adobe DNG Converter 18.7's.
+`data/raw-cameras.toml` @ `a8c5d6d7`), which carry Adobe DNG Converter 18.7's, and
+the white balance of Sony M-size and S-size small RAWs (`arw.rs` @ `def9a7a5`).
+rawler itself is dnglab's, at commit `70760326`; the development steps that used to
+be patched into the fork (noise below black, colour kept below black) are now Argentum's
+own copy in `src-tauri/engine/src/rawler_develop/` of our fork's earlier code.
 Noise below black is clipped where RAWmakase clips it, after demosaicing a Bayer
 sensor's samples (`crates/rawmakase-decode/src/demosaic.rs` @ `4d3f6f8c`), and
 in new edits as RAWmakase clips it: a full-size pixel below black keeps the
