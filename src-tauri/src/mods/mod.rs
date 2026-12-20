@@ -165,6 +165,7 @@ pub mod look_picks;
 pub mod looks;
 pub mod lr_legacy;
 pub mod lut_cache;
+pub mod lut_path;
 pub mod lut_provider;
 pub mod makernote_lens;
 #[cfg(test)]
