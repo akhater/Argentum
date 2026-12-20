@@ -25,6 +25,14 @@ pub fn fill(map: &mut HashMap<String, String>, file_bytes: &[u8]) {
 /// The default crop of a raw, else its active area, else its whole image, in
 /// pixels: what rawler's development keeps.
 fn raw_frame(file_bytes: &[u8]) -> Option<[usize; 2]> {
+    // A file that is not what it says gives no frame, not a panic out of the
+    // parser (as in focus_points.rs).
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| frame_of(file_bytes)))
+        .ok()
+        .flatten()
+}
+
+fn frame_of(file_bytes: &[u8]) -> Option<[usize; 2]> {
     let source = rawler::rawsource::RawSource::new_from_slice(file_bytes);
     let loader = rawler::RawLoader::new();
     let decoder = loader.get_decoder(&source).ok()?;
@@ -61,6 +69,15 @@ pub fn read(exif: &HashMap<String, String>) -> Option<[f32; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bytes_that_are_no_raw_give_no_frame() {
+        assert_eq!(raw_frame(&[]), None);
+        assert_eq!(raw_frame(b"II*\0 not a raw file at all"), None);
+        let mut map = HashMap::new();
+        fill(&mut map, &[0xff; 64]);
+        assert!(map.is_empty());
+    }
 
     fn exif(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         pairs

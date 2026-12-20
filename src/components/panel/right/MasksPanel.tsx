@@ -62,7 +62,7 @@ import {
   MASK_RANGE_TYPES,
   MASK_AI_TYPES,
   ALL_MASK_TYPES,
-  MASK_ICON_MAP,
+  maskIconFor,
   SubMaskMode,
   ToolType,
   formatMaskTypeName,
@@ -1221,7 +1221,7 @@ export default function MasksPanel() {
               >
                 {(() => {
                   const sm = activeDragItem.item as SubMask;
-                  const Icon = MASK_ICON_MAP[menuTypeOf(sm)] || Circle;
+                  const Icon = maskIconFor(menuTypeOf(sm));
                   return <Icon size={16} className={`shrink-0 ml-1 ${TEXT_COLOR_KEYS[TextColors.secondary]}`} />;
                 })()}
                 <span className="flex-1 truncate">{getSubMaskName(activeDragItem.item as SubMask)}</span>
@@ -1650,7 +1650,7 @@ function SubMaskRow({
     setNodeRef(node);
     setDroppableRef(node);
   };
-  const MaskIcon = MASK_ICON_MAP[menuTypeOf(subMask)] || Circle;
+  const MaskIcon = maskIconFor(menuTypeOf(subMask));
   const { showContextMenu } = useContextMenu();
   const [isHovered, setIsHovered] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
