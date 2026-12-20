@@ -1,0 +1,1 @@
+- Focus stacking keeps the frames it sets aside on disk in a new private folder with a random name, instead of one named after the process and the time in the shared temporary folder, so another user of the same computer can neither read the decoded photos nor plant files in it.
