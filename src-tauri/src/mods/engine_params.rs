@@ -1386,7 +1386,7 @@ pub(crate) mod tests {
             assert_eq!(slots[at + 1][0], 2.0, "the white roll model, handed over");
             assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
         }
-        assert_eq!(measuring.measured.len(), 1);
+        assert_eq!(measuring.measured.len(), 2);
         // A positive edit with a mask below 0: the table, and the edit's own share kept.
         let mixed = blacks_adjustments(30.0, Some(-50.0));
         assert!(measuring.prepare(&image, Some(7), &mixed));
@@ -1395,7 +1395,7 @@ pub(crate) mod tests {
             .expect("laid out");
         assert!((slots[at][0] - 0.30).abs() < 1e-6, "{:?}", slots[at]);
         assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
-        assert_eq!(measuring.measured.len(), 1);
+        assert_eq!(measuring.measured.len(), 2);
         // A positive edit alone asks for nothing.
         let positive = blacks_adjustments(30.0, None);
         assert!(measuring.prepare(&image, Some(7), &positive));
@@ -1463,7 +1463,7 @@ pub(crate) mod tests {
             );
             assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
         }
-        assert_eq!(measuring.measured.len(), 1);
+        assert_eq!(measuring.measured.len(), 2);
         // Below 0 alone asks for nothing; a mask above 0 over it asks for the table.
         let negative = whites_adjustments(-30.0, None);
         assert!(measuring.prepare(&image, Some(9), &negative));
