@@ -27,6 +27,8 @@ pub struct HeadlessExportSession {
     pub edited_only: bool,
     pub keep_metadata: bool,
     pub adjustments_override: Option<String>,
+    /// `--sharpen-for` and `--sharpen-amount`: off unless named.
+    pub output_sharpening: crate::mods::rm_output_sharpening::OutputSharpening,
 }
 
 #[derive(Clone, Debug)]
@@ -77,6 +79,8 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
         let mut edited_only = false;
         let mut keep_metadata = false;
         let mut adjustments_override = None;
+        let mut sharpen_for = None;
+        let mut sharpen_amount = None;
 
         if let Some(src) = iter.next_if(|arg| !arg.starts_with('-')) {
             source = src.clone();
@@ -149,6 +153,8 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                     files = Some(list.clone());
                 }
                 "--keep-metadata" => keep_metadata = true,
+                "--sharpen-for" => sharpen_for = iter.next().cloned(),
+                "--sharpen-amount" => sharpen_amount = iter.next().cloned(),
                 "--adjustments" => {
                     if let Some(adj) = iter.next() {
                         adjustments_override = Some(adj.clone());
@@ -164,6 +170,14 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
             );
         }
 
+        let output_sharpening = match crate::mods::rm_output_sharpening::OutputSharpening::from_flags(
+            sharpen_for.as_deref(),
+            sharpen_amount.as_deref(),
+        ) {
+            Ok(choice) => choice,
+            Err(message) => return LaunchRequest::InvalidHeadless(message),
+        };
+
         return LaunchRequest::HeadlessExport(HeadlessExportSession {
             source,
             files,
@@ -175,6 +189,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
             edited_only,
             keep_metadata,
             adjustments_override,
+            output_sharpening,
         });
     }
 
@@ -292,6 +307,29 @@ mod tests {
                 .map(|arg| (*arg).to_string())
                 .collect::<Vec<_>>(),
         )
+    }
+
+    #[test]
+    fn headless_output_sharpening_is_off_unless_named() {
+        let LaunchRequest::HeadlessExport(plain) = parse(&["export", "photo.cr3"]) else {
+            panic!("expected a headless export request");
+        };
+        assert!(!plain.output_sharpening.enabled);
+        let LaunchRequest::HeadlessExport(named) = parse(&[
+            "export",
+            "photo.cr3",
+            "--sharpen-for",
+            "screen",
+            "--sharpen-amount",
+            "high",
+        ]) else {
+            panic!("expected a headless export request");
+        };
+        assert!(named.output_sharpening.enabled);
+        assert!(matches!(
+            parse(&["export", "photo.cr3", "--sharpen-for", "paper"]),
+            LaunchRequest::InvalidHeadless(_)
+        ));
     }
 
     #[test]

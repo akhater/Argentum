@@ -130,6 +130,8 @@ fn typescript() -> String {
     commands.reach::<crate::mods::lut_provider::LookProgress>();
     // Stored in the settings file and filled in by the export panel.
     commands.reach::<crate::app_settings::ExportPreset>();
+    // Named by a field typed as a Partial of it, which the visitor cannot follow.
+    commands.reach::<crate::mods::rm_output_sharpening::OutputSharpening>();
     // The events whose payload is a type of ours.
     commands.event::<crate::mods::model_download::Progress>(crate::mods::events::AG_MODEL_DOWNLOAD);
 

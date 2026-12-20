@@ -22,11 +22,11 @@ pub struct FilterCriteria {
     pub raw_status: String,
     #[serde(default)]
     pub edited_status: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub flag_status: Option<String>,
     #[serde(default)]
     pub colors: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub rating_operator: Option<String>,
 }
 
@@ -316,6 +316,11 @@ pub struct ExportPreset {
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     pub preserve_timestamps: Option<bool>,
+    /// Sharpening after the resize (mods/rm_output_sharpening.rs). Missing in
+    /// a preset saved before it existed, which reads as off.
+    #[serde(default)]
+    #[cfg_attr(test, ts(type = "Partial<OutputSharpening> | null", optional))]
+    pub output_sharpening: Option<crate::mods::rm_output_sharpening::OutputSharpening>,
 }
 
 pub fn default_export_presets() -> Vec<ExportPreset> {
@@ -355,6 +360,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             subfolder: Some("".to_string()),
             tiff_bit_depth: Some(16),
             preserve_timestamps: Some(false),
+            output_sharpening: None,
         },
         ExportPreset {
             id: "default-fast".to_string(),
@@ -391,6 +397,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             subfolder: Some("".to_string()),
             tiff_bit_depth: Some(16),
             preserve_timestamps: Some(false),
+            output_sharpening: None,
         },
     ]
 }
@@ -561,7 +568,7 @@ pub struct AppSettings {
     pub editor_neutral_grey_bg: Option<bool>,
     #[serde(default)]
     pub canvas_input_mode: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub white_balance_mode: Option<String>,
     #[serde(default)]
     pub zoom_speed_multiplier: Option<f32>,
@@ -953,6 +960,27 @@ mod tests {
         assert_eq!(preset.dpi, None);
         assert_eq!(preset.tiff_bit_depth, None);
         assert_eq!(preset.preserve_timestamps, None);
+    }
+
+    #[test]
+    fn an_export_preset_keeps_its_output_sharpening_through_save_and_load() {
+        let text = settings_text_with_preset(
+            r#", "outputSharpening": { "enabled": true, "media": "MattePaper", "amount": "High" }"#,
+        );
+        let settings = through_the_settings_file(&text);
+        let kept = settings.export_presets[0].output_sharpening.expect("kept");
+        assert!(kept.enabled);
+        assert_eq!(kept.media, crate::mods::rm_output_sharpening::SharpenMedia::MattePaper);
+        assert_eq!(kept.amount, crate::mods::rm_output_sharpening::SharpenAmount::High);
+    }
+
+    #[test]
+    fn an_export_preset_saved_before_output_sharpening_existed_reads_as_off() {
+        let settings = through_the_settings_file(&settings_text_with_preset(""));
+        assert!(settings.export_presets[0].output_sharpening.is_none());
+        // And what the panel then sends for the export is the default: off.
+        let none = settings.export_presets[0].output_sharpening.unwrap_or_default();
+        assert!(!none.enabled);
     }
 
     /// The number after `export const <name> =` in src/store/useUIStore.ts.
