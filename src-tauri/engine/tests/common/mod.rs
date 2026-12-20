@@ -52,6 +52,7 @@ pub fn raw(test: &str) -> Option<PathBuf> {
 /// With `AG_REQUIRE_GPU` set (CI, which installs a software GPU first), no GPU
 /// fails the test instead: a skip there would pass with nothing checked.
 pub fn gpu(test: &str) -> Option<Arc<Gpu>> {
+    one_device_at_a_time();
     match Gpu::new() {
         Ok(gpu) => {
             eprintln!(
@@ -68,6 +69,28 @@ pub fn gpu(test: &str) -> Option<Arc<Gpu>> {
             None
         }
     }
+}
+
+/// Takes the process-wide device lock for the rest of the calling test. A
+/// software adapter (lavapipe on Linux, WARP on Windows) crashed a test binary
+/// (SIGSEGV, access violation) when several of its tests created devices and
+/// ran shaders at once, in two CI runs on two adapters. The test harness runs
+/// each test on a thread of its own, so the guard, kept in the thread, is
+/// released when the test ends, passed or panicked; tests that open no device
+/// stay parallel. A second call on the same thread holds nothing more.
+fn one_device_at_a_time() {
+    use std::cell::RefCell;
+    use std::sync::{Mutex, MutexGuard};
+    static DEVICE: Mutex<()> = Mutex::new(());
+    thread_local! {
+        static HELD: RefCell<Option<MutexGuard<'static, ()>>> = const { RefCell::new(None) };
+    }
+    HELD.with(|held| {
+        let mut held = held.borrow_mut();
+        if held.is_none() {
+            *held = Some(DEVICE.lock().unwrap_or_else(|e| e.into_inner()));
+        }
+    });
 }
 
 pub fn open(path: &PathBuf) -> Source {
