@@ -1660,8 +1660,9 @@ impl GpuProcessor {
                 held.store(prepared.id, Ordering::Relaxed);
             }
         };
+        let engine = self.ag_engine_params.as_ref();
         let adjustments = &request.adjustments;
-        if adjustments.global.ag_local_tone.on != 0 {
+        if engine.is_none() && adjustments.global.ag_local_tone.on != 0 {
             let mut gpu = |logs: &[f32], w: usize, h: usize, levels: usize, sym: bool| {
                 self.local_laplacian(logs, w, h, levels, sym)
             };
@@ -1671,7 +1672,6 @@ impl GpuProcessor {
             }
         }
         let adjustments = &request.adjustments;
-        let engine = self.ag_engine_params.as_ref();
         if engine.is_none() && adjustments.global.ag_local_tone.dehaze != 0 {
             match crate::mods::dehaze::prepare(base_image, picture, adjustments) {
                 Some(haze) => write(
@@ -1687,9 +1687,12 @@ impl GpuProcessor {
         // the hand rules' haze and gains are not laid out for it.
         let local = adjustments.global.ag_local_tone;
         if let Some(params) = engine
-            && (local.dehaze != 0 || local.blacks != 0 || local.whites != 0)
-            && !params.prepare(base_image, picture, adjustments)
+            && (local.on != 0 || local.dehaze != 0 || local.blacks != 0 || local.whites != 0)
+            && !params.prepare(base_image, picture, adjustments, Some(&|logs, w, h, levels, sym| {
+                self.local_laplacian(logs, w, h, levels, sym)
+            }))
         {
+            request.adjustments.global.ag_local_tone.on = 0;
             request.adjustments.global.ag_local_tone.dehaze = 0;
             request.adjustments.global.ag_local_tone.blacks = 0;
             request.adjustments.global.ag_local_tone.whites = 0;

@@ -19,6 +19,7 @@ use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
 use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
 use argentum_engine::tools::rm_dehaze::RmDehaze;
+use argentum_engine::tools::rm_local_tone::RmLocalTone;
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
@@ -30,21 +31,15 @@ use serde_json::{Value, json};
 use crate::image_processing::{
     BLACKS_SCALE, CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, ColorGradeSettings,
     DEHAZE_SCALE, EXPOSURE_SCALE, GRADING_BALANCE_SCALE, GRADING_BLENDING_SCALE,
-    GRADING_LUMINANCE_SCALE, GRADING_SATURATION_SCALE, GlobalAdjustments, HSL_HUE_MULTIPLIER,
-    HSL_LUMINANCE_SCALE, HSL_SATURATION_SCALE, HUE_SCALE, HslColor, MaskAdjustments,
-    SATURATION_SCALE, VIBRANCE_SCALE, WHITES_SCALE, is_section_visible,
+    GRADING_LUMINANCE_SCALE, GRADING_SATURATION_SCALE, GlobalAdjustments, HIGHLIGHTS_SCALE,
+    HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE, HSL_SATURATION_SCALE, HUE_SCALE, HslColor,
+    MaskAdjustments, SATURATION_SCALE, SHADOWS_SCALE, VIBRANCE_SCALE, WHITES_SCALE,
+    is_section_visible,
 };
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
 /// here is a line off this list and a mapping below.
-pub const LEFT_OUT: &[&str] = &[
-    "temperature",
-    "tint",
-    "contrast",
-    "highlights",
-    "shadows",
-    "baselineExposure",
-];
+pub const LEFT_OUT: &[&str] = &["temperature", "tint", "contrast", "baselineExposure"];
 
 /// The engine's edit for `adjustments`: Exposure, and nothing for a tool at
 /// rest, as the engine reads an absent tool.
@@ -239,6 +234,37 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             },
         );
     }
+    // Shadows and Highlights: by RAWmakase's rule when the edit was made under it (`tonesRule`
+    // 1), the fit it was made under (`tonesModel` 1 for v0.11.0's) and on the photo's kind.
+    let (shadows, highlights) = (slider("shadows"), slider("highlights"));
+    if is_section_visible(adjustments, "basic")
+        && (shadows != 0.0 || highlights != 0.0)
+        && adjustments["tonesRule"].as_u64() == Some(1)
+    {
+        let kind = if adjustments["dehazeRendered"].as_bool() == Some(true) {
+            "rendered"
+        } else {
+            "raw"
+        };
+        let model = if adjustments["tonesModel"].as_u64() == Some(1) {
+            "v0_11"
+        } else {
+            "skies"
+        };
+        doc.tools.insert(
+            RmLocalTone::ID.to_string(),
+            ToolEdit {
+                v: <argentum_engine::tools::rm_local_tone::Settings as argentum_engine::Settings>::VERSION,
+                settings: [
+                    ("shadows".to_string(), json!(shadows)),
+                    ("highlights".to_string(), json!(highlights)),
+                    ("model".to_string(), json!(model)),
+                    ("kind".to_string(), json!(kind)),
+                ]
+                .into(),
+            },
+        );
+    }
     doc
 }
 
@@ -296,6 +322,10 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "dehazeRule": resolved.dehaze_rule,
         "dehazeRendered": resolved.rendered,
         "colorGrading": resolved.grading_block(),
+        "shadows": (resolved.shadows * SHADOWS_SCALE) as f64,
+        "highlights": (resolved.highlights * HIGHLIGHTS_SCALE) as f64,
+        "tonesRule": resolved.tones_rule,
+        "tonesModel": resolved.tones_model,
     }))
 }
 
@@ -340,6 +370,13 @@ pub struct Resolved {
     /// is the render's: `Resolved::marked`).
     pub grading: [f32; 14],
     pub graded: bool,
+    /// Shadows and Highlights as the shader takes them (a mask's through Camera Raw's mask
+    /// curve when the edit was made under it: `Resolved::under`), whether the rule takes them
+    /// (`ag_local_tone.on`) and the fit the edit was made under (`fit_v0_11`).
+    pub shadows: f32,
+    pub highlights: f32,
+    pub tones_rule: u32,
+    pub tones_model: u32,
 }
 
 impl Resolved {
@@ -350,6 +387,13 @@ impl Resolved {
         self.white = crate::mods::whites::rendering_white(global);
         self.dehaze_rule = global.ag_local_tone.dehaze;
         self.rendered = global.is_raw_image == 0;
+        self.tones_rule = global.ag_local_tone.on;
+        self.tones_model = global.ag_local_tone.fit_v0_11;
+        if global.ag_local_tone.mask_tone != 0 {
+            let through = |v: f32| crate::mods::local_tone::mask_tone(v * 1.2) / 1.2;
+            self.shadows = through(self.shadows);
+            self.highlights = through(self.highlights);
+        }
         self
     }
 
@@ -476,6 +520,10 @@ impl From<&GlobalAdjustments> for Resolved {
                 g.color_grading_balance,
             ),
             graded: g.ag_grade.global != 0,
+            shadows: g.shadows,
+            highlights: g.highlights,
+            tones_rule: g.ag_local_tone.on,
+            tones_model: g.ag_local_tone.fit_v0_11,
         }
     }
 }
@@ -508,6 +556,10 @@ impl From<&MaskAdjustments> for Resolved {
                 m.color_grading_balance,
             ),
             graded: false,
+            shadows: m.shadows,
+            highlights: m.highlights,
+            tones_rule: 0,
+            tones_model: 0,
         }
     }
 }
