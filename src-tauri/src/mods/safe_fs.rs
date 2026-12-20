@@ -93,13 +93,20 @@ pub fn create_new(path: &Path) -> Result<File, SafeFsError> {
 }
 
 /// `fs::copy` to a file that must be new. The copy keeps the source's
-/// permissions, as `fs::copy` does, and is removed again when it fails
+/// permissions and modified time, as `fs::copy` does, and is removed again when it fails
 /// part-way.
 pub fn copy_new(from: &Path, to: &Path) -> Result<u64, SafeFsError> {
     let mut source = File::open(from)?;
-    let permissions = source.metadata()?.permissions();
+    let meta = source.metadata()?;
+    let permissions = meta.permissions();
     let mut dest = create_new(to)?;
     let copied = io::copy(&mut source, &mut dest).and_then(|n| {
+        // `fs::copy` keeps the modified time, and so does this: a duplicate
+        // sorts by date where its photo does. (Alternate data streams, which
+        // `CopyFileEx` also carries on Windows, are not copied.)
+        if let Ok(modified) = meta.modified() {
+            dest.set_modified(modified)?;
+        }
         dest.sync_all()?;
         Ok(n)
     });
@@ -214,6 +221,23 @@ mod tests {
             Err(SafeFsError::Taken(_))
         ));
         assert_eq!(fs::read_to_string(&dest).unwrap(), "old");
+    }
+
+    #[test]
+    fn copy_new_keeps_the_modified_time() {
+        let d = dir();
+        let source = d.path().join("a");
+        let dest = d.path().join("b");
+        fs::write(&source, "bytes").unwrap();
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_300_000_000);
+        File::options()
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        copy_new(&source, &dest).unwrap();
+        assert_eq!(fs::metadata(&dest).unwrap().modified().unwrap(), old);
     }
 
     #[test]

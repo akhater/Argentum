@@ -1404,6 +1404,26 @@ mod tests {
     }
 
     #[test]
+    fn a_photo_that_is_itself_a_link_still_duplicates() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("photos");
+        let real = dir.path().join("elsewhere.CR2");
+        fs::write(&real, "pixels").unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        if !plant(&real, &folder.join("IMG.CR2")) {
+            return;
+        }
+        let copy = duplicate_file_on_disk(&text(&folder.join("IMG.CR2"))).unwrap();
+        assert_eq!(copy, text(&folder.join("IMG_copy.CR2")));
+        assert_eq!(fs::read_to_string(&copy).unwrap(), "pixels");
+        assert!(!safe_fs_is_link(&folder.join("IMG_copy.CR2")));
+    }
+
+    fn safe_fs_is_link(path: &Path) -> bool {
+        crate::mods::safe_fs::is_link(path)
+    }
+
+    #[test]
     fn a_linked_sidecar_stops_a_duplicate_before_anything_is_written() {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("photos");
