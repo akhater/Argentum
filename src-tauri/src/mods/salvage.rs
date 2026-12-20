@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
+use crate::mods::safe_fs;
+
 /// Where the copy of an unreadable `path` goes: `settings.json` -> `settings.json.bak`.
 pub fn backup_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
@@ -32,6 +34,14 @@ pub fn backup_path(path: &Path) -> PathBuf {
 /// (a sidecar in a grid) is copied and logged once.
 pub fn keep_copy(path: &Path, error: &dyn Display) {
     let backup = backup_path(path);
+    // A link is not read through: its target is not ours to copy into a folder.
+    if safe_fs::is_link(path) {
+        log::error!(
+            "{} could not be read ({error}); it is a link, so no copy is kept",
+            path.display()
+        );
+        return;
+    }
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) => {
@@ -46,7 +56,8 @@ pub fn keep_copy(path: &Path, error: &dyn Display) {
     if bytes.is_empty() || fs::read(&backup).is_ok_and(|kept| kept == bytes) {
         return;
     }
-    match fs::write(&backup, &bytes) {
+    // A link at the backup name is replaced, never written through.
+    match safe_fs::write_replacing(&backup, &bytes) {
         Ok(()) => log::error!(
             "{} could not be read ({error}); a copy is kept at {}",
             path.display(),
@@ -156,6 +167,45 @@ mod tests {
         zoom: u32,
         #[serde(default)]
         folders: Vec<String>,
+    }
+
+    fn plant(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(target, link);
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(target, link);
+        made.is_ok()
+    }
+
+    #[test]
+    fn a_copy_is_not_written_through_a_link_at_its_name() {
+        let dir = scratch("backup-link");
+        let victim = dir.join("profile");
+        let sidecar = dir.join("IMG.CR2.agdata");
+        fs::write(&victim, "mine").unwrap();
+        fs::write(&sidecar, "{ cut short").unwrap();
+        if !plant(&victim, &backup_path(&sidecar)) {
+            return;
+        }
+        keep_copy(&sidecar, &"cut short");
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "mine");
+        assert_eq!(
+            fs::read_to_string(backup_path(&sidecar)).unwrap(),
+            "{ cut short"
+        );
+    }
+
+    #[test]
+    fn a_linked_file_is_not_copied_into_the_folder() {
+        let dir = scratch("source-link");
+        let secret = dir.join("secret");
+        let sidecar = dir.join("IMG.CR2.agdata");
+        fs::write(&secret, "private, not json").unwrap();
+        if !plant(&secret, &sidecar) {
+            return;
+        }
+        keep_copy(&sidecar, &"not json");
+        assert!(!backup_path(&sidecar).exists());
     }
 
     #[test]

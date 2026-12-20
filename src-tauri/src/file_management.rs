@@ -48,6 +48,7 @@ use crate::mods::edit_status::EditStatus;
 use crate::mods::file_ops::{self, Destinations};
 use crate::mods::folder_walk::{self, Look, System, THIS_SYSTEM};
 use crate::mods::recycle::{self, DeleteOutcome};
+use crate::mods::safe_fs;
 use crate::mods::worker_thread::on_worker_thread;
 use crate::preset_converter;
 use crate::tagging::COLOR_TAG_PREFIX;
@@ -1971,6 +1972,11 @@ pub async fn duplicate_file(path: String) -> Result<String, String> {
 }
 
 /// Argentum: `duplicate_file`'s work, which tests run.
+/// The `.agexif` beside a photo: a cache that is made again, not an edit.
+fn is_exif_cache(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "agexif")
+}
+
 pub(crate) fn duplicate_file_on_disk(path: &str) -> Result<String, String> {
     let (source_path, source_sidecar_path) = parse_virtual_path(path);
     if !source_path.is_file() {
@@ -1989,43 +1995,60 @@ pub(crate) fn duplicate_file_on_disk(path: &str) -> Result<String, String> {
         .and_then(|s| s.to_str())
         .unwrap_or("");
 
+    let mut source_rrexif_name = source_path.file_name().unwrap().to_os_string();
+    source_rrexif_name.push(".agexif");
+    let source_rrexif = source_path.with_file_name(source_rrexif_name);
+
+    // The copy and everything that goes with it is written to names nothing is
+    // at (a link included, which `exists()` would not see when it dangles), and
+    // every name is checked before the first file is written.
     let mut counter = 1;
-    let mut dest_path;
-    loop {
+    let (dest_path, companions) = loop {
         let new_stem = if counter == 1 {
             format!("{}_copy", stem)
         } else {
             format!("{}_copy_{}", stem, counter - 1)
         };
-        dest_path = parent.join(format!("{}.{}", new_stem, extension));
-        if !dest_path.exists() {
-            break;
+        let dest_path = parent.join(format!("{}.{}", new_stem, extension));
+        let mut companions: Vec<(PathBuf, PathBuf)> = Vec::new();
+        if source_sidecar_path.exists()
+            && let Some(dest_str) = dest_path.to_str()
+        {
+            let (_, dest_sidecar_path) = parse_virtual_path(dest_str);
+            companions.push((source_sidecar_path.clone(), dest_sidecar_path));
+        }
+        if source_rrexif.exists() {
+            let mut dest_rrexif_name = dest_path.file_name().unwrap().to_os_string();
+            dest_rrexif_name.push(".agexif");
+            companions.push((
+                source_rrexif.clone(),
+                dest_path.with_file_name(dest_rrexif_name),
+            ));
+        }
+        companions.extend(file_ops::look_file_copies(&source_path, &dest_path));
+        if !safe_fs::taken(&dest_path) && !companions.iter().any(|(_, to)| safe_fs::taken(to)) {
+            break (dest_path, companions);
         }
         counter += 1;
-    }
+    };
 
-    fs::copy(&source_path, &dest_path).map_err(|e| e.to_string())?;
-
-    if source_sidecar_path.exists()
-        && let Some(dest_str) = dest_path.to_str()
+    // A linked sidecar is not copied, so the copy could not hold the edit:
+    // that is said before anything is written. The `.agexif` is only a cache.
+    if let Some((from, _)) = companions
+        .iter()
+        .find(|(from, to)| safe_fs::is_link(from) && !is_exif_cache(to))
     {
-        let (_, dest_sidecar_path) = parse_virtual_path(dest_str);
-        fs::copy(&source_sidecar_path, &dest_sidecar_path).map_err(|e| e.to_string())?;
+        return Err(safe_fs::SafeFsError::Link(from.clone()).to_string());
     }
-
-    let mut source_rrexif_name = source_path.file_name().unwrap().to_os_string();
-    source_rrexif_name.push(".agexif");
-    let source_rrexif = source_path.with_file_name(source_rrexif_name);
-
-    if source_rrexif.exists() {
-        let mut dest_rrexif_name = dest_path.file_name().unwrap().to_os_string();
-        dest_rrexif_name.push(".agexif");
-        let dest_rrexif = dest_path.with_file_name(dest_rrexif_name);
-        let _ = fs::copy(&source_rrexif, &dest_rrexif);
-    }
-
-    for (look_file, dest_look_file) in file_ops::look_file_copies(&source_path, &dest_path) {
-        fs::copy(&look_file, &dest_look_file).map_err(|e| e.to_string())?;
+    safe_fs::copy_new(&source_path, &dest_path).map_err(|e| e.to_string())?;
+    for (from, to) in &companions {
+        if let Err(e) = safe_fs::carry_new(from, to) {
+            if is_exif_cache(to) {
+                log::warn!("Duplicate: {} was not copied: {e}", from.display());
+                continue;
+            }
+            return Err(e.to_string());
+        }
     }
 
     Ok(dest_path.to_string_lossy().into_owned())
@@ -3544,12 +3567,14 @@ pub(crate) fn rename_files_on_disk(
                 }
                 continue;
             }
-            if target.exists() {
+            if safe_fs::taken(&target) {
                 log::warn!("Not carrying {} to {}: a file is there", xmp.display(), target.display());
                 continue;
             }
             let carried = match carry {
-                file_ops::Carry::Copy => fs::copy(xmp, &target).map(|_| ()),
+                file_ops::Carry::Copy => safe_fs::carry_new(xmp, &target)
+                    .map(|_| ())
+                    .map_err(std::io::Error::other),
                 file_ops::Carry::Move => fs::rename(xmp, &target),
             };
             if let Err(e) = carried {
@@ -3693,9 +3718,10 @@ pub fn extract_xmp_tags(content: &str) -> Vec<String> {
 pub fn resolve_xmp_path(image_path: &Path) -> Option<PathBuf> {
     let xmp_path = image_path.with_extension("xmp");
     let xmp_path_upper = image_path.with_extension("XMP");
-    if xmp_path.exists() {
+    // A link is no XMP of ours: reading it would copy what it points to.
+    if safe_fs::is_regular_file(&xmp_path) {
         Some(xmp_path)
-    } else if xmp_path_upper.exists() {
+    } else if safe_fs::is_regular_file(&xmp_path_upper) {
         Some(xmp_path_upper)
     } else {
         None
@@ -3795,6 +3821,10 @@ pub fn sync_metadata_to_xmp(
     let xmp_path = source_path.with_extension("xmp");
     let xmp_path_upper = source_path.with_extension("XMP");
 
+    // A linked XMP is left as it is: it is neither read nor replaced.
+    if safe_fs::is_link(&xmp_path) || safe_fs::is_link(&xmp_path_upper) {
+        return;
+    }
     let mut actual_xmp = if xmp_path.exists() {
         Some(xmp_path.clone())
     } else if xmp_path_upper.exists() {

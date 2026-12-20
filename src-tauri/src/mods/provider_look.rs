@@ -156,7 +156,10 @@ pub fn carry_to_enlargement(adjustments: &mut Value, photo: &Path, enlarged: &Pa
     let (Some(from), Some(to)) = (name_for(photo), name_for(enlarged)) else {
         return;
     };
-    if let Err(e) = std::fs::copy(&from, &to) {
+    // The enlargement has a look file of its own: what is at its name (a link
+    // included) goes, and the copy is written new.
+    let _ = std::fs::remove_file(&to);
+    if let Err(e) = crate::mods::safe_fs::carry_new(&from, &to) {
         log::warn!("Super resolution: the look file was not carried over: {e}");
     }
     adjustments[KEY]["before"] = json!({
