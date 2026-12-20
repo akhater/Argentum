@@ -157,7 +157,12 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
 }
 
 /// The edit of the newest compat fixture, without masks and patches (their
-/// bitmaps are not rendered here).
+/// bitmaps are not rendered here) and without the clipping view the fixture
+/// sets: that view is Classic's own, a threshold on a channel (below 0.002 it
+/// paints the pixel blue), so a pixel whose channel sits within a few 1e-8 of
+/// the threshold in one renderer and just under it in the other flips from
+/// its colour to blue: 24 ΔE for a difference of 5e-8 (the grading case's
+/// pixel (826, 951) of the first photo). The measure compares colours.
 fn fixture_edit() -> Value {
     let release = super::compat_corpus::releases()
         .pop()
@@ -172,6 +177,7 @@ fn fixture_edit() -> Value {
     for key in ["masks", "aiPatches"] {
         edit[key] = json!([]);
     }
+    edit["showClipping"] = json!(0);
     edit
 }
 
@@ -1276,4 +1282,11 @@ fn engine_ab_measure() {
     assert_eq!(built.unwrap().engine, ProcessingEngine::Argentum);
     ctx.pipelines.select(ProcessingEngine::Classic);
     assert!(worst < 0.5, "the worst pixel moved {worst} ΔE2000");
+}
+
+#[test]
+fn the_measure_compares_colours_not_the_clipping_view() {
+    // The newest fixture sets a clipping view; left on, a channel within 5e-8 of its
+    // threshold in one renderer and under it in the other is 24 ΔE (see `fixture_edit`).
+    assert_eq!(fixture_edit()["showClipping"], json!(0));
 }
