@@ -24,6 +24,8 @@ pub struct HeadlessExportSession {
     pub quality: u8,
     pub tiff_bit_depth: u8,
     pub long_edge: Option<u32>,
+    /// `--fit`: a Resize to Fit size beyond a long edge; wins over `--long-edge`.
+    pub fit: Option<crate::export_processing::ResizeOptions>,
     pub edited_only: bool,
     pub keep_metadata: bool,
     pub adjustments_override: Option<String>,
@@ -76,6 +78,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
         let mut quality = 90;
         let mut tiff_bit_depth = 16;
         let mut long_edge = None;
+        let mut fit = None;
         let mut edited_only = false;
         let mut keep_metadata = false;
         let mut adjustments_override = None;
@@ -153,6 +156,15 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                     files = Some(list.clone());
                 }
                 "--keep-metadata" => keep_metadata = true,
+                "--fit" => {
+                    fit = match iter.next().map(|spec| crate::export_processing::ResizeOptions::from_fit_flag(spec)) {
+                        Some(Ok(options)) => Some(options),
+                        Some(Err(message)) => return LaunchRequest::InvalidHeadless(message),
+                        None => {
+                            return LaunchRequest::InvalidHeadless("Missing value for --fit.".into());
+                        }
+                    };
+                }
                 "--sharpen-for" => sharpen_for = iter.next().cloned(),
                 "--sharpen-amount" => sharpen_amount = iter.next().cloned(),
                 "--adjustments" => {
@@ -186,6 +198,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
             quality,
             tiff_bit_depth,
             long_edge,
+            fit,
             edited_only,
             keep_metadata,
             adjustments_override,
@@ -330,6 +343,23 @@ mod tests {
             parse(&["export", "photo.cr3", "--sharpen-for", "paper"]),
             LaunchRequest::InvalidHeadless(_)
         ));
+    }
+
+    #[test]
+    fn headless_fit_is_off_unless_named_and_refuses_a_bad_one() {
+        let LaunchRequest::HeadlessExport(plain) = parse(&["export", "photo.cr3"]) else {
+            panic!("expected a headless export request");
+        };
+        assert!(plain.fit.is_none());
+        let LaunchRequest::HeadlessExport(named) =
+            parse(&["export", "photo.cr3", "--fit", "print:15x10"])
+        else {
+            panic!("expected a headless export request");
+        };
+        assert!(named.fit.is_some());
+        for bad in [&["export", "p.cr3", "--fit"][..], &["export", "p.cr3", "--fit", "x"][..]] {
+            assert!(matches!(parse(bad), LaunchRequest::InvalidHeadless(_)));
+        }
     }
 
     #[test]

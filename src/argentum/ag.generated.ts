@@ -246,7 +246,12 @@ dpi?: number | null, enableResize: boolean, resizeMode: string, resizeValue: num
  * Sharpening after the resize (mods/rm_output_sharpening.rs). Missing in
  * a preset saved before it existed, which reads as off.
  */
-outputSharpening?: Partial<OutputSharpening> | null, };
+outputSharpening?: Partial<OutputSharpening> | null, 
+/**
+ * The numbers of the Resize to Fit sizes beyond a single edge (export_processing.rs
+ * `FitValues`). Missing in a preset saved before, which reads as none.
+ */
+resizeFit?: FitValues | null, };
 
 /**
  * A photo or virtual copy exported alone, and the file naming template.
@@ -263,6 +268,16 @@ export type FaceMaskArgs = {
 jsAdjustments: unknown, parts: ReadonlyArray<string>, rotation: number, flipHorizontal: boolean, flipVertical: boolean, orientationSteps: number, };
 
 export type FileArgs = { file: string, };
+
+/**
+ * The numbers the new Resize to Fit sizes take besides `ResizeOptions::value`;
+ * the export panel keeps them with its other settings and in presets.
+ */
+export type FitValues = { 
+/**
+ * The box's height in pixels (WidthHeight, Dimensions).
+ */
+heightPx?: number | null, megapixels?: number | null, percent?: number | null, widthMm?: number | null, heightMm?: number | null, };
 
 /**
  * Where the camera focused, as the interface receives it: the crate's
@@ -938,6 +953,8 @@ export type Reanchored = { subMasks: Array<unknown> | null, };
  * The rendering a provider look replaced on its photo.
  */
 export type RenderingBefore = { rawToneRendering: string | null, rawToneCurve: Array<ToneCurvePoint> | null, rawToneCurveMode: string | null, };
+
+export type ResizeMode = "longEdge" | "shortEdge" | "width" | "height" | "widthHeight" | "dimensions" | "megapixels" | "percent" | "printSize";
 
 export type RestoreMaskArgs = { path: string, mask: number, };
 

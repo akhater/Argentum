@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } fr
 import { BorderBasis, DEFAULT_EXPORT_DPI, FileFormats, WatermarkAnchor } from '../components/ui/ExportImportProperties';
 import type { SharpenSetting } from '../argentum/outputSharpening';
 import { SHARPEN_OFF, readSharpening } from '../argentum/outputSharpening';
+import { readFit, type FitNumbers } from '../argentum/exportResize';
 import { keepExportSettings, keptExportSettings, type SessionSettings } from '../argentum/exportSession';
 
 export function useExportSettings() {
@@ -14,6 +15,7 @@ export function useExportSettings() {
   const [enableResize, setEnableResize] = useState(false);
   const [resizeMode, setResizeMode] = useState('longEdge');
   const [resizeValue, setResizeValue] = useState(2048);
+  const [resizeFit, setResizeFit] = useState<FitNumbers>(() => readFit(null));
   const [dontEnlarge, setDontEnlarge] = useState(true);
   const [enablePad, setEnablePad] = useState(false);
   const [padRatioWidth, setPadRatioWidth] = useState(1);
@@ -47,6 +49,7 @@ export function useExportSettings() {
     setEnableResize(preset.enableResize);
     setResizeMode(preset.resizeMode);
     setResizeValue(preset.resizeValue);
+    setResizeFit(readFit(preset.resizeFit));
     setDontEnlarge(preset.dontEnlarge);
     setEnablePad(preset.enablePad ?? false);
     setPadRatioWidth(preset.padRatioWidth ?? 1);
@@ -82,6 +85,7 @@ export function useExportSettings() {
       enableResize,
       resizeMode,
       resizeValue,
+      resizeFit,
       dontEnlarge,
       enablePad,
       padRatioWidth,
@@ -115,6 +119,7 @@ export function useExportSettings() {
       enableResize,
       resizeMode,
       resizeValue,
+      resizeFit,
       dontEnlarge,
       enablePad,
       padRatioWidth,
@@ -182,6 +187,8 @@ export function useExportSettings() {
     setResizeMode,
     resizeValue,
     setResizeValue,
+    resizeFit,
+    setResizeFit,
     dontEnlarge,
     setDontEnlarge,
     enablePad,
