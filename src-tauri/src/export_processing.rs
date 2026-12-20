@@ -37,7 +37,7 @@ use crate::mask_generation::{MaskDefinition, build_warped_image_for_masks, gener
 use crate::as_shot::as_shot;
 use crate::cache_utils::calculate_full_job_hash;
 use crate::mods::{
-    export_at_size, export_batch, jxl_export, worker_budget,
+    export_at_size, export_batch, jxl_export, rm_output_sharpening, rm_resize_fit, worker_budget,
     export_metadata::write_export_metadata,
     export_precision::{
         Precision, TiffDepth, encode_tiff, overlay_preserving_precision, render_for_estimate,
@@ -51,21 +51,81 @@ use crate::{
     get_cached_or_generate_mask, hydrate_adjustments, load_settings,
 };
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum ResizeMode {
+    #[default]
     LongEdge,
     ShortEdge,
     Width,
     Height,
+    // Argentum: RAWmakase's Resize to Fit sizes (mods/rm_resize_fit.rs). The
+    // four above are today's, and mean what they always meant.
+    /// Within `value` x `height_px` pixels, as given.
+    WidthHeight,
+    /// Within `value` x `height_px` pixels, either way round.
+    Dimensions,
+    /// `megapixels` million pixels.
+    Megapixels,
+    /// `percent` of the photo's own size.
+    Percent,
+    /// Within `width_mm` x `height_mm` at the export's resolution, either way round.
+    PrintSize,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ResizeOptions {
     pub mode: ResizeMode,
+    /// Pixels: the edge, or the box's width. The new sizes that are not
+    /// pixels leave it 0.
     pub value: u32,
     pub dont_enlarge: bool,
+    /// The box's height in pixels (WidthHeight, Dimensions).
+    #[serde(default)]
+    pub height_px: Option<u32>,
+    #[serde(default)]
+    pub megapixels: Option<f64>,
+    #[serde(default)]
+    pub percent: Option<f64>,
+    #[serde(default)]
+    pub width_mm: Option<f64>,
+    #[serde(default)]
+    pub height_mm: Option<f64>,
+}
+
+impl ResizeOptions {
+    /// The Resize to Fit size these ask for, or None for today's four
+    /// (an edge, a width, a height). A size that is missing its numbers is an
+    /// error, not a default.
+    fn fit(&self) -> Option<Result<rm_resize_fit::Fit, String>> {
+        use rm_resize_fit::Fit;
+        let missing = |what: &str| Err(format!("The resize size needs its {what}."));
+        Some(match self.mode {
+            ResizeMode::LongEdge | ResizeMode::ShortEdge | ResizeMode::Width | ResizeMode::Height => {
+                return None;
+            }
+            ResizeMode::WidthHeight | ResizeMode::Dimensions => match self.height_px {
+                None => missing("height"),
+                Some(height_px) if matches!(self.mode, ResizeMode::WidthHeight) => {
+                    Ok(Fit::WidthHeight { width_px: self.value, height_px })
+                }
+                Some(height_px) => Ok(Fit::Dimensions { width_px: self.value, height_px }),
+            },
+            ResizeMode::Megapixels => match self.megapixels {
+                Some(megapixels) => Ok(Fit::Megapixels { megapixels }),
+                None => missing("megapixels"),
+            },
+            ResizeMode::Percent => match self.percent {
+                Some(percent) => Ok(Fit::Percent { percent }),
+                None => missing("percentage"),
+            },
+            ResizeMode::PrintSize => match (self.width_mm, self.height_mm) {
+                (Some(width_mm), Some(height_mm)) => Ok(Fit::Print { width_mm, height_mm }),
+                _ => missing("width and height"),
+            },
+        })
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -261,13 +321,23 @@ fn calculate_resize_target(
     current_w: u32,
     current_h: u32,
     resize_opts: &ResizeOptions,
+    ppi: u32,
 ) -> (u32, u32) {
+    // A request with a size missing its numbers is refused before any photo
+    // is decoded (check_resize_request); here it leaves the photo as it is.
+    if let Some(fit) = resize_opts.fit() {
+        return match fit {
+            Ok(fit) => fit.size_px(current_w, current_h, ppi, !resize_opts.dont_enlarge),
+            Err(_) => (current_w, current_h),
+        };
+    }
     if resize_opts.dont_enlarge {
         let exceeds = match resize_opts.mode {
             ResizeMode::LongEdge => current_w.max(current_h) > resize_opts.value,
             ResizeMode::ShortEdge => current_w.min(current_h) > resize_opts.value,
             ResizeMode::Width => current_w > resize_opts.value,
             ResizeMode::Height => current_h > resize_opts.value,
+            _ => unreachable!("a Resize to Fit size returned above"),
         };
         if !exceeds {
             return (current_w, current_h);
@@ -279,6 +349,7 @@ fn calculate_resize_target(
         ResizeMode::ShortEdge => current_w <= current_h,
         ResizeMode::Width => true,
         ResizeMode::Height => false,
+        _ => unreachable!("a Resize to Fit size returned above"),
     };
 
     let value = resize_opts.value;
@@ -310,11 +381,18 @@ fn fill_color(hex: Option<&str>) -> [u8; 3] {
     hex.and_then(parse_hex_color).unwrap_or([0, 0, 0])
 }
 
-fn resize_target(width: u32, height: u32, resize_opts: Option<&ResizeOptions>) -> (u32, u32) {
+fn resize_target(width: u32, height: u32, resize_opts: Option<&ResizeOptions>, ppi: u32) -> (u32, u32) {
     match resize_opts {
-        Some(opts) => calculate_resize_target(width, height, opts),
+        Some(opts) => calculate_resize_target(width, height, opts, ppi),
         None => (width, height),
     }
+}
+
+/// The resolution a print size is taken at: the export's, or 300 when it has none.
+fn export_ppi(settings: &ExportSettings) -> u32 {
+    settings
+        .dpi
+        .map_or(rm_output_sharpening::DEFAULT_PPI, u32::from)
 }
 
 /// Refuses, before anything is allocated, an export that would write an empty
@@ -332,8 +410,11 @@ fn check_export_size(src_w: u32, src_h: u32, settings: &ExportSettings) -> Resul
 /// any photo is decoded, and answers with the reason as a single export does.
 fn check_resize_request(settings: &ExportSettings) -> Result<(), String> {
     match &settings.resize {
-        Some(resize) => crate::mods::export_limits::check_resize_target(resize.value)
-            .map_err(String::from),
+        Some(resize) => match resize.fit() {
+            Some(fit) => fit?.validate(!resize.dont_enlarge),
+            None => crate::mods::export_limits::check_resize_target(resize.value)
+                .map_err(String::from),
+        },
         None => Ok(()),
     }
 }
@@ -487,6 +568,7 @@ fn compute_export_geometry(
         canvas_w,
         canvas_h,
         settings.resize.as_ref(),
+        export_ppi(settings),
     ))
 }
 
@@ -499,8 +581,9 @@ fn compute_fused_geometry(
     canvas_w: u32,
     canvas_h: u32,
     resize_opts: Option<&ResizeOptions>,
+    ppi: u32,
 ) -> ExportGeometry {
-    let (final_w, final_h) = resize_target(canvas_w, canvas_h, resize_opts);
+    let (final_w, final_h) = resize_target(canvas_w, canvas_h, resize_opts, ppi);
     let (final_w, final_h) = (final_w.max(1), final_h.max(1));
 
     let photo_w =
@@ -528,7 +611,7 @@ fn compute_fused_geometry(
 fn compute_export_output_size(src_w: u32, src_h: u32, settings: &ExportSettings) -> (u32, u32) {
     match compute_export_geometry(src_w, src_h, settings) {
         Some(geometry) => (geometry.canvas_w, geometry.canvas_h),
-        None => resize_target(src_w, src_h, settings.resize.as_ref()),
+        None => resize_target(src_w, src_h, settings.resize.as_ref(), export_ppi(settings)),
     }
 }
 
@@ -783,7 +866,7 @@ fn apply_export_geometry(
 
     match compute_export_geometry(src_w, src_h, export_settings) {
         None => {
-            let (target_w, target_h) = resize_target(src_w, src_h, export_settings.resize.as_ref());
+            let (target_w, target_h) = resize_target(src_w, src_h, export_settings.resize.as_ref(), export_ppi(export_settings));
             if target_w != src_w || target_h != src_h {
                 image = image.resize(target_w, target_h, imageops::FilterType::Lanczos3);
             }
@@ -1062,7 +1145,7 @@ fn process_image_for_export_pipeline(
 fn export_photo_size(src_w: u32, src_h: u32, settings: &ExportSettings) -> (u32, u32) {
     match compute_export_geometry(src_w, src_h, settings) {
         Some(_) => (src_w, src_h),
-        None => resize_target(src_w, src_h, settings.resize.as_ref()),
+        None => resize_target(src_w, src_h, settings.resize.as_ref(), export_ppi(settings)),
     }
 }
 
@@ -2130,6 +2213,7 @@ pub async fn run_headless_export(
             mode: ResizeMode::LongEdge,
             value,
             dont_enlarge: true,
+            ..Default::default()
         }),
         border: None,
         pad: None,
@@ -2822,6 +2906,91 @@ mod export_size_limit_tests {
             assert!(check_export_size(6000, 4000, &settings(mode, 2048, false)).is_ok());
             assert!(check_export_size(6000, 4000, &settings(mode, 8000, false)).is_ok());
         }
+    }
+
+    fn with_resize(resize: serde_json::Value, dpi: Option<u16>) -> ExportSettings {
+        serde_json::from_value(serde_json::json!({
+            "jpegQuality": 90,
+            "resize": resize,
+            "dpi": dpi,
+            "keepMetadata": false,
+            "stripGps": false,
+            "filenameTemplate": null,
+            "watermark": null,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn today_s_four_modes_and_their_saved_form_mean_what_they_meant() {
+        // A resize saved before the other sizes existed has only these three keys.
+        for (mode, want) in [
+            ("longEdge", (2048, 1365)),
+            ("shortEdge", (3072, 2048)),
+            ("width", (2048, 1365)),
+            ("height", (3072, 2048)),
+        ] {
+            let s = with_resize(serde_json::json!({ "mode": mode, "value": 2048, "dontEnlarge": true }), None);
+            assert_eq!(compute_export_output_size(6000, 4000, &s), want, "{mode}");
+        }
+    }
+
+    #[test]
+    fn the_new_sizes_are_set_by_the_export_settings() {
+        let boxed = with_resize(
+            serde_json::json!({ "mode": "dimensions", "value": 1080, "heightPx": 1350, "dontEnlarge": true }),
+            None,
+        );
+        assert_eq!(compute_export_output_size(6000, 4000, &boxed), (1350, 900));
+        let mp = with_resize(serde_json::json!({ "mode": "megapixels", "value": 0, "megapixels": 6.0, "dontEnlarge": true }), None);
+        assert_eq!(compute_export_output_size(6000, 4000, &mp), (3000, 2000));
+        let pct = with_resize(serde_json::json!({ "mode": "percent", "value": 0, "percent": 25.0, "dontEnlarge": true }), None);
+        assert_eq!(compute_export_output_size(6000, 4000, &pct), (1500, 1000));
+    }
+
+    #[test]
+    fn a_print_size_follows_the_exports_resolution() {
+        let print = |dpi| with_resize(
+            serde_json::json!({ "mode": "printSize", "value": 0, "widthMm": 100.0, "heightMm": 150.0, "dontEnlarge": true }),
+            dpi,
+        );
+        assert_eq!(compute_export_output_size(6000, 4000, &print(Some(300))), (1772, 1181));
+        assert_eq!(compute_export_output_size(6000, 4000, &print(Some(600))), (3543, 2362));
+        // No resolution (a format without one): 300.
+        assert_eq!(compute_export_output_size(6000, 4000, &print(None)), (1772, 1181));
+    }
+
+    #[test]
+    fn the_new_sizes_never_enlarge_unless_the_export_allows_it() {
+        let pct = |dont| with_resize(serde_json::json!({ "mode": "percent", "value": 0, "percent": 200.0, "dontEnlarge": dont }), None);
+        assert_eq!(compute_export_output_size(1200, 800, &pct(true)), (1200, 800));
+        assert_eq!(compute_export_output_size(1200, 800, &pct(false)), (2400, 1600));
+    }
+
+    #[test]
+    fn a_new_size_missing_its_numbers_or_out_of_range_is_refused_before_any_photo() {
+        for bad in [
+            serde_json::json!({ "mode": "dimensions", "value": 1080, "dontEnlarge": true }),
+            serde_json::json!({ "mode": "megapixels", "value": 0, "dontEnlarge": true }),
+            serde_json::json!({ "mode": "megapixels", "value": 0, "megapixels": 0.0, "dontEnlarge": true }),
+            serde_json::json!({ "mode": "percent", "value": 0, "percent": 150.0, "dontEnlarge": true }),
+            serde_json::json!({ "mode": "printSize", "value": 0, "widthMm": 100.0, "dontEnlarge": true }),
+        ] {
+            assert!(check_resize_request(&with_resize(bad.clone(), None)).is_err(), "{bad}");
+        }
+        let fine = serde_json::json!({ "mode": "percent", "value": 0, "percent": 50.0, "dontEnlarge": true });
+        assert!(check_resize_request(&with_resize(fine, None)).is_ok());
+    }
+
+    #[test]
+    fn a_border_is_sized_with_the_photo_by_a_new_size_too() {
+        let mut s = with_resize(serde_json::json!({ "mode": "percent", "value": 0, "percent": 50.0, "dontEnlarge": true }), None);
+        s.border = serde_json::from_value(serde_json::json!({
+            "basis": "longEdge", "horizontalPercent": 10.0, "verticalPercent": 10.0, "color": "#ffffff"
+        })).ok();
+        let (w, h) = compute_export_output_size(6000, 4000, &s);
+        let (bw, bh) = compute_export_output_size(6000, 4000, &{ let mut p = s.clone(); p.border = None; p });
+        assert!(w > bw && h > bh, "{w}x{h} vs {bw}x{bh}");
     }
 
     #[test]

@@ -214,6 +214,7 @@ mod render_check;
 pub mod restore;
 pub mod retired_keys;
 pub mod rm_output_sharpening;
+pub mod rm_resize_fit;
 pub mod rr_demosaic;
 pub mod rr_shake_reduction;
 pub mod rt_profiles;
