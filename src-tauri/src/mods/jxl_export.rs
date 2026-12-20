@@ -207,6 +207,7 @@ mod tests {
             mode: ResizeMode::LongEdge,
             value: 2048,
             dont_enlarge: true,
+            ..Default::default()
         };
         assert_eq!(
             encoder_bytes_per_photo("jxl", 100, Some(&small)),
