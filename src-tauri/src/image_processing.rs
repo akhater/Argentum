@@ -1695,6 +1695,7 @@ pub(crate) const GRADING_BLENDING_SCALE: f32 = SCALES.color_grading_blending;
 pub(crate) const GRADING_BALANCE_SCALE: f32 = SCALES.color_grading_balance;
 pub(crate) const SHADOWS_SCALE: f32 = SCALES.shadows;
 pub(crate) const HIGHLIGHTS_SCALE: f32 = SCALES.highlights;
+pub(crate) const CONTRAST_SCALE: f32 = SCALES.contrast;
 /// Hue's slider is in degrees, as the shader takes it.
 pub(crate) const HUE_SCALE: f32 = 1.0;
 /// The HSL panel's sliders: a hue slider unit is 0.3 of what the shader takes,
