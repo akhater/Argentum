@@ -904,6 +904,10 @@ pub(crate) mod tests {
     use super::*;
     use crate::mods::export_precision::{Precision, SHADER_SOURCE, export_shader_source};
 
+    /// What every measuring tool shares and keeps once: the picture's 512 px copy
+    /// (`Context::reduced()`), so a count of what is kept is the tools' own plus this.
+    const SHARED_COPY: usize = 1;
+
     fn compiles(source: &str) {
         let module = wgpu::naga::front::wgsl::parse_str(source)
             .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
@@ -1486,7 +1490,7 @@ pub(crate) mod tests {
             assert_eq!(slots[at + 1][0], 2.0, "the white roll model, handed over");
             assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
         }
-        assert_eq!(measuring.measured.len(), 2);
+        assert_eq!(measuring.measured.len(), SHARED_COPY + 1);
         // A positive edit with a mask below 0: the table, and the edit's own share kept.
         let mixed = blacks_adjustments(30.0, Some(-50.0));
         assert!(measuring.prepare(&image, Some(7), &mixed));
@@ -1496,7 +1500,7 @@ pub(crate) mod tests {
             .0;
         assert!((slots[at][0] - 0.30).abs() < 1e-6, "{:?}", slots[at]);
         assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
-        assert_eq!(measuring.measured.len(), 2);
+        assert_eq!(measuring.measured.len(), SHARED_COPY + 1);
         // A positive edit alone asks for nothing.
         let positive = blacks_adjustments(30.0, None);
         assert!(measuring.prepare(&image, Some(7), &positive));
@@ -1565,7 +1569,7 @@ pub(crate) mod tests {
             );
             assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
         }
-        assert_eq!(measuring.measured.len(), 2);
+        assert_eq!(measuring.measured.len(), SHARED_COPY + 1);
         // Below 0 alone asks for nothing; a mask above 0 over it asks for the table.
         let negative = whites_adjustments(-30.0, None);
         assert!(measuring.prepare(&image, Some(9), &negative));
@@ -1655,11 +1659,11 @@ pub(crate) mod tests {
                 "one haze"
             );
         }
-        assert_eq!(measuring.measured.len(), 1);
+        assert_eq!(measuring.measured.len(), SHARED_COPY + 1);
         // A mask alone over an edit at rest asks for it.
         let mask = dehaze_adjustments(0.0, Some(60.0));
         assert!(handed(&mask, &measuring, Some(11)).is_some());
-        assert_eq!(measuring.measured.len(), 1);
+        assert_eq!(measuring.measured.len(), SHARED_COPY + 1);
         // At rest: nothing.
         let rest = dehaze_adjustments(0.0, None);
         assert!(handed(&rest, &measuring, Some(11)).is_none());
@@ -1690,7 +1694,7 @@ pub(crate) mod tests {
         }
         assert_eq!(
             measuring.measured.len(),
-            2,
+            SHARED_COPY + 2,
             "one each, whatever Exposure did"
         );
     }
