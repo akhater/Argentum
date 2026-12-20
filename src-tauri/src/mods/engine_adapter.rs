@@ -678,10 +678,9 @@ mod tests {
             ..resolved
         };
         assert!(
-            edit_of_resolved(&unmarked)
+            !edit_of_resolved(&unmarked)
                 .tools
-                .get("rm_color_grade")
-                .is_none()
+                .contains_key("rm_color_grade")
         );
     }
 
