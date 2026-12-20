@@ -5,10 +5,10 @@ camera	Canon EOS 5D Mark II
 sha256	e8a31e7dfa7d5739f26da1049b1bbe78982d25004e0e857209f32d2e308c4a0c
 
 [decode]
-blessed	1	2026-10-25	9	-
+blessed	10	2026-12-20	31	-
 camera	Canon EOS 5D Mark II
 layout	3 a pixel, LinearRaw
-levels	1023 64948
+levels	0 57140
 baseline_ev	+0.400
 baseline_origin	Listed
 held_back_mode	-
