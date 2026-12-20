@@ -118,11 +118,13 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
                 GRADING_BALANCE_SCALE, GRADING_BLENDING_SCALE, GRADING_LUMINANCE_SCALE,
                 GRADING_SATURATION_SCALE,
             };
-            let wheel = |at: usize| crate::image_processing::ColorGradeSettings::new(
-                g[at],
-                g[at + 1] / GRADING_SATURATION_SCALE,
-                g[at + 2] / GRADING_LUMINANCE_SCALE,
-            );
+            let wheel = |at: usize| {
+                crate::image_processing::ColorGradeSettings::new(
+                    g[at],
+                    g[at + 1] / GRADING_SATURATION_SCALE,
+                    g[at + 2] / GRADING_LUMINANCE_SCALE,
+                )
+            };
             own.color_grading_shadows = wheel(0);
             own.color_grading_midtones = wheel(3);
             own.color_grading_highlights = wheel(6);
@@ -1126,7 +1128,11 @@ fn engine_ab_measure() {
             }
             if name == "grading mid" || name == "mask grading over none" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &b);
-                assert!(moved.max > 1.0, "the engine's {name} moved by {}", moved.max);
+                assert!(
+                    moved.max > 1.0,
+                    "the engine's {name} moved by {}",
+                    moved.max
+                );
             }
             if name == "blacks -100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &b);
