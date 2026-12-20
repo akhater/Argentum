@@ -2980,8 +2980,17 @@ fn parse_preset_file(file_path: &str) -> Result<Vec<PresetItem>, String> {
     if !is_legacy {
         let content = fs::read_to_string(file_path)
             .map_err(|e| format!("Failed to read preset file: {}", e))?;
-        let preset_file: PresetFile = serde_json::from_str(&content)
+        let mut preset_file: PresetFile = serde_json::from_str(&content)
             .map_err(|e| format!("Failed to parse preset file: {}", e))?;
+        for item in &mut preset_file.presets {
+            match item {
+                PresetItem::Preset(p) => crate::mods::lut_path::drop_if_refused(&mut p.adjustments),
+                PresetItem::Folder(f) => f
+                    .children
+                    .iter_mut()
+                    .for_each(|p| crate::mods::lut_path::drop_if_refused(&mut p.adjustments)),
+            }
+        }
         return Ok(preset_file.presets);
     }
 
@@ -3129,6 +3138,8 @@ pub fn save_community_preset(
     include_crop_transform: Option<bool>,
     preset_type: Option<String>,
 ) -> Result<(), String> {
+    let mut adjustments = adjustments;
+    crate::mods::lut_path::drop_if_refused(&mut adjustments);
     let mut current_presets = load_presets(app_handle.clone())?;
 
     let community_folder_name = "Community";

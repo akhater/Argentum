@@ -518,11 +518,7 @@ pub fn parse_hald(image: DynamicImage) -> anyhow::Result<Lut> {
 }
 
 pub fn parse_lut_file(path_str: &str) -> anyhow::Result<Lut> {
-    let normalized_path_str = path_str.strip_prefix(r"\\?\").unwrap_or(path_str);
-
-    if normalized_path_str.starts_with(r"\\") || normalized_path_str.starts_with("//") {
-        return Err(anyhow!("Network paths (UNC) are not allowed for LUTs"));
-    }
+    crate::mods::lut_path::check(path_str)?;
 
     let path = std::path::Path::new(path_str);
     // RapidRAW 5720d633: src-tauri/src/lut_processing.rs (only a ".." component is traversal)
@@ -1187,5 +1183,22 @@ mod size_tests {
         assert!(result.is_err(), "a failed write must be reported");
         assert_eq!(std::fs::read(blocker.join("keep")).expect("old"), b"old");
         assert_eq!(names(dir.path()), ["library.json"], "no temporary file left");
+    }
+
+    #[test]
+    fn the_loader_refuses_network_and_device_paths_before_opening_anything() {
+        for path in [
+            r"\\host\share\x.cube",
+            "//host/share/x.cube",
+            r"\\?\UNC\host\share\x.cube",
+            r"\??\UNC\host\share\x.cube",
+            r"\\.\pipe\x.cube",
+        ] {
+            let error = super::parse_lut_file(path).unwrap_err().to_string();
+            assert!(
+                error.contains("not allowed"),
+                "{path}: it was not refused by name: {error}"
+            );
+        }
     }
 }
