@@ -14,12 +14,18 @@ name: HEIC on macOS
 # required, auto-merge does not wait for it: a pull request that touches HEIC
 # should have this job's result checked by hand before it merges.
 #
+# The Apple RAW 9 render (src-tauri/src/apple_raw.rs, compiled only on macOS) and
+# the limits it takes its buffer size from are in the paths too, so a change to
+# either is compiled on a Mac: the test run builds the whole app crate.
+#
 # The paths below also cover src-tauri/Cargo.lock, so a dependency update that
 # changes the HEIC decoding crates runs it, and a push to main is checked too.
 on:
   pull_request:
     paths:
       - 'src-tauri/src/mods/heic*'
+      - 'src-tauri/src/apple_raw.rs'
+      - 'src-tauri/src/mods/decode_limits.rs'
       - 'src-tauri/src/mods/heic/**'
       - 'src-tauri/fixtures/heic/**'
       - 'src-tauri/Cargo.lock'
@@ -29,6 +35,8 @@ on:
       - main
     paths:
       - 'src-tauri/src/mods/heic*'
+      - 'src-tauri/src/apple_raw.rs'
+      - 'src-tauri/src/mods/decode_limits.rs'
       - 'src-tauri/src/mods/heic/**'
       - 'src-tauri/fixtures/heic/**'
       - 'src-tauri/Cargo.lock'

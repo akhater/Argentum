@@ -171,11 +171,12 @@ mod imp {
                 .ok_or_else(|| anyhow!("CIRAWFilter produced no output image"))?;
 
             let extent: CGRect = image.extent();
-            let width = extent.size.width.round() as usize;
-            let height = extent.size.height.round() as usize;
-            if width == 0 || height == 0 {
-                return Err(anyhow!("CIRAWFilter output has an empty extent"));
-            }
+            // The extent comes from Core Image, which is closed: it is checked, not trusted.
+            let (width, height, row_bytes, len) = crate::mods::decode_limits::rgba_f32_buffer(
+                extent.size.width,
+                extent.size.height,
+            )
+            .map_err(|e| anyhow!("CIRAWFilter output: {e}"))?;
 
             let color_space = CGColorSpace::with_name(Some(kCGColorSpaceExtendedLinearSRGB))
                 .ok_or_else(|| anyhow!("Could not create extended linear sRGB color space"))?;
@@ -186,8 +187,7 @@ mod imp {
             let options = NSDictionary::from_slices(&[cache_key], &[no_cache_obj]);
             let context = CIContext::contextWithOptions(Some(&options));
 
-            let row_bytes = width * 4 * std::mem::size_of::<f32>();
-            let mut buf = vec![0f32; width * height * 4];
+            let mut buf = vec![0f32; len];
             let data_ptr = NonNull::new(buf.as_mut_ptr().cast())
                 .ok_or_else(|| anyhow!("Failed to allocate RAW 9 render buffer"))?;
 

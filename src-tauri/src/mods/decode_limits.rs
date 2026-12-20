@@ -42,6 +42,38 @@ pub fn check_pixels(width: u32, height: u32) -> Result<(), String> {
     ))
 }
 
+/// What a render of `width` x `height` (a Core Image extent, which is a
+/// float) needs for an RGBA f32 buffer: `(width, height, row bytes, f32s)`.
+/// An extent that is not finite, is empty, is over the pixel budget, or whose
+/// size does not fit in memory arithmetic is an error and not a wrapped,
+/// smaller buffer that the renderer would write past.
+#[cfg(any(target_os = "macos", test))]
+pub fn rgba_f32_buffer(width: f64, height: f64) -> Result<(usize, usize, usize, usize), String> {
+    if !width.is_finite() || !height.is_finite() {
+        return Err("The render has no finite size".to_string());
+    }
+    let (width, height) = (width.round(), height.round());
+    if width < 1.0 || height < 1.0 {
+        return Err("The render has an empty extent".to_string());
+    }
+    let limit = f64::from(u32::MAX);
+    if width > limit || height > limit {
+        return Err(format!("The render is too large ({width}x{height})"));
+    }
+    let (width, height) = (width as u32, height as u32);
+    check_pixels(width, height)?;
+    let too_large = || format!("The render is too large ({width}x{height})");
+    let (w, h) = (width as usize, height as usize);
+    let row_bytes = w
+        .checked_mul(4 * std::mem::size_of::<f32>())
+        .ok_or_else(too_large)?;
+    let len = w
+        .checked_mul(h)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(too_large)?;
+    Ok((w, h, row_bytes, len))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,5 +95,25 @@ mod tests {
     #[test]
     fn the_allocation_limit_follows_the_budget() {
         assert_eq!(limits().max_alloc, Some(3_200_000_000));
+    }
+
+    #[test]
+    fn a_render_buffer_is_sized_with_checked_arithmetic() {
+        assert_eq!(
+            rgba_f32_buffer(6000.4, 4000.0),
+            Ok((6000, 4000, 96_000, 96_000_000))
+        );
+        for (w, h) in [
+            (f64::INFINITY, 10.0),
+            (10.0, f64::NAN),
+            (0.0, 10.0),
+            (-5.0, 10.0),
+            (3e9, 3e9),
+            (1e300, 1.0),
+            (u32::MAX as f64, 2.0),
+            (20_001.0, 20_000.0),
+        ] {
+            assert!(rgba_f32_buffer(w, h).is_err(), "{w}x{h}");
+        }
     }
 }
