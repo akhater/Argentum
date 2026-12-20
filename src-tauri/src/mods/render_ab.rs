@@ -48,6 +48,8 @@ pub(super) struct MaskSpec {
     pub(super) blacks: f32,
     /// Whites, in slider units.
     pub(super) whites: f32,
+    /// Dehaze, in slider units.
+    pub(super) dehaze: f32,
     pub(super) invert: bool,
 }
 
@@ -109,6 +111,7 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
         own.hue = mask.hue;
         own.blacks = mask.blacks / crate::image_processing::BLACKS_SCALE;
         own.whites = mask.whites / crate::image_processing::WHITES_SCALE;
+        own.dehaze = mask.dehaze / crate::image_processing::DEHAZE_SCALE;
         for (band, [h, s, l]) in own.hsl.iter_mut().zip(mask.hsl) {
             band.hue = h * crate::image_processing::HSL_HUE_MULTIPLIER;
             band.saturation = s / crate::image_processing::HSL_SATURATION_SCALE;
@@ -325,6 +328,8 @@ fn engine_ab_measure() {
         blacks: f64,
         /// Whites, in slider units.
         whites: f64,
+        /// Dehaze, in slider units.
+        dehaze: f64,
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -336,6 +341,7 @@ fn engine_ab_measure() {
         calibration: [0.0; 7],
         blacks: 0.0,
         whites: 0.0,
+        dehaze: 0.0,
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -366,6 +372,11 @@ fn engine_ab_measure() {
     };
     let whites_mask = |whites, invert| MaskSpec {
         whites,
+        invert,
+        ..Default::default()
+    };
+    let dehaze_mask = |dehaze, invert| MaskSpec {
+        dehaze,
         invert,
         ..Default::default()
     };
@@ -460,6 +471,7 @@ fn engine_ab_measure() {
                     invert: false,
                     blacks: 0.0,
                     whites: 0.0,
+                    dehaze: 0.0,
                 },
                 MaskSpec {
                     exposure: -1.0,
@@ -470,6 +482,7 @@ fn engine_ab_measure() {
                     invert: true,
                     blacks: 0.0,
                     whites: 0.0,
+                    dehaze: 0.0,
                 },
             ],
         ),
@@ -803,6 +816,93 @@ fn engine_ab_measure() {
             vec![whites_mask(3.0, false); crate::image_processing::MAX_MASKS],
         ),
         Case {
+            dehaze: 100.0,
+            ..case("dehaze +100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            dehaze: 50.0,
+            ..case("dehaze +50", [0.0; 3], vec![])
+        },
+        Case {
+            dehaze: 12.0,
+            ..case("dehaze +12", [0.0; 3], vec![])
+        },
+        Case {
+            dehaze: -100.0,
+            ..case("dehaze -100 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            dehaze: -40.0,
+            ..case("dehaze -40", [0.0; 3], vec![])
+        },
+        Case {
+            dehaze: -8.0,
+            ..case("dehaze -8", [0.0; 3], vec![])
+        },
+        Case {
+            dehaze: 60.0,
+            ..case("dehaze +60 with exposure +1.1", [1.1, 0.0, 0.0], vec![])
+        },
+        Case {
+            dehaze: -50.0,
+            whites: 40.0,
+            ..case("dehaze -50 and whites +40", [-0.6, 0.0, 0.0], vec![])
+        },
+        case(
+            "mask dehaze +60 over 0",
+            [0.0; 3],
+            vec![dehaze_mask(60.0, false)],
+        ),
+        Case {
+            dehaze: -30.0,
+            ..case(
+                "mask dehaze +50 over -30",
+                [0.0; 3],
+                vec![dehaze_mask(50.0, false)],
+            )
+        },
+        Case {
+            dehaze: 40.0,
+            ..case(
+                "mask dehaze -80 over +40",
+                [0.0; 3],
+                vec![dehaze_mask(-80.0, false)],
+            )
+        },
+        Case {
+            dehaze: 20.0,
+            ..case(
+                "inverted mask dehaze +70 over +20",
+                [0.0; 3],
+                vec![dehaze_mask(70.0, true)],
+            )
+        },
+        Case {
+            dehaze: 25.0,
+            ..case(
+                "two masks of exposure and dehaze, over +25",
+                [0.4, 0.0, 0.0],
+                vec![
+                    MaskSpec {
+                        exposure: 0.9,
+                        dehaze: 60.0,
+                        ..Default::default()
+                    },
+                    MaskSpec {
+                        exposure: -0.7,
+                        dehaze: -45.0,
+                        invert: true,
+                        ..Default::default()
+                    },
+                ],
+            )
+        },
+        case(
+            "32 masks of dehaze +3",
+            [0.0; 3],
+            vec![dehaze_mask(3.0, false); crate::image_processing::MAX_MASKS],
+        ),
+        Case {
             blacks: -100.0,
             ..case("blacks -100 (end)", [0.0; 3], vec![])
         },
@@ -921,6 +1021,7 @@ fn engine_ab_measure() {
             calibration,
             blacks,
             whites,
+            dehaze,
         } in &cases
         {
             let name = *name;
@@ -931,6 +1032,7 @@ fn engine_ab_measure() {
             edit["hue"] = json!(*hue);
             edit["blacks"] = json!(*blacks);
             edit["whites"] = json!(*whites);
+            edit["dehaze"] = json!(*dehaze);
             edit["colorCalibration"] = {
                 let keys = [
                     "shadowsTint",
@@ -987,6 +1089,12 @@ fn engine_ab_measure() {
             } else if name == "whites +100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "whites +100 moved by {}", moved.max);
+            } else if name == "dehaze +100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 1.0, "dehaze +100 moved by {}", moved.max);
+            } else if name == "dehaze -100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 1.0, "dehaze -100 moved by {}", moved.max);
             } else if name == "blacks -100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "blacks -100 moved by {}", moved.max);
@@ -1000,6 +1108,14 @@ fn engine_ab_measure() {
                 assert!(
                     moved.max > 1.0,
                     "the engine's whites +100 moved by {}",
+                    moved.max
+                );
+            }
+            if name == "dehaze +100 (end)" || name == "dehaze -100 (end)" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &b);
+                assert!(
+                    moved.max > 1.0,
+                    "the engine's {name} moved by {}",
                     moved.max
                 );
             }

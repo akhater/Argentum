@@ -582,7 +582,7 @@ impl GpuPipelines {
 
         // Argentum: the engine's parameters, ag_params (mods/engine_params.rs).
         if engine == ProcessingEngine::Argentum {
-            bind_group_layout_entries.push(crate::mods::engine_params::Params::layout_entry());
+            bind_group_layout_entries.extend(crate::mods::engine_params::Params::layout_entries());
         }
 
         let main_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {

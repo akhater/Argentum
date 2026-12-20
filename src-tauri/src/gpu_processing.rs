@@ -1671,7 +1671,8 @@ impl GpuProcessor {
             }
         }
         let adjustments = &request.adjustments;
-        if adjustments.global.ag_local_tone.dehaze != 0 {
+        let engine = self.ag_engine_params.as_ref();
+        if engine.is_none() && adjustments.global.ag_local_tone.dehaze != 0 {
             match crate::mods::dehaze::prepare(base_image, picture, adjustments) {
                 Some(haze) => write(
                     &self.ag_haze_held,
@@ -1682,14 +1683,14 @@ impl GpuProcessor {
             }
         }
         let adjustments = &request.adjustments;
-        // The engine path measures for the engine's Blacks and Whites (mods/engine_params.rs);
-        // the hand rules' gains are not laid out for it.
-        let engine = self.ag_engine_params.as_ref();
+        // The engine path measures for the engine's Dehaze, Blacks and Whites (mods/engine_params.rs);
+        // the hand rules' haze and gains are not laid out for it.
+        let local = adjustments.global.ag_local_tone;
         if let Some(params) = engine
-            && (adjustments.global.ag_local_tone.blacks != 0
-                || adjustments.global.ag_local_tone.whites != 0)
+            && (local.dehaze != 0 || local.blacks != 0 || local.whites != 0)
             && !params.prepare(base_image, picture, adjustments)
         {
+            request.adjustments.global.ag_local_tone.dehaze = 0;
             request.adjustments.global.ag_local_tone.blacks = 0;
             request.adjustments.global.ag_local_tone.whites = 0;
         }
@@ -2232,7 +2233,7 @@ impl GpuProcessor {
                     resource: self.ag_local_tone_buffer.as_entire_binding(),
                 });
                 bind_group_entries.push(self.ag_bins.bind_entry(25 + MAX_MASK_BINDINGS));
-                bind_group_entries.extend(self.ag_engine_params.as_ref().map(|p| p.bind_entry()));
+                bind_group_entries.extend(self.ag_engine_params.as_ref().into_iter().flat_map(|p| p.bind_entries()));
 
                 let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("Tile Bind Group"),

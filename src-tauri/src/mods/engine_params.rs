@@ -28,6 +28,7 @@
 
 use argentum_engine::tools::ag_exposure::AgExposure;
 use argentum_engine::tools::rm_blacks::RmBlacks;
+use argentum_engine::tools::rm_dehaze::RmDehaze;
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
@@ -39,8 +40,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use argentum_engine::{
-    Anchor, AppSlots, MeasuredInput, Measurements, Registry, Rgb, Stage, app_params,
-    app_params_measured, app_slots, app_source_sited, site_call,
+    Anchor, AppSlots, Data, MeasuredInput, Measurements, Registry, Rgb, Stage, app_data_measured,
+    app_params, app_params_measured, app_slots, app_source_sited, site_call,
 };
 use image::DynamicImage;
 use serde::{Deserialize, Serialize};
@@ -129,6 +130,10 @@ fn apply(state: &crate::app_state::AppState, engine: ProcessingEngine) {
 /// `ag_params` in the main shader's bind group, after `ag_bins` (26).
 pub const BINDING: u32 = 27;
 
+/// `ag_data`, the data of the tools that read some: one buffer for all of them, after
+/// `ag_params`. The eighth storage buffer of the main pass, the least a GL device has.
+pub const DATA_BINDING: u32 = 28;
+
 /// The registry the app's Argentum variant runs: the tools it has taken over.
 fn registry() -> &'static Registry {
     static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
@@ -140,6 +145,7 @@ fn registry() -> &'static Registry {
             .with::<RrHue>()
             .with::<RrPresence>()
             .with::<RmWhites>()
+            .with::<RmDehaze>()
     });
     &REGISTRY
 }
@@ -168,7 +174,7 @@ const EXPOSURE: Swap = Swap {
 
 /// The tools the shader calls at their own site, not at their anchor: Blacks, where
 /// the hand rule runs, in the local tone stage (`BLACKS`).
-const SITED: &[&str] = &["rm_blacks", "rm_whites"];
+const SITED: &[&str] = &["rm_blacks", "rm_whites", "rm_dehaze"];
 
 /// Whose sums a pass makes: every tool at an anchor the anchor calls, or one tool.
 #[derive(Clone, Copy)]
@@ -198,6 +204,18 @@ const WHITES_HAND: &str = "    let handed = whites > 0.0 && ag_local_tone[AG_WH_
     c = select(c, rm_whites(c, whites), handed);";
 const WHITES_FN: &str = "fn rm_whites(color: vec3<f32>, s: f32) -> vec3<f32> {";
 const WHITES_FN_RENAMED: &str = "fn rm_whites_hand(color: vec3<f32>, s: f32) -> vec3<f32> {";
+
+/// Dehaze by RAWmakase's model (`rm_dehaze`): the engine's call where the hand rule has
+/// its own, first of the three, gated by the hand take (`dehaze`, the summed slider, 0
+/// when the model does not take it). The haze is the tool's data (`ag_data`), the picture's
+/// size `ag_size()`, and `ag_log_gain` what the airlight has been multiplied by since it was
+/// measured, beyond the render's Exposure that the tool's parameters hold: the local tone
+/// gain and the pixel's Exposure from masks.
+const DEHAZE_HAND: &str = "    if (dehaze != 0.0 && ag_local_tone[AG_DH_AT] >= 1.0) {
+        c = rm_dehaze(c, vec2<f32>(coord), size, dehaze, exp2(exposure + log_gain));
+    }";
+const DEHAZE_FN: &str = "fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f32) -> vec3<f32> {";
+const DEHAZE_FN_RENAMED: &str = "fn rm_dehaze_hand(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f32) -> vec3<f32> {";
 
 /// Colour calibration, the HSL panel, Hue, then Saturation and Vibrance
 /// (`rr_color_calibration`, `rr_hsl`, `rr_hue`, `rr_presence`, `Color`): the
@@ -259,16 +277,20 @@ struct Layout {
     slots: Vec<AppSlots>,
     global: usize,
     per_mask: usize,
+    /// The values of data all the tools read, in all.
+    data: usize,
 }
 
 fn layout() -> Layout {
     let slots = app_slots(registry());
     let global = slots.last().map_or(0, |s| s.slots.end);
     let per_mask = slots.iter().map(|s| s.additive.len()).sum();
+    let data = slots.iter().map(|s| s.data.end).max().unwrap_or(0);
     Layout {
         slots,
         global,
         per_mask,
+        data,
     }
 }
 
@@ -430,12 +452,26 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
     );
     swapped = replaced(&swapped, WHITES_HAND, &whites)?;
     swapped = replaced(&swapped, WHITES_FN, WHITES_FN_RENAMED)?;
+    let dehaze = format!(
+        "    if (dehaze != 0.0) {{
+{}        ag_log_gain = log_gain + exposure - adjustments.global.exposure;
+        {}
+    }}",
+        mask_sums(&layout, Sums::Tool("rm_dehaze"), "coord"),
+        site_call("rm_dehaze", "coord", "c"),
+    );
+    swapped = replaced(&swapped, DEHAZE_HAND, &dehaze)?;
+    swapped = replaced(&swapped, DEHAZE_FN, DEHAZE_FN_RENAMED)?;
     for line in color_hand_lines() {
         swapped = replaced(&swapped, &line, "")?;
     }
     Ok(format!(
         "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}
          @group(0) @binding({BINDING}) var<storage, read> ag_params: array<vec4<f32>>;
+         @group(0) @binding({DATA_BINDING}) var<storage, read> ag_data_buffer: array<f32>;
+         var<private> ag_log_gain: f32;
+         fn ag_data(i: u32) -> f32 {{ return ag_data_buffer[i]; }}
+         fn ag_size() -> vec2<f32> {{ return vec2<f32>(textureDimensions(input_texture)); }}
          {}{}
 {swapped}",
         accessor(&layout),
@@ -492,9 +528,16 @@ fn packed(
 /// `ag_params`: the engine's tools' parameters, global and each mask's.
 pub struct Params {
     buffer: wgpu::Buffer,
+    /// `ag_data`, and which data of which tool it holds now.
+    data: wgpu::Buffer,
+    data_held: Mutex<Vec<(&'static str, Data)>>,
     layout: Layout,
     measuring: Measuring,
 }
+
+/// What `prepare` laid out: the values it is for, the global slots and the tools' data.
+type Handed = (Vec<[f32; 4]>, Vec<(&'static str, Data)>);
+type Prepared = (Resolved, Vec<[f32; 4]>, Vec<(&'static str, Data)>);
 
 /// What the measured tools read and keep for the render in hand.
 #[derive(Default)]
@@ -506,7 +549,7 @@ pub(crate) struct Measuring {
     input: Mutex<Option<(u64, Arc<Rgb>)>>,
     /// The global slots `prepare` laid out for the render about to be written, and
     /// the values they are for.
-    prepared: Mutex<Option<(Resolved, Vec<[f32; 4]>)>>,
+    prepared: Mutex<Option<Prepared>>,
 }
 
 impl Params {
@@ -519,6 +562,13 @@ impl Params {
                 usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
+            data: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Engine Data"),
+                size: Self::data_bytes(&layout),
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            data_held: Mutex::new(Vec::new()),
             layout,
             measuring: Measuring::default(),
         }
@@ -528,39 +578,83 @@ impl Params {
         16 * (layout.global + MAX_MASKS * layout.per_mask) as u64
     }
 
-    /// Its entry in the main shader's layout.
-    pub fn layout_entry() -> wgpu::BindGroupLayoutEntry {
-        wgpu::BindGroupLayoutEntry {
-            binding: BINDING,
+    /// At least one value: a buffer cannot be empty.
+    fn data_bytes(layout: &Layout) -> u64 {
+        4 * layout.data.max(1) as u64
+    }
+
+    /// Its entries in the main shader's layout: the parameters and the data.
+    pub fn layout_entries() -> [wgpu::BindGroupLayoutEntry; 2] {
+        let entry = |binding, bytes| wgpu::BindGroupLayoutEntry {
+            binding,
             visibility: wgpu::ShaderStages::COMPUTE,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Storage { read_only: true },
                 has_dynamic_offset: false,
-                min_binding_size: wgpu::BufferSize::new(Self::bytes(&layout())),
+                min_binding_size: wgpu::BufferSize::new(bytes),
             },
             count: None,
-        }
+        };
+        let layout = layout();
+        [
+            entry(BINDING, Self::bytes(&layout)),
+            entry(DATA_BINDING, Self::data_bytes(&layout)),
+        ]
     }
 
-    pub fn bind_entry(&self) -> wgpu::BindGroupEntry<'_> {
-        wgpu::BindGroupEntry {
-            binding: BINDING,
-            resource: self.buffer.as_entire_binding(),
-        }
+    pub fn bind_entries(&self) -> [wgpu::BindGroupEntry<'_>; 2] {
+        [
+            wgpu::BindGroupEntry {
+                binding: BINDING,
+                resource: self.buffer.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: DATA_BINDING,
+                resource: self.data.as_entire_binding(),
+            },
+        ]
     }
 
     /// Writes this render's parameters, before its first tile: the whole
     /// buffer, a few hundred bytes, with the other per-render uniforms. No
     /// picture or bitmap goes with it.
     pub fn write(&self, queue: &wgpu::Queue, adjustments: &AllAdjustments) {
-        let measured = self
+        let (measured, data) = self
             .measuring
-            .take_for(&Resolved::from(&adjustments.global));
+            .take_for(&Resolved::from(&adjustments.global))
+            .unzip();
+        self.write_data(queue, data.unwrap_or_default());
         queue.write_buffer(
             &self.buffer,
             0,
             bytemuck::cast_slice(&packed(adjustments, &self.layout, measured)),
         );
+    }
+
+    /// Each tool's data to its place in `ag_data`, unless the buffer holds it already
+    /// (the same measurement, kept: one allocation). A tool the render gives none leaves
+    /// the buffer as it was: its parameters say none is handed.
+    fn write_data(&self, queue: &wgpu::Queue, given: Vec<(&'static str, Data)>) {
+        let mut held = lock(&self.data_held);
+        for (tool, data) in given {
+            let Some(slots) = self.layout.slots.iter().find(|s| s.tool == tool) else {
+                continue;
+            };
+            let kept = held.iter().position(|(t, _)| *t == tool);
+            if kept.is_some_and(|i| Arc::ptr_eq(&held[i].1, &data)) {
+                continue;
+            }
+            let values = &data[..data.len().min(slots.data.len())];
+            queue.write_buffer(
+                &self.data,
+                (slots.data.start * std::mem::size_of::<f32>()) as u64,
+                bytemuck::cast_slice(values),
+            );
+            match kept {
+                Some(i) => held[i].1 = data,
+                None => held.push((tool, data)),
+            }
+        }
     }
 
     /// [`Measuring::prepare`] for this render.
@@ -577,10 +671,10 @@ impl Params {
 impl Measuring {
     /// What `prepare` laid out is for one render: taken once, and only for the values
     /// it was made for.
-    fn take_for(&self, global: &Resolved) -> Option<Vec<[f32; 4]>> {
+    fn take_for(&self, global: &Resolved) -> Option<Handed> {
         lock(&self.prepared)
             .take()
-            .and_then(|(of, params)| (of == *global).then_some(params))
+            .and_then(|(of, params, data)| (of == *global).then_some((params, data)))
     }
 
     /// The memory the kept measurements hold now.
@@ -626,7 +720,10 @@ impl Measuring {
             && (resolved.blacks < 0.0 || masks.iter().any(|m| m.blacks < 0.0));
         let whites = global.ag_local_tone.whites != 0
             && (resolved.whites > 0.0 || masks.iter().any(|m| m.whites > 0.0));
-        if !blacks && !whites {
+        // Dehaze: a slider that acts under the model.
+        let dehaze = global.ag_local_tone.dehaze != 0
+            && (resolved.dehaze != 0.0 || masks.iter().any(|m| m.dehaze != 0.0));
+        if !blacks && !whites && !dehaze {
             return true;
         }
         let Some((key, rgb)) = self.input_of(image, picture, global) else {
@@ -653,18 +750,15 @@ impl Measuring {
             &throwaway
         };
         let docs: Vec<_> = masks.iter().map(edit_of_resolved).collect();
-        match app_params_measured(
-            registry(),
-            &edit_of_resolved(&resolved),
-            &docs,
-            store,
-            &input,
-        ) {
-            Ok(params) => {
-                *lock(&self.prepared) = Some((resolved, params));
+        let doc = edit_of_resolved(&resolved);
+        let params = app_params_measured(registry(), &doc, &docs, store, &input);
+        let data = app_data_measured(registry(), &doc, &docs, store, &input);
+        match (params, data) {
+            (Ok(params), Ok(data)) => {
+                *lock(&self.prepared) = Some((resolved, params, data));
                 true
             }
-            Err(_) => false,
+            _ => false,
         }
     }
 
@@ -1028,6 +1122,8 @@ pub(crate) mod tests {
                 edit["whitesWhite"] = crate::mods::engine_adapter::Resolved::from(&all.global)
                     .white
                     .into();
+                edit["dehazeRule"] = all.global.ag_local_tone.dehaze.into();
+                edit["dehazeRendered"] = (all.global.is_raw_image == 0).into();
                 let doc = crate::mods::engine_adapter::edit_of(&edit);
                 let mut want = app_params(registry(), &doc).unwrap();
                 if all.global.ag_black_white.is_on() {
@@ -1088,11 +1184,11 @@ pub(crate) mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (1065, 11));
+        assert_eq!((layout.global, layout.per_mask), (1067, 12));
         let buffer = packed(&all, &layout, None);
-        assert_eq!(buffer.len(), 1065 + 11 * MAX_MASKS);
-        near(&buffer[..1065], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[1065 + i * 11..1076 + i * 11];
+        assert_eq!(buffer.len(), 1067 + 12 * MAX_MASKS);
+        near(&buffer[..1067], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[1067 + i * 12..1079 + i * 12];
         near(
             row(0),
             &[
@@ -1100,6 +1196,8 @@ pub(crate) mod tests {
                 // Blacks: none in this mask.
                 [0.0; 4],
                 // Whites: none in this mask.
+                [0.0; 4],
+                // Dehaze: none in this mask.
                 [0.0; 4],
                 // The panel: hues, saturations, luminances, bands 0-3 then 4-7.
                 [3.0, 0.0, 0.0, 0.0],
@@ -1126,12 +1224,13 @@ pub(crate) mod tests {
                 [0.0; 4],
                 [0.0; 4],
                 [0.0; 4],
+                [0.0; 4],
                 [-40.0, 0.0, 0.0, 0.0],
                 [0.0; 4],
             ],
             "Basic's eye is off",
         );
-        assert_eq!(row(3), [[0.0; 4]; 11], "no mask there");
+        assert_eq!(row(3), [[0.0; 4]; 12], "no mask there");
     }
 
     /// The adjustments of an edit with Blacks `global` and, optionally, one mask's, the
@@ -1200,7 +1299,8 @@ pub(crate) mod tests {
             assert!(measuring.prepare(&image, Some(7), &all));
             let slots = measuring
                 .take_for(&Resolved::from(&all.global))
-                .expect("laid out");
+                .expect("laid out")
+                .0;
             assert!((slots[at][0] + f32::from(tick) * 4.0 / 100.0).abs() < 1e-6);
             assert_eq!(slots[at + 1][0], 2.0, "the white roll model, handed over");
             assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
@@ -1211,7 +1311,8 @@ pub(crate) mod tests {
         assert!(measuring.prepare(&image, Some(7), &mixed));
         let slots = measuring
             .take_for(&Resolved::from(&mixed.global))
-            .expect("laid out");
+            .expect("laid out")
+            .0;
         assert!((slots[at][0] - 0.30).abs() < 1e-6, "{:?}", slots[at]);
         assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
         assert_eq!(measuring.measured.len(), 1);
@@ -1274,7 +1375,8 @@ pub(crate) mod tests {
             assert!(measuring.prepare(&image, Some(9), &all));
             let slots = measuring
                 .take_for(&Resolved::from(&all.global))
-                .expect("laid out");
+                .expect("laid out")
+                .0;
             assert!(
                 (slots[at][0] - f32::from(tick) * 4.0 / 100.0).abs() < 1e-6,
                 "{tick}: {:?}",
@@ -1297,7 +1399,10 @@ pub(crate) mod tests {
             "a mask above 0 turns the rule on"
         );
         assert!(measuring.prepare(&image, Some(9), &mixed));
-        let slots = measuring.take_for(&Resolved::from(&mixed.global)).unwrap();
+        let slots = measuring
+            .take_for(&Resolved::from(&mixed.global))
+            .unwrap()
+            .0;
         assert!((slots[at][0] + 0.30).abs() < 1e-6, "{:?}", slots[at]);
         assert!(slots[at + 2..].iter().any(|v| *v != [0.0; 4]));
         // An export keeps nothing.
@@ -1311,6 +1416,77 @@ pub(crate) mod tests {
         old.global.ag_local_tone.whites = 0;
         assert!(measuring.prepare(&image, Some(9), &old));
         assert_eq!(params_of(&old)[at], [0.0; 4]);
+    }
+
+    /// The adjustments of an edit with Dehaze `global` and, optionally, one mask's, under
+    /// the latest rule.
+    fn dehaze_adjustments(global: f64, mask: Option<f32>) -> AllAdjustments {
+        let mut all = blacks_adjustments(0.0, None);
+        all.global.dehaze = global as f32 / crate::image_processing::DEHAZE_SCALE;
+        if let Some(m) = mask {
+            all.mask_count = 1;
+            all.mask_adjustments[0].dehaze = m / crate::image_processing::DEHAZE_SCALE;
+        }
+        all.global.ag_local_tone = crate::mods::local_tone::Params::of(
+            crate::mods::highlight_rule::Rule::LATEST,
+            &all.global,
+            &all.mask_adjustments[..all.mask_count as usize],
+        );
+        all
+    }
+
+    /// Dehaze measures the photo once across ticks, hands the same haze each time (one
+    /// allocation), for either sign and for a mask over an edit at rest, and keeps
+    /// nothing for an export.
+    #[test]
+    fn the_haze_is_measured_once_and_handed_over_for_either_sign() {
+        let image = dark_picture();
+        let handed = |at: &AllAdjustments, measuring: &Measuring, picture| {
+            assert!(measuring.prepare(&image, picture, at));
+            measuring.take_for(&Resolved::from(&at.global))
+        };
+        let slots = layout()
+            .slots
+            .iter()
+            .find(|s| s.tool == "rm_dehaze")
+            .unwrap()
+            .clone();
+        let measuring = Measuring::default();
+        let mut first = None;
+        for tick in 1..=20_i16 {
+            let sign = if tick % 2 == 0 { -1.0 } else { 1.0 };
+            let all = dehaze_adjustments(sign * f64::from(tick) * 4.0, None);
+            let (params, data) = handed(&all, &measuring, Some(11)).expect("laid out");
+            assert!(
+                (params[slots.slots.start][0] - sign as f32 * f32::from(tick) * 4.0 / 100.0).abs()
+                    < 1e-6
+            );
+            assert_eq!(
+                params[slots.slots.start + 1][1],
+                1.0,
+                "a haze is handed over"
+            );
+            let (tool, haze) = &data[0];
+            assert_eq!(*tool, "rm_dehaze");
+            assert!(haze.len() > 8);
+            assert!(
+                Arc::ptr_eq(first.get_or_insert(haze.clone()), haze),
+                "one haze"
+            );
+        }
+        assert_eq!(measuring.measured.len(), 1);
+        // A mask alone over an edit at rest asks for it.
+        let mask = dehaze_adjustments(0.0, Some(60.0));
+        assert!(handed(&mask, &measuring, Some(11)).is_some());
+        assert_eq!(measuring.measured.len(), 1);
+        // At rest: nothing.
+        let rest = dehaze_adjustments(0.0, None);
+        assert!(handed(&rest, &measuring, Some(11)).is_none());
+        // An export keeps nothing.
+        let export = Measuring::default();
+        let all = dehaze_adjustments(40.0, None);
+        assert!(handed(&all, &export, None).is_some());
+        assert_eq!(export.measured.len(), 0);
     }
 
     /// The engine's measuring goes on while every worker of rayon's global pool waits
@@ -1349,9 +1525,9 @@ pub(crate) mod tests {
     fn the_masks_part_comes_from_the_registrys_slots() {
         let source = argentum_source(SHADER_SOURCE).unwrap();
         // One pass over the masks before each of the two anchors, and none else.
-        for held in 0..11 {
+        for held in 0..12 {
             let sum =
-                format!("ag_s{held} = ag_s{held} + ag_params[1065u + i * 11u + {held}u] * w;");
+                format!("ag_s{held} = ag_s{held} + ag_params[1067u + i * 12u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source
@@ -1362,13 +1538,15 @@ pub(crate) mod tests {
         }
         assert!(source.contains("if (i == 0u) { v += ag_msum_0; }"));
         // Blacks holds slots 1 to 401 and sums its slider, the first; Whites 402 to 1054, the
-        // same. Calibration holds the next two and sums nothing: the next sum is slot 1057.
+        // same, and Dehaze the next two, the first; Calibration holds the two after and sums
+        // nothing: the next sum is slot 1059.
         assert!(source.contains("if (i == 1u) { v += ag_msum_1; }"));
         assert!(source.contains("if (i == 402u) { v += ag_msum_2; }"));
-        assert!(source.contains("if (i == 1057u) { v += ag_msum_3; }"));
+        assert!(source.contains("if (i == 1055u) { v += ag_msum_3; }"));
+        assert!(source.contains("if (i == 1059u) { v += ag_msum_4; }"));
         assert!(!source.contains("if (i == 403u)"));
-        assert!(!source.contains("if (i == 1055u)"));
-        assert!(source.contains("if (i == 1064u) { v += ag_msum_10; }"));
+        assert!(!source.contains("if (i == 1057u)"));
+        assert!(source.contains("if (i == 1066u) { v += ag_msum_11; }"));
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }

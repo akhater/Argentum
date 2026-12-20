@@ -17,6 +17,7 @@
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
 use argentum_engine::tools::rm_blacks::RmBlacks;
+use argentum_engine::tools::rm_dehaze::RmDehaze;
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
@@ -26,9 +27,10 @@ use argentum_engine::{Settings as _, Tool};
 use serde_json::{Value, json};
 
 use crate::image_processing::{
-    BLACKS_SCALE, CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, EXPOSURE_SCALE,
-    GlobalAdjustments, HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE, HSL_SATURATION_SCALE, HUE_SCALE,
-    HslColor, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE, WHITES_SCALE, is_section_visible,
+    BLACKS_SCALE, CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, DEHAZE_SCALE,
+    EXPOSURE_SCALE, GlobalAdjustments, HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE,
+    HSL_SATURATION_SCALE, HUE_SCALE, HslColor, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE,
+    WHITES_SCALE, is_section_visible,
 };
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
@@ -180,6 +182,30 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             },
         );
     }
+    // Dehaze: by RAWmakase's model when the edit was made under it (`dehazeRule` 1), on the
+    // photo's kind (`dehazeRendered`: a JPEG, PNG or TIFF has its own tables).
+    let dehaze = slider("dehaze");
+    if is_section_visible(adjustments, "basic")
+        && dehaze != 0.0
+        && adjustments["dehazeRule"].as_u64() == Some(1)
+    {
+        let kind = if adjustments["dehazeRendered"].as_bool() == Some(true) {
+            "rendered"
+        } else {
+            "raw"
+        };
+        doc.tools.insert(
+            RmDehaze::ID.to_string(),
+            ToolEdit {
+                v: <argentum_engine::tools::rm_dehaze::Settings as argentum_engine::Settings>::VERSION,
+                settings: [
+                    ("dehaze".to_string(), json!(dehaze)),
+                    ("kind".to_string(), json!(kind)),
+                ]
+                .into(),
+            },
+        );
+    }
     doc
 }
 
@@ -225,6 +251,9 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "whites": (resolved.whites * WHITES_SCALE) as f64,
         "whitesRule": resolved.whites_rule,
         "whitesWhite": resolved.white,
+        "dehaze": (resolved.dehaze * DEHAZE_SCALE) as f64,
+        "dehazeRule": resolved.dehaze_rule,
+        "dehazeRendered": resolved.rendered,
     }))
 }
 
@@ -258,6 +287,11 @@ pub struct Resolved {
     pub whites: f32,
     pub whites_rule: u32,
     pub white: f32,
+    /// Dehaze as the shader takes it, whether the model takes it (`ag_local_tone.dehaze`) and
+    /// whether the photo is a rendered file: the render's, a mask's included.
+    pub dehaze: f32,
+    pub dehaze_rule: u32,
+    pub rendered: bool,
 }
 
 impl Resolved {
@@ -266,6 +300,8 @@ impl Resolved {
         self.blacks_model = global.ag_local_tone.blacks;
         self.whites_rule = global.ag_local_tone.whites;
         self.white = crate::mods::whites::rendering_white(global);
+        self.dehaze_rule = global.ag_local_tone.dehaze;
+        self.rendered = global.is_raw_image == 0;
         self
     }
 
@@ -344,6 +380,9 @@ impl From<&GlobalAdjustments> for Resolved {
             } else {
                 1.0
             },
+            dehaze: g.dehaze,
+            dehaze_rule: g.ag_local_tone.dehaze,
+            rendered: g.is_raw_image == 0,
         }
     }
 }
@@ -362,6 +401,9 @@ impl From<&MaskAdjustments> for Resolved {
             whites: m.whites,
             whites_rule: 0,
             white: 1.0,
+            dehaze: m.dehaze,
+            dehaze_rule: 0,
+            rendered: false,
         }
     }
 }
