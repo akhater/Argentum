@@ -1898,8 +1898,15 @@ struct DiskSource {
 
 impl DiskSource {
     fn create(n: usize, w: usize, h: usize) -> Result<Self, String> {
-        let dir = tempfile::Builder::new()
-            .prefix("rr-focusstack-")
+        let mut builder = tempfile::Builder::new();
+        builder.prefix("rr-focusstack-");
+        // The folder is ours alone: `tempfile` leaves it to the umask otherwise.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            builder.permissions(fs::Permissions::from_mode(0o700));
+        }
+        let dir = builder
             .tempdir()
             .map_err(|e| format!("Failed to create scratch dir: {}", e))?;
         Ok(DiskSource { dir, n, w, h })
