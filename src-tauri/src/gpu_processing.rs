@@ -255,12 +255,7 @@ fn window_surface(
     let window = app_handle.get_webview_window("main")?;
     instance
         .create_surface(window)
-        .map_err(|e| {
-            log::warn!(
-                "Failed to create surface, falling back to compute-only: {}",
-                e
-            )
-        })
+        .map_err(|e| log::warn!("Failed to create surface, falling back to compute-only: {}", e))
         .ok()
 }
 
@@ -363,10 +358,7 @@ pub fn get_or_init_gpu_context(
     if first.is_err()
         && let Ok(chosen) = std::env::var("WGPU_BACKEND")
     {
-        log::warn!(
-            "The backend WGPU_BACKEND chose ({}) failed to start.",
-            chosen
-        );
+        log::warn!("The backend WGPU_BACKEND chose ({}) failed to start.", chosen);
     }
     // Linux runs compute-only, so the adapter and surface go unused there.
     #[cfg_attr(target_os = "linux", allow(unused_variables))]
@@ -376,19 +368,23 @@ pub fn get_or_init_gpu_context(
         queue,
         limits,
         surface: surface_opt,
-    } = gpu_backend_fallback::open_with_fallback(first, gpu_backend_fallback::ORDER, |backends| {
-        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
-        desc.backends = backends;
-        let instance = wgpu::Instance::new(desc);
-        #[cfg(not(target_os = "linux"))]
-        let surface = wants_surface
-            .then(|| window_surface(app_handle, &instance))
-            .flatten();
-        #[cfg(target_os = "linux")]
-        let surface = None;
-        let adapter = request_adapter(&instance, backends, surface.as_ref())?;
-        request_device(adapter, surface)
-    })
+    } = gpu_backend_fallback::open_with_fallback(
+        first,
+        gpu_backend_fallback::ORDER,
+        |backends| {
+            let mut desc = argentum_engine::gpu_instance::instance_descriptor();
+            desc.backends = backends;
+            let instance = wgpu::Instance::new(desc);
+            #[cfg(not(target_os = "linux"))]
+            let surface = wants_surface
+                .then(|| window_surface(app_handle, &instance))
+                .flatten();
+            #[cfg(target_os = "linux")]
+            let surface = None;
+            let adapter = request_adapter(&instance, backends, surface.as_ref())?;
+            request_device(adapter, surface)
+        },
+    )
     .inspect_err(|_| state.gpu_setup_mark.clear())?;
 
     device.on_uncaptured_error(Arc::new(|err: wgpu::Error| {
@@ -455,13 +451,7 @@ pub fn get_or_init_gpu_context(
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Display Shader"),
-            source: wgpu::ShaderSource::Wgsl(
-                concat!(
-                    include_str!("shaders/ag_display.wgsl"),
-                    include_str!("shaders/display.wgsl")
-                )
-                .into(),
-            ), // Argentum: ours in front of theirs
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("shaders/ag_display.wgsl"), include_str!("shaders/display.wgsl")).into()), // Argentum: ours in front of theirs
         });
 
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -563,11 +553,7 @@ pub fn get_or_init_gpu_context(
                 _pad: 0.0,
                 bg_primary: [24.0 / 255.0, 24.0 / 255.0, 24.0 / 255.0, 1.0],
                 bg_secondary: [35.0 / 255.0, 35.0 / 255.0, 35.0 / 255.0, 1.0],
-                ag_display_matrix: [
-                    [1.0, 0.0, 0.0, 0.0],
-                    [0.0, 1.0, 0.0, 0.0],
-                    [0.0, 0.0, 1.0, 0.0],
-                ], // Argentum: no conversion until a screen is known
+                ag_display_matrix: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]], // Argentum: no conversion until a screen is known
             },
             sampler,
             current_bind_group: None,
@@ -587,9 +573,7 @@ pub fn get_or_init_gpu_context(
         pipelines: Default::default(),
     };
     // Argentum: the RAW engine setting (mods/engine_params.rs).
-    new_context
-        .pipelines
-        .select(crate::mods::engine_params::selected());
+    new_context.pipelines.select(crate::mods::engine_params::selected());
     *context_lock = Some(new_context.clone());
     Ok(new_context)
 }
@@ -988,9 +972,7 @@ fn map_and_send_analytics(readback: AnalyticsReadback) {
         log::error!("Async analytics readback poll failed: {}", e);
         return;
     }
-    let mapped = |rx: Option<std::sync::mpsc::Receiver<_>>| {
-        matches!(rx.map(|rx| rx.recv()), Some(Ok(Ok(()))))
-    };
+    let mapped = |rx: Option<std::sync::mpsc::Receiver<_>>| matches!(rx.map(|rx| rx.recv()), Some(Ok(Ok(()))));
 
     // Argentum: the histogram from the judged picture's counts (mods/judge.rs).
     let counts = match bins {
@@ -1128,8 +1110,7 @@ impl GpuProcessor {
 
         let ag_bins = crate::mods::judge::Bins::new(device);
         // Argentum: the engine's parameters, only for the engine path (mods/engine_params.rs).
-        let ag_engine_params = (pipelines.engine
-            == crate::mods::engine_params::ProcessingEngine::Argentum)
+        let ag_engine_params = (pipelines.engine == crate::mods::engine_params::ProcessingEngine::Argentum)
             .then(|| crate::mods::engine_params::Params::new(device));
 
         const TILE_SIZE: u32 = 2048;
@@ -1481,9 +1462,7 @@ impl GpuProcessor {
         };
 
         let make_params = |base_radius: f32, eps: f32, div: f32| {
-            let radius = (base_radius * low_short / REFERENCE_DIMENSION_PX as f32 / div)
-                .ceil()
-                .max(1.0) as u32;
+            let radius = (base_radius * low_short / REFERENCE_DIMENSION_PX as f32 / div).ceil().max(1.0) as u32;
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Guided Filter Params"),
                 contents: bytemuck::bytes_of(&GfParams {
@@ -1508,11 +1487,8 @@ impl GpuProcessor {
 
         let params_clarity = make_params(GF_CLARITY_RADIUS_PX, GF_CLARITY_EPS, 1.0);
         let params_tonal = make_params(GF_TONAL_RADIUS_PX, GF_TONAL_EPS, 1.0);
-        let params_coarse = make_params(
-            GF_STRUCTURE_RADIUS_PX,
-            GF_STRUCTURE_EPS,
-            GF_COARSE_DIV as f32,
-        );
+        let params_coarse =
+            make_params(GF_STRUCTURE_RADIUS_PX, GF_STRUCTURE_EPS, GF_COARSE_DIV as f32);
 
         let mut encoder = device.create_command_encoder(&Default::default());
 
@@ -1619,14 +1595,7 @@ impl GpuProcessor {
                 params,
                 fine,
             );
-            pass(
-                &self.pipelines.gf_blur_v_pipeline,
-                &tmp,
-                &tmp,
-                &blurred,
-                params,
-                fine,
-            );
+            pass(&self.pipelines.gf_blur_v_pipeline, &tmp, &tmp, &blurred, params, fine);
             pass(
                 &self.pipelines.gf_coeffs_pipeline,
                 &blurred,
@@ -1635,22 +1604,8 @@ impl GpuProcessor {
                 params,
                 fine,
             );
-            pass(
-                &self.pipelines.gf_blur_h_pipeline,
-                &ab,
-                &ab,
-                &tmp,
-                params,
-                fine,
-            );
-            pass(
-                &self.pipelines.gf_blur_v_pipeline,
-                &tmp,
-                &tmp,
-                out,
-                params,
-                fine,
-            );
+            pass(&self.pipelines.gf_blur_h_pipeline, &ab, &ab, &tmp, params, fine);
+            pass(&self.pipelines.gf_blur_v_pipeline, &tmp, &tmp, out, params, fine);
         }
 
         pass(
@@ -1710,8 +1665,7 @@ impl GpuProcessor {
             let mut gpu = |logs: &[f32], w: usize, h: usize, levels: usize, sym: bool| {
                 self.local_laplacian(logs, w, h, levels, sym)
             };
-            match crate::mods::local_tone::prepare(base_image, picture, adjustments, Some(&mut gpu))
-            {
+            match crate::mods::local_tone::prepare(base_image, picture, adjustments, Some(&mut gpu)) {
                 Some(tone) => write(&self.ag_local_tone_held, 0, &tone),
                 None => request.adjustments.global.ag_local_tone.on = 0,
             }
@@ -1719,7 +1673,11 @@ impl GpuProcessor {
         let adjustments = &request.adjustments;
         if adjustments.global.ag_local_tone.dehaze != 0 {
             match crate::mods::dehaze::prepare(base_image, picture, adjustments) {
-                Some(haze) => write(&self.ag_haze_held, crate::mods::local_tone::HAZE_AT, &haze),
+                Some(haze) => write(
+                    &self.ag_haze_held,
+                    crate::mods::local_tone::HAZE_AT,
+                    &haze,
+                ),
                 None => request.adjustments.global.ag_local_tone.dehaze = 0,
             }
         }
@@ -1776,10 +1734,15 @@ impl GpuProcessor {
             return None;
         }
         let device = &self.context.device;
-        self.pipelines
-            .laplacian
-            .as_ref()?
-            .run(device, &self.context.queue, logs, w, h, levels, sym)
+        self.pipelines.laplacian.as_ref()?.run(
+            device,
+            &self.context.queue,
+            logs,
+            w,
+            h,
+            levels,
+            sym,
+        )
     }
 
     /// Argentum: every later Shadows and Highlights map filtered on the CPU, for tests
@@ -1842,11 +1805,7 @@ impl GpuProcessor {
         }
         // Argentum: Lightroom's grading for the blocks marked so, theirs for the rest.
         if let Some(curves) = crate::mods::color_grade::move_to_curves(&mut adjustments) {
-            queue.write_buffer(
-                &self.ag_grade_curves_buffer,
-                0,
-                bytemuck::cast_slice(&curves),
-            );
+            queue.write_buffer(&self.ag_grade_curves_buffer, 0, bytemuck::cast_slice(&curves));
         }
         let black_white = adjustments.global.ag_black_white; // Argentum: B&W's grid for this render
         if black_white.is_on() {
@@ -1856,15 +1815,11 @@ impl GpuProcessor {
         // Argentum: the Camera Look this render uses, unless the buffer holds it already.
         let look = adjustments.global.ag_camera_look.look;
         if look != 0
-            && self
-                .ag_camera_look_held
-                .load(std::sync::atomic::Ordering::Relaxed)
-                != look
+            && self.ag_camera_look_held.load(std::sync::atomic::Ordering::Relaxed) != look
             && let Some(data) = crate::mods::camera_look::gpu_data(look)
         {
             queue.write_buffer(&self.ag_camera_look_buffer, 0, bytemuck::cast_slice(&data));
-            self.ag_camera_look_held
-                .store(look, std::sync::atomic::Ordering::Relaxed);
+            self.ag_camera_look_held.store(look, std::sync::atomic::Ordering::Relaxed);
         }
         // Argentum: whether the render judges the picture in Melissa RGB, for a clipping
         // view or the histogram its caller asked to count (mods/judge.rs).
@@ -1879,12 +1834,9 @@ impl GpuProcessor {
             params.write(queue, &adjustments);
         }
         // Argentum: a provider look's grain, fitted to this frame (mods/look_grain.rs).
-        let grain_map =
-            crate::mods::look_grain::fit(&mut adjustments.global.ag_look_grain, width, height);
+        let grain_map = crate::mods::look_grain::fit(&mut adjustments.global.ag_look_grain, width, height);
         let grain = adjustments.global.ag_look_grain;
-        let grain_bound = self
-            .ag_look_grain
-            .bind(device, queue, &grain, grain_map.as_deref());
+        let grain_bound = self.ag_look_grain.bind(device, queue, &grain, grain_map.as_deref());
         if adjustments.global.flare_amount > 0.0 {
             let mut encoder = device.create_command_encoder(&Default::default());
 
@@ -2291,16 +2243,11 @@ impl GpuProcessor {
                 {
                     let mut compute_pass = main_encoder.begin_compute_pass(&Default::default());
                     // Argentum: without masks, the variant compiled without them (mods/gpu_pipelines.rs).
-                    compute_pass.set_pipeline(
-                        if self
-                            .ag_full_pipeline_only
-                            .load(std::sync::atomic::Ordering::Relaxed)
-                        {
-                            &self.pipelines.main_pipeline
-                        } else {
-                            self.pipelines.main_for(adjustments.mask_count)
-                        },
-                    );
+                    compute_pass.set_pipeline(if self.ag_full_pipeline_only.load(std::sync::atomic::Ordering::Relaxed) {
+                        &self.pipelines.main_pipeline
+                    } else {
+                        self.pipelines.main_for(adjustments.mask_count)
+                    });
                     compute_pass.set_bind_group(0, &bind_group, &[]);
                     compute_pass.dispatch_workgroups(
                         input_width.div_ceil(8),
@@ -2603,27 +2550,12 @@ fn process_and_get_dynamic_image_inner(
     // Argentum: Shadows and Highlights by RAWmakase's rule (mods/local_tone.rs).
     let mut request = request;
     processor.hand_local_tone(base_image, Some(transform_hash), &mut request);
-    let crate::mods::input_stage::Staged {
-        view: staged,
-        request,
-    } = crate::mods::input_stage::run(
-        context,
-        state,
-        base_image,
-        transform_hash,
-        caller_id,
-        &cache.texture_view,
-        cache.width,
-        cache.height,
-        request,
-    ); // Argentum: the input stage, see mods/input_stage.rs; render with the request it hands back
+    let crate::mods::input_stage::Staged { view: staged, request } = crate::mods::input_stage::run(context, state, base_image, transform_hash, caller_id, &cache.texture_view, cache.width, cache.height, request); // Argentum: the input stage, see mods/input_stage.rs; render with the request it hands back
     // Argentum: a render with analytics counts its histogram as it renders (mods/judge.rs).
     let mut request = request;
     let counts_histogram = analytics_config.is_some();
     request.adjustments.global.ag_judge.count = u32::from(counts_histogram);
-    let wants_frame = analytics_config
-        .as_ref()
-        .is_some_and(|a| a.compute_waveform);
+    let wants_frame = analytics_config.as_ref().is_some_and(|a| a.compute_waveform);
 
     let (processed_pixels, out_w, out_h, out_x, out_y) = processor.run(
         staged.as_ref().unwrap_or(&cache.texture_view),
