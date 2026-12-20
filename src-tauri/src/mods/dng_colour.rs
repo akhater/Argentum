@@ -76,10 +76,11 @@ pub fn inputs_of(raw: &rawler::rawimage::RawImage, calibrated: bool) -> Option<I
     let (_, developed_with) = argentum_engine::rawler_develop::color_matrix_of(raw)?;
     three_by_three(developed_with)?;
     let has_d65 = argentum_engine::rawler_develop::color_matrix_for(raw, Illuminant::D65).is_some();
-    let xyz_to_camera_a = match argentum_engine::rawler_develop::color_matrix_for(raw, Illuminant::A) {
-        Some(a) if has_d65 => Some(three_by_three(a)?),
-        _ => None,
-    };
+    let xyz_to_camera_a =
+        match argentum_engine::rawler_develop::color_matrix_for(raw, Illuminant::A) {
+            Some(a) if has_d65 => Some(three_by_three(a)?),
+            _ => None,
+        };
     Some(Inputs {
         xyz_to_camera_a,
         wb: [raw.wb_coeffs[0], raw.wb_coeffs[1], raw.wb_coeffs[2]],
