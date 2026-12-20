@@ -1393,6 +1393,18 @@ pub struct ColorGradeSettings {
     _pad: f32,
 }
 
+impl ColorGradeSettings {
+    /// A wheel from the shader's numbers.
+    pub fn new(hue: f32, saturation: f32, luminance: f32) -> Self {
+        Self {
+            hue,
+            saturation,
+            luminance,
+            _pad: 0.0,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
 #[repr(C)]
 pub struct ColorCalibrationSettings {
@@ -1675,6 +1687,12 @@ pub(crate) const VIBRANCE_SCALE: f32 = SCALES.vibrance;
 pub(crate) const BLACKS_SCALE: f32 = SCALES.blacks;
 pub(crate) const WHITES_SCALE: f32 = SCALES.whites;
 pub(crate) const DEHAZE_SCALE: f32 = SCALES.dehaze;
+/// Colour grading's sliders: a wheel's saturation and luminance, Blending and Balance, over
+/// these, as `parse_color_grade_settings` takes them (the panel's units are the engine's).
+pub(crate) const GRADING_SATURATION_SCALE: f32 = SCALES.color_grading_saturation;
+pub(crate) const GRADING_LUMINANCE_SCALE: f32 = SCALES.color_grading_luminance;
+pub(crate) const GRADING_BLENDING_SCALE: f32 = SCALES.color_grading_blending;
+pub(crate) const GRADING_BALANCE_SCALE: f32 = SCALES.color_grading_balance;
 /// Hue's slider is in degrees, as the shader takes it.
 pub(crate) const HUE_SCALE: f32 = 1.0;
 /// The HSL panel's sliders: a hue slider unit is 0.3 of what the shader takes,

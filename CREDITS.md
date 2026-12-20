@@ -295,6 +295,15 @@ lift below its shoulder and its share of the room to white near it, in
 `src-tauri/engine/src/rm_whites.rs`.
 Edits saved before keep Argentum's earlier Whites, and negative Whites is unchanged.
 
+**Resize to Fit sizes at export** (Export > Image Sizing > Resize to Fit: Dimensions,
+Megapixels, Percentage and Print size) are RAWmakase's (v0.14.0 @ `6c24b086`;
+`crates/rawmakase-interop/src/export_settings/fit.rs`: `Fit::scale`, `Fit::max_edge`,
+`Fit::size` and the print-unit conversion): the scale taken from the photo's own
+size, the long edge rounded first and the other edge from it, so a mode's own
+edge comes out exact, in `src-tauri/src/mods/rm_resize_fit.rs`. Argentum's
+Don't Enlarge decides whether a size may enlarge, where RAWmakase never does, and
+print sizes are in centimetres; the strict width-and-height box is not offered.
+
 **Output sharpening at export** (Export > Image Sizing > Sharpen for) is RAWmakase's
 (v0.14.0 @ `a5ed45fd`; `crates/rawmakase-model/src/model/output_sharpening.rs` for the
 Screen, Matte paper and Glossy paper strengths and how paper widens with the

@@ -18,6 +18,7 @@ use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
 use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::tools::rm_dehaze::RmDehaze;
+use argentum_engine::tools::rm_color_grade::RmColorGrade;
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
@@ -27,8 +28,9 @@ use argentum_engine::{Settings as _, Tool};
 use serde_json::{Value, json};
 
 use crate::image_processing::{
-    BLACKS_SCALE, CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, DEHAZE_SCALE,
-    EXPOSURE_SCALE, GlobalAdjustments, HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE,
+    BLACKS_SCALE, CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, ColorGradeSettings, DEHAZE_SCALE,
+    EXPOSURE_SCALE, GRADING_BALANCE_SCALE, GRADING_BLENDING_SCALE, GRADING_LUMINANCE_SCALE,
+    GRADING_SATURATION_SCALE, GlobalAdjustments, HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE,
     HSL_SATURATION_SCALE, HUE_SCALE, HslColor, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE,
     WHITES_SCALE, is_section_visible,
 };
@@ -206,8 +208,47 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             },
         );
     }
+    // Colour grading, in the Color section: a block Lightroom's rule grades
+    // (`agLightroom` 1, mods/color_grade.rs); one saved before keeps RapidRAW's own.
+    if is_section_visible(adjustments, "color")
+        && let Some(block) = adjustments["colorGrading"].as_object()
+        && block.get("agLightroom").and_then(Value::as_f64) == Some(1.0)
+    {
+        let num = |v: &Value, key: &str| v[key].as_f64().unwrap_or(0.0);
+        let mut settings = serde_json::Map::new();
+        for (key, name) in GRADING_WHEELS {
+            let wheel = block.get(key).cloned().unwrap_or_default();
+            for what in ["hue", "saturation", "luminance"] {
+                settings.insert(format!("{name}_{what}"), json!(num(&wheel, what)));
+            }
+        }
+        let blending = block
+            .get("blending")
+            .and_then(Value::as_f64)
+            .unwrap_or(50.0);
+        settings.insert("blending".to_string(), json!(blending));
+        settings.insert(
+            "balance".to_string(),
+            json!(block.get("balance").and_then(Value::as_f64).unwrap_or(0.0)),
+        );
+        doc.tools.insert(
+            RmColorGrade::ID.to_string(),
+            ToolEdit {
+                v: <argentum_engine::tools::rm_color_grade::Settings as argentum_engine::Settings>::VERSION,
+                settings: settings.into_iter().collect(),
+            },
+        );
+    }
     doc
 }
+
+/// The grading's wheels: the key in the adjustments, the engine's name.
+const GRADING_WHEELS: [(&str, &str); 4] = [
+    ("shadows", "shadows"),
+    ("midtones", "midtones"),
+    ("highlights", "highlights"),
+    ("global", "global"),
+];
 
 /// Colour calibration's sliders: the key in the adjustments, the engine's
 /// name, in the order of the shader's settings.
@@ -254,6 +295,7 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "dehaze": (resolved.dehaze * DEHAZE_SCALE) as f64,
         "dehazeRule": resolved.dehaze_rule,
         "dehazeRendered": resolved.rendered,
+        "colorGrading": resolved.grading_block(),
     }))
 }
 
@@ -292,6 +334,12 @@ pub struct Resolved {
     pub dehaze: f32,
     pub dehaze_rule: u32,
     pub rendered: bool,
+    /// Colour grading in the panel's units: hue, saturation, luminance of the
+    /// shadows, midtones, highlights and global wheels, then Blending and
+    /// Balance; and whether the block is Lightroom's (`ag_grade`, a mask's bit
+    /// is the render's: `Resolved::marked`).
+    pub grading: [f32; 14],
+    pub graded: bool,
 }
 
 impl Resolved {
@@ -303,6 +351,27 @@ impl Resolved {
         self.dehaze_rule = global.ag_local_tone.dehaze;
         self.rendered = global.is_raw_image == 0;
         self
+    }
+
+    /// A mask's block, graded by the rule when the render marks it so.
+    pub fn marked(mut self, graded: bool) -> Self {
+        self.graded = graded;
+        self
+    }
+
+    /// The grading back as the adjustments' `colorGrading` block; null for a
+    /// block RapidRAW's own grading renders.
+    fn grading_block(&self) -> Value {
+        if !self.graded {
+            return Value::Null;
+        }
+        let g = &self.grading;
+        let wheel = |i: usize| json!({ "hue": g[i] as f64, "saturation": g[i + 1] as f64, "luminance": g[i + 2] as f64 });
+        json!({
+            "agLightroom": 1,
+            "shadows": wheel(0), "midtones": wheel(3), "highlights": wheel(6), "global": wheel(9),
+            "blending": g[12] as f64, "balance": g[13] as f64,
+        })
     }
 
     /// Calibration back on its sliders: hues and tint over 400, saturations over 120.
@@ -347,6 +416,19 @@ impl Resolved {
     }
 }
 
+/// A block's grading in the panel's units, from the shader's uniforms.
+fn grading_of(regions: [ColorGradeSettings; 4], blending: f32, balance: f32) -> [f32; 14] {
+    let mut out = [0.0; 14];
+    for (i, r) in regions.iter().enumerate() {
+        out[i * 3] = r.hue;
+        out[i * 3 + 1] = r.saturation * GRADING_SATURATION_SCALE;
+        out[i * 3 + 2] = r.luminance * GRADING_LUMINANCE_SCALE;
+    }
+    out[12] = blending * GRADING_BLENDING_SCALE;
+    out[13] = balance * GRADING_BALANCE_SCALE;
+    out
+}
+
 fn hsl_of(bands: &[HslColor; 8]) -> [[f32; 3]; 8] {
     bands.map(|b| [b.hue, b.saturation, b.luminance])
 }
@@ -383,6 +465,17 @@ impl From<&GlobalAdjustments> for Resolved {
             dehaze: g.dehaze,
             dehaze_rule: g.ag_local_tone.dehaze,
             rendered: g.is_raw_image == 0,
+            grading: grading_of(
+                [
+                    g.color_grading_shadows,
+                    g.color_grading_midtones,
+                    g.color_grading_highlights,
+                    g.color_grading_global,
+                ],
+                g.color_grading_blending,
+                g.color_grading_balance,
+            ),
+            graded: g.ag_grade.global != 0,
         }
     }
 }
@@ -404,6 +497,17 @@ impl From<&MaskAdjustments> for Resolved {
             dehaze: m.dehaze,
             dehaze_rule: 0,
             rendered: false,
+            grading: grading_of(
+                [
+                    m.color_grading_shadows,
+                    m.color_grading_midtones,
+                    m.color_grading_highlights,
+                    m.color_grading_global,
+                ],
+                m.color_grading_blending,
+                m.color_grading_balance,
+            ),
+            graded: false,
         }
     }
 }
@@ -552,6 +656,73 @@ mod tests {
         ] {
             assert!(edit_of(&rest).tools.is_empty(), "{rest}");
         }
+    }
+
+    #[test]
+    fn grading_is_one_tool_in_color_for_a_block_the_rule_grades() {
+        let block = json!({
+            "agLightroom": 1, "blending": 65, "balance": -15,
+            "shadows": { "hue": 220, "saturation": 21, "luminance": 4 },
+            "global": { "hue": 40, "saturation": 12, "luminance": -5 },
+        });
+        let doc = edit_of(&json!({ "colorGrading": block }));
+        assert_eq!(doc.tools.keys().collect::<Vec<_>>(), ["rm_color_grade"]);
+        let settings = &doc.tools["rm_color_grade"].settings;
+        assert_eq!(settings["shadows_hue"], json!(220.0));
+        assert_eq!(settings["global_luminance"], json!(-5.0));
+        assert_eq!(settings["midtones_hue"], json!(0.0));
+        assert_eq!(settings["blending"], json!(65.0));
+        assert_eq!(settings["balance"], json!(-15.0));
+        // A block saved before the rule keeps RapidRAW's; the Color eye off is no grading.
+        for rest in [
+            json!({ "colorGrading": { "shadows": { "hue": 220, "saturation": 21 } } }),
+            json!({ "colorGrading": { "agLightroom": 0, "global": { "saturation": 9 } } }),
+            json!({ "colorGrading": block, "sectionVisibility": { "color": false } }),
+        ] {
+            assert!(edit_of(&rest).tools.is_empty(), "{rest}");
+        }
+    }
+
+    /// What the render resolves from the uniforms maps to what the sliders do.
+    #[test]
+    fn a_resolved_grading_is_the_blocks_sliders() {
+        let block = json!({
+            "agLightroom": 1, "blending": 65, "balance": -15,
+            "shadows": { "hue": 220, "saturation": 21, "luminance": 4 },
+            "midtones": { "hue": 200, "saturation": 9, "luminance": -3 },
+            "highlights": { "hue": 55, "saturation": 18, "luminance": 6 },
+            "global": { "hue": 40, "saturation": 12, "luminance": -5 },
+        });
+        let all = crate::image_processing::get_all_adjustments_from_json(
+            &json!({ "colorGrading": block }),
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        let resolved = Resolved::from(&all.global);
+        assert!(resolved.graded);
+        let want = edit_of(&json!({ "colorGrading": block })).tools["rm_color_grade"]
+            .settings
+            .clone();
+        let got = edit_of_resolved(&resolved).tools["rm_color_grade"]
+            .settings
+            .clone();
+        assert_eq!(got.len(), want.len());
+        for (key, w) in &want {
+            let (g, w) = (got[key].as_f64().unwrap(), w.as_f64().unwrap());
+            assert!((g - w).abs() < 1e-4, "{key}: {g} vs {w}");
+        }
+        // Not marked: the engine has none, whatever the uniforms hold.
+        let unmarked = Resolved {
+            graded: false,
+            ..resolved
+        };
+        assert!(
+            !edit_of_resolved(&unmarked)
+                .tools
+                .contains_key("rm_color_grade")
+        );
     }
 
     #[test]

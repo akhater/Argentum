@@ -1804,6 +1804,11 @@ impl GpuProcessor {
         if request.lut.is_none() {
             adjustments.global.has_lut = 0;
         }
+        // Argentum: the engine's parameters, read before Lightroom's grading is moved out of
+        // the uniforms below: the engine's Colour Grading takes its wheels from them.
+        if let Some(params) = &self.ag_engine_params {
+            params.write(queue, &adjustments);
+        }
         // Argentum: Lightroom's grading for the blocks marked so, theirs for the rest.
         if let Some(curves) = crate::mods::color_grade::move_to_curves(&mut adjustments) {
             queue.write_buffer(&self.ag_grade_curves_buffer, 0, bytemuck::cast_slice(&curves));
@@ -1830,9 +1835,6 @@ impl GpuProcessor {
         );
         if adjustments.global.ag_judge.count != 0 {
             self.ag_bins.clear(queue);
-        }
-        if let Some(params) = &self.ag_engine_params {
-            params.write(queue, &adjustments);
         }
         // Argentum: a provider look's grain, fitted to this frame (mods/look_grain.rs).
         let grain_map = crate::mods::look_grain::fit(&mut adjustments.global.ag_look_grain, width, height);

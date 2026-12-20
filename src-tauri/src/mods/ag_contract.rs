@@ -132,6 +132,8 @@ fn typescript() -> String {
     commands.reach::<crate::app_settings::ExportPreset>();
     // Named by a field typed as a Partial of it, which the visitor cannot follow.
     commands.reach::<crate::mods::rm_output_sharpening::OutputSharpening>();
+    // The names a Resize to Fit mode may take, which the panel's dropdown is keyed by.
+    commands.reach::<crate::export_processing::ResizeMode>();
     // The events whose payload is a type of ours.
     commands.event::<crate::mods::model_download::Progress>(crate::mods::events::AG_MODEL_DOWNLOAD);
 

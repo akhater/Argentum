@@ -22,6 +22,7 @@ import {
   Status,
   ExportState,
   FileFormats,
+  DEFAULT_EXPORT_DPI,
   MAX_EXPORT_DPI,
   WatermarkAnchor,
 } from '../../ui/ExportImportProperties';
@@ -36,7 +37,8 @@ import { useAgTranslation } from '../../../argentum/locales';
 import { cropFrame } from '../../../argentum/linearEdges';
 import { fileNameOf } from '../../../argentum/paths';
 import { ag } from '../../../argentum/ag';
-import { checkResize, resizedSizePx } from '../../../argentum/exportResize';
+import { checkResizeRequest, resizeRequest, resizedSize, isFitMode } from '../../../argentum/exportResize';
+import ResizeFitRow from '../../../argentum/ResizeFitRow';
 import { savedFirst } from '../../../argentum/savesInFlight';
 
 interface ExportPanelProps {
@@ -338,16 +340,6 @@ export default function ExportPanel({
   const { t } = useTranslation();
   const agT = useAgTranslation();
 
-  const resizeModeOptions = useMemo(
-    () => [
-      { label: t('export.resize.modes.longEdge'), value: 'longEdge' },
-      { label: t('export.resize.modes.shortEdge'), value: 'shortEdge' },
-      { label: t('export.resize.modes.width'), value: 'width' },
-      { label: t('export.resize.modes.height'), value: 'height' },
-    ],
-    [t],
-  );
-
   const borderBasisOptions = useMemo(
     () => [
       { label: t('export.border.bases.longEdge'), value: BorderBasis.LongEdge },
@@ -372,6 +364,8 @@ export default function ExportPanel({
     setResizeMode,
     resizeValue,
     setResizeValue,
+    resizeFit,
+    setResizeFit,
     dontEnlarge,
     setDontEnlarge,
     enablePad,
@@ -498,6 +492,9 @@ export default function ExportPanel({
 
   const dpiField = useParsedTextField(dpi, setDpi, parseDpi);
   const supportsDpi = DPI_FORMATS.includes(fileFormat);
+  // The resolution a print size is taken at: Rust uses 300 when the format has none.
+  const exportPpi = supportsDpi ? dpi : DEFAULT_EXPORT_DPI;
+  const resizeAsked = resizeRequest(resizeMode, resizeValue, dontEnlarge, resizeFit);
 
   const [estimatedSize, setEstimatedSize] = useState<number | null>(null);
   const tiffDepth = useTiffDepth();
@@ -544,13 +541,7 @@ export default function ExportPanel({
       : null;
   // With border or pad the canvas is worked out in Rust, which refuses an oversized one.
   const resizeCheck = enableResize
-    ? checkResize(
-        enableBorder || enablePad ? null : resizeSource,
-        resizeMode,
-        resizeValue,
-        dontEnlarge,
-        exportPixelLimit,
-      )
+    ? checkResizeRequest(enableBorder || enablePad ? null : resizeSource, resizeAsked, exportPpi, exportPixelLimit)
     : 'ok';
 
   // Shown only when the size is known: one photo, the one open in the editor.
@@ -561,8 +552,8 @@ export default function ExportPanel({
     if (!exportFrame || pathsToExport[0] !== selectedImage?.path) return null;
     let size = { widthPx: Math.round(exportFrame.width), heightPx: Math.round(exportFrame.height) };
     if (enableResize) {
-      if (!(resizeValue > 0)) return null;
-      size = resizedSizePx(size.widthPx, size.heightPx, resizeMode, resizeValue, dontEnlarge);
+      if (checkResizeRequest(null, resizeAsked, exportPpi, null) === 'invalid') return null;
+      size = resizedSize(size, resizeAsked, exportPpi);
     }
     return agT('export166PrintsAt')
       .replace('{width}', formatPrintCm(size.widthPx, dpi))
@@ -661,7 +652,7 @@ export default function ExportPanel({
       preserveFolders,
       destinationType,
       subfolder,
-      resize: enableResize ? { mode: resizeMode, value: resizeValue, dontEnlarge } : null,
+      resize: enableResize ? resizeAsked : null,
       border: borderSettings,
       pad: padSettings,
       stripGps,
@@ -712,6 +703,7 @@ export default function ExportPanel({
     enableResize,
     resizeMode,
     resizeValue,
+    resizeFit,
     dontEnlarge,
     enablePad,
     padRatioWidthField.text,
@@ -764,7 +756,7 @@ export default function ExportPanel({
       preserveFolders,
       destinationType,
       subfolder,
-      resize: enableResize ? { mode: resizeMode, value: resizeValue, dontEnlarge } : null,
+      resize: enableResize ? resizeAsked : null,
       border: borderSettings,
       pad: padSettings,
       stripGps,
@@ -1107,27 +1099,19 @@ export default function ExportPanel({
                   />
                   {enableResize && (
                     <div className="space-y-4 pl-2 border-l-2 border-surface">
-                      <div className="flex items-center gap-2">
-                        <Dropdown
-                          options={resizeModeOptions}
-                          value={resizeMode}
-                          onChange={setResizeMode}
-                          disabled={isExporting}
-                          className="w-full"
-                        />
-                        <input
-                          className="w-24 bg-surface text-center rounded-md p-2 border border-surface focus:border-accent focus:ring-accent text-text-secondary focus:text-text-primary"
-                          disabled={isExporting}
-                          min="1"
-                          onChange={(e) => setResizeValue(parseInt(e?.target?.value))}
-                          type="number"
-                          value={resizeValue}
-                        />
-                        <Text variant={TextVariants.label}>{t('export.resize.pixels')}</Text>
-                      </div>
+                      <ResizeFitRow
+                        disabled={isExporting}
+                        fit={resizeFit}
+                        mode={resizeMode}
+                        onFitChange={setResizeFit}
+                        onModeChange={setResizeMode}
+                        onValueChange={setResizeValue}
+                        ppi={exportPpi}
+                        value={resizeValue}
+                      />
                       {resizeCheck === 'invalid' && (
                         <Text variant={TextVariants.label} className="text-red-500">
-                          {t('export.resize.invalid')}
+                          {isFitMode(resizeMode) ? agT('exportFitInvalid') : t('export.resize.invalid')}
                         </Text>
                       )}
                       {resizeCheck === 'overLimit' && exportPixelLimit !== null && (

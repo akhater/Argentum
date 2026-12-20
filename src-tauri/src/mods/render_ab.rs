@@ -50,6 +50,10 @@ pub(super) struct MaskSpec {
     pub(super) whites: f32,
     /// Dehaze, in slider units.
     pub(super) dehaze: f32,
+    /// Colour grading, when the mask's block is Lightroom's: the wheels' hue,
+    /// saturation, luminance (shadows, midtones, highlights, global), then
+    /// Blending and Balance, in slider units.
+    pub(super) grade: Option<[f32; 14]>,
     pub(super) invert: bool,
 }
 
@@ -112,6 +116,26 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
         own.blacks = mask.blacks / crate::image_processing::BLACKS_SCALE;
         own.whites = mask.whites / crate::image_processing::WHITES_SCALE;
         own.dehaze = mask.dehaze / crate::image_processing::DEHAZE_SCALE;
+        if let Some(g) = mask.grade {
+            use crate::image_processing::{
+                GRADING_BALANCE_SCALE, GRADING_BLENDING_SCALE, GRADING_LUMINANCE_SCALE,
+                GRADING_SATURATION_SCALE,
+            };
+            let wheel = |at: usize| {
+                crate::image_processing::ColorGradeSettings::new(
+                    g[at],
+                    g[at + 1] / GRADING_SATURATION_SCALE,
+                    g[at + 2] / GRADING_LUMINANCE_SCALE,
+                )
+            };
+            own.color_grading_shadows = wheel(0);
+            own.color_grading_midtones = wheel(3);
+            own.color_grading_highlights = wheel(6);
+            own.color_grading_global = wheel(9);
+            own.color_grading_blending = g[12] / GRADING_BLENDING_SCALE;
+            own.color_grading_balance = g[13] / GRADING_BALANCE_SCALE;
+            adjustments.global.ag_grade.masks |= 1 << i;
+        }
         for (band, [h, s, l]) in own.hsl.iter_mut().zip(mask.hsl) {
             band.hue = h * crate::image_processing::HSL_HUE_MULTIPLIER;
             band.saturation = s / crate::image_processing::HSL_SATURATION_SCALE;
@@ -299,6 +323,22 @@ fn difference_of_a_render_with_itself_is_zero() {
 /// ```bash
 /// AG_RAWS="a.CR3;b.CR2" cargo test --lib mods::render_ab::engine_ab_measure -- --ignored --nocapture
 /// ```
+/// Colour grading values for the measure: every wheel at its end, and a mid look.
+const GRADE_ENDS: [f64; 14] = [
+    360.0, 100.0, 100.0, 120.0, -100.0, -100.0, 240.0, 100.0, 100.0, 30.0, 100.0, -100.0, 100.0,
+    -100.0,
+];
+const GRADE_MID: [f64; 14] = [
+    220.0, 21.0, 4.0, 200.0, 9.0, -3.0, 55.0, 18.0, 6.0, 40.0, 12.0, -5.0, 65.0, -15.0,
+];
+const GRADE_ENDS_F: [f32; 14] = [
+    360.0, 100.0, 100.0, 120.0, -100.0, -100.0, 240.0, 100.0, 100.0, 30.0, 100.0, -100.0, 100.0,
+    -100.0,
+];
+const GRADE_MID_F: [f32; 14] = [
+    220.0, 21.0, 4.0, 200.0, 9.0, -3.0, 55.0, 18.0, 6.0, 40.0, 12.0, -5.0, 65.0, -15.0,
+];
+
 #[test]
 #[ignore = "reads RAW files and needs a GPU; run by hand"]
 fn engine_ab_measure() {
@@ -330,6 +370,9 @@ fn engine_ab_measure() {
         whites: f64,
         /// Dehaze, in slider units.
         dehaze: f64,
+        /// Colour grading of the photo, when Lightroom's: the wheels' hue, saturation,
+        /// luminance (shadows, midtones, highlights, global), Blending, Balance.
+        grade: Option<[f64; 14]>,
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -342,6 +385,7 @@ fn engine_ab_measure() {
         blacks: 0.0,
         whites: 0.0,
         dehaze: 0.0,
+        grade: None,
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -377,6 +421,11 @@ fn engine_ab_measure() {
     };
     let dehaze_mask = |dehaze, invert| MaskSpec {
         dehaze,
+        invert,
+        ..Default::default()
+    };
+    let grade_mask = |grade: [f32; 14], invert| MaskSpec {
+        grade: Some(grade),
         invert,
         ..Default::default()
     };
@@ -472,6 +521,7 @@ fn engine_ab_measure() {
                     blacks: 0.0,
                     whites: 0.0,
                     dehaze: 0.0,
+                    grade: None,
                 },
                 MaskSpec {
                     exposure: -1.0,
@@ -483,6 +533,7 @@ fn engine_ab_measure() {
                     blacks: 0.0,
                     whites: 0.0,
                     dehaze: 0.0,
+                    grade: None,
                 },
             ],
         ),
@@ -992,6 +1043,62 @@ fn engine_ab_measure() {
             vec![blacks_mask(-3.0, false); crate::image_processing::MAX_MASKS],
         ),
         Case {
+            grade: Some(GRADE_ENDS),
+            ..case("grading at the ends", [0.0; 3], vec![])
+        },
+        Case {
+            grade: Some(GRADE_MID),
+            ..case("grading mid", [0.0; 3], vec![])
+        },
+        Case {
+            grade: Some(GRADE_MID),
+            blacks: -30.0,
+            hue: 20.0,
+            ..case(
+                "grading with exposure +0.6, saturation +25, blacks and hue",
+                [0.6, 25.0, 0.0],
+                vec![],
+            )
+        },
+        case(
+            "mask grading over none",
+            [0.0; 3],
+            vec![grade_mask(GRADE_MID_F, false)],
+        ),
+        Case {
+            grade: Some(GRADE_ENDS),
+            ..case(
+                "mask grading over the photo's",
+                [0.0; 3],
+                vec![grade_mask(GRADE_MID_F, false)],
+            )
+        },
+        case(
+            "inverted mask grading at the ends",
+            [0.0; 3],
+            vec![grade_mask(GRADE_ENDS_F, true)],
+        ),
+        Case {
+            grade: Some(GRADE_MID),
+            ..case(
+                "two overlapping masks, grading and exposure, one inverted",
+                [0.0; 3],
+                vec![
+                    MaskSpec {
+                        exposure: 0.7,
+                        grade: Some(GRADE_MID_F),
+                        ..Default::default()
+                    },
+                    grade_mask(GRADE_ENDS_F, true),
+                ],
+            )
+        },
+        case(
+            "32 masks of grading",
+            [0.0; 3],
+            vec![grade_mask(GRADE_MID_F, false); crate::image_processing::MAX_MASKS],
+        ),
+        Case {
             black_white: true,
             ..case(
                 "black & white, saturation +60 and vibrance +40",
@@ -1022,6 +1129,7 @@ fn engine_ab_measure() {
             blacks,
             whites,
             dehaze,
+            grade,
         } in &cases
         {
             let name = *name;
@@ -1062,6 +1170,18 @@ fn engine_ab_measure() {
                 }
                 serde_json::Value::Object(all)
             };
+            edit["colorGrading"] = match grade {
+                Some(g) => {
+                    let wheel = |at: usize| json!({ "hue": g[at], "saturation": g[at + 1], "luminance": g[at + 2] });
+                    json!({
+                        "agLightroom": 1,
+                        "shadows": wheel(0), "midtones": wheel(3), "highlights": wheel(6), "global": wheel(9),
+                        "blending": g[12], "balance": g[13],
+                    })
+                }
+                // RapidRAW's own block, at rest.
+                None => json!({}),
+            };
             edit["agBlackWhite"]["enabled"] = json!(*black_white);
             let side = |engine| Config {
                 name: name.into(),
@@ -1098,6 +1218,9 @@ fn engine_ab_measure() {
             } else if name == "blacks -100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "blacks -100 moved by {}", moved.max);
+            } else if name == "grading mid" || name == "mask grading over none" {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 1.0, "{name} moved by {}", moved.max);
             } else if name == "saturation +100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "saturation +100 moved by {}", moved.max);
@@ -1111,7 +1234,7 @@ fn engine_ab_measure() {
                     moved.max
                 );
             }
-            if name == "dehaze +100 (end)" || name == "dehaze -100 (end)" {
+            if ["dehaze +100 (end)", "dehaze -100 (end)", "grading mid", "mask grading over none"].contains(&name) {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &b);
                 assert!(
                     moved.max > 1.0,
