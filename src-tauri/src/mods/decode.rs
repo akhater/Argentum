@@ -167,11 +167,7 @@ fn apply_camera_profile(raw: &mut RawImage, photo_path: Option<&str>) {
     //
     // Kept deliberately identical to rawler's rule rather than merely similar:
     // this value is only meaningful if it is the same matrix.
-    let built_in = raw
-        .color_matrix
-        .iter()
-        .find(|(illuminant, _)| **illuminant == rawler::imgop::xyz::Illuminant::D65)
-        .or_else(|| raw.color_matrix.iter().next())
+    let built_in = argentum_engine::rawler_develop::color_matrix_of(raw)
         .map(|(_, m)| m)
         .filter(|m| m.len() >= 9)
         .map(|m| {

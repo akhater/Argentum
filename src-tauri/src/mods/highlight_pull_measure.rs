@@ -198,7 +198,7 @@ fn clipped_as_shot(raw: &RawImage) -> Vec<bool> {
 /// Which developed pixels any sample in `flags` reaches through the demosaic
 /// and crops of a develop: the flags developed as a picture of their own.
 fn reach(raw: &RawImage, flags: &[bool]) -> Vec<bool> {
-    use rawler::imgop::develop::{Intermediate, ProcessingStep, RawDevelop};
+    use argentum_engine::rawler_develop::{Intermediate, ProcessingStep, RawDevelop};
     let mut picture = raw.clone();
     picture.data = RawImageData::Float(flags.iter().map(|&f| f as u8 as f32).collect());
     let develop = RawDevelop {

@@ -7,7 +7,6 @@
 
 mod common;
 
-use std::collections::HashMap;
 use std::sync::Mutex;
 
 use argentum_engine::rawler::cfa::{CFA, PlaneColor};
@@ -129,15 +128,13 @@ fn three_colour(width: usize, height: usize) -> RawImage {
         wb_coeffs: [2.0, 1.0, 1.5, f32::NAN],
         whitelevel: WhiteLevel::new(vec![15000, 15000, 15000]),
         blacklevel: BlackLevel::new(&[0u32, 0, 0], 1, 1, 3),
-        xyz_to_cam: [[0.0; 3]; 4],
         photometric: RawPhotometricInterpretation::LinearRaw,
         active_area: None,
         crop_area: None,
         blackareas: Vec::new(),
-        orientation: Orientation::Normal,
+        orientation: Some(Orientation::Normal),
         data: RawImageData::Integer(data),
-        color_matrix: HashMap::new(),
-        dng_tags: HashMap::new(),
+        ..common::blank_raw()
     }
 }
 

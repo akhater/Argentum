@@ -345,16 +345,11 @@ mod tests {
 
     /// Every field of rawler's image but the samples, as text.
     fn fields(r: &RawImage) -> Vec<String> {
-        let mut matrices: Vec<String> = r
-            .color_matrix
-            .iter()
-            .map(|(k, v)| format!("{k:?}={v:?}"))
-            .collect();
-        matrices.sort();
+        let matrices = format!("{:?}", r.camera_profiles);
         vec![
             format!("{}x{}x{} bps {}", r.width, r.height, r.cpp, r.bps),
             format!("{:?} {:?} {:?}", r.wb_coeffs, r.whitelevel, r.blacklevel),
-            format!("{:?} {}", r.xyz_to_cam, matrices.join(" ")),
+            matrices,
             format!("{:?} {:?}", r.photometric, r.orientation),
             format!("{:?} {:?} {:?}", r.active_area, r.crop_area, r.blackareas),
             format!(

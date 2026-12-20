@@ -25,6 +25,7 @@ mod image;
 mod measure;
 pub mod pipeline;
 mod pixels;
+pub mod rawler_develop;
 pub mod reference;
 pub mod registry;
 pub mod rm_black_white;

@@ -8,11 +8,12 @@
 //! half the photo still covers, so a screen-sized result never takes
 //! sensor-sized work.
 
-use rawler::imgop::develop::{Intermediate, ProcessingStep, RawDevelop};
-use rawler::imgop::sensor::bayer::Demosaic;
-use rawler::imgop::sensor::bayer::superpixel::Superpixel3Channel;
+use crate::rawler_develop::bayer::Demosaic;
+use crate::rawler_develop::bayer::superpixel::Superpixel3Channel;
+use crate::rawler_develop::develop::{rect_adapt, rect_intersection, rect_scale};
+use crate::rawler_develop::pixarray::PixF32;
+use crate::rawler_develop::{Intermediate, ProcessingStep, RawDevelop};
 use rawler::imgop::{Dim2, Point, Rect};
-use rawler::pixarray::PixF32;
 use rawler::rawimage::{RawImage, RawImageData, RawPhotometricInterpretation};
 use rayon::prelude::*;
 
@@ -167,7 +168,7 @@ fn half_size(mut raw: RawImage) -> Result<Intermediate> {
         })
         .unwrap_or(whole);
 
-    raw.apply_scaling()
+    crate::rawler_develop::scaling::apply_scaling(&mut raw)
         .map_err(|e| Error::Decode(e.to_string()))?;
     let RawImageData::Float(mosaic) =
         std::mem::replace(&mut raw.data, RawImageData::Float(Vec::new()))
@@ -181,11 +182,11 @@ fn half_size(mut raw: RawImage) -> Result<Intermediate> {
     // Within the active area (`adapt` asserts it), floored as rawler does.
     let mut crop = raw
         .crop_area
-        .map(|c| c.intersection(&active))
+        .map(|c| rect_intersection(&c, &active))
         .filter(|c| c.d.w > 0 && c.d.h > 0)
-        .map(|c| c.adapt(&active));
+        .map(|c| rect_adapt(&c, &active));
     if let Some(crop) = &mut crop {
-        crop.scale(half.width as f32 / active.d.w as f32);
+        rect_scale(crop, half.width as f32 / active.d.w as f32);
     }
     raw.width = half.width;
     raw.height = half.height;
@@ -233,13 +234,13 @@ pub(crate) fn developed_frame_px(raw: &RawImage) -> DevelopedFrame {
     let mut developed = Rect::new(Point::new(0, 0), decoded);
     if let Some(mut crop) = raw.crop_area {
         if demosaics && let Some(active) = raw.active_area {
-            crop = crop.intersection(&active).adapt(&active);
+            crop = rect_adapt(&rect_intersection(&crop, &active), &active);
         }
         let original_width = raw.active_area.map(|a| a.d.w).unwrap_or(raw.width);
         if original_width > 0 {
             let scale = decoded.w as f32 / original_width as f32;
             if (scale - 1.0).abs() > 1e-6 {
-                crop.scale(scale);
+                rect_scale(&mut crop, scale);
             }
         }
         if !crop.is_empty() && crop.d != decoded {

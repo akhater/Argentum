@@ -353,7 +353,7 @@ pub(crate) fn embedded_preview_fallback(bytes: &[u8]) -> Option<DynamicImage> {
         });
 
     Some(match orientation {
-        Some(o) if o > 1 => apply_orientation(img, Orientation::from_u16(o as u16)),
+        Some(o) if o > 1 => apply_orientation(img, Orientation::from_u16(o as u16).unwrap_or(Orientation::Normal)),
         _ => img,
     })
 }
@@ -433,7 +433,10 @@ pub fn load_image_with_orientation(
             .get_uint(0)
     });
     let oriented_image = match orientation {
-        Some(orientation) => apply_orientation(image, Orientation::from_u16(orientation as u16)),
+        Some(orientation) => apply_orientation(
+            image,
+            Orientation::from_u16(orientation as u16).unwrap_or(Orientation::Normal),
+        ),
         None => image,
     };
 

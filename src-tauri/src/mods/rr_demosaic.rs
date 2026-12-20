@@ -12,8 +12,8 @@
 //! space its own demosaic hands to calibration, so the highlight pull, the
 //! matrix and the crop run as before.
 
+use argentum_engine::rawler_develop::raw::clip_at_black_balanced;
 use rawler::RawImageData;
-use rawler::imgop::raw::clip_at_black_balanced;
 use rawler::rawimage::RawImage;
 use rayon::prelude::*;
 
@@ -57,7 +57,7 @@ pub fn demosaic_in_place(raw: &mut RawImage, white: f32) -> bool {
         started.elapsed()
     );
     // rawler's scale: (sample - black) / (u32::MAX - black).
-    let black = raw.blacklevel.as_bayer_array()[0];
+    let black = argentum_engine::rawler_develop::scaling::black_as_bayer_array(&raw.blacklevel)[0];
     let to_rawler = (white - black).max(1.0) / (u32::MAX as f32 - black);
     let gains = wb.map(|g| to_rawler / g);
     data.par_chunks_exact_mut(3).for_each(|px| {

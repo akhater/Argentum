@@ -47,12 +47,17 @@ mod tests {
             Some(WhiteLevel::new(vec![16383])),
             false,
         );
-        raw.color_matrix.insert(
+        let mut matrices = std::collections::HashMap::new();
+        matrices.insert(
             Illuminant::D65,
             vec![
                 0.8309, -0.1786, -0.1095, -0.4851, 1.2736, 0.2353, -0.0956, 0.1911, 0.5534,
             ],
         );
+        raw.camera_profiles =
+            rawler::camera_profile::CameraProfile::from_catalog(&matrices, &Default::default())
+                .into_iter()
+                .collect();
         raw
     }
 

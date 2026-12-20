@@ -3,13 +3,13 @@ use crate::image_processing::apply_orientation;
 use crate::white_balance::WhiteBalance;
 use anyhow::{Result, anyhow};
 use argentum_engine::colour::srgb_decode;
+use argentum_engine::rawler_develop::{
+    DemosaicAlgorithm, Intermediate, ProcessingStep, RawDevelop, color_matrix_for, color_matrix_of,
+};
 use image::{DynamicImage, ImageBuffer, Rgb};
 use rawler::{
     decoders::{Decoder, Orientation, RawDecodeParams},
-    imgop::{
-        develop::{DemosaicAlgorithm, Intermediate, ProcessingStep, RawDevelop},
-        xyz::Illuminant,
-    },
+    imgop::xyz::Illuminant,
     rawimage::{RawImage, RawPhotometricInterpretation},
     rawsource::RawSource,
 };
@@ -43,7 +43,7 @@ fn metadata_orientation(decoder: &dyn Decoder, source: &RawSource) -> Result<Ori
     Ok(metadata
         .exif
         .orientation
-        .map(Orientation::from_u16)
+        .and_then(Orientation::from_u16)
         .unwrap_or(Orientation::Normal))
 }
 
@@ -207,7 +207,7 @@ pub(crate) fn develop_decoded(
         )
     {
         developer.before_white_balance = Some(Arc::new(
-            move |pixels: &mut rawler::pixarray::Color2D<f32, 3>, wb: &[f32; 4]| {
+            move |pixels: &mut argentum_engine::rawler_develop::pixarray::Color2D<f32, 3>, wb: &[f32; 4]| {
                 crate::mods::highlight_pull::apply(&mut pixels.data, wb, scale)
             },
         ));
@@ -229,7 +229,9 @@ pub(crate) fn develop_decoded(
     }
 
     check_cancel()?;
-    let mut developed_intermediate = developer.develop_intermediate_owned(raw_image)?;
+    let mut developed_intermediate = developer
+        .develop_intermediate_owned(raw_image)
+        .map_err(|e| anyhow!(e))?;
 
     let denominator = (original_white_level - original_black_level).max(1.0);
     let rescale_factor = (u32::MAX as f32 - original_black_level) / denominator;
@@ -351,16 +353,14 @@ fn as_shot_white_balance(
         wb_coeffs.map(|c| 1.0 / c)
     };
 
-    let matrices = &raw_image.color_matrix;
-    if let (Some(matrix_a), Some(matrix_d65)) =
-        (matrices.get(&Illuminant::A), matrices.get(&Illuminant::D65))
-    {
+    if let (Some(matrix_a), Some(matrix_d65)) = (
+        color_matrix_for(raw_image, Illuminant::A),
+        color_matrix_for(raw_image, Illuminant::D65),
+    ) {
         return WhiteBalance::dual_illuminant_camera_neutral(matrix_a, matrix_d65, &neutral);
     }
 
-    let color_matrix = matrices
-        .get(&Illuminant::D65)
-        .or_else(|| matrices.values().next())?;
+    let (_, color_matrix) = color_matrix_of(raw_image)?;
     let white = WhiteBalance::from_camera_neutral(color_matrix, &neutral)?;
     Some((white, color_matrix.clone()))
 }

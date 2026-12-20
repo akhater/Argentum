@@ -15,7 +15,7 @@ exclude = ["reference"]
 
 [dependencies]
 # The same pinned fork the app decodes with (src-tauri/Cargo.toml).
-rawler = { git = "https://github.com/akhater/RapidRAW-DngLab.git", rev = "4412445521d457827c404f85991a00cf027ab80a" }
+rawler = { git = "https://github.com/akhater/RapidRAW-DngLab.git", rev = "dbfaba5d9cb833d399979f6080110b6db9690a07" }
 # Unpacks the sensor data of the formats measured identical to rawler's,
 # faster (src/flashraw.rs). Pinned: a new version is measured again first
 # (npm run check:sources warns when one is out).
@@ -26,6 +26,8 @@ rawler = { git = "https://github.com/akhater/RapidRAW-DngLab.git", rev = "441244
 flashraw = { git = "https://github.com/akhater/flashraw", rev = "b589404090c992b051dc314d5cbe638a2c177187", version = "=0.7.0", default-features = false, features = ["rayon", "simd"] }
 wgpu = "29.0"
 pollster = "1.0"
+multiversion = "0.9"
+log = "0.4"
 bytemuck = { version = "1.25", features = ["derive"] }
 rayon = "1.12.0"
 # Half floats: the pixel pass keeps its input on the GPU as the app keeps

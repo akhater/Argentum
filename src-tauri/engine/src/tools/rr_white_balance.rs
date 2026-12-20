@@ -196,16 +196,14 @@ pub fn as_shot(raw_image: &RawImage) -> Option<WhiteBalance> {
         wb_coeffs.map(|c| 1.0 / c)
     };
 
-    let matrices = &raw_image.color_matrix;
-    if let (Some(matrix_a), Some(matrix_d65)) =
-        (matrices.get(&Illuminant::A), matrices.get(&Illuminant::D65))
-    {
+    if let (Some(matrix_a), Some(matrix_d65)) = (
+        crate::rawler_develop::color_matrix_for(raw_image, Illuminant::A),
+        crate::rawler_develop::color_matrix_for(raw_image, Illuminant::D65),
+    ) {
         return WhiteBalance::from_dual_illuminant_camera_neutral(matrix_a, matrix_d65, &neutral);
     }
 
-    let color_matrix = matrices
-        .get(&Illuminant::D65)
-        .or_else(|| matrices.values().next())?;
+    let (_, color_matrix) = crate::rawler_develop::color_matrix_of(raw_image)?;
     WhiteBalance::from_camera_neutral(color_matrix, &neutral)
 }
 

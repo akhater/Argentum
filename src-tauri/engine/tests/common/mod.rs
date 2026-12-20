@@ -8,7 +8,6 @@
 pub mod app_shader;
 pub mod full_speed;
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -123,7 +122,6 @@ pub fn bayer(width: usize, height: usize, value: impl Fn(usize, usize) -> u16) -
         wb_coeffs: [2.0, 1.0, 1.5, f32::NAN],
         whitelevel: WhiteLevel::new(vec![15000]),
         blacklevel: BlackLevel::new(&[512u32], 1, 1, 1),
-        xyz_to_cam: [[0.0; 3]; 4],
         photometric: RawPhotometricInterpretation::Cfa(CFAConfig::new(
             &cfa,
             &PlaneColor::new("RGB"),
@@ -131,10 +129,9 @@ pub fn bayer(width: usize, height: usize, value: impl Fn(usize, usize) -> u16) -
         active_area: None,
         crop_area: None,
         blackareas: Vec::new(),
-        orientation: Orientation::Normal,
+        orientation: Some(Orientation::Normal),
         data: RawImageData::Integer(data),
-        color_matrix: HashMap::new(),
-        dng_tags: HashMap::new(),
+        ..blank_raw()
     }
 }
 
@@ -266,4 +263,20 @@ pub fn worst_levels(a: &[[f32; 3]], b: &[[f32; 3]]) -> f32 {
 pub fn one_big_compile() -> std::sync::MutexGuard<'static, ()> {
     static BIG: std::sync::Mutex<()> = std::sync::Mutex::new(());
     BIG.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The fields every test image shares, for `..blank_raw()` in a literal.
+pub fn blank_raw() -> RawImage {
+    RawImage::new_with_data(
+        Camera::default(),
+        RawImageData::Integer(vec![0]),
+        1,
+        1,
+        1,
+        [1.0, 1.0, 1.0, f32::NAN],
+        RawPhotometricInterpretation::LinearRaw,
+        Some(BlackLevel::new(&[0u32], 1, 1, 1)),
+        Some(WhiteLevel::new(vec![1])),
+        false,
+    )
 }

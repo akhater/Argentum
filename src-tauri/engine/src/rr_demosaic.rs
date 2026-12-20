@@ -224,7 +224,7 @@ impl<'a> Mosaic<'a> {
             return None;
         }
 
-        let black = raw_image.blacklevel.as_bayer_array();
+        let black = crate::rawler_develop::scaling::black_as_bayer_array(&raw_image.blacklevel);
         Some(Self {
             samples,
             stride: raw_image.width,

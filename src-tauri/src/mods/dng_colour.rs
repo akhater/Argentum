@@ -73,13 +73,10 @@ pub fn inputs_of(raw: &rawler::rawimage::RawImage, calibrated: bool) -> Option<I
     let three_by_three = |m: &Vec<f32>| -> Option<[f32; 9]> { m.as_slice().try_into().ok() };
     // Kept to rawler's rule, as profile_correction's built-in matrix is: D65 when
     // there is one, otherwise the first.
-    let developed_with = raw
-        .color_matrix
-        .get(&Illuminant::D65)
-        .or_else(|| raw.color_matrix.values().next())?;
+    let (_, developed_with) = argentum_engine::rawler_develop::color_matrix_of(raw)?;
     three_by_three(developed_with)?;
-    let has_d65 = raw.color_matrix.contains_key(&Illuminant::D65);
-    let xyz_to_camera_a = match raw.color_matrix.get(&Illuminant::A) {
+    let has_d65 = argentum_engine::rawler_develop::color_matrix_for(raw, Illuminant::D65).is_some();
+    let xyz_to_camera_a = match argentum_engine::rawler_develop::color_matrix_for(raw, Illuminant::A) {
         Some(a) if has_d65 => Some(three_by_three(a)?),
         _ => None,
     };
