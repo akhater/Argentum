@@ -73,8 +73,10 @@ impl RmDehaze {
         let rendered = settings.kind == RENDERED;
         let mut h = DefaultHasher::new();
         rendered.hash(&mut h);
-        cx.measured(h.finish(), |rgb, anchor| {
-            let (scene, _, w, h) = crate::measure::anchored_copy(rgb, anchor);
+        // Dragged (white balance moves it), the photo's last haze stands in, as the app's.
+        cx.measured_family(h.finish(), h.finish(), |_, anchor| {
+            let reduced = cx.reduced().expect("a measurement has a picture");
+            let (scene, _, w, h) = crate::measure::anchored_copy(&reduced, anchor);
             let data = Haze::new(&scene, w, h, rendered).gpu_data();
             let bytes = data.len() * std::mem::size_of::<f32>();
             (data, bytes)

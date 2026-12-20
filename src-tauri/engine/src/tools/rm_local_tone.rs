@@ -42,7 +42,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::colour::{luma, mul};
 use crate::rm_local_tone::{Fit, LocalTone, layout};
-use crate::{Anchor, Context, Data, Field, Masks, Pixel, Rgb, Section, Stage, Tool};
+use crate::{Anchor, Context, Data, Field, Masks, Pixel, Section, Stage, Tool};
 
 /// The sliders over 100 are the rule's, -1 to 1.
 const SLIDER_SCALE: f32 = 100.0;
@@ -99,11 +99,28 @@ impl RmLocalTone {
         };
         // The luminance carries Exposure, and Exposure is what the curves are read at.
         let exposure = cx.anchor().exposure;
+        let mut family = DefaultHasher::new();
+        (rendered, fit == Fit::V0_11).hash(&mut family);
         let mut h = DefaultHasher::new();
         (rendered, fit == Fit::V0_11, exposure.to_bits()).hash(&mut h);
-        cx.measured(h.finish(), |rgb, anchor| {
-            let (lum, w, h) = anchored_luminance(rgb, anchor);
-            let data = LocalTone::new(&lum, w, h, rendered, anchor.exposure, fit).gpu_data();
+        // Dragged, the photo's last map stands in for one at this Exposure (the app's
+        // rule), and nothing is made.
+        cx.measured_family(family.finish(), h.finish(), |_, anchor| {
+            let reduced = cx.reduced().expect("a measurement has a picture");
+            let (lum, w, h) = anchored_luminance(&reduced, anchor);
+            // The host's GPU filter when it lent one, the CPU's otherwise.
+            let host = cx.laplacian();
+            let mut gpu = |l: &[f32], w, h, levels, sym| host.and_then(|f| f(l, w, h, levels, sym));
+            let data = LocalTone::new_with(
+                &lum,
+                w,
+                h,
+                rendered,
+                anchor.exposure,
+                fit,
+                host.map(|_| &mut gpu as &mut crate::rm_local_tone::LaplacianFn<'_>),
+            )
+            .gpu_data();
             let bytes = data.len() * std::mem::size_of::<f32>();
             (data, bytes)
         })
@@ -112,13 +129,9 @@ impl RmLocalTone {
 
 /// The scene luminance of the measurement copy at the anchor, Exposure in: the
 /// shader's luminance of each box's mean colour taken through the anchor's matrix.
-fn anchored_luminance(rgb: &Rgb, anchor: &Anchor) -> (Vec<f32>, usize, usize) {
-    let plane = |k: usize| {
-        LocalTone::reduce(rgb.width, rgb.height, |x, y| {
-            rgb.pixels[y * rgb.width + x][k]
-        })
-    };
-    let ((r, w, h), (g, ..), (b, ..)) = (plane(0), plane(1), plane(2));
+fn anchored_luminance(reduced: &crate::Reduced, anchor: &Anchor) -> (Vec<f32>, usize, usize) {
+    let (r, g, b) = (&reduced.r, &reduced.g, &reduced.b);
+    let (w, h) = (reduced.width, reduced.height);
     let scale = anchor.exposure.exp2();
     let lum = (0..w * h)
         .map(|i| scale * luma(mul(anchor.matrix, [r[i], g[i], b[i]])))

@@ -241,12 +241,14 @@ fn the_map_is_made_and_sent_once_across_twenty_ticks_and_again_when_exposure_mov
     // A 400 x 300 picture is its own copy: the header, the curves and the pair,
     // and four grids of its size.
     let expected = 4 * (layout::GRIDS_AT + 4 * 400 * 300);
-    assert_eq!(p.measured_bytes(), expected);
+    // Beside it, the measurement copy the picture is reduced to, shared by every tool.
+    let copy = 4 * 3 * 400 * 300;
+    assert_eq!(p.measured_bytes(), expected + copy);
     // Exposure is the luminance's: another map.
     p.set_anchor(anchor(1.0));
     p.run_pixel_tools(&source, &rgb).unwrap();
     assert_eq!(p.data_uploads(), 2);
-    assert_eq!(p.measured_bytes(), 2 * expected);
+    assert_eq!(p.measured_bytes(), 2 * expected + copy);
     // The fit is read by the curves: another.
     set(&mut p, serde_json::json!({ "model": "v0_11" }));
     assert_eq!(p.data_uploads(), 3);
@@ -267,6 +269,7 @@ fn the_app_gets_the_map_by_slots_and_a_mask_alone_asks_for_it() {
         key: 1,
         rgb: &rgb,
         anchor: anchor(0.0),
+        laplacian: None,
     };
     let ask = |global: serde_json::Value, masks: &[serde_json::Value]| {
         let masks: Vec<_> = masks.iter().cloned().map(doc).collect();
@@ -289,7 +292,7 @@ fn the_app_gets_the_map_by_slots_and_a_mask_alone_asks_for_it() {
     assert_eq!(data.len(), 1);
     assert_eq!(data[0].0, "rm_local_tone");
     assert_eq!(data[0].1.len(), layout::GRIDS_AT + 4 * 400 * 300);
-    assert_eq!(m.len(), 1);
+    assert_eq!(m.len(), 2, "the map and the measurement copy");
     // The edit's own sliders decide slot 0.
     let (own, _) = ask(
         serde_json::json!({ "shadows": -30, "highlights": 20 }),
@@ -315,7 +318,208 @@ fn the_budget_holds_two_photos_with_every_map_at_its_largest() {
     // 512 px) and a rendered file's haze, the two larger measurements; Blacks and
     // Whites keep a few hundred bytes each.
     let bytes = |floats: usize| floats * std::mem::size_of::<f32>();
-    let photo = bytes(layout::LEN) + bytes(argentum_engine::rm_haze::layout::LEN);
+    // And the measurement copy they are laid out from, three planes of the same cells.
+    let copy = 3 * bytes(argentum_engine::rm_local_tone::MAP_EDGE.pow(2));
+    let photo = bytes(layout::LEN) + bytes(argentum_engine::rm_haze::layout::LEN) + copy;
     eprintln!("  one photo, every map at its largest: {photo} bytes");
     assert!(2 * photo <= argentum_engine::MEASURED_BUDGET_BYTES);
+}
+
+/// The map for `anchor` as the app asks for it, the data the tool hands over.
+fn map_at(
+    m: &Measurements,
+    rgb: &Rgb,
+    anchor: Anchor,
+    laplacian: Option<&argentum_engine::HostLaplacian>,
+) -> argentum_engine::Data {
+    let registry = Registry::new().with::<RmLocalTone>();
+    let input = MeasuredInput {
+        key: 1,
+        rgb,
+        anchor,
+        laplacian,
+    };
+    let mut got = app_data_measured(
+        &registry,
+        &doc(serde_json::json!({ "shadows": 40, "highlights": -30 })),
+        &[],
+        m,
+        &input,
+    )
+    .unwrap();
+    got.pop().expect("a map").1
+}
+
+/// While a slider is dragged the photo's last map stands in for one at the new
+/// Exposure (what Classic shows), nothing is made or kept; the render that ends
+/// the drag has its own, exactly; and the next drag reads the newest.
+#[test]
+fn a_drag_reads_the_last_map_and_the_render_after_it_its_own() {
+    let (m, rgb) = (Measurements::default(), scene(400, 300));
+    let at = |exposure: f32, drag: bool| Anchor {
+        drag,
+        ..anchor(exposure)
+    };
+    let first = map_at(&m, &rgb, at(0.0, false), None);
+    assert_eq!(m.len(), 2, "the map and the measurement copy");
+    let held = m.used_bytes();
+    // Dragged to other Exposures: the same map, the same bytes, nothing made.
+    for e in [0.4, 1.0, -1.5] {
+        let got = map_at(&m, &rgb, at(e, true), None);
+        assert!(Arc::ptr_eq(&got, &first), "Exposure {e}");
+    }
+    assert_eq!((m.len(), m.used_bytes()), (2, held));
+    // The render that ends the drag is exact: the twin's map at that Exposure.
+    let settled = map_at(&m, &rgb, at(1.0, false), None);
+    assert!(!Arc::ptr_eq(&settled, &first));
+    assert_eq!(*settled, twin(&rgb, false, 1.0, Fit::LATEST).gpu_data());
+    assert_eq!(m.len(), 3);
+    // The next drag reads the newest made, not the oldest, and not a hit's.
+    let _ = map_at(&m, &rgb, at(0.0, false), None);
+    let got = map_at(&m, &rgb, at(2.0, true), None);
+    assert!(Arc::ptr_eq(&got, &settled));
+    // Dragged with nothing kept: made, as a render of its own.
+    let fresh = Measurements::default();
+    let made = map_at(&fresh, &rgb, at(1.0, true), None);
+    assert_eq!(*made, twin(&rgb, false, 1.0, Fit::LATEST).gpu_data());
+    // A drag reads its own picture's maps only.
+    let other = scene(400, 300);
+    let registry = Registry::new().with::<RmLocalTone>();
+    let input = MeasuredInput {
+        key: 2,
+        rgb: &other,
+        anchor: at(5.0, true),
+        laplacian: None,
+    };
+    let own = app_data_measured(
+        &registry,
+        &doc(serde_json::json!({ "shadows": 40 })),
+        &[],
+        &m,
+        &input,
+    )
+    .unwrap();
+    assert!(!Arc::ptr_eq(&own[0].1, &first) && !Arc::ptr_eq(&own[0].1, &settled));
+}
+
+/// The host's local Laplacian filter is the one that makes the map when it gives
+/// a result, the CPU's when it gives none, and the map is the same either way.
+#[test]
+fn the_hosts_laplacian_filter_makes_the_map_when_it_gives_one() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let rgb = scene(400, 300);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    let host = move |logs: &[f32], w: usize, h: usize, levels: usize, sym: bool| {
+        assert!(!sym);
+        assert_eq!(
+            levels,
+            argentum_engine::rm_local_tone::laplacian_levels(w, h)
+        );
+        counted.fetch_add(1, Ordering::SeqCst);
+        // Stands for the GPU's: the same values.
+        Some(argentum_engine::rm_local_tone::laplacian_base(logs, w, h))
+    };
+    let declined = |_: &[f32], _: usize, _: usize, _: usize, _: bool| None;
+    let cpu = map_at(&Measurements::default(), &rgb, anchor(0.0), None);
+    let with_host = map_at(&Measurements::default(), &rgb, anchor(0.0), Some(&host));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(*cpu, *with_host);
+    let fell_back = map_at(&Measurements::default(), &rgb, anchor(0.0), Some(&declined));
+    assert_eq!(*cpu, *fell_back);
+    // Kept: another tick asks the host for nothing.
+    let m = Measurements::default();
+    map_at(&m, &rgb, anchor(0.0), Some(&host));
+    map_at(&m, &rgb, anchor(0.0), Some(&host));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+/// The measurement copy is made once for the photo and every tool is laid out from
+/// it, whatever its anchor: Local tone at three Exposures and Dehaze together
+/// reduce the picture once.
+#[test]
+fn the_tools_share_one_measurement_copy() {
+    let (m, rgb) = (Measurements::default(), scene(1200, 800));
+    let registry = Registry::new().with::<RmLocalTone>().with::<RmDehaze>();
+    let edit = doc(serde_json::json!({ "shadows": 40 }));
+    let _ = edit;
+    for e in [0.0, 0.5, 1.0] {
+        map_at(&m, &rgb, anchor(e), None);
+    }
+    let with_haze = {
+        let mut p = Pipeline::new(Registry::new().with::<RmDehaze>()).unwrap();
+        p.apply(
+            &serde_json::from_value(serde_json::json!({ "rm_dehaze": { "dehaze": 30 } })).unwrap(),
+        )
+        .unwrap();
+        p.edit().unwrap()
+    };
+    let input = MeasuredInput {
+        key: 1,
+        rgb: &rgb,
+        anchor: anchor(0.0),
+        laplacian: None,
+    };
+    let data = app_data_measured(&registry, &with_haze, &[], &m, &input).unwrap();
+    assert_eq!(data.len(), 1);
+    // Three maps, one haze, one copy of the picture: 2.1 MB (512 x 341 x 3 floats).
+    assert_eq!(m.len(), 5);
+    let (w, h) = LocalTone::map_size(1200, 800);
+    let copy = 3 * w * h * 4;
+    let maps = 3 * 4 * (layout::GRIDS_AT + 4 * w * h);
+    let haze = 4 * data[0].1.len();
+    assert_eq!(m.used_bytes(), copy + maps + haze);
+}
+
+/// What a tick costs the host's thread at 6960x4640, on the CPU: the first
+/// measurement of a photo (the copy, then the map), the tick that moves Exposure
+/// while dragged, the one that ends the drag, and Dehaze beside them. Run with
+/// `cargo test --profile measure --test rm_local_tone_tool -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing; run by hand"]
+fn what_a_measured_tick_costs_at_full_size() {
+    use std::time::Instant;
+    let (w, h) = (6960usize, 4640usize);
+    let pixels = (0..w * h)
+        .map(|i| {
+            let v = 0.004 + 0.9 * ((i % w) as f32 / w as f32).powi(2);
+            [v, v * 0.9, v * 0.8]
+        })
+        .collect();
+    let rgb = Rgb::new(w, h, pixels);
+    let m = Measurements::default();
+    let registry = Registry::new().with::<RmLocalTone>().with::<RmDehaze>();
+    let edit = {
+        let mut p =
+            Pipeline::new(Registry::new().with::<RmLocalTone>().with::<RmDehaze>()).unwrap();
+        p.apply(
+            &serde_json::from_value(serde_json::json!({
+                "rm_local_tone": { "shadows": 40, "highlights": -30 },
+                "rm_dehaze": { "dehaze": 30 }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        p.edit().unwrap()
+    };
+    let tick = |exposure: f32, drag: bool| {
+        let input = MeasuredInput {
+            key: 1,
+            rgb: &rgb,
+            anchor: Anchor {
+                drag,
+                ..anchor(exposure)
+            },
+            laplacian: None,
+        };
+        let started = Instant::now();
+        app_data_measured(&registry, &edit, &[], &m, &input).unwrap();
+        started.elapsed().as_secs_f64() * 1e3
+    };
+    println!("first render (copy, map, haze): {:.1} ms", tick(0.0, false));
+    for e in [0.2, 0.4, 0.6] {
+        println!("dragged tick at Exposure {e}: {:.2} ms", tick(e, true));
+    }
+    println!("tick that ends the drag: {:.1} ms", tick(0.6, false));
+    println!("held: {} bytes", m.used_bytes());
 }

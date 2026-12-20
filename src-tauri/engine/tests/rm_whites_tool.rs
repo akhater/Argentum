@@ -153,6 +153,7 @@ fn params(
             key: 1,
             rgb,
             anchor: a,
+            laplacian: None,
         },
     )
     .unwrap()
@@ -185,8 +186,9 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
         "  20 ticks, the first measuring a 24,000 px copy: {:?}",
         started.elapsed()
     );
-    assert_eq!(m.len(), 1);
-    let bytes = m.used_bytes();
+    assert_eq!(m.len(), 2);
+    // Beside the measurement copy every tool is laid out from.
+    let bytes = m.used_bytes() - argentum_engine::Reduced::of(&rgb).bytes();
     assert_eq!(bytes, std::mem::size_of::<Measures>());
     assert!(bytes > 0 && bytes < 256, "{bytes}");
     // Exposure, the offset and the white only lay the shares out again.
@@ -199,7 +201,7 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
             serde_json::json!({ "whites": 50, "white": 0.8 }),
         );
     }
-    assert_eq!(m.len(), 1);
+    assert_eq!(m.len(), 2);
     // The sensor's white is read by the measures: another measurement.
     let other = Anchor {
         sensor_white: 2.0,
@@ -212,7 +214,7 @@ fn it_is_measured_once_across_twenty_ticks_and_again_when_a_dependency_moves() {
         other,
         serde_json::json!({ "whites": 50 }),
     );
-    assert_eq!(m.len(), 2);
+    assert_eq!(m.len(), 3);
 }
 
 #[test]
@@ -255,6 +257,7 @@ fn with_masks(
             key: 1,
             rgb,
             anchor: anchor(0.0),
+            laplacian: None,
         },
     )
     .unwrap()
@@ -275,7 +278,7 @@ fn a_mask_alone_gets_the_table_and_the_global_share_stays_zero() {
     assert_eq!(got[0], [0.0; 4]);
     assert_eq!(got[1][1], 1.0, "a table is handed over");
     assert!(got[2..].iter().any(|v| *v != [0.0; 4]));
-    assert_eq!(m.len(), 1);
+    assert_eq!(m.len(), 2);
     // The edit's own Whites decides its own slot, and the table is the same.
     let own = with_masks(
         &m,
@@ -336,7 +339,7 @@ fn a_negative_global_whites_is_the_global_share_and_a_masks_table_is_still_laid_
     assert!((got[0][0] + 0.30).abs() < 1e-6);
     assert_eq!(got[1][1], 1.0, "a table is handed over");
     assert!(got[2..].iter().any(|v| *v != [0.0; 4]));
-    assert_eq!(m.len(), 1);
+    assert_eq!(m.len(), 2);
     // A mask's own call (no photo): its slider, positive or negative, and no table.
     let own = argentum_engine::app_params(
         &Registry::new().with::<RmWhites>(),

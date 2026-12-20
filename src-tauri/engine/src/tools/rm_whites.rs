@@ -102,13 +102,17 @@ impl Tool for RmWhites {
         }
         let anchor = cx.anchor();
         // The slider alone in the slot a mask adds to; the rule and the clamp are the shader's.
-        let mut params = vec![[settings.whites / SLIDER_SCALE, 0.0, 0.0, 0.0], [settings.white, 0.0, 0.0, 0.0]];
+        let mut params = vec![
+            [settings.whites / SLIDER_SCALE, 0.0, 0.0, 0.0],
+            [settings.white, 0.0, 0.0, 0.0],
+        ];
         // The measurement reads the sensor's white. A call with no photo (a mask's
         // own) lays out the slider and no table.
         let mut h = DefaultHasher::new();
         anchor.sensor_white.to_bits().hash(&mut h);
-        let measures = cx.measured(h.finish(), |rgb, anchor| {
-            let (scene, flat, w, h) = crate::measure::anchored_copy(rgb, anchor);
+        let measures = cx.measured(h.finish(), |_, anchor| {
+            let reduced = cx.reduced().expect("a measurement has a picture");
+            let (scene, flat, w, h) = crate::measure::anchored_copy(&reduced, anchor);
             let measures = Measures::of(&scene, &flat, w, h, anchor.sensor_white);
             (measures, std::mem::size_of::<Measures>())
         });
