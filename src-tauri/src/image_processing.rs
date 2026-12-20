@@ -1686,6 +1686,7 @@ pub(crate) const SATURATION_SCALE: f32 = SCALES.saturation;
 pub(crate) const VIBRANCE_SCALE: f32 = SCALES.vibrance;
 pub(crate) const BLACKS_SCALE: f32 = SCALES.blacks;
 pub(crate) const WHITES_SCALE: f32 = SCALES.whites;
+pub(crate) const DEHAZE_SCALE: f32 = SCALES.dehaze;
 /// Colour grading's sliders: a wheel's saturation and luminance, Blending and Balance, over
 /// these, as `parse_color_grade_settings` takes them (the panel's units are the engine's).
 pub(crate) const GRADING_SATURATION_SCALE: f32 = SCALES.color_grading_saturation;
