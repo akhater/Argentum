@@ -1234,7 +1234,14 @@ fn engine_ab_measure() {
                     moved.max
                 );
             }
-            if ["dehaze +100 (end)", "dehaze -100 (end)", "grading mid", "mask grading over none"].contains(&name) {
+            if [
+                "dehaze +100 (end)",
+                "dehaze -100 (end)",
+                "grading mid",
+                "mask grading over none",
+            ]
+            .contains(&name)
+            {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &b);
                 assert!(
                     moved.max > 1.0,

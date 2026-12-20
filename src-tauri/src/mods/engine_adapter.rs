@@ -17,8 +17,8 @@
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
 use argentum_engine::tools::rm_blacks::RmBlacks;
-use argentum_engine::tools::rm_dehaze::RmDehaze;
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
+use argentum_engine::tools::rm_dehaze::RmDehaze;
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
 use argentum_engine::tools::rr_hsl::RrHsl;
@@ -28,11 +28,11 @@ use argentum_engine::{Settings as _, Tool};
 use serde_json::{Value, json};
 
 use crate::image_processing::{
-    BLACKS_SCALE, CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, ColorGradeSettings, DEHAZE_SCALE,
-    EXPOSURE_SCALE, GRADING_BALANCE_SCALE, GRADING_BLENDING_SCALE, GRADING_LUMINANCE_SCALE,
-    GRADING_SATURATION_SCALE, GlobalAdjustments, HSL_HUE_MULTIPLIER, HSL_LUMINANCE_SCALE,
-    HSL_SATURATION_SCALE, HUE_SCALE, HslColor, MaskAdjustments, SATURATION_SCALE, VIBRANCE_SCALE,
-    WHITES_SCALE, is_section_visible,
+    BLACKS_SCALE, CALIBRATION_HUE_SCALE, CALIBRATION_SATURATION_SCALE, ColorGradeSettings,
+    DEHAZE_SCALE, EXPOSURE_SCALE, GRADING_BALANCE_SCALE, GRADING_BLENDING_SCALE,
+    GRADING_LUMINANCE_SCALE, GRADING_SATURATION_SCALE, GlobalAdjustments, HSL_HUE_MULTIPLIER,
+    HSL_LUMINANCE_SCALE, HSL_SATURATION_SCALE, HUE_SCALE, HslColor, MaskAdjustments,
+    SATURATION_SCALE, VIBRANCE_SCALE, WHITES_SCALE, is_section_visible,
 };
 
 /// Keys of the engine's other registered tools, not mapped yet. Moving one
