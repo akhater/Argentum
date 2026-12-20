@@ -55,6 +55,7 @@ pub mod mods {
     pub mod profiles;
     pub mod raw_tone;
     pub mod rt_profiles;
+    pub mod safe_fs;
     pub mod salvage;
     pub mod stamped_cache;
 

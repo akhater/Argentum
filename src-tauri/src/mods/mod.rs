@@ -219,6 +219,7 @@ pub mod rr_demosaic;
 pub mod rr_shake_reduction;
 pub mod rt_profiles;
 mod runtime_calls;
+pub mod safe_fs;
 pub mod salvage;
 #[cfg(test)]
 mod scene_tone_measure;

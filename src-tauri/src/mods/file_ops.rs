@@ -1361,6 +1361,121 @@ mod tests {
         );
     }
 
+    /// A link at `link` to `target`; false where the OS will not make one.
+    fn plant(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(target, link);
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(target, link);
+        made.is_ok()
+    }
+
+    #[test]
+    fn a_duplicate_is_not_written_through_a_planted_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("photos");
+        let outside = dir.path().join("outside.txt");
+        write(&folder.join("IMG.CR2"), "photo");
+        write(&folder.join("IMG.CR2.agdata"), "edit");
+        write(&folder.join("IMG.CR2.cam1.x.lut.png"), "look");
+        for planted in [
+            "IMG_copy.CR2",
+            "IMG_copy.CR2.agdata",
+            "IMG_copy.CR2.cam1.x.lut.png",
+        ] {
+            if !plant(&outside, &folder.join(planted)) {
+                return;
+            }
+            let copy = duplicate_file_on_disk(&text(&folder.join("IMG.CR2"))).unwrap();
+            assert!(!outside.exists(), "{planted}: written through the link");
+            // The name with the link is passed over, and the copy is whole.
+            assert_eq!(copy, text(&folder.join("IMG_copy_1.CR2")));
+            assert_eq!(read(&folder.join("IMG_copy_1.CR2.agdata")), "edit");
+            assert_eq!(read(&folder.join("IMG_copy_1.CR2.cam1.x.lut.png")), "look");
+            for made in [
+                "IMG_copy_1.CR2",
+                "IMG_copy_1.CR2.agdata",
+                "IMG_copy_1.CR2.cam1.x.lut.png",
+            ] {
+                fs::remove_file(folder.join(made)).unwrap();
+            }
+            fs::remove_file(folder.join(planted)).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_photo_that_is_itself_a_link_still_duplicates() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("photos");
+        let real = dir.path().join("elsewhere.CR2");
+        fs::write(&real, "pixels").unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        if !plant(&real, &folder.join("IMG.CR2")) {
+            return;
+        }
+        let copy = duplicate_file_on_disk(&text(&folder.join("IMG.CR2"))).unwrap();
+        assert_eq!(copy, text(&folder.join("IMG_copy.CR2")));
+        assert_eq!(fs::read_to_string(&copy).unwrap(), "pixels");
+        assert!(!safe_fs_is_link(&folder.join("IMG_copy.CR2")));
+    }
+
+    fn safe_fs_is_link(path: &Path) -> bool {
+        crate::mods::safe_fs::is_link(path)
+    }
+
+    #[test]
+    fn a_linked_sidecar_stops_a_duplicate_before_anything_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("photos");
+        let secret = dir.path().join("secret.txt");
+        fs::write(&secret, "private").unwrap();
+        write(&folder.join("IMG.CR2"), "photo");
+        if !plant(&secret, &folder.join("IMG.CR2.agdata")) {
+            return;
+        }
+        let error = duplicate_file_on_disk(&text(&folder.join("IMG.CR2"))).unwrap_err();
+        assert!(error.contains("is a link"), "{error}");
+        assert_eq!(names_in(&folder), ["IMG.CR2", "IMG.CR2.agdata"]);
+    }
+
+    #[test]
+    fn a_shared_xmp_is_not_carried_through_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("photos");
+        let outside = dir.path().join("outside.txt");
+        write(&folder.join("IMG.CR2"), "raw");
+        write(&folder.join("IMG.JPG"), "jpeg");
+        write(&folder.join("IMG.xmp"), "xmp");
+        if !plant(&outside, &folder.join("trip.xmp")) {
+            return;
+        }
+        rename_files_on_disk(&[text(&folder.join("IMG.CR2"))], "trip").unwrap();
+        assert!(!outside.exists(), "the XMP was written through the link");
+        assert_eq!(read(&folder.join("IMG.xmp")), "xmp");
+    }
+
+    #[test]
+    fn a_linked_xmp_is_not_copied_on_rename_nor_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("photos");
+        let secret = dir.path().join("secret.txt");
+        fs::write(&secret, "private").unwrap();
+        write(&folder.join("IMG.CR2"), "raw");
+        write(&folder.join("IMG.JPG"), "jpeg");
+        if !plant(&secret, &folder.join("IMG.xmp")) {
+            return;
+        }
+        assert_eq!(
+            crate::file_management::resolve_xmp_path(&folder.join("IMG.CR2")),
+            None
+        );
+        rename_files_on_disk(&[text(&folder.join("IMG.CR2"))], "trip").unwrap();
+        assert!(
+            !folder.join("trip.xmp").exists(),
+            "the link target was copied"
+        );
+    }
+
     #[test]
     fn a_renamed_photo_takes_its_look_files_and_leaves_the_others() {
         let dir = tempfile::tempdir().unwrap();
