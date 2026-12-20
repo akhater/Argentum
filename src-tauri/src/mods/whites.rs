@@ -174,7 +174,7 @@ pub(super) fn on_side_pool<R: Send>(work: impl FnOnce() -> R + Send) -> R {
 /// of, when `picture` is the preview's or the render is of the open photo
 /// ([`rendering_photo`]) and the kept one has its shape; else none, and `image`
 /// itself is measured.
-fn source_of(image: &DynamicImage, picture: Option<u64>) -> Option<Arc<DynamicImage>> {
+pub(super) fn source_of(image: &DynamicImage, picture: Option<u64>) -> Option<Arc<DynamicImage>> {
     use super::input_stage::{full_picture_of_photo, full_picture_under};
     let full = picture
         .and_then(full_picture_under)

@@ -1673,6 +1673,7 @@ pub(crate) const EXPOSURE_SCALE: f32 = SCALES.exposure;
 pub(crate) const SATURATION_SCALE: f32 = SCALES.saturation;
 pub(crate) const VIBRANCE_SCALE: f32 = SCALES.vibrance;
 pub(crate) const BLACKS_SCALE: f32 = SCALES.blacks;
+pub(crate) const WHITES_SCALE: f32 = SCALES.whites;
 /// Hue's slider is in degrees, as the shader takes it.
 pub(crate) const HUE_SCALE: f32 = 1.0;
 /// The HSL panel's sliders: a hue slider unit is 0.3 of what the shader takes,
