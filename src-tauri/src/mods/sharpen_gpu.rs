@@ -2102,6 +2102,18 @@ pub(crate) mod tests {
                 ("grading only", 0, 0, 0, 0, 1, 0, 0),
                 ("two eye masks and grading", 2, 0, 0, 0, 1, 0, 0),
                 ("eight whole-frame masks and grading", 8, 0, 0, 0, 1, 0, 0),
+                ("black & white only", 0, 0, 0, 0, 0, 0, 0),
+                ("two eye masks and black & white", 2, 0, 0, 0, 0, 0, 0),
+                (
+                    "black & white, grading and the colour controls",
+                    0,
+                    1,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                ),
             ] {
                 // AG_PROBE_ONLY=a,b runs the rows whose label contains one of them.
                 if let Ok(only) = std::env::var("AG_PROBE_ONLY")
@@ -2109,12 +2121,17 @@ pub(crate) mod tests {
                 {
                     continue;
                 }
-                let edit = serde_json::json!({ "exposure": 0.2,
+                let black_white = label.contains("black & white");
+                let mut edit = serde_json::json!({ "exposure": 0.2,
                     "saturation": colour * 25, "vibrance": colour * 35, "hue": colour * 30, "blacks": colour * -40 + blacks, "whites": colour * 35 + whites, "dehaze": colour * 30 + dehaze, "shadows": colour * 45 + shadows, "highlights": colour * -30,
                     "colorCalibration": { "redHue": colour * 40, "blueSaturation": colour * -30, "shadowsTint": colour * 20 },
                     "hsl": { "reds": { "hue": colour * 25 }, "yellows": { "saturation": colour * -30 }, "aquas": { "luminance": colour * 20 } },
                     "colorGrading": grading(graded, 0),
                     "masks": (0..n).map(|i| mask(i, colour, graded)).collect::<Vec<_>>() });
+                if black_white {
+                    edit["agBlackWhite"] = serde_json::json!({ "enabled": true, "reds": 40, "oranges": 30,
+                        "yellows": -20, "greens": 60, "aquas": -50, "blues": -80, "purples": 25, "magentas": 100 });
+                }
                 let render = |set: &(
                     image::DynamicImage,
                     crate::gpu_processing::GpuProcessor,

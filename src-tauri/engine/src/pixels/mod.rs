@@ -289,6 +289,27 @@ pub fn app_params_measured(
     packed_for_app(registry, doc, masks, Some((measured, input)))
 }
 
+/// The data of the tools that read some (`Pixel::data`) from the edit alone, by tool
+/// id, as [`app_data_measured`] lays it out: a tool whose data is made from the photo
+/// (`Context::measured`) gives none here.
+pub fn app_data(
+    registry: &Registry,
+    doc: &crate::contract::EditDocument,
+) -> Result<Vec<(&'static str, crate::Data)>> {
+    let settings = registry.read_edit(doc)?;
+    let (source, gpu) = (crate::Source::blank(), crate::GpuSlot::new());
+    let mut out = Vec::new();
+    for (i, info) in registry.infos().iter().enumerate() {
+        if info.pixel.is_none_or(|p| p.data == 0) {
+            continue;
+        }
+        let cx = crate::Context::for_tool(info.id, info.gpu, &source, 0, &gpu);
+        let given = registry.tools[i].pixel_data(settings[i].as_ref(), &cx)?;
+        out.extend(given.map(|data| (info.id, data)));
+    }
+    Ok(out)
+}
+
 /// The data of the tools that read some (`Pixel::data`) for a photo whose tools
 /// measure it, by tool id: each goes where `AppSlots::data` says, the values the
 /// tool gave, at most the size it declared. A tool the edit leaves at rest but a

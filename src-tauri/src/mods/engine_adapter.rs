@@ -16,6 +16,7 @@
 
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
+use argentum_engine::tools::rm_black_white::RmBlackWhite;
 use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
 use argentum_engine::tools::rm_dehaze::RmDehaze;
@@ -203,6 +204,25 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             },
         );
     }
+    // Black & white, in the Color section (`agBlackWhite`, mods/black_white.rs): the bands
+    // as the panel holds them, -100 to 100.
+    if is_section_visible(adjustments, "color")
+        && adjustments["agBlackWhite"]["enabled"].as_bool() == Some(true)
+    {
+        let block = &adjustments["agBlackWhite"];
+        let mut settings = serde_json::Map::new();
+        settings.insert("enabled".to_string(), json!(true));
+        for band in crate::mods::black_white::BANDS {
+            settings.insert(band.to_string(), json!(block[band].as_f64().unwrap_or(0.0)));
+        }
+        doc.tools.insert(
+            RmBlackWhite::ID.to_string(),
+            ToolEdit {
+                v: <argentum_engine::tools::rm_black_white::Settings as argentum_engine::Settings>::VERSION,
+                settings: settings.into_iter().collect(),
+            },
+        );
+    }
     // Colour grading, in the Color section: a block Lightroom's rule grades
     // (`agLightroom` 1, mods/color_grade.rs); one saved before keeps RapidRAW's own.
     if is_section_visible(adjustments, "color")
@@ -326,6 +346,7 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "highlights": (resolved.highlights * HIGHLIGHTS_SCALE) as f64,
         "tonesRule": resolved.tones_rule,
         "tonesModel": resolved.tones_model,
+        "agBlackWhite": resolved.black_white_block(),
     }))
 }
 
@@ -377,6 +398,10 @@ pub struct Resolved {
     pub highlights: f32,
     pub tones_rule: u32,
     pub tones_model: u32,
+    /// Black & white: whether the photo is, and each band over 100 (`ag_black_white`).
+    /// The photo's only: a mask carries none.
+    pub black_white: bool,
+    pub black_white_mix: [f32; 8],
 }
 
 impl Resolved {
@@ -395,6 +420,22 @@ impl Resolved {
             self.highlights = through(self.highlights);
         }
         self
+    }
+
+    /// The treatment back as the adjustments' `agBlackWhite`; null in colour.
+    fn black_white_block(&self) -> Value {
+        if !self.black_white {
+            return Value::Null;
+        }
+        let mut block = serde_json::Map::new();
+        block.insert("enabled".to_string(), json!(true));
+        for (band, v) in crate::mods::black_white::BANDS
+            .iter()
+            .zip(self.black_white_mix)
+        {
+            block.insert(band.to_string(), json!((v * 100.0) as f64));
+        }
+        Value::Object(block)
     }
 
     /// A mask's block, graded by the rule when the render marks it so.
@@ -524,6 +565,8 @@ impl From<&GlobalAdjustments> for Resolved {
             highlights: g.highlights,
             tones_rule: g.ag_local_tone.on,
             tones_model: g.ag_local_tone.fit_v0_11,
+            black_white: g.ag_black_white.is_on(),
+            black_white_mix: g.ag_black_white.mix,
         }
     }
 }
@@ -560,6 +603,8 @@ impl From<&MaskAdjustments> for Resolved {
             highlights: m.highlights,
             tones_rule: 0,
             tones_model: 0,
+            black_white: false,
+            black_white_mix: [0.0; 8],
         }
     }
 }
