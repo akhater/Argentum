@@ -527,57 +527,89 @@ fn replaced(classic: &str, old: &str, new: &str) -> Result<String, String> {
     Ok(classic.replace(old, new))
 }
 
-/// The main shader with the engine's Exposure in it. `Err` when a line it
-/// changes is not found exactly once, as for the export variant.
+/// The sites of the generated shader, each one tool or anchor the shader calls where the
+/// hand code was: what the picture's edit uses decides which of them are compiled in. A
+/// site left out is not called, which is what it comes to when its parameters are at rest;
+/// the kernel without it is smaller (fewer registers, the largest cost of the engine path).
+pub const SITE_NAMES: [&str; 10] = [
+    "exposure",
+    "color",
+    "blacks",
+    "whites",
+    "dehaze",
+    "tone",
+    "wb",
+    "local_tone",
+    "grade",
+    "curves",
+];
+
+/// The set of sites compiled in: one bit per entry of [`SITE_NAMES`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Live(u16);
+
+impl Live {
+    /// Every site: the full kernel.
+    pub const ALL: Live = Live((1 << SITE_NAMES.len()) - 1);
+
+    fn bit(site: &str) -> u16 {
+        let at = SITE_NAMES.iter().position(|n| *n == site);
+        1 << at.unwrap_or_else(|| panic!("no site called {site}"))
+    }
+
+    pub fn has(self, site: &str) -> bool {
+        self.0 & Self::bit(site) != 0
+    }
+
+    /// This set without `site`.
+    #[cfg(test)]
+    fn without(self, site: &str) -> Live {
+        Live(self.0 & !Self::bit(site))
+    }
+}
+
+/// The text of one change to the shader: the hand code it replaces, what stands there with
+/// its site compiled in, and what stands there without it.
+struct Change {
+    site: &'static str,
+    hand: &'static str,
+    on: String,
+    off: &'static str,
+}
+
+/// The main shader with the engine's tools in it, all of them compiled in. `Err` when a line
+/// it changes is not found exactly once, as for the export variant.
 pub fn argentum_source(classic: &str) -> Result<String, String> {
+    argentum_source_for(classic, Live::ALL)
+}
+
+/// The same with only the sites of `live` compiled in: the other sites' calls are left out.
+pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> {
     let layout = layout();
     // A checkout may have CRLF line endings (a Windows runner's does); the
     // swaps below match whole lines. Classic's own text is never touched.
     let mut swapped = classic.replace("\r\n", "\n");
-    for swap in [&EXPOSURE, &COLOR] {
-        let call = format!(
+    let anchor = |swap: &Swap| {
+        format!(
             "{}{}",
             mask_sums(&layout, Sums::Anchor(swap.stage), "absolute_coord"),
             swap.engine
-        );
-        swapped = replaced(&swapped, swap.hand, &call)?;
-    }
-    let blacks = format!(
-        "    if (blacks < 0.0) {{
-{}        {}
-    }}",
-        mask_sums(&layout, Sums::Tool("rm_blacks"), "coord"),
-        site_call("rm_blacks", "coord", "c"),
+        )
+    };
+    let local_tone_on = format!(
+        "{}            {}
+            log_gain = ag_log_gain;",
+        mask_sums(&layout, Sums::Tool("rm_local_tone"), "coord"),
+        site_call("rm_local_tone", "coord", "c"),
     );
-    swapped = replaced(&swapped, BLACKS_HAND, &blacks)?;
-    swapped = replaced(&swapped, BLACKS_FN, BLACKS_FN_RENAMED)?;
-    let whites = format!(
-        "    if (whites > 0.0) {{
-{}        {}
-    }}",
-        mask_sums(&layout, Sums::Tool("rm_whites"), "coord"),
-        site_call("rm_whites", "coord", "c"),
-    );
-    swapped = replaced(&swapped, WHITES_HAND, &whites)?;
-    swapped = replaced(&swapped, WHITES_FN, WHITES_FN_RENAMED)?;
-    let dehaze = format!(
-        "    if (dehaze != 0.0) {{
-{}        ag_log_gain = log_gain + exposure - adjustments.global.exposure;
-        {}
-    }}",
-        mask_sums(&layout, Sums::Tool("rm_dehaze"), "coord"),
-        site_call("rm_dehaze", "coord", "c"),
-    );
-    swapped = replaced(&swapped, DEHAZE_HAND, &dehaze)?;
-    swapped = replaced(&swapped, DEHAZE_FN, DEHAZE_FN_RENAMED)?;
-    swapped = replaced(&swapped, TONE_HAND, TONE_ENGINE)?;
-    swapped = replaced(&swapped, WB_HAND, WB_ENGINE)?;
-    let grade_at = layout
-        .blocks
-        .iter()
-        .find(|(tool, ..)| *tool == "rm_color_grade")
-        .map(|(_, _, at)| *at)
-        .expect("the grade's block");
+    let at_of = |tool: &str| {
+        layout
+            .blocks
+            .iter()
+            .find(|(t, ..)| *t == tool)
+            .map(|(_, _, at)| *at)
+            .unwrap_or_else(|| panic!("the {tool} block"))
+    };
     let grade_call = |slot: &str| {
         format!(
             "var c = linear;
@@ -585,82 +617,152 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
             site_call_at("rm_color_grade", "coord", "linear", slot)
         )
     };
-    swapped = replaced(
-        &swapped,
-        GRADE_GLOBAL,
-        &format!(
-            "        {{
+    let mask_slot = |at: usize| {
+        format!(
+            "{}u + i * {}u + {}u",
+            layout.blocks_at(),
+            layout.block_len,
+            at
+        )
+    };
+    let changes = [
+        Change {
+            site: "exposure",
+            hand: EXPOSURE.hand,
+            on: anchor(&EXPOSURE),
+            off: "var processed_rgb = locally_contrasted_rgb;",
+        },
+        Change {
+            site: "color",
+            hand: COLOR.hand,
+            on: anchor(&COLOR),
+            off: "",
+        },
+        Change {
+            site: "blacks",
+            hand: BLACKS_HAND,
+            on: format!(
+                "    if (blacks < 0.0) {{
+{}        {}
+    }}",
+                mask_sums(&layout, Sums::Tool("rm_blacks"), "coord"),
+                site_call("rm_blacks", "coord", "c"),
+            ),
+            off: "",
+        },
+        Change {
+            site: "whites",
+            hand: WHITES_HAND,
+            on: format!(
+                "    if (whites > 0.0) {{
+{}        {}
+    }}",
+                mask_sums(&layout, Sums::Tool("rm_whites"), "coord"),
+                site_call("rm_whites", "coord", "c"),
+            ),
+            off: "",
+        },
+        Change {
+            site: "dehaze",
+            hand: DEHAZE_HAND,
+            on: format!(
+                "    if (dehaze != 0.0) {{
+{}        ag_log_gain = log_gain + exposure - adjustments.global.exposure;
+        {}
+    }}",
+                mask_sums(&layout, Sums::Tool("rm_dehaze"), "coord"),
+                site_call("rm_dehaze", "coord", "c"),
+            ),
+            off: "",
+        },
+        Change {
+            site: "tone",
+            hand: TONE_HAND,
+            on: TONE_ENGINE.into(),
+            off: "",
+        },
+        Change {
+            site: "wb",
+            hand: WB_HAND,
+            on: WB_ENGINE.into(),
+            off: "",
+        },
+        Change {
+            site: "grade",
+            hand: GRADE_GLOBAL,
+            on: format!(
+                "        {{
         {}
         linear = c;
         }}",
-            grade_call("AG_AT_RM_COLOR_GRADE")
-        ),
-    )?;
-    swapped = replaced(
-        &swapped,
-        GRADE_MASK,
-        &format!(
-            "            {{
+                grade_call("AG_AT_RM_COLOR_GRADE")
+            ),
+            off: "",
+        },
+        Change {
+            site: "grade",
+            hand: GRADE_MASK,
+            on: format!(
+                "            {{
             {}
             linear = mix(linear, c, influence);
             }}",
-            grade_call(&format!(
-                "{}u + i * {}u + {}u",
-                layout.blocks_at(),
-                layout.block_len,
-                grade_at
-            ))
-        ),
-    )?;
-    let local_tone = format!(
-        "{}            {}
-            log_gain = ag_log_gain;",
-        mask_sums(&layout, Sums::Tool("rm_local_tone"), "coord"),
-        site_call("rm_local_tone", "coord", "c"),
-    );
-    swapped = replaced(&swapped, LOCAL_TONE_HAND, &local_tone)?;
-    let curves_at = layout
-        .blocks
-        .iter()
-        .find(|(tool, ..)| *tool == "rr_curves")
-        .map(|(_, _, at)| *at)
-        .expect("the curves' block");
-    swapped = replaced(
-        &swapped,
-        CURVES_GLOBAL,
-        &format!(
-            "        var pass_rgb = base_srgb;
+                grade_call(&mask_slot(at_of("rm_color_grade")))
+            ),
+            off: "",
+        },
+        Change {
+            site: "local_tone",
+            hand: LOCAL_TONE_HAND,
+            on: local_tone_on,
+            off: "",
+        },
+        Change {
+            site: "curves",
+            hand: CURVES_GLOBAL,
+            on: format!(
+                "        var pass_rgb = base_srgb;
         {{
         var c = pass_rgb;
         {}
         pass_rgb = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
         }}",
-            site_call_at("rr_curves", "absolute_coord", "c", "AG_AT_RR_CURVES")
-        ),
-    )?;
-    swapped = replaced(
-        &swapped,
-        CURVES_MASK,
-        &format!(
-            "                var mask_curved_srgb = pass_rgb;
+                site_call_at("rr_curves", "absolute_coord", "c", "AG_AT_RR_CURVES")
+            ),
+            off: "        var pass_rgb = base_srgb;",
+        },
+        Change {
+            site: "curves",
+            hand: CURVES_MASK,
+            on: format!(
+                "                var mask_curved_srgb = pass_rgb;
                 {{
                 var c = pass_rgb;
                 {}
                 mask_curved_srgb = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
                 }}",
-            site_call_at(
-                "rr_curves",
-                "absolute_coord",
-                "c",
-                &format!(
-                    "{}u + i * {}u + {}u",
-                    layout.blocks_at(),
-                    layout.block_len,
-                    curves_at
+                site_call_at(
+                    "rr_curves",
+                    "absolute_coord",
+                    "c",
+                    &mask_slot(at_of("rr_curves"))
                 )
-            )
-        ),
-    )?;
+            ),
+            off: "                let mask_curved_srgb = pass_rgb;",
+        },
+    ];
+    for change in &changes {
+        let text = if live.has(change.site) {
+            change.on.as_str()
+        } else {
+            change.off
+        };
+        swapped = replaced(&swapped, change.hand, text)?;
+    }
+    // The hand functions the engine's tools take the names of keep their text, renamed.
+    swapped = replaced(&swapped, BLACKS_FN, BLACKS_FN_RENAMED)?;
+    swapped = replaced(&swapped, WHITES_FN, WHITES_FN_RENAMED)?;
+    swapped = replaced(&swapped, DEHAZE_FN, DEHAZE_FN_RENAMED)?;
     for line in color_hand_lines() {
         swapped = replaced(&swapped, &line, "")?;
     }
@@ -1321,6 +1423,46 @@ pub(crate) mod tests {
         let spread = classic.iter().cloned().fold(0.0f32, f32::max)
             - classic.iter().cloned().fold(1.0f32, f32::min);
         assert!(spread > 0.2, "a picture, not a flat one: {spread}");
+    }
+
+    /// The shader with any one site left out, and with none of them, is a valid shader, and the
+    /// sites left out are not called.
+    #[test]
+    fn a_shader_without_a_site_is_valid_and_does_not_call_it() {
+        let calls = |source: &str, tool: &str| source.contains(&format!("{tool}(c, Px("));
+        for site in SITE_NAMES {
+            let source = argentum_source_for(SHADER_SOURCE, Live::ALL.without(site)).unwrap();
+            compiles(&source);
+            assert_ne!(source, argentum_source(SHADER_SOURCE).unwrap(), "{site}");
+        }
+        let none = Live::ALL
+            .without("exposure")
+            .without("color")
+            .without("blacks")
+            .without("whites")
+            .without("dehaze")
+            .without("tone")
+            .without("wb")
+            .without("local_tone")
+            .without("grade")
+            .without("curves");
+        let source = argentum_source_for(SHADER_SOURCE, none).unwrap();
+        compiles(&source);
+        for tool in [
+            "rm_blacks",
+            "rm_whites",
+            "rm_dehaze",
+            "rm_local_tone",
+            "rr_curves",
+        ] {
+            assert!(
+                !calls(&source, tool),
+                "{tool} is called with its site left out"
+            );
+        }
+        assert!(!source.contains("rr_white_balance_apply(composite"));
+        assert!(!source.contains("rr_basic_tone_apply(composite"));
+        assert!(calls(&argentum_source(SHADER_SOURCE).unwrap(), "rm_dehaze"));
     }
 
     /// What packing the buffer costs a render with the most masks, by hand.
