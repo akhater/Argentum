@@ -1439,14 +1439,52 @@ pub(crate) mod tests {
         curved_edit["curves"] = crate::mods::render_ab::curves_preset(2);
         curved_edit["masks"][0]["adjustments"]["curves"] = crate::mods::render_ab::curves_preset(1);
         curved_edit["masks"][1]["adjustments"]["curves"] = crate::mods::render_ab::curves_preset(3);
+        // The same again under each RAW rendering: DNG Standard, Linear, a film look, and a
+        // fitted Camera Look kept for a file as a render finds it (the fit itself needs the
+        // camera's JPEG).
+        let rendered = |name: &str, points: Vec<crate::mods::raw_tone::ToneCurvePoint>| {
+            let mut edit = colour_edit.clone();
+            edit["rawToneRendering"] = serde_json::json!(name);
+            edit["rawToneCurve"] = points
+                .iter()
+                .map(|p| serde_json::json!({ "x": p.x, "y": p.y }))
+                .collect();
+            edit
+        };
+        let standard_edit = rendered(
+            crate::mods::dng_standard::MODE,
+            crate::mods::dng_standard::curve_points(0.5),
+        );
+        let linear_edit = rendered(
+            crate::mods::dng_standard::LINEAR_MODE,
+            crate::mods::dng_standard::linear_points(-0.3),
+        );
+        let film_edit = rendered(
+            &format!(
+                "{}{}",
+                crate::mods::fuji_ish::PREFIX,
+                crate::mods::fuji_ish::names()[1]
+            ),
+            crate::mods::dng_standard::curve_points(0.3),
+        );
+        let fitted_edit = rendered(
+            crate::mods::camera_look::MODE,
+            crate::mods::dng_standard::curve_points(0.3),
+        );
+        // A file to key the fit by, as the app keys it by the photo's.
+        let fitted_file =
+            std::env::temp_dir().join(format!("argentum-fitted-look-{}.bin", std::process::id()));
+        std::fs::write(&fitted_file, b"a photo").unwrap();
+        let fitted_path = fitted_file.to_string_lossy().to_string();
         let render = |engine, edit: &serde_json::Value| {
             ctx.pipelines.select(engine);
+            let fitted = edit["rawToneRendering"] == crate::mods::camera_look::MODE;
             let all = crate::image_processing::get_all_adjustments_from_json(
                 edit,
                 true,
                 crate::as_shot::AsShot::reference(),
                 Default::default(),
-                None,
+                fitted.then_some(fitted_path.as_str()),
             );
             let mut all = all;
             // The rule the photo's edit was made under: Blacks by Camera Raw's response.
@@ -1478,7 +1516,23 @@ pub(crate) mod tests {
             ("colour", &colour_edit),
             ("black & white", &grey_edit),
             ("curves", &curved_edit),
+            ("DNG Standard", &standard_edit),
+            ("Linear", &linear_edit),
+            ("a film look", &film_edit),
+            ("a fitted look", &fitted_edit),
+            ("a fitted look, replaced", &fitted_edit),
         ] {
+            // The fit kept for the file: the next one replaces it.
+            if what.starts_with("a fitted look") {
+                crate::mods::camera_look::keep_fitted_for_test(
+                    &fitted_path,
+                    crate::mods::render_ab::fitted_look(if what.ends_with("replaced") {
+                        2
+                    } else {
+                        1
+                    }),
+                );
+            }
             let classic = render(ProcessingEngine::Classic, edit);
             let engine = render(ProcessingEngine::Argentum, edit);
             ctx.pipelines.select(ProcessingEngine::Classic);
@@ -1492,6 +1546,7 @@ pub(crate) mod tests {
                 "{what}: the engine path differs from Classic by {worst}"
             );
         }
+        let _ = std::fs::remove_file(&fitted_file);
         let classic = render(ProcessingEngine::Classic, &colour_edit);
         let spread = classic.iter().cloned().fold(0.0f32, f32::max)
             - classic.iter().cloned().fold(1.0f32, f32::min);

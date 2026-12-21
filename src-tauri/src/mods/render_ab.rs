@@ -80,7 +80,7 @@ enum Rendering {
 /// A look a fit could have made, of no built-in look's: its table's hue, saturation and value
 /// at each node moved by a different amount for each variant, a smooth S-shaped curve (not
 /// steeper than it can be and still nondecreasing), gains off one, and no channel curves.
-fn fitted_look(variant: u32) -> argentum_engine::rm_camera_look::Look {
+pub(crate) fn fitted_look(variant: u32) -> argentum_engine::rm_camera_look::Look {
     let v = variant as f32;
     let mut look = argentum_engine::rm_camera_look::Look::identity();
     for (i, node) in look.table.iter_mut().enumerate() {
