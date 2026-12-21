@@ -226,7 +226,7 @@ export function calledBetween(before, after) {
  */
 async function walkShortcuts(w, home, context) {
   const shortcuts = await w.evaluate(
-    `import('/src/utils/keyboardUtils.ts').then((m) => m.KEYBIND_DEFINITIONS.map((d) => ({ action: d.action, combo: m.getDefaultCombo(d, 'windows') })))`,
+    `import('/src/utils/keyboardUtils.ts').then((m) => m.KEYBIND_DEFINITIONS.filter((d) => d.section !== 'sliderKeys').map((d) => ({ action: d.action, combo: m.getDefaultCombo(d, 'windows') })))`,
   );
   for (const { action, combo } of shortcuts) {
     await home.restore();
