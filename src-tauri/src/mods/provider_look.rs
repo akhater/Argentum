@@ -198,6 +198,15 @@ fn load_look_file(cache: &Mutex<LutCache>, file: &Path) -> Option<Arc<Lut>> {
     if let Some(lut) = cache.get(&key) {
         return Some(lut);
     }
+    // The size is read from the header first: a small file that declares a huge
+    // image is not decoded.
+    let (width, height) = image::ImageReader::open(file)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    lut_processing::hald_size(width, height).ok()?;
     let lut = Arc::new(lut_processing::parse_hald(image::open(file).ok()?).ok()?);
     cache.insert(key.into_owned(), Arc::clone(&lut));
     Some(lut)

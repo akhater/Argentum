@@ -484,8 +484,9 @@ fn parse_3dl(reader: impl BufRead) -> anyhow::Result<Lut> {
     Ok(Lut { size, data })
 }
 
-pub fn parse_hald(image: DynamicImage) -> anyhow::Result<Lut> {
-    let (width, height) = image.dimensions();
+/// The size of the cube a `width` x `height` HALD image holds, from the image's
+/// header alone: square, a perfect cube of pixels, within the supported sizes.
+pub fn hald_size(width: u32, height: u32) -> anyhow::Result<u32> {
     if width != height {
         return Err(anyhow!(
             "HALD image must be square, but dimensions are {}x{}",
@@ -494,16 +495,23 @@ pub fn parse_hald(image: DynamicImage) -> anyhow::Result<Lut> {
         ));
     }
 
-    let total_pixels = width * height;
+    let total_pixels = u64::from(width) * u64::from(height);
     let size = (total_pixels as f64).cbrt().round() as u32;
     check_lut_size(size)?;
 
-    if size * size * size != total_pixels {
+    if u64::from(size).pow(3) != total_pixels {
         return Err(anyhow!(
             "Invalid HALD image dimensions: total pixels ({}) is not a perfect cube.",
             total_pixels
         ));
     }
+    Ok(size)
+}
+
+pub fn parse_hald(image: DynamicImage) -> anyhow::Result<Lut> {
+    let (width, height) = image.dimensions();
+    let size = hald_size(width, height)?;
+    let total_pixels = width * height;
 
     let mut data = Vec::with_capacity((total_pixels * 3) as usize);
     let rgb_image = image.to_rgb8();
@@ -1026,10 +1034,21 @@ pub async fn load_and_parse_lut(
 
 #[cfg(test)]
 mod tests {
+    use super::hald_size;
     use crate::mods::dng_standard::gpu::{centre, device, image_of, render_with_lut};
     use crate::mods::film_lut;
     use crate::white_balance::WhiteBalance;
     use serde_json::json;
+
+    #[test]
+    fn a_hald_size_is_judged_from_the_header_and_cannot_overflow() {
+        assert_eq!(hald_size(64, 64).unwrap(), 16);
+        assert!(hald_size(64, 65).is_err());
+        assert!(hald_size(65, 65).is_err());
+        assert!(hald_size(65_536, 65_536).is_err());
+        assert!(hald_size(u32::MAX, u32::MAX).is_err());
+        assert!(hald_size(0, 0).is_err());
+    }
 
     /// A LUT whose file is gone reaches the render as none, while the edit
     /// still names it: the photo shows as it does with no look on, at either

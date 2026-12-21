@@ -210,6 +210,16 @@ fn decode_data_url(data_url: &str) -> Option<DynamicImage> {
         None => data_url,
     };
     let decoded = BASE64.decode(b64_data).ok()?;
+    // The header's size is checked before the
+    // image is decoded, so a small file cannot declare a huge one.
+    let (width, height) = image::ImageReader::new(std::io::Cursor::new(&decoded))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    // A map is the photo's own size (the depth model writes it at full resolution), so the
+    // limit is the decode budget every decoder here uses.
+    crate::mods::decode_limits::check_pixels(width, height).ok()?;
     image::load_from_memory(&decoded).ok()
 }
 
@@ -242,6 +252,38 @@ fn cached_map<T>(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A PNG that declares `side` x `side` grey pixels in its header and holds none.
+    fn header_only_png_url(side: u32) -> String {
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&side.to_be_bytes());
+        ihdr.extend_from_slice(&side.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 0, 0, 0, 0]);
+        let mut typed = b"IHDR".to_vec();
+        typed.extend_from_slice(&ihdr);
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(&typed);
+        png.extend_from_slice(&crc32fast::hash(&typed).to_be_bytes());
+        format!("data:image/png;base64,{}", BASE64.encode(png))
+    }
+
+    #[test]
+    fn a_map_over_the_decode_budget_is_not_decoded_and_a_full_size_one_is() {
+        // The header is judged first: this one has no pixel data, so it fails to
+        // decode either way, but only the budget check is asked about here.
+        let (width, height) = (20_001u32, 20_001u32);
+        assert!(crate::mods::decode_limits::check_pixels(width, height).is_err());
+        assert!(decode_data_url(&header_only_png_url(20_001)).is_none());
+        // A 100 MP photo's own map is within the budget and is decoded.
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::GrayImage::new(64, 64)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        let url = format!("data:image/png;base64,{}", BASE64.encode(bytes.get_ref()));
+        assert!(decode_data_url(&url).is_some());
+        assert!(crate::mods::decode_limits::check_pixels(11_000, 9_300).is_ok());
+    }
 
     /// A normal map pointing every pixel the same way, as the normal model
     /// writes it: x = r/127.5 - 1, y = 1 - g/127.5 (down), z from b.

@@ -245,6 +245,9 @@ fn classify_raw_develop_error(path: &str, err: anyhow::Error) -> anyhow::Error {
     err
 }
 
+/// The most sub-IFD offsets waiting to be read at once.
+const MAX_QUEUED_IFDS: usize = 256;
+
 fn largest_tiff_jpeg_preview(buf: &[u8]) -> Option<DynamicImage> {
     let le = match buf.get(..4)? {
         [0x49, 0x49, 0x2A, 0x00] => true,
@@ -273,9 +276,11 @@ fn largest_tiff_jpeg_preview(buf: &[u8]) -> Option<DynamicImage> {
     let mut seen = HashMap::new();
 
     while let Some(ifd) = queue.pop() {
-        if seen.insert(ifd, ()).is_some() || seen.len() > 64 {
+        // At most 64 IFDs are read, and the set and the queue stay about that size.
+        if seen.contains_key(&ifd) || seen.len() >= 64 {
             continue;
         }
+        seen.insert(ifd, ());
         let Some(n) = rd16(ifd as usize) else {
             continue;
         };
@@ -297,10 +302,14 @@ fn largest_tiff_jpeg_preview(buf: &[u8]) -> Option<DynamicImage> {
                 514 => old_jpeg = old_jpeg.map(|s| (s.0, val)).or(Some((0, val))),
                 330 => {
                     if count == 1 {
-                        queue.push(val);
+                        if queue.len() < MAX_QUEUED_IFDS {
+                            queue.push(val);
+                        }
                     } else {
                         for j in 0..count.min(8) {
-                            if let Some(p) = rd32(val as usize + (j as usize) * 4) {
+                            if let Some(p) = rd32(val as usize + (j as usize) * 4)
+                                && queue.len() < MAX_QUEUED_IFDS
+                            {
                                 queue.push(p);
                             }
                         }
@@ -1105,6 +1114,31 @@ pub async fn load_image(
         is_raw,
         as_shot_white_balance: as_shot.white_balance,
     })
+}
+
+#[cfg(test)]
+mod ifd_tests {
+    use super::*;
+
+    /// One IFD of 65535 entries, each a tag-330 list of 8 offsets that all point back at it.
+    #[test]
+    fn a_tiff_made_of_sub_ifd_lists_is_scanned_for_a_bounded_number_of_offsets() {
+        let entries = 65_535usize;
+        let list_at = 10 + entries * 12;
+        let mut tiff = vec![b'I', b'I', 42, 0, 8, 0, 0, 0];
+        tiff.extend_from_slice(&(entries as u16).to_le_bytes());
+        for _ in 0..entries {
+            tiff.extend_from_slice(&330u16.to_le_bytes());
+            tiff.extend_from_slice(&4u16.to_le_bytes());
+            tiff.extend_from_slice(&8u32.to_le_bytes());
+            tiff.extend_from_slice(&(list_at as u32).to_le_bytes());
+        }
+        tiff.extend_from_slice(&[0; 4]);
+        for _ in 0..8 {
+            tiff.extend_from_slice(&8u32.to_le_bytes());
+        }
+        assert!(largest_tiff_jpeg_preview(&tiff).is_none());
+    }
 }
 
 #[cfg(all(test, windows))]
