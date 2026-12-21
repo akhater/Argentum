@@ -78,7 +78,8 @@ pub fn fix(raw: &mut RawImage, file_bytes: &[u8]) {
 
 /// The as-shot triple, green-normalised, or nothing.
 fn as_shot(file_bytes: &[u8]) -> Option<[f32; 4]> {
-    let table = super::canon_makernote::shorts(file_bytes, CANON_OLD_WB, PLAUSIBLE_LENGTH)?;
+    let table =
+        argentum_engine::canon_makernote::shorts(file_bytes, CANON_OLD_WB, PLAUSIBLE_LENGTH)?;
     normalise(
         table.first().copied()?,
         table.get(1).copied()?,
@@ -150,7 +151,7 @@ mod facts {
         println!("as_shot   {:?}", super::as_shot(&bytes));
         println!(
             "table     {:?}",
-            crate::mods::canon_makernote::shorts(&bytes, super::CANON_OLD_WB, 3..=4096)
+            argentum_engine::canon_makernote::shorts(&bytes, super::CANON_OLD_WB, 3..=4096)
                 .map(|t| t[..12.min(t.len())].to_vec())
         );
     }

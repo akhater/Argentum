@@ -139,7 +139,7 @@ pub(super) fn decoded(bytes: &[u8]) -> RawImage {
     let decoder = rawler::get_decoder(&source).expect("decoder");
     let mut raw = crate::mods::raw_decoder::raw_image(&source, decoder.as_ref(), bytes, None)
         .expect("raw image");
-    super::sraw_levels::fix(&mut raw, bytes);
+    argentum_engine::sraw_levels::fix(&mut raw, bytes);
     raw
 }
 

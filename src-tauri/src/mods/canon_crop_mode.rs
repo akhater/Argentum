@@ -65,7 +65,7 @@ fn read(file_bytes: &[u8]) -> Option<f32> {
         }
     };
     let cr2 = || {
-        super::canon_makernote::longs(file_bytes, ASPECT_INFO, 1..=16)?
+        argentum_engine::canon_makernote::longs(file_bytes, ASPECT_INFO, 1..=16)?
             .first()
             .copied()
     };

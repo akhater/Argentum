@@ -32,7 +32,6 @@ pub mod cache_key;
 pub mod cache_version;
 pub mod camera_look;
 pub mod canon_crop_mode;
-pub mod canon_makernote;
 pub mod canon_old_wb;
 pub mod capture_bake;
 pub mod clear_scope;
@@ -237,7 +236,6 @@ pub mod sidecar_read;
 pub mod snapshots;
 #[cfg(test)]
 mod speed_budgets;
-pub mod sraw_levels;
 pub mod stamped_cache;
 pub mod startup;
 pub mod startup_marks;
