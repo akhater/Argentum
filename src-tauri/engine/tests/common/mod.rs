@@ -256,15 +256,6 @@ pub fn worst_levels(a: &[[f32; 3]], b: &[[f32; 3]]) -> f32 {
         * 255.0
 }
 
-/// Held for the whole of a test that compiles the app's full shader, so two
-/// such tests of one binary never compile at once. On DirectX 12's WARP the
-/// shader compiler (FXC) crashed the process with an access violation, once in
-/// a CI run, when two of them did; one at a time costs a minute and no crash.
-pub fn one_big_compile() -> std::sync::MutexGuard<'static, ()> {
-    static BIG: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    BIG.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 /// The fields every test image shares, for `..blank_raw()` in a literal.
 pub fn blank_raw() -> RawImage {
     RawImage::new_with_data(
