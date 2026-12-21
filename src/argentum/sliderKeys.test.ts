@@ -19,6 +19,7 @@ const key = (code: string, extra: Partial<KeyLike> = {}): KeyLike => ({
   altKey: false,
   ctrlKey: false,
   metaKey: false,
+  target: null,
   ...extra,
 });
 const event = (code: string, extra: Partial<KeyboardEvent> = {}) =>
@@ -243,6 +244,85 @@ describe('a held letter', () => {
     input.pointerUp();
     input.keyUp(key('KeyC'));
     expect(steps()).toBe(1);
+  });
+
+  it('leaves a text field its letters and arrows: nothing is held, nothing moves, no overlay', () => {
+    const shown: unknown[] = [];
+    const input = new SliderKeysInput({
+      active: () => true,
+      actionOf: () => 'slider_key_exposure',
+      move: sliderMover(setAdjustments),
+      setDragging: (on) => useEditorStore.setState({ isSliderDragging: on }),
+      show: (held) => shown.push(held),
+    });
+    const fields = [
+      { tagName: 'INPUT', type: 'text' },
+      { tagName: 'INPUT', type: 'number' },
+      { tagName: 'INPUT', type: 'range' },
+      { tagName: 'TEXTAREA' },
+      { tagName: 'SELECT' },
+      { tagName: 'DIV', isContentEditable: true },
+    ];
+    for (const target of fields) {
+      expect(input.keyDown(key('KeyE', { target }))).toBe(false);
+      expect(input.keyDown(key('ArrowUp', { target }))).toBe(false);
+      input.keyUp(key('ArrowUp'));
+    }
+    expect(input.slider).toBeNull();
+    expect(current().exposure).toBe(0);
+    expect(shown).toEqual([]);
+    // Off the field, with a button or the page focused, the same letter is a slider's.
+    expect(input.keyDown(key('KeyE', { target: { tagName: 'BUTTON' } }))).toBe(true);
+    expect(input.slider?.action).toBe('slider_key_exposure');
+  });
+
+  it('is held once: the repeat of the letter starts no second hold and no second step', () => {
+    const dragging = vi.fn();
+    const input = new SliderKeysInput({
+      active: () => true,
+      actionOf: () => 'slider_key_exposure',
+      move: sliderMover(setAdjustments),
+      setDragging: dragging,
+      show: () => {},
+    });
+    input.keyDown(key('KeyE'));
+    input.keyDown(key('ArrowUp'));
+    for (let i = 0; i < 5; i += 1) expect(input.keyDown(key('KeyE', { repeat: true }))).toBe(true);
+    input.keyDown(key('ArrowUp'));
+    expect(current().exposure).toBeCloseTo(0.2);
+    expect(dragging.mock.calls).toEqual([[true]]);
+    input.keyUp(key('KeyE'));
+    expect(dragging.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('lets go when keys stop counting (another photo, a dialog, a tool) and closes the one step', () => {
+    let on = true;
+    const input = new SliderKeysInput({
+      active: () => on,
+      actionOf: () => 'slider_key_exposure',
+      move: sliderMover(setAdjustments),
+      setDragging: (d) => useEditorStore.setState({ isSliderDragging: d }),
+      show: () => {},
+    });
+    input.keyDown(key('KeyE'));
+    input.keyDown(key('ArrowUp'));
+    expect(useEditorStore.getState().isSliderDragging).toBe(true);
+    on = false;
+    expect(input.keyDown(key('ArrowUp'))).toBe(false);
+    expect(input.slider).toBeNull();
+    expect(useEditorStore.getState().isSliderDragging).toBe(false);
+    expect(steps()).toBe(1);
+  });
+
+  it('lets go when the window loses the keys', () => {
+    const input = make();
+    input.keyDown(key('KeyE'));
+    input.keyDown(key('ArrowUp'));
+    input.release();
+    expect(input.slider).toBeNull();
+    expect(steps()).toBe(1);
+    input.keyDown(key('ArrowUp'));
+    expect(current().exposure).toBeCloseTo(0.1);
   });
 
   it('moves the selected mask\u2019s slider, not the photo\u2019s', () => {

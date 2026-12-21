@@ -45,6 +45,8 @@ export interface KeyLike {
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
+  /** Where the press went: a text field keeps its keys (the same rule as the app's shortcuts, keyOwner.ts). */
+  target: unknown;
 }
 
 /** Vertical pointer travel, in pixels, equal to one key step: a drag moves the slider continuously. */
@@ -101,7 +103,9 @@ export class SliderKeysInput {
   /** True when the press was taken: the caller stops it. */
   keyDown(e: KeyLike): boolean {
     if (ARROWS.includes(e.code)) this.arrowsDown.add(e.code);
-    if (!this.deps.active()) return false;
+    // Typing into a field: its letters and arrows are the field's, whether or not the mode is on.
+    if (keyIsTyped(e)) return false;
+    if (!this.live()) return false;
     if (e.ctrlKey || e.metaKey) return false;
 
     if (ARROWS.includes(e.code)) {
@@ -128,7 +132,7 @@ export class SliderKeysInput {
 
   /** The wheel: one notch a step, a trackpad's pixels summed up to one. True when taken. */
   wheel(deltaY: number, deltaMode: number, fine: boolean): boolean {
-    if (!this.held || !this.deps.active()) return false;
+    if (!this.held || !this.live()) return false;
     this.wheelLeft += deltaMode === 0 ? deltaY / WHEEL_PIXELS_PER_STEP : Math.sign(deltaY);
     const whole = Math.trunc(this.wheelLeft);
     if (whole !== 0) {
@@ -140,7 +144,7 @@ export class SliderKeysInput {
 
   /** A press of the pointer on the photo while a letter is down starts a drag. True when taken. */
   pointerDown(y: number): boolean {
-    if (!this.held || !this.deps.active()) return false;
+    if (!this.held || !this.live()) return false;
     this.dragFrom = y;
     return true;
   }
@@ -154,6 +158,13 @@ export class SliderKeysInput {
 
   pointerUp(): void {
     this.dragFrom = null;
+  }
+
+  /** Whether keys count now; when they stop counting (another photo, a dialog, a tool) a held letter is let go. */
+  private live(): boolean {
+    if (this.deps.active()) return true;
+    this.release();
+    return false;
   }
 
   /** The letter is let go, or the window lost the keys: the slider's History step ends. */
@@ -260,8 +271,6 @@ export function useSliderKeys() {
       e.stopPropagation();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      // A text box keeps its letters and arrows.
-      if (keyIsTyped(e)) return;
       if (input.keyDown(e)) take(e);
     };
     const onKeyUp = (e: KeyboardEvent) => input.keyUp(e);
@@ -269,13 +278,20 @@ export function useSliderKeys() {
       if (input.wheel(e.deltaY, e.deltaMode, isFine(e))) take(e);
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || !input.slider || !overThePhoto(e.target)) return;
+      if (!input.slider) return;
+      // A click anywhere but the photo (the filmstrip, a panel) ends the hold before it acts: one step, on this photo.
+      if (!overThePhoto(e.target)) return input.release();
+      if (e.button !== 0) return;
       if (input.pointerDown(e.clientY)) take(e);
     };
     const onPointerMove = (e: PointerEvent) => input.pointerMove(e.clientY, isFine(e));
     const onPointerUp = () => input.pointerUp();
     const onLost = () => input.release();
 
+    // The photo changing ends the hold too, however it came about.
+    const unwatchPhoto = useEditorStore.subscribe((state, before) => {
+      if (state.selectedImage?.path !== before.selectedImage?.path) input.release();
+    });
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('wheel', onWheel, { capture: true, passive: false });
@@ -284,6 +300,7 @@ export function useSliderKeys() {
     window.addEventListener('pointerup', onPointerUp, true);
     window.addEventListener('blur', onLost);
     return () => {
+      unwatchPhoto();
       input.release();
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);

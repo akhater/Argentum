@@ -113,6 +113,38 @@ async function check() {
     expect(done.steps === before.steps + 1, `${done.steps - before.steps} History steps, not one`);
     expect(done.held === null, 'the overlay stayed after E was let go');
 
+    // With the mode still on, a letter typed into a text field reaches the field and moves nothing.
+    await w.evaluate(`(() => {
+      const box = document.createElement('input');
+      box.id = 'slider-keys-probe';
+      box.type = 'text';
+      document.body.appendChild(box);
+      box.focus();
+    })()`);
+    const exposureBefore = (await state()).exposure;
+    await page.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      code: 'KeyE',
+      key: 'e',
+      text: 'e',
+      windowsVirtualKeyCode: 69,
+      nativeVirtualKeyCode: 69,
+    });
+    await key('keyUp', 'KeyE', 'e', 69);
+    await key('rawKeyDown', 'ArrowUp', 'ArrowUp', 38);
+    await key('keyUp', 'ArrowUp', 'ArrowUp', 38);
+    await w.settle();
+    const typed = await w.evaluate(`(() => {
+      const box = document.getElementById('slider-keys-probe');
+      const value = box.value;
+      box.remove();
+      return value;
+    })()`);
+    const afterTyping = await state();
+    expect(typed === 'e', `the text field got "${typed}", not "e"`);
+    expect(afterTyping.exposure === exposureBefore, 'typing "e" into a text field moved Exposure');
+    expect(afterTyping.held === null, 'the overlay showed for a letter typed into a field');
+
     // E on its own is Export's again once the letter is up and the mode is off.
     await key('rawKeyDown', 'KeyK', 'K', 75, SHIFT);
     await key('keyUp', 'KeyK', 'K', 75, SHIFT);
