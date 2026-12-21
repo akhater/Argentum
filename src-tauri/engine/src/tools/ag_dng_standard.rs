@@ -567,7 +567,7 @@ fn ag_dng_standard_decode(e: f32) -> f32 {
 }
 
 fn ag_dng_standard_point(i: u32, p: u32) -> vec2<f32> {
-    return ag_param(p + 1u + i).xy;
+    return ag_params[p + 1u + i].xy;
 }
 
 fn ag_dng_standard_hermite(x: f32, p1: vec2<f32>, p2: vec2<f32>, m1: f32, m2: f32) -> f32 {

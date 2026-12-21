@@ -413,7 +413,32 @@ pub fn offset_of(points: &[ToneCurvePoint], linear: bool) -> Option<f32> {
             high = mid;
         }
     }
-    Some(0.5 * (low + high))
+    let found = 0.5 * (low + high);
+    // The bisection lands within a thousandth of a stop, not on the offset the points were
+    // made with, and a curve made from a neighbouring offset differs from them in the last
+    // bits. An offset is a table's (hundredths) or a photo's own: take the nearest of those
+    // that makes these very points, so a renderer that draws the curve from the offset draws
+    // the app's.
+    let made = |ev: f32| {
+        if linear {
+            linear_points(ev)
+        } else {
+            curve_points(ev)
+        }
+    };
+    let same = |ev: f32| {
+        let own = made(ev);
+        own.len() == points.len()
+            && own
+                .iter()
+                .zip(points)
+                .all(|(a, b)| a.x == b.x && a.y == b.y)
+    };
+    [100.0f32, 1000.0, 10000.0]
+        .iter()
+        .map(|scale| (found * scale).round() / scale)
+        .find(|ev| same(*ev))
+        .or(Some(found))
 }
 
 // 16 is the shader's curve length (`MAX_CURVE_POINTS`, curve_limit.rs). It stays a literal because
@@ -872,6 +897,20 @@ mod tests {
             );
         }
         assert_eq!(offset_of(&[], true), None);
+    }
+
+    /// An offset a table or a photo gives is read back as itself, so a renderer that makes the
+    /// curve from it makes the edit's very points.
+    #[test]
+    fn the_offset_is_read_back_exactly() {
+        for ev in [-0.5f32, -0.25, 0.0, 0.15, 0.25, 0.35, 0.7, 1.05, 1.5] {
+            assert_eq!(offset_of(&curve_points(ev), false), Some(ev), "{ev} (DNG)");
+            assert_eq!(
+                offset_of(&linear_points(ev), true),
+                Some(ev),
+                "{ev} (Linear)"
+            );
+        }
     }
 
     #[test]

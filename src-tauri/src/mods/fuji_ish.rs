@@ -69,6 +69,13 @@ fn numbers() -> &'static [u32] {
     })
 }
 
+/// The place of the film look numbered `number` in `rm_film_looks::looks()`, from 1: what the
+/// engine's `film_look` setting counts by. `None` for a fitted look's number or 0.
+pub fn index_of(number: u32) -> Option<u32> {
+    let at = numbers().iter().position(|n| *n == number && number != 0)?;
+    Some(at as u32 + 1)
+}
+
 /// The number a render of `look` carries.
 pub fn number_of(look: &FilmLook) -> u32 {
     rm_film_looks::looks()

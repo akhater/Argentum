@@ -66,6 +66,42 @@ pub(super) struct MaskSpec {
     pub(super) invert: bool,
 }
 
+/// The RAW rendering a measure case asks for.
+#[derive(Clone, Copy)]
+enum Rendering {
+    Standard,
+    Linear,
+    Film(usize),
+    /// A fitted Camera Look made here, of this variant (`fitted_look`), kept for the photo as
+    /// a fit is.
+    Fitted(u32),
+}
+
+/// A look a fit could have made, of no built-in look's: its table's hue, saturation and value
+/// at each node moved by a different amount for each variant, a smooth S-shaped curve (not
+/// steeper than it can be and still nondecreasing), gains off one, and no channel curves.
+pub(crate) fn fitted_look(variant: u32) -> argentum_engine::rm_camera_look::Look {
+    let v = variant as f32;
+    let mut look = argentum_engine::rm_camera_look::Look::identity();
+    for (i, node) in look.table.iter_mut().enumerate() {
+        let i = i as f32;
+        *node = [
+            8.0 * (0.37 * i + v).sin(),
+            1.0 + 0.2 * (0.11 * i + 2.0 * v).sin(),
+            1.0 + 0.1 * (0.05 * i + 3.0 * v).sin(),
+        ];
+    }
+    let steps = look.curve.len() - 1;
+    for (i, y) in look.curve.iter_mut().enumerate() {
+        let t = i as f32 / steps as f32;
+        *y = (t - (0.1 + 0.03 * v) * (std::f32::consts::TAU * t).sin() / std::f32::consts::TAU)
+            .clamp(0.0, 1.0);
+    }
+    look.gains = [1.0 + 0.03 * v, 1.0, 1.0 - 0.04 * v];
+    assert!(look.is_valid());
+    look
+}
+
 /// The Curves panel's four curves for a preset, as the edit stores them (x and y on 0 to 255):
 /// 1 a luma S-curve, 2 a colour cast through the three channels, 3 a luma curve that is not
 /// monotone, with its ends off the corners, 4 sixteen points on the luma curve.
@@ -142,12 +178,14 @@ pub(super) fn difference(a: &DynamicImage, b: &DynamicImage) -> Difference {
 }
 
 fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config) -> DynamicImage {
+    // A photo's own fitted Camera Look is found by its path, as the app finds it.
+    let fitted = config.edit["rawToneRendering"] == crate::mods::camera_look::MODE;
     let mut adjustments = crate::image_processing::get_all_adjustments_from_json(
         &config.edit,
         true,
         photo.shot,
         Default::default(),
-        None,
+        fitted.then_some(photo.path.as_str()),
     );
     let (w, h) = (image.width(), image.height());
     let fade = std::sync::Arc::new(image::GrayImage::from_fn(w, h, |x, _| {
@@ -465,6 +503,10 @@ fn engine_ab_measure() {
         curves: u8,
         /// The light set, kelvin and tint (the photo's own when none).
         light: Option<[f64; 2]>,
+        /// The RAW rendering, when the case sets one (the fixture's is Base Curve): its
+        /// kind, and the exposure offset in EV its curve is made with. A film look is named
+        /// by its place among `fuji_ish::names()`, from 1.
+        rendering: Option<(Rendering, f32)>,
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -483,6 +525,7 @@ fn engine_ab_measure() {
         contrast: 0.0,
         curves: 0,
         light: None,
+        rendering: None,
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -660,6 +703,98 @@ fn engine_ab_measure() {
                 },
             ],
         ),
+        Case {
+            rendering: Some((Rendering::Standard, 0.7)),
+            ..case("rendering, DNG Standard at +0.7 EV", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Standard, -0.4)),
+            ..case("rendering, DNG Standard at -0.4 EV", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Linear, 0.5)),
+            ..case("rendering, Linear at +0.5 EV", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Linear, -0.3)),
+            ..case("rendering, Linear at -0.3 EV", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Film(1), 0.3)),
+            ..case("rendering, the first film look", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((
+                Rendering::Film(crate::mods::fuji_ish::names().len() / 2 + 1),
+                0.3,
+            )),
+            ..case("rendering, a middle film look", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Standard, 0.4)),
+            curves: 1,
+            contrast: 30.0,
+            shadows: 40.0,
+            highlights: -40.0,
+            grade: Some(GRADE_MID),
+            ..case(
+                "rendering, DNG Standard with exposure, tones, grading and curves",
+                [0.7, 20.0, 10.0],
+                vec![],
+            )
+        },
+        Case {
+            rendering: Some((Rendering::Film(2), 0.3)),
+            black_white: Some([40.0, 30.0, -20.0, 60.0, -50.0, -80.0, 25.0, 100.0]),
+            ..case(
+                "rendering, a film look over black & white",
+                [0.3, 0.0, 0.0],
+                vec![MaskSpec {
+                    exposure: 0.5,
+                    saturation: 30.0,
+                    ..Default::default()
+                }],
+            )
+        },
+        Case {
+            rendering: Some((Rendering::Fitted(1), 0.3)),
+            ..case("rendering, a fitted look", [0.0; 3], vec![])
+        },
+        // The next fit replaces the kept one: both paths must draw the new look.
+        Case {
+            rendering: Some((Rendering::Fitted(2), 0.3)),
+            ..case(
+                "rendering, a fitted look replaced by another",
+                [0.0; 3],
+                vec![],
+            )
+        },
+        Case {
+            rendering: Some((Rendering::Fitted(1), 0.3)),
+            ..case(
+                "rendering, the first fitted look again, under a mask",
+                [0.2, 0.0, 0.0],
+                vec![MaskSpec {
+                    exposure: 0.5,
+                    saturation: 30.0,
+                    ..Default::default()
+                }],
+            )
+        },
+        Case {
+            rendering: Some((Rendering::Fitted(2), 0.3)),
+            curves: 1,
+            contrast: 20.0,
+            ..case(
+                "rendering, a fitted look with curves and contrast, under an inverted mask",
+                [0.4, 10.0, 5.0],
+                vec![MaskSpec {
+                    exposure: -0.5,
+                    invert: true,
+                    ..Default::default()
+                }],
+            )
+        },
         Case {
             curves: 1,
             ..case("curves, a luma S-curve", [0.0; 3], vec![])
@@ -1612,6 +1747,8 @@ fn engine_ab_measure() {
         let photo = open(path);
         let image = crate::image_processing::downscale_f32_image(&photo.full, long, long);
         let mut at_rest: Option<DynamicImage> = None;
+        let mut standard: Option<DynamicImage> = None;
+        let mut fitted_one: Option<DynamicImage> = None;
         for Case {
             name,
             sliders,
@@ -1629,6 +1766,7 @@ fn engine_ab_measure() {
             contrast,
             curves,
             light,
+            rendering,
         } in &cases
         {
             let name = *name;
@@ -1644,6 +1782,42 @@ fn engine_ab_measure() {
             edit["highlights"] = json!(*highlights);
             edit["contrast"] = json!(*contrast);
             edit["curves"] = curves_preset(*curves);
+            if let Some((rendering, ev)) = rendering {
+                let (name, points) = match rendering {
+                    Rendering::Standard => (
+                        crate::mods::dng_standard::MODE.to_string(),
+                        crate::mods::dng_standard::curve_points(*ev),
+                    ),
+                    Rendering::Linear => (
+                        crate::mods::dng_standard::LINEAR_MODE.to_string(),
+                        crate::mods::dng_standard::linear_points(*ev),
+                    ),
+                    Rendering::Fitted(variant) => {
+                        crate::mods::camera_look::keep_fitted_for_test(
+                            &photo.path,
+                            fitted_look(*variant),
+                        );
+                        (
+                            crate::mods::camera_look::MODE.to_string(),
+                            crate::mods::dng_standard::curve_points(*ev),
+                        )
+                    }
+                    Rendering::Film(n) => (
+                        format!(
+                            "{}{}",
+                            crate::mods::fuji_ish::PREFIX,
+                            crate::mods::fuji_ish::names()[*n - 1]
+                        ),
+                        crate::mods::dng_standard::curve_points(*ev),
+                    ),
+                };
+                edit["rawToneRendering"] = json!(name);
+                edit["rawToneCurveMode"] = json!(name);
+                edit["rawToneCurve"] = points
+                    .iter()
+                    .map(|p| json!({ "x": p.x, "y": p.y }))
+                    .collect();
+            }
             if let Some([kelvin, tint]) = light {
                 edit["whiteBalance"] = json!({ "temperature": kelvin, "tint": tint });
             }
@@ -1717,9 +1891,28 @@ fn engine_ab_measure() {
             } else if name == "hue +180 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "hue +180 moved by {}", moved.max);
-            } else if name.starts_with("curves, ") {
+            } else if name.starts_with("curves, ") || name.starts_with("rendering, ") {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "{name} moved by {}", moved.max);
+                // A fitted look is drawn, not a fallback (which would be the same picture for
+                // both): the look that replaced it draws another picture at the same offset.
+                match name {
+                    "rendering, DNG Standard at +0.7 EV" => standard = Some(a.clone()),
+                    "rendering, a fitted look" => {
+                        let own = difference(standard.as_ref().expect("DNG Standard first"), &a);
+                        assert!(
+                            own.max > 1.0,
+                            "a fitted look drew as DNG Standard: {}",
+                            own.max
+                        );
+                        fitted_one = Some(a.clone());
+                    }
+                    "rendering, a fitted look replaced by another" => {
+                        let other = difference(fitted_one.as_ref().expect("the first fit"), &a);
+                        assert!(other.max > 1.0, "the replaced look was kept: {}", other.max);
+                    }
+                    _ => {}
+                }
             } else if name == "whites +100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "whites +100 moved by {}", moved.max);

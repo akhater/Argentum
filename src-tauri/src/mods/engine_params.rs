@@ -26,9 +26,11 @@
 //! additive slots, one row per mask. (A buffer of its own for the masks would
 //! be the eighth storage buffer of the main pass, the least a GL device has.)
 
+use argentum_engine::tools::ag_dng_standard::AgDngStandard;
 use argentum_engine::tools::ag_exposure::AgExposure;
 use argentum_engine::tools::rm_black_white::RmBlackWhite;
 use argentum_engine::tools::rm_blacks::RmBlacks;
+use argentum_engine::tools::rm_camera_look::RmCameraLook;
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
 use argentum_engine::tools::rm_dehaze::RmDehaze;
 use argentum_engine::tools::rm_local_tone::RmLocalTone;
@@ -159,6 +161,8 @@ fn registry() -> &'static Registry {
             .with::<RrBasicTone>()
             .with::<RrCurves>()
             .with::<RrWhiteBalance>()
+            .with::<AgDngStandard>()
+            .with::<RmCameraLook>()
     });
     &REGISTRY
 }
@@ -197,6 +201,8 @@ const SITED: &[&str] = &[
     "rr_basic_tone",
     "rr_curves",
     "rr_white_balance",
+    "ag_dng_standard",
+    "rm_camera_look",
 ];
 
 /// Tools whose slots a mask adds to but that no site sums: the shader calls
@@ -225,6 +231,32 @@ const MASKED: &[&str] = &["rm_color_grade", "rr_curves"];
 /// function `apply_all_curves` stays for Classic.
 const CURVES_GLOBAL: &str = "        var pass_rgb = apply_all_curves(base_srgb, CURVE_SRC_GLOBAL);";
 const CURVES_MASK: &str = "                let mask_curved_srgb = apply_all_curves(pass_rgb, i);";
+/// The RAW rendering (DNG Standard, Linear, Camera Look and the film looks) in `ag_stage_tone`:
+/// the hand function is renamed, since the tool has a function of its name, and the stage calls
+/// one that draws the same stage from the tools' steps with the look's two halves between them.
+/// Modes 1 and 2 (a curve on each channel) stay as they are.
+const DNG_HAND_HEADER: &str =
+    "fn ag_dng_standard(linear: vec3<f32>, count: u32, look: bool, judging: bool) -> vec3<f32> {";
+const DNG_HAND_CALL: &str = "        return ag_dng_standard(linear, count, mode == 5u, judging);";
+const DNG_ENGINE_FN: &str = "/// Argentum: the RAW rendering as the engine's tools draw it (ag_dng_standard, rm_camera_look).
+fn ag_dng_standard_engine(linear: vec3<f32>, look: bool, judging: bool) -> vec3<f32> {
+    let px = Px(vec2<u32>(0u, 0u), linear, AG_AT_RM_CAMERA_LOOK);
+    var pro = ag_dng_standard_to_prophoto(linear);
+    if (look) {
+        pro = rm_camera_look_table(AG_SRGB_TO_PROPHOTO * linear, px);
+    }
+    var toned = ag_dng_standard_tone(pro, AG_AT_AG_DNG_STANDARD);
+    if (look) {
+        toned = rm_camera_look_curve(toned, px);
+    }
+    if (judging) {
+        return ag_melissa(toned);
+    }
+    return linear_to_srgb(ag_dng_standard_from_prophoto(toned));
+}
+
+";
+const DNG_HAND_RENAMED: &str = "fn ag_dng_standard_hand(linear: vec3<f32>, count: u32, look: bool, judging: bool) -> vec3<f32> {";
 const GRADE_GLOBAL: &str = "        linear = rm_grade(linear, 0u);";
 const GRADE_MASK: &str = "            linear = mix(linear, rm_grade(linear, i + 1u), influence);";
 
@@ -531,7 +563,7 @@ fn replaced(classic: &str, old: &str, new: &str) -> Result<String, String> {
 /// hand code was: what the picture's edit uses decides which of them are compiled in. A
 /// site left out is not called, which is what it comes to when its parameters are at rest;
 /// the kernel without it is smaller (fewer registers, the largest cost of the engine path).
-pub const SITE_NAMES: [&str; 10] = [
+pub const SITE_NAMES: [&str; 11] = [
     "exposure",
     "color",
     "blacks",
@@ -542,6 +574,7 @@ pub const SITE_NAMES: [&str; 10] = [
     "local_tone",
     "grade",
     "curves",
+    "rendering",
 ];
 
 /// The set of sites compiled in: one bit per entry of [`SITE_NAMES`].
@@ -750,6 +783,21 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
             ),
             off: "                let mask_curved_srgb = pass_rgb;",
         },
+        // The RAW rendering: the hand function is renamed either way, since the tool has a
+        // function of its name; with the site on the tone stage calls the one the tools'
+        // steps make, with it off the hand one it always called.
+        Change {
+            site: "rendering",
+            hand: DNG_HAND_HEADER,
+            on: format!("{DNG_ENGINE_FN}{DNG_HAND_RENAMED}"),
+            off: DNG_HAND_RENAMED,
+        },
+        Change {
+            site: "rendering",
+            hand: DNG_HAND_CALL,
+            on: "        return ag_dng_standard_engine(linear, mode == 5u, judging);".into(),
+            off: "        return ag_dng_standard_hand(linear, count, mode == 5u, judging);",
+        },
     ];
     for change in &changes {
         let text = if live.has(change.site) {
@@ -800,6 +848,21 @@ pub fn mask_params_of(
     graded: bool,
 ) -> Vec<[f32; 4]> {
     packed_by_engine(&Resolved::from(mask).under(global).marked(graded))
+}
+
+/// The fitted Camera Look numbered `number`, as the shader's buffer holds it, kept so that the
+/// same look is the same `Arc` and is sent once.
+fn fitted_look_data(number: u32) -> Option<Data> {
+    static KEPT: Mutex<Option<(u32, Data)>> = Mutex::new(None);
+    let mut kept = lock(&KEPT);
+    if let Some((n, data)) = kept.as_ref()
+        && *n == number
+    {
+        return Some(data.clone());
+    }
+    let data: Data = Arc::new(crate::mods::camera_look::gpu_data(number)?);
+    *kept = Some((number, data.clone()));
+    Some(data)
 }
 
 fn packed_by_engine(resolved: &crate::mods::engine_adapter::Resolved) -> Vec<[f32; 4]> {
@@ -940,7 +1003,8 @@ impl Params {
         let mut data = data.unwrap_or_default();
         // The data a tool makes from its settings alone (B&W's grid), kept by the tool: the
         // same settings give the same data, which is sent once.
-        if adjustments.global.ag_black_white.is_on()
+        let look = adjustments.global.ag_camera_look.look;
+        if (adjustments.global.ag_black_white.is_on() || look != 0)
             && let Ok(own) = app_data(
                 registry(),
                 &edit_of_resolved(&Resolved::from(&adjustments.global)),
@@ -948,6 +1012,15 @@ impl Params {
         {
             let have: Vec<_> = data.iter().map(|(t, _)| *t).collect();
             data.extend(own.into_iter().filter(|(tool, _)| !have.contains(tool)));
+        }
+        // A fitted Camera Look is the photo's own, made by the app from its camera JPEG: the tool
+        // hands none, the host writes it. A film look is the tool's.
+        if look != 0
+            && crate::mods::fuji_ish::index_of(look).is_none()
+            && let Some(fit) = fitted_look_data(look)
+        {
+            data.retain(|(tool, _)| *tool != "rm_camera_look");
+            data.push(("rm_camera_look", fit));
         }
         self.write_data(queue, data);
         queue.write_buffer(
@@ -1366,14 +1439,52 @@ pub(crate) mod tests {
         curved_edit["curves"] = crate::mods::render_ab::curves_preset(2);
         curved_edit["masks"][0]["adjustments"]["curves"] = crate::mods::render_ab::curves_preset(1);
         curved_edit["masks"][1]["adjustments"]["curves"] = crate::mods::render_ab::curves_preset(3);
+        // The same again under each RAW rendering: DNG Standard, Linear, a film look, and a
+        // fitted Camera Look kept for a file as a render finds it (the fit itself needs the
+        // camera's JPEG).
+        let rendered = |name: &str, points: Vec<crate::mods::raw_tone::ToneCurvePoint>| {
+            let mut edit = colour_edit.clone();
+            edit["rawToneRendering"] = serde_json::json!(name);
+            edit["rawToneCurve"] = points
+                .iter()
+                .map(|p| serde_json::json!({ "x": p.x, "y": p.y }))
+                .collect();
+            edit
+        };
+        let standard_edit = rendered(
+            crate::mods::dng_standard::MODE,
+            crate::mods::dng_standard::curve_points(0.5),
+        );
+        let linear_edit = rendered(
+            crate::mods::dng_standard::LINEAR_MODE,
+            crate::mods::dng_standard::linear_points(-0.3),
+        );
+        let film_edit = rendered(
+            &format!(
+                "{}{}",
+                crate::mods::fuji_ish::PREFIX,
+                crate::mods::fuji_ish::names()[1]
+            ),
+            crate::mods::dng_standard::curve_points(0.3),
+        );
+        let fitted_edit = rendered(
+            crate::mods::camera_look::MODE,
+            crate::mods::dng_standard::curve_points(0.3),
+        );
+        // A file to key the fit by, as the app keys it by the photo's.
+        let fitted_file =
+            std::env::temp_dir().join(format!("argentum-fitted-look-{}.bin", std::process::id()));
+        std::fs::write(&fitted_file, b"a photo").unwrap();
+        let fitted_path = fitted_file.to_string_lossy().to_string();
         let render = |engine, edit: &serde_json::Value| {
             ctx.pipelines.select(engine);
+            let fitted = edit["rawToneRendering"] == crate::mods::camera_look::MODE;
             let all = crate::image_processing::get_all_adjustments_from_json(
                 edit,
                 true,
                 crate::as_shot::AsShot::reference(),
                 Default::default(),
-                None,
+                fitted.then_some(fitted_path.as_str()),
             );
             let mut all = all;
             // The rule the photo's edit was made under: Blacks by Camera Raw's response.
@@ -1405,7 +1516,23 @@ pub(crate) mod tests {
             ("colour", &colour_edit),
             ("black & white", &grey_edit),
             ("curves", &curved_edit),
+            ("DNG Standard", &standard_edit),
+            ("Linear", &linear_edit),
+            ("a film look", &film_edit),
+            ("a fitted look", &fitted_edit),
+            ("a fitted look, replaced", &fitted_edit),
         ] {
+            // The fit kept for the file: the next one replaces it.
+            if what.starts_with("a fitted look") {
+                crate::mods::camera_look::keep_fitted_for_test(
+                    &fitted_path,
+                    crate::mods::render_ab::fitted_look(if what.ends_with("replaced") {
+                        2
+                    } else {
+                        1
+                    }),
+                );
+            }
             let classic = render(ProcessingEngine::Classic, edit);
             let engine = render(ProcessingEngine::Argentum, edit);
             ctx.pipelines.select(ProcessingEngine::Classic);
@@ -1419,6 +1546,7 @@ pub(crate) mod tests {
                 "{what}: the engine path differs from Classic by {worst}"
             );
         }
+        let _ = std::fs::remove_file(&fitted_file);
         let classic = render(ProcessingEngine::Classic, &colour_edit);
         let spread = classic.iter().cloned().fold(0.0f32, f32::max)
             - classic.iter().cloned().fold(1.0f32, f32::min);
@@ -1445,7 +1573,8 @@ pub(crate) mod tests {
             .without("wb")
             .without("local_tone")
             .without("grade")
-            .without("curves");
+            .without("curves")
+            .without("rendering");
         let source = argentum_source_for(SHADER_SOURCE, none).unwrap();
         compiles(&source);
         for tool in [
@@ -1541,6 +1670,8 @@ pub(crate) mod tests {
                     .into();
                 edit["dehazeRule"] = all.global.ag_local_tone.dehaze.into();
                 edit["rendered"] = (all.global.is_raw_image == 0).into();
+                edit["agRendering"] =
+                    crate::mods::engine_adapter::Resolved::from(&all.global).rendering_block();
                 edit["tonesRule"] = all.global.ag_local_tone.on.into();
                 edit["tonesModel"] = all.global.ag_local_tone.fit_v0_11.into();
                 let doc = crate::mods::engine_adapter::edit_of(&edit);
@@ -1687,11 +1818,11 @@ pub(crate) mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (1177, 13));
+        assert_eq!((layout.global, layout.per_mask), (1195, 13));
         let buffer = packed(&all, &layout, None);
-        assert_eq!(buffer.len(), 1177 + 13 * MAX_MASKS + 97 * MAX_MASKS);
-        near(&buffer[..1177], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[1177 + i * 13..1190 + i * 13];
+        assert_eq!(buffer.len(), 1195 + 13 * MAX_MASKS + 97 * MAX_MASKS);
+        near(&buffer[..1195], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[1195 + i * 13..1208 + i * 13];
         near(
             row(0),
             &[
@@ -2158,6 +2289,64 @@ pub(crate) mod tests {
         assert_eq!(source.matches("rr_curves(").count(), 3);
     }
 
+    /// The RAW rendering is the tools' slots, a film look is the tool's own data and a fitted
+    /// Camera Look the host's; the stage calls the engine's function, the hand one renamed.
+    #[test]
+    fn the_rendering_is_the_tools_and_a_look_is_their_data() {
+        let layout = layout();
+        let slots = |tool: &str| {
+            layout
+                .slots
+                .iter()
+                .find(|s| s.tool == tool)
+                .unwrap()
+                .clone()
+        };
+        let mut all = crate::image_processing::get_all_adjustments_from_json(
+            &serde_json::json!({ "rawToneRendering": "dngStandard" }),
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        assert_eq!(all.global.raw_tone_mode, 3);
+        let standard = slots("ag_dng_standard");
+        let params = params_of(&all);
+        // On, with the 16 points of the photo's curve; no look.
+        assert_eq!(params[standard.slots.start], [1.0, 16.0, 0.0, 0.0]);
+        assert_eq!(params[slots("rm_camera_look").slots.start], [0.0; 4]);
+        // Another rendering turns the tool off, which is on without a word.
+        all.global.raw_tone_mode = 1;
+        assert_eq!(params_of(&all)[standard.slots.start], [0.0; 4]);
+        // A film look: its slot is on, and its data is the look's own, the same the app hands
+        // its shader for the look's number.
+        let look = crate::mods::fuji_ish::names()[2].clone();
+        let film = crate::image_processing::get_all_adjustments_from_json(
+            &serde_json::json!({ "rawToneRendering": format!("{}{look}", crate::mods::fuji_ish::PREFIX) }),
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        let number = film.global.ag_camera_look.look;
+        assert_ne!(number, 0);
+        assert_eq!(crate::mods::fuji_ish::index_of(number), Some(3));
+        assert_eq!(
+            params_of(&film)[slots("rm_camera_look").slots.start][0],
+            1.0
+        );
+        let own = app_data(registry(), &edit_of_resolved(&Resolved::from(&film.global))).unwrap();
+        let (_, data) = own.iter().find(|(t, _)| *t == "rm_camera_look").unwrap();
+        assert_eq!(**data, crate::mods::camera_look::gpu_data(number).unwrap());
+        // The host's copy of a look is kept: the same number is the same `Arc`.
+        let a = fitted_look_data(number).unwrap();
+        assert!(Arc::ptr_eq(&a, &fitted_look_data(number).unwrap()));
+        let source = argentum_source(SHADER_SOURCE).unwrap();
+        assert!(source.contains("return ag_dng_standard_engine(linear, mode == 5u, judging);"));
+        assert!(source.contains("fn ag_dng_standard_hand("));
+        assert!(!source.contains("return ag_dng_standard(linear"));
+    }
+
     /// The accessor and the loop's two calls come from the registry's slots,
     /// and the shader says so once each.
     #[test]
@@ -2166,7 +2355,7 @@ pub(crate) mod tests {
         // One pass over the masks before each of the two anchors, and none else.
         for held in 0..13 {
             let sum =
-                format!("ag_s{held} = ag_s{held} + ag_params[1177u + i * 13u + {held}u] * w;");
+                format!("ag_s{held} = ag_s{held} + ag_params[1195u + i * 13u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source
@@ -2183,10 +2372,10 @@ pub(crate) mod tests {
         assert!(source.contains("if (i == 402u) { v += ag_msum_2; }"));
         assert!(source.contains("if (i == 1055u) { v += ag_msum_3; }"));
         assert!(source.contains("if (i == 1057u) { v += ag_msum_4; }"));
-        assert!(source.contains("if (i == 1071u) { v += ag_msum_5; }"));
+        assert!(source.contains("if (i == 1089u) { v += ag_msum_5; }"));
         assert!(!source.contains("if (i == 403u)"));
         assert!(!source.contains("if (i == 1059u)"));
-        assert!(source.contains("if (i == 1078u) { v += ag_msum_12; }"));
+        assert!(source.contains("if (i == 1096u) { v += ag_msum_12; }"));
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }
