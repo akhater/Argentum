@@ -134,7 +134,10 @@ impl GpuPipelines {
         if crate::mods::pipeline_variants::synchronous() {
             return self.variants.pick_sync(key);
         }
-        self.variants.pick(key, std::time::Instant::now())
+        let picked = self.variants.pick(key, std::time::Instant::now());
+        #[cfg(test)]
+        crate::mods::pipeline_variants::count_served(picked.is_some());
+        picked
     }
 
     /// Waits until the pipeline without masks has compiled, for tests of a preview set;
@@ -146,7 +149,7 @@ impl GpuPipelines {
         }
         let started = std::time::Instant::now();
         while self.plain_pipeline.get().is_none() {
-            assert!(started.elapsed().as_secs() < 120, "still compiling");
+            assert!(started.elapsed().as_secs() < 900, "still compiling");
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         true
@@ -698,6 +701,8 @@ impl GpuPipelines {
                     cache: None,
                 });
                 log::debug!("a pass for {:?} compiled in {:?}", key, started.elapsed());
+                #[cfg(test)]
+                crate::mods::pipeline_variants::count_compile(started.elapsed());
                 Some((pipeline, bytes))
             })
         };

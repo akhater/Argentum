@@ -2314,6 +2314,264 @@ pub(crate) mod tests {
     /// A 100% view of an R6 Mark III photo with three masks, through their
     /// own processor the way their preview builds it, with and without
     /// sharpening: every GPU error, and how much is allocated.
+    /// DirectX 12, by hand: what compiling the pass costs (full and per variant), what a render
+    /// costs while a variant compiles, and what a sequence of edits is served with.
+    #[test]
+    #[ignore = "timing; run by hand"]
+    fn what_the_variants_cost_on_directx_12() {
+        use super::super::engine_params::{Live, ProcessingEngine};
+        use super::super::export_precision::Precision;
+        use super::super::pipeline_variants::{self as pv, Key};
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
+        desc.backends = wgpu::Backends::DX12;
+        let ctx = device_on(wgpu::Instance::new(desc), false).expect("DirectX 12");
+        eprintln!("DX12 {:?}", ctx.device.adapter_info());
+        let median = |v: &mut Vec<f64>| {
+            v.sort_by(f64::total_cmp);
+            v[v.len() / 2]
+        };
+        // The Classic pass, for comparison.
+        ctx.pipelines.forget();
+        let started = Instant::now();
+        ctx.pipelines
+            .get(&ctx.device, Precision::Preview)
+            .expect("pipelines");
+        eprintln!(
+            "dx12 build of the Classic pipelines: {:.1} s",
+            started.elapsed().as_secs_f64()
+        );
+        // (1) Compile times.
+        ctx.pipelines.forget();
+        ctx.pipelines.select(ProcessingEngine::Argentum);
+        let started = Instant::now();
+        let pipelines = ctx
+            .pipelines
+            .get(&ctx.device, Precision::Preview)
+            .expect("pipelines");
+        eprintln!(
+            "dx12 build of all the pipelines, full pass included: {:.1} s",
+            started.elapsed().as_secs_f64()
+        );
+        let started = Instant::now();
+        pipelines.wait_for_plain(&ctx.device);
+        eprintln!(
+            "dx12 then waited {:.1} s more for the pass without masks (compiled beside)",
+            started.elapsed().as_secs_f64()
+        );
+        let sites = |names: &[&str]| names.iter().fold(Live::NONE, |l, s| l.with(s));
+        for (what, live, masks) in [
+            ("exposure only", sites(&["exposure"]), false),
+            ("exposure only, masks", sites(&["exposure"]), true),
+            ("dehaze", sites(&["exposure", "dehaze"]), false),
+            ("tone", sites(&["exposure", "tone"]), false),
+            ("three tools", sites(&["exposure", "tone", "color"]), false),
+            ("all sites, no masks", Live::ALL, false),
+            ("all sites, masks", Live::ALL, true),
+        ] {
+            let started = Instant::now();
+            let pipeline = pipelines.variants.pick_sync(Key { live, masks });
+            eprintln!(
+                "dx12 compile of {what}: {:.1} s ({})",
+                started.elapsed().as_secs_f64(),
+                pipeline.is_some()
+            );
+        }
+        // (2) A render while a variant compiles.
+        let (w, h) = (6960u32, 4640u32);
+        let set = speed_photo(&ctx, w, h);
+        set.1.full_pipeline_only();
+        let adjustments = |edit: &serde_json::Value| {
+            let mut all = crate::image_processing::get_all_adjustments_from_json(
+                edit,
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            all.global.ag_local_tone = crate::mods::local_tone::Params::of(
+                crate::mods::highlight_rule::Rule::LATEST,
+                &all.global,
+                &all.mask_adjustments[..0],
+            );
+            all
+        };
+        let tick = |set: &(
+            image::DynamicImage,
+            crate::gpu_processing::GpuProcessor,
+            wgpu::TextureView,
+            wgpu::TextureView,
+            wgpu::TextureView,
+        ),
+                    edit: &serde_json::Value| {
+            let mut request = crate::gpu_processing::RenderRequest {
+                adjustments: adjustments(edit),
+                mask_bitmaps: &[],
+                lut: None,
+                roi: None,
+            };
+            let started = Instant::now();
+            set.1.hand_local_tone(&set.0, Some(1), &mut request);
+            set.1
+                .run(&set.2, &set.3, &set.4, w, h, request, true)
+                .expect("renders");
+            let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+            started.elapsed().as_secs_f64() * 1000.0
+        };
+        let drag = |i: usize| serde_json::json!({ "exposure": 0.1 + (i % 20) as f64 * 0.02 });
+        for i in 0..4 {
+            tick(&set, &drag(i));
+        }
+        let mut quiet: Vec<f64> = (0..30).map(|i| tick(&set, &drag(i))).collect();
+        // A compile of a key nothing has made: every site, with masks, on a pass built just now.
+        ctx.pipelines.forget();
+        ctx.pipelines.select(ProcessingEngine::Argentum);
+        let fresh = ctx
+            .pipelines
+            .get(&ctx.device, Precision::Preview)
+            .expect("pipelines");
+        fresh.wait_for_plain(&ctx.device);
+        let compiles_before = pv::COMPILES.load(Relaxed);
+        let _ = fresh.variants.pick(
+            Key {
+                live: sites(&["exposure", "dehaze", "tone", "color", "wb"]),
+                masks: true,
+            },
+            Instant::now(),
+        );
+        let mut busy = Vec::new();
+        let started = Instant::now();
+        while started.elapsed().as_secs() < 600 {
+            busy.push(tick(&set, &drag(busy.len())));
+            if pv::COMPILES.load(Relaxed) > compiles_before {
+                break;
+            }
+        }
+        let compile_s = started.elapsed().as_secs_f64();
+        let mut after: Vec<f64> = (0..30).map(|i| tick(&set, &drag(i))).collect();
+        let (q, b, a) = (
+            median(&mut quiet),
+            median(&mut busy.clone()),
+            median(&mut after),
+        );
+        eprintln!(
+            "dx12 exposure-drag tick at 6960x4640, full pass: {q:.1} ms before, {b:.1} ms while a variant compiled ({} ticks in {compile_s:.1} s; worst {:.1} ms), {a:.1} ms after; while/(before+after)/2 = {:.3}",
+            busy.len(),
+            busy.iter().cloned().fold(0.0, f64::max),
+            b / ((q + a) / 2.0)
+        );
+        // (3) Ten sliders, one after another, each dragged for two seconds and left, three seconds apart.
+        pv::COMPILES.store(0, Relaxed);
+        pv::COMPILE_MICROS.store(0, Relaxed);
+        pv::SERVED.store(0, Relaxed);
+        pv::FULL.store(0, Relaxed);
+        ctx.pipelines.forget();
+        ctx.pipelines.select(ProcessingEngine::Argentum);
+        let (w, h) = (3328u32, 2219u32);
+        let live_set = speed_photo(&ctx, w, h);
+        let tick = |edit: &serde_json::Value| {
+            let mut request = crate::gpu_processing::RenderRequest {
+                adjustments: adjustments(edit),
+                mask_bitmaps: &[],
+                lut: None,
+                roi: None,
+            };
+            let started = Instant::now();
+            live_set
+                .1
+                .hand_local_tone(&live_set.0, Some(1), &mut request);
+            live_set
+                .1
+                .run(&live_set.2, &live_set.3, &live_set.4, w, h, request, true)
+                .expect("renders");
+            let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+            started.elapsed().as_secs_f64() * 1000.0
+        };
+        let sliders: [(&str, f64); 10] = [
+            ("exposure", 0.4),
+            ("contrast", 30.0),
+            ("dehaze", 30.0),
+            ("whites", 30.0),
+            ("blacks", -30.0),
+            ("shadows", 30.0),
+            ("saturation", 25.0),
+            ("vibrance", 30.0),
+            ("hue", 20.0),
+            ("highlights", -30.0),
+        ];
+        let session = Instant::now();
+        let mut edit = serde_json::json!({});
+        let mut renders = 0usize;
+        let mut times = Vec::new();
+        for (name, target) in sliders {
+            let drag_for = Instant::now();
+            let mut n = 0;
+            while drag_for.elapsed().as_secs_f64() < 2.0 {
+                n += 1;
+                edit[name] = serde_json::json!(target * (n as f64 / 20.0).min(1.0));
+                times.push(tick(&edit));
+                renders += 1;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+        let wall = session.elapsed().as_secs_f64();
+        let (served, full) = (pv::SERVED.load(Relaxed), pv::FULL.load(Relaxed));
+        eprintln!(
+            "dx12 ten sliders over {wall:.0} s: {renders} renders; {} compiles started, {:.1} s of compile; {:.0}% of renders on a variant, {:.0}% on the full pass; render median {:.1} ms",
+            pv::COMPILES.load(Relaxed),
+            pv::COMPILE_MICROS.load(Relaxed) as f64 / 1e6,
+            100.0 * served as f64 / (served + full).max(1) as f64,
+            100.0 * full as f64 / (served + full).max(1) as f64,
+            median(&mut times)
+        );
+        // (4) What a ready variant is worth here: exposure drag at full size, the full pass against the variant for exposure.
+        ctx.pipelines.forget();
+        ctx.pipelines.select(ProcessingEngine::Argentum);
+        let (w, h) = (6960u32, 4640u32);
+        let big = speed_photo(&ctx, w, h);
+        let mut run = |n: usize| -> Vec<f64> {
+            (0..n)
+                .map(|i| {
+                    let mut request = crate::gpu_processing::RenderRequest {
+                        adjustments: adjustments(&drag(i)),
+                        mask_bitmaps: &[],
+                        lut: None,
+                        roi: None,
+                    };
+                    let started = Instant::now();
+                    big.1.hand_local_tone(&big.0, Some(1), &mut request);
+                    big.1
+                        .run(&big.2, &big.3, &big.4, w, h, request, true)
+                        .expect("renders");
+                    let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+                    started.elapsed().as_secs_f64() * 1000.0
+                })
+                .collect()
+        };
+        run(2);
+        pv::set_synchronous(true);
+        let started = Instant::now();
+        run(1);
+        eprintln!(
+            "dx12 first exposure tick waiting for its variant: {:.1} s",
+            started.elapsed().as_secs_f64()
+        );
+        pv::set_synchronous(false);
+        let before = pv::SERVED.load(Relaxed);
+        let mut variant_ticks = run(40);
+        big.1.full_pipeline_only();
+        let mut full_ticks = run(40);
+        eprintln!(
+            "dx12 full-size exposure drag tick: full pass {:.1} ms; with the variant {:.1} ms (variant served {} of 40 asks, full-pass flag still on: {})",
+            median(&mut full_ticks),
+            median(&mut variant_ticks),
+            pv::SERVED.load(Relaxed) - before,
+            true
+        );
+        fresh.variants.held();
+        ctx.pipelines.select(ProcessingEngine::Classic);
+    }
+
     /// The renders right after a cold start, with the engine's variants (the first runs the full
     /// pass while the variant compiles on its thread) and without: what the compile costs them.
     /// Also what `live_of` costs a render, by hand.

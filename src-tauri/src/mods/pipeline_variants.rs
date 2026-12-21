@@ -218,6 +218,29 @@ impl<T: Clone + Send + 'static> Variants<T> {
     }
 }
 
+/// Tests: what the variants cost and served, counted over a run.
+#[cfg(test)]
+pub static COMPILES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[cfg(test)]
+pub static COMPILE_MICROS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(test)]
+pub static SERVED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[cfg(test)]
+pub static FULL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(test)]
+pub fn count_compile(took: Duration) {
+    use std::sync::atomic::Ordering::Relaxed;
+    COMPILES.fetch_add(1, Relaxed);
+    COMPILE_MICROS.fetch_add(took.as_micros() as u64, Relaxed);
+}
+
+#[cfg(test)]
+pub fn count_served(variant: bool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if variant { &SERVED } else { &FULL }.fetch_add(1, Relaxed);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
