@@ -14,12 +14,12 @@ use mozjpeg_rs::{Encoder, Preset};
 use tauri::{AppHandle, Manager, State};
 
 use crate::AppState;
+use crate::mods::worker_thread::on_worker_thread;
 use crate::cache_utils::calculate_transform_hash;
 use crate::image_processing::{
     RenderRequest, get_all_adjustments_from_json, mark_baseline_exposure,
     process_and_get_dynamic_image, resolve_render_options_from_handle,
 };
-use crate::mods::worker_thread::on_worker_thread;
 
 #[derive(Debug, Clone)]
 pub struct Lut {
@@ -187,7 +187,8 @@ fn load_library_manifest(luts_dir: &Path) -> anyhow::Result<LutLibraryManifest> 
             Err(primary_error) if declares_unsupported_manifest_version(&content) => {
                 Err(primary_error)
             }
-            Err(primary_error) => load_latest_manifest_backup(luts_dir).ok_or(primary_error),
+            Err(primary_error) => load_latest_manifest_backup(luts_dir)
+                .ok_or(primary_error),
         },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             Ok(load_latest_manifest_backup(luts_dir).unwrap_or_else(default_library_manifest))
@@ -1035,6 +1036,9 @@ pub async fn load_and_parse_lut(
 mod tests {
     use super::hald_size;
     use crate::mods::dng_standard::gpu::{centre, device, image_of, render_with_lut};
+    use crate::mods::film_lut;
+    use crate::white_balance::WhiteBalance;
+    use serde_json::json;
 
     #[test]
     fn a_hald_size_is_judged_from_the_header_and_cannot_overflow() {
@@ -1045,10 +1049,6 @@ mod tests {
         assert!(hald_size(u32::MAX, u32::MAX).is_err());
         assert!(hald_size(0, 0).is_err());
     }
-
-    use crate::mods::film_lut;
-    use crate::white_balance::WhiteBalance;
-    use serde_json::json;
 
     /// A LUT whose file is gone reaches the render as none, while the edit
     /// still names it: the photo shows as it does with no look on, at either
@@ -1099,11 +1099,8 @@ mod path_tests {
     fn a_lut_named_with_two_dots_loads_and_a_parent_folder_does_not() {
         let dir = tempfile::tempdir().unwrap();
         let lut = dir.path().join("Teal..Orange.cube");
-        std::fs::write(
-            &lut,
-            "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n",
-        )
-        .unwrap();
+        std::fs::write(&lut, "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n")
+            .unwrap();
         assert_eq!(parse_lut_file(&lut.to_string_lossy()).unwrap().size, 2);
 
         let up = dir.path().join("sub").join("..").join("Teal..Orange.cube");
@@ -1187,9 +1184,7 @@ mod size_tests {
         let dir = tempfile::tempdir().expect("dir");
         let mut manifest = default_library_manifest();
         save_library_manifest(dir.path(), &manifest).expect("first save");
-        manifest
-            .assignments
-            .insert("a.cube".into(), "uncategorized".into());
+        manifest.assignments.insert("a.cube".into(), "uncategorized".into());
         save_library_manifest(dir.path(), &manifest).expect("second save");
         let read = load_library_manifest(dir.path()).expect("read");
         assert_eq!(read.assignments.len(), 1);
@@ -1206,11 +1201,7 @@ mod size_tests {
         let result = save_library_manifest(dir.path(), &default_library_manifest());
         assert!(result.is_err(), "a failed write must be reported");
         assert_eq!(std::fs::read(blocker.join("keep")).expect("old"), b"old");
-        assert_eq!(
-            names(dir.path()),
-            ["library.json"],
-            "no temporary file left"
-        );
+        assert_eq!(names(dir.path()), ["library.json"], "no temporary file left");
     }
 
     #[test]

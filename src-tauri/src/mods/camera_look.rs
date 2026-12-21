@@ -527,9 +527,6 @@ pub fn stage_for(decoded: &DynamicImage, path: &str, edit: &serde_json::Value) -
     }
 }
 
-/// The most pixels the camera's JPEG is held at (a 100 MP file's full-size one is shrunk to it).
-const MAX_PREVIEW_PIXELS: u64 = 64_000_000;
-
 /// The camera's JPEG of the RAW, upright, or why it can't be used: none,
 /// too small, or in a colour space the file names that is neither sRGB nor
 /// "uncalibrated", which a camera set to Adobe RGB writes (the DCF rule
@@ -555,16 +552,6 @@ pub(crate) fn preview(bytes: &[u8], path: &str) -> Result<Preview, String> {
     let (w, h) = jpeg.dimensions();
     if w.max(h) < 2 * pairs::PROXY_EDGE {
         return Err(format!("The camera's JPEG is only {w} x {h}"));
-    }
-    // Alignment works at proxy size, so a preview over the cap is shrunk to it first.
-    if u64::from(w) * u64::from(h) > MAX_PREVIEW_PIXELS {
-        let scale = (MAX_PREVIEW_PIXELS as f64 / (u64::from(w) * u64::from(h)) as f64).sqrt();
-        let (nw, nh) = (
-            ((w as f64 * scale) as u32).max(1),
-            ((h as f64 * scale) as u32).max(1),
-        );
-        let small = image::imageops::resize(&jpeg, nw, nh, image::imageops::FilterType::Triangle);
-        return Ok(Preview::from_rgb8(nw, nh, small.as_raw(), space));
     }
     Ok(Preview::from_rgb8(w, h, jpeg.as_raw(), space))
 }
