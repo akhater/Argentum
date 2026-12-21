@@ -593,11 +593,24 @@ pub fn anchored(adjustments: &Value, rule: Rule) -> Cow<'_, Value> {
 }
 
 /// The masks of `adjustments` (an edit under `rule`), each on the edit's own geometry.
+///
+/// Only the first `MAX_MASKS` masks that are drawn (visible, with a sub-mask)
+/// are kept, which is all the renderer reads; the others are not turned into a
+/// bitmap each. A mask that is not drawn stays, so the ones after it count as before.
 pub fn mask_definitions(adjustments: &Value, rule: Rule) -> Vec<MaskDefinition> {
-    anchored(adjustments, rule)
+    let mut masks: Vec<MaskDefinition> = anchored(adjustments, rule)
         .get("masks")
         .and_then(|m| serde_json::from_value(m.clone()).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let mut drawn = 0;
+    masks.retain(|mask| {
+        if !mask.visible || mask.sub_masks.is_empty() {
+            return true;
+        }
+        drawn += 1;
+        drawn <= crate::image_processing::MAX_MASKS
+    });
+    masks
 }
 
 /// One mask container (a mask's own overlay, a patch) on the geometry of
@@ -663,6 +676,35 @@ mod tests {
     use image::GrayImage;
 
     const RULE: Rule = Rule::LATEST;
+
+    fn plain_mask(id: usize, visible: bool, drawn: bool) -> Value {
+        let sub = json!({ "id": "s", "type": "radial", "visible": true, "mode": "additive",
+            "invert": false, "opacity": 100.0, "parameters": {} });
+        json!({ "id": format!("m{id}"), "name": "m", "visible": visible, "invert": false,
+            "opacity": 100.0, "adjustments": {}, "subMasks": if drawn { vec![sub] } else { vec![] } })
+    }
+
+    /// The renderer reads the first MAX_MASKS masks that are drawn; the rest
+    /// are not made into bitmaps, and a mask that is not drawn does not count.
+    #[test]
+    fn only_the_masks_the_renderer_reads_are_kept() {
+        let max = crate::image_processing::MAX_MASKS;
+        let mut masks = vec![plain_mask(0, false, true), plain_mask(1, true, false)];
+        masks.extend((2..max + 40).map(|i| plain_mask(i, true, true)));
+        let edit = json!({ "masks": masks });
+        let kept = mask_definitions(&edit, RULE);
+        let drawn: Vec<&str> = kept
+            .iter()
+            .filter(|m| m.visible && !m.sub_masks.is_empty())
+            .map(|m| m.id.as_str())
+            .collect();
+        assert_eq!(drawn.len(), max);
+        assert_eq!(drawn[0], "m2");
+        assert_eq!(drawn[max - 1], format!("m{}", max + 1));
+        assert_eq!(kept.len(), max + 2, "the two that are not drawn stay");
+        let few = json!({ "masks": [plain_mask(0, true, true), plain_mask(1, true, true)] });
+        assert_eq!(mask_definitions(&few, RULE).len(), 2);
+    }
 
     /// A sixth AI mask kind added to `BITMAPS` must follow the photo too.
     #[test]
