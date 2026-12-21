@@ -145,13 +145,51 @@ async function check() {
     expect(afterTyping.exposure === exposureBefore, 'typing "e" into a text field moved Exposure');
     expect(afterTyping.held === null, 'the overlay showed for a letter typed into a field');
 
+    // V is Vibrance's letter and also the Black & White switch (BlackWhite.tsx, a window listener outside the
+    // shortcut list). With the mode on, holding V moves Vibrance and the switch does not fire, down or up.
+    const bw = () =>
+      w.evaluate(`(async () => {
+        const { useEditorStore } = await import('/src/store/useEditorStore.ts');
+        const { isBlackWhite } = await import('/src/argentum/BlackWhite.tsx');
+        const a = useEditorStore.getState().adjustments;
+        return { blackWhite: isBlackWhite(a), vibrance: a.vibrance || 0 };
+      })()`);
+    await key('rawKeyDown', 'KeyV', 'v', 86);
+    await key('rawKeyDown', 'ArrowUp', 'ArrowUp', 38);
+    await key('keyUp', 'ArrowUp', 'ArrowUp', 38);
+    await w.settle();
+    const heldV = await bw();
+    expect(
+      heldV.vibrance === 5 && !heldV.blackWhite,
+      `V held: vibrance ${heldV.vibrance}, black and white ${heldV.blackWhite}`,
+    );
+    await key('keyUp', 'KeyV', 'v', 86);
+    await w.settle();
+    expect(!(await bw()).blackWhite, 'letting go of V switched to Black & White');
+
     // E on its own is Export's again once the letter is up and the mode is off.
     await key('rawKeyDown', 'KeyK', 'K', 75, SHIFT);
     await key('keyUp', 'KeyK', 'K', 75, SHIFT);
     await w.settle();
     const off = await state();
     expect(!off.mode && off.badge === null, 'Shift+K did not turn it off');
-    expect(w.errors.length === 0, `errors: ${w.errors.map((e) => e.text.split('\n')[0]).join(' | ')}`);
+    expect(w.errors.length === 0, `errors with the mode on: ${w.errors.map((e) => e.text.split('\n')[0]).join(' | ')}`);
+    const quiet = w.errors.length;
+    // With the mode off V does what it always did: the Black & White switch, and Vibrance stays where it was.
+    await key('rawKeyDown', 'KeyV', 'v', 86);
+    await key('keyUp', 'KeyV', 'v', 86);
+    await w.settle();
+    const offV = await bw();
+    expect(
+      offV.blackWhite && offV.vibrance === 5,
+      `mode off, V: black and white ${offV.blackWhite}, vibrance ${offV.vibrance}`,
+    );
+    // The Black & White switch asks for an automatic mix, which the walk's stub does not answer: only that, and only now.
+    const later = w.errors.slice(quiet);
+    expect(
+      later.every((e) => /black_white_auto/.test(e.text)),
+      `errors: ${later.map((e) => e.text.split('\n')[0]).join(' | ')}`,
+    );
 
     if (problems.length) throw new Error(problems.join('; '));
     console.log('Slider Keys: Shift+K, E held, four Up presses and a drag moved Exposure to +0.60, one History step.');
