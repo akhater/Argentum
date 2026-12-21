@@ -33,7 +33,9 @@
 //! Laplacian pyramids made separable, the rule's statistics in parallel, caches), which
 //! keeps every value, and for HDR Highlights, which only an HDR master renders. Again
 //! at v0.13.1 (0552795c): only for speed (an optional GPU Laplacian, the floor's
-//! texture computed once, the scene stage built once), every value kept.
+//! texture computed once, the scene stage built once), every value kept. Again at v0.14.0
+//! (4f668128): none of these files changed, and `gpu/develop.wgsl`'s `local_gain` is the
+//! same; only its rendered-file path and a Rec2020 output are new.
 //!
 //! WHAT CHANGED IN THE COPY
 //!
