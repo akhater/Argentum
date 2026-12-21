@@ -10,6 +10,42 @@ use std::io::Cursor;
 use std::path::Path;
 use std::time::SystemTime;
 
+/// How long the connector is waited for to answer the connection. There is no
+/// total time: an inpainting can take as long as the model needs.
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// The most a reply is read: far above a full-resolution result, and what stops
+/// a server that never ends.
+const MAX_REPLY_BYTES: usize = 1 << 30;
+
+/// The body of `response`, read up to `cap` bytes; an error past it.
+async fn body_capped(mut response: reqwest::Response, cap: usize) -> Result<Vec<u8>> {
+    let mut body = Vec::new();
+    if response.content_length().is_some_and(|n| n > cap as u64) {
+        return Err(anyhow!("The AI connector's reply is too large"));
+    }
+    while let Some(chunk) = response.chunk().await? {
+        if body.len() + chunk.len() > cap {
+            return Err(anyhow!("The AI connector's reply is too large"));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+async fn text_capped(response: reqwest::Response) -> Result<String> {
+    // An error message is short: more than this is cut, not an error.
+    let mut body = body_capped(response, MAX_REPLY_BYTES).await?;
+    body.truncate(64 * 1024);
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+async fn json_capped(response: reqwest::Response) -> Result<MiddlewareResponse> {
+    Ok(serde_json::from_slice(
+        &body_capped(response, MAX_REPLY_BYTES).await?,
+    )?)
+}
+
 #[derive(Serialize)]
 struct InpaintRequest {
     source_id: String,
@@ -82,7 +118,7 @@ async fn upload_source_image(
     let res = req.send().await?;
 
     if !res.status().is_success() {
-        return Err(anyhow!("Upload failed: {}", res.text().await?));
+        return Err(anyhow!("Upload failed: {}", text_capped(res).await?));
     }
     Ok(())
 }
@@ -93,7 +129,11 @@ fn composite_full_res(
     full_height: u32,
 ) -> Result<RgbaImage> {
     let crop_color_bytes = general_purpose::STANDARD.decode(&response.color)?;
-    let crop_color = image::load_from_memory(&crop_color_bytes)?;
+    // The reply is a server's: its image is decoded within the usual limits.
+    let mut reader =
+        image::ImageReader::new(Cursor::new(&crop_color_bytes)).with_guessed_format()?;
+    reader.limits(crate::mods::decode_limits::limits());
+    let crop_color = reader.decode()?;
 
     let mut full_color = RgbaImage::new(full_width, full_height);
     imageops::overlay(
@@ -123,7 +163,7 @@ pub async fn process_inpainting(
     prompt: String,
     token: Option<&str>,
 ) -> Result<RgbaImage> {
-    let client = Client::new();
+    let client = Client::builder().connect_timeout(CONNECT_TIMEOUT).build()?;
     let source_id = generate_source_id(source_path)?;
     let mask_b64 = image_to_base64(mask_image)?;
     let (w, h) = full_source_image.dimensions();
@@ -157,15 +197,52 @@ pub async fn process_inpainting(
         if !retry_res.status().is_success() {
             return Err(anyhow!(
                 "AI generation failed after upload: {}",
-                retry_res.text().await?
+                text_capped(retry_res).await?
             ));
         }
-        retry_res.json().await?
+        json_capped(retry_res).await?
     } else if !response.status().is_success() {
-        return Err(anyhow!("AI generation failed: {}", response.text().await?));
+        return Err(anyhow!(
+            "AI generation failed: {}",
+            text_capped(response).await?
+        ));
     } else {
-        response.json().await?
+        json_capped(response).await?
     };
 
     composite_full_res(middleware_data, w, h)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// A server that answers one request with `bytes` of 'x' and the length it says.
+    fn serve(bytes: usize, says: usize) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {says}\r\nConnection: close\r\n\r\n"
+            );
+            let _ = stream.write_all(&vec![b'x'; bytes]);
+        });
+        format!("http://{address}")
+    }
+
+    #[tokio::test]
+    async fn a_reply_within_the_cap_is_read_and_one_over_it_is_refused() {
+        let ok = reqwest::get(serve(1000, 1000)).await.unwrap();
+        assert_eq!(body_capped(ok, 1000).await.unwrap().len(), 1000);
+        let over = reqwest::get(serve(1001, 1001)).await.unwrap();
+        assert!(body_capped(over, 1000).await.is_err());
+        // A server that says nothing of the length and keeps sending.
+        let unsaid = reqwest::get(serve(5000, 5000)).await.unwrap();
+        assert!(body_capped(unsaid, 1000).await.is_err());
+    }
 }

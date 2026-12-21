@@ -44,6 +44,7 @@ pub mod color_grade;
 #[cfg(test)]
 mod colour_compare;
 pub mod commands;
+pub mod community_limits;
 #[cfg(test)]
 mod compat_corpus;
 #[cfg(test)]

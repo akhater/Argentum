@@ -298,6 +298,21 @@ fn holds_focal(lens: &Lens, focal_mm: Option<f32>) -> bool {
     }
 }
 
+/// The longest lens name matched: a name a photo carries is cut here, at a
+/// character boundary, so one that is a megabyte long costs no more to match.
+const MAX_LENS_NAME_BYTES: usize = 256;
+
+fn clipped(name: &str) -> &str {
+    if name.len() <= MAX_LENS_NAME_BYTES {
+        return name;
+    }
+    let mut end = MAX_LENS_NAME_BYTES;
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    &name[..end]
+}
+
 /// The lens a photo was taken with, as far as the database tells. `shot` is what
 /// the photo records of its focal length.
 pub fn find(
@@ -307,6 +322,7 @@ pub fn find(
     lens_name: &str,
     shot: &MatchShot,
 ) -> Outcome {
+    let lens_name = clipped(lens_name);
     let Some(cam) = camera(db, make, model, shot.frame) else {
         return Outcome::UnknownCamera;
     };
@@ -334,9 +350,10 @@ pub fn find(
     if lens_name.trim().is_empty() {
         return Outcome::NoLensName;
     }
+    let name_words = words(lens_name);
     let mut scored: Vec<(usize, f32)> = fitting
         .filter(|(_, l)| holds_focal(l, shot.focal_mm))
-        .filter_map(|(i, l)| score(cam, l, lens_name).map(|s| (i, s)))
+        .filter_map(|(i, l)| score(cam, l, lens_name, &name_words).map(|s| (i, s)))
         .collect();
     scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     match scored.as_slice() {
@@ -403,7 +420,7 @@ const MAKERS: [&str; 16] = [
 
 /// How much of `lens`'s name `lens_name` explains (0-1), or `None` when it
 /// can't be that lens.
-fn score(camera: &Camera, lens: &Lens, lens_name: &str) -> Option<f32> {
+fn score(camera: &Camera, lens: &Lens, lens_name: &str, name_words: &[String]) -> Option<f32> {
     let lens_maker = maker_words(untranslated(&lens.maker));
     let camera_maker = maker_words(untranslated(&camera.maker));
     let model = untranslated(&lens.model);
@@ -411,9 +428,10 @@ fn score(camera: &Camera, lens: &Lens, lens_name: &str) -> Option<f32> {
         .into_iter()
         .filter(|w| !lens_maker.contains(w))
         .collect();
-    let exif: Vec<String> = words(lens_name)
-        .into_iter()
-        .filter(|w| !lens_maker.contains(w) && !camera_maker.contains(w))
+    let exif: Vec<String> = name_words
+        .iter()
+        .filter(|w| !lens_maker.contains(*w) && !camera_maker.contains(*w))
+        .cloned()
         .collect();
     if exif.is_empty() {
         return None;
@@ -440,6 +458,16 @@ fn score(camera: &Camera, lens: &Lens, lens_name: &str) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lens_name_is_cut_at_a_character_boundary() {
+        assert_eq!(clipped("EF 50mm"), "EF 50mm");
+        let long = "é".repeat(400);
+        let cut = clipped(&long);
+        assert!(cut.len() <= MAX_LENS_NAME_BYTES && cut.len() >= MAX_LENS_NAME_BYTES - 1);
+        assert!(long.starts_with(cut));
+        assert_eq!(clipped(&"a".repeat(1_000_000)).len(), MAX_LENS_NAME_BYTES);
+    }
 
     /// RAWmakase's test database (`lens/lensfun/tests.rs` @ 704ab207), in the
     /// parts Argentum reads.

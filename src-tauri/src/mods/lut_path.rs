@@ -10,7 +10,9 @@
 //! - `\\host\share\x`, `//host/share/x`, and mixes of the two slashes;
 //! - the device forms `\\.\x` and `\\?\x` other than `\\?\C:\x`, among them
 //!   `\\?\UNC\host\share\x` and `\\?\GLOBALROOT\x`;
-//! - the NT form `\??\x`, including `\??\UNC\host\share\x`.
+//! - the NT form `\??\x`, including `\??\UNC\host\share\x`;
+//! - `/net/<host>/...`, where macOS mounts the NFS export of `<host>` when a
+//!   path under it is opened.
 //!
 //! The check is on the text and is the same on every OS. A path that is not
 //! one of these is not vouched for: the LUT loader still refuses `..` and
@@ -59,6 +61,13 @@ pub fn check(path: &str) -> Result<(), Refused> {
     if path.starts_with("\\\\") {
         return Err(Refused::Network);
     }
+    // The automounter's `/net`: a host the edit names is contacted on open.
+    if path
+        .get(..5)
+        .is_some_and(|s| s.eq_ignore_ascii_case("\\net\\"))
+    {
+        return Err(Refused::Network);
+    }
     Ok(())
 }
 
@@ -90,6 +99,25 @@ mod tests {
             "/Users/me/look.cube",
             "provider-look",
             "luts/look.cube",
+        ] {
+            assert_eq!(check(path), Ok(()), "{path}");
+        }
+    }
+
+    #[test]
+    fn the_automounted_net_folder_is_refused_and_a_look_of_that_name_is_not() {
+        for path in [
+            "/net/host/export/look.cube",
+            "/NET/host/look.cube",
+            r"\net\host\look.cube",
+        ] {
+            assert_eq!(check(path), Err(Refused::Network), "{path}");
+        }
+        for path in [
+            "/network/look.cube",
+            "/netflix/look.cube",
+            "/home/me/net/look.cube",
+            "net/look.cube",
         ] {
             assert_eq!(check(path), Ok(()), "{path}");
         }

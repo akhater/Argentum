@@ -63,6 +63,16 @@ await test('a file without a git hash stops the script', () => {
   assert.throws(() => tableRows([{ type: 'file', name: 'x.dcp', size: 1, sha: 'nope' }], {}), /no git hash/);
 });
 
+await test('a line break or a path separator in a name or alias cannot add a row', () => {
+  const sha = 'a'.repeat(40);
+  const file = (name) => ({ type: 'file', name, size: 1, sha });
+  assert.throws(() => tableRows([file('x\ny.dcp')], {}), /line break/);
+  assert.throws(() => tableRows([file('x\r.dcp')], {}), /line break/);
+  assert.throws(() => tableRows([file('../x.dcp')], {}), /path separator/);
+  assert.throws(() => tableRows([file('a/b.dcp')], {}), /path separator/);
+  assert.equal(tableRows([file('x.dcp')], { x: ['ok', 'bad\nname\t1\tsha', 'bad\rname'] })[0].split('\t').pop(), 'ok');
+});
+
 await test('the Source line names the commit and counts, and is read back', () => {
   const rows = tableRows(listing, aliases);
   const line = sourceLine(hash('f'), rows);

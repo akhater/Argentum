@@ -83,7 +83,7 @@ fn next_to_drop(metadata: &Metadata) -> Option<(u16, ExifTagGroup)> {
 /// cleared, so the export writes none rather than a broken file.
 pub fn fit_one_segment(metadata: &mut Metadata) -> usize {
     let mut dropped = 0;
-    loop {
+    for _ in 0..MAX_PASSES {
         match encoded_bytes(metadata) {
             Some(size) if size <= MAX_EXIF_BYTES => return dropped,
             None => return dropped,
@@ -95,7 +95,14 @@ pub fn fit_one_segment(metadata: &mut Metadata) -> usize {
         };
         dropped += metadata.remove_tag_by_hex_group(hex, group).max(1);
     }
+    // Each pass encodes it all again: a source with thousands of tags to drop
+    // would take for ever, and is cleared like one that cannot be made to fit.
+    *metadata = Metadata::new();
+    dropped
 }
+
+/// The most tags dropped one by one before the EXIF is cleared instead.
+const MAX_PASSES: usize = 512;
 
 /// `metadata`, if it is meant for a JPEG, trimmed with [`fit_one_segment`],
 /// saying so in the log when anything was dropped.

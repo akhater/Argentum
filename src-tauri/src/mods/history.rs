@@ -73,7 +73,22 @@ pub fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<HistoryRecord>,
     let value = Value::deserialize(d)?;
     Ok(serde_json::from_value::<HistoryRecord>(value)
         .ok()
-        .filter(|record| record.end < record.steps.len()))
+        .filter(|record| record.end < record.steps.len())
+        .filter(within_bounds))
+}
+
+/// The most steps a record holds (the editor keeps 50), and the most values a
+/// step sets or places it takes out. A record over them is read as none: it
+/// is replayed whole when the photo opens, and a step costs by its entries.
+const MAX_STEPS: usize = 64;
+const MAX_ENTRIES: usize = 5_000;
+
+fn within_bounds(record: &HistoryRecord) -> bool {
+    record.steps.len() <= MAX_STEPS
+        && record
+            .steps
+            .iter()
+            .all(|step| step.set.len() <= MAX_ENTRIES && step.unset.len() <= MAX_ENTRIES)
 }
 
 /// A text that changes whenever the edit does: FNV-1a over its values, an
@@ -171,6 +186,23 @@ mod tests {
 
     fn saved(sidecar: &Path) -> Value {
         serde_json::from_str(&std::fs::read_to_string(sidecar).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_record_with_far_too_many_steps_or_entries_reads_as_none() {
+        let read = |value: Value| lenient(value).unwrap();
+        let mut many = serde_json::to_value(record()).unwrap();
+        assert!(read(many.clone()).is_some());
+        let step = many["steps"][0].clone();
+        many["steps"] = Value::Array(vec![step; MAX_STEPS + 1]);
+        many["end"] = 0.into();
+        assert!(read(many).is_none());
+        let mut wide = serde_json::to_value(record()).unwrap();
+        let set: serde_json::Map<String, Value> = (0..=MAX_ENTRIES)
+            .map(|i| (format!("/k{i}"), 1.into()))
+            .collect();
+        wide["steps"][0]["set"] = Value::Object(set);
+        assert!(read(wide).is_none());
     }
 
     #[test]

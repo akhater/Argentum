@@ -1220,10 +1220,11 @@ async fn fetch_community_presets() -> Result<Vec<CommunityPreset>, String> {
         return Err(format!("GitHub returned an error: {}", response.status()));
     }
 
-    let mut presets: Vec<CommunityPreset> = response
+    let presets: Vec<CommunityPreset> = response
         .json()
         .await
         .map_err(|e| format!("Failed to parse manifest.json: {}", e))?;
+    let mut presets = mods::community_limits::limited(presets, |preset| &preset.adjustments);
     for preset in &mut presets {
         mods::lut_path::drop_if_refused(&mut preset.adjustments);
     }
