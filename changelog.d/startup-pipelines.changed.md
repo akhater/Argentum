@@ -1,0 +1,1 @@
+- On Windows, the editor's GPU programs, which take about 14 to 17 seconds to prepare on a DirectX 12 graphics card (a second launch is no faster), are now prepared in the background while the app starts, instead of when the first photo is opened. A photo opened after that wait starts at once; one opened sooner waits only for what is left.
