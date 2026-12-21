@@ -41,6 +41,8 @@ pub struct GpuPipelines {
     /// renders once; never on OpenGL, where the compile holds the one GL context, and the
     /// preview with it, for longer than the variant saves (about 6% a render).
     pub(crate) plain_pipeline: Arc<OnceLock<wgpu::ComputePipeline>>,
+    /// Argentum: the main pass compiled for what the edit uses (mods/pipeline_variants.rs).
+    pub(crate) variants: crate::mods::pipeline_variants::Variants<wgpu::ComputePipeline>,
     pub(crate) dummy_blur_view: wgpu::TextureView,
     pub(crate) dummy_lut_view: wgpu::TextureView,
     pub(crate) dummy_lut_sampler: wgpu::Sampler,
@@ -66,6 +68,12 @@ impl PipelineCache {
     pub fn select(&self, engine: ProcessingEngine) {
         self.engine
             .store(engine.slot() as u8, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Test only: let go of every set built, so the next ask builds again (a cold start).
+    #[cfg(test)]
+    pub(crate) fn forget(&self) {
+        *self.by_precision.lock().unwrap() = Default::default();
     }
 
     pub fn engine(&self) -> ProcessingEngine {
@@ -109,6 +117,24 @@ impl GpuPipelines {
             Some(plain) if mask_count == 0 => plain,
             _ => &self.main_pipeline,
         }
+    }
+
+    /// Argentum: the pass compiled for the sites `live` names, when it is ready (the render
+    /// that asked started its compile and runs the full one).
+    pub(crate) fn variant_for(
+        &self,
+        mask_count: u32,
+        live: crate::mods::engine_params::Live,
+    ) -> Option<wgpu::ComputePipeline> {
+        let key = crate::mods::pipeline_variants::Key {
+            live,
+            masks: mask_count > 0,
+        };
+        #[cfg(test)]
+        if crate::mods::pipeline_variants::synchronous() {
+            return self.variants.pick_sync(key);
+        }
+        self.variants.pick(key, std::time::Instant::now())
     }
 
     /// Waits until the pipeline without masks has compiled, for tests of a preview set;
@@ -639,6 +665,43 @@ impl GpuPipelines {
             }
         }
 
+        let variants = {
+            let (device, layout, constants) = (
+                device.clone(),
+                pipeline_layout.clone(),
+                main_constants.clone(),
+            );
+            let enabled = engine == ProcessingEngine::Argentum
+                && precision == Precision::Preview
+                && device.adapter_info().backend != wgpu::Backend::Gl;
+            crate::mods::pipeline_variants::Variants::new(enabled, move |key| {
+                let source = precision.argentum_source_for(key.live).ok()?;
+                let bytes = source.len();
+                let started = std::time::Instant::now();
+                let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("Image Processing Shader, specialised"),
+                    source: wgpu::ShaderSource::Wgsl(source.into()),
+                });
+                let mut constants = constants.clone();
+                if !key.masks {
+                    constants.push((MASKS_OVERRIDE, 0.0));
+                }
+                let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                    label: Some("Compute Pipeline, specialised"),
+                    layout: Some(&layout),
+                    module: &module,
+                    entry_point: Some("main"),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &constants,
+                        ..Default::default()
+                    },
+                    cache: None,
+                });
+                log::debug!("a pass for {:?} compiled in {:?}", key, started.elapsed());
+                Some((pipeline, bytes))
+            })
+        };
+
         let dummy_texture_desc = wgpu::TextureDescriptor {
             label: Some("Dummy Texture"),
             size: wgpu::Extent3d {
@@ -699,6 +762,7 @@ impl GpuPipelines {
             engine,
             main_pipeline,
             plain_pipeline,
+            variants,
             dummy_blur_view,
             dummy_lut_view,
             dummy_lut_sampler,

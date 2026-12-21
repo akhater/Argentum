@@ -1984,6 +1984,7 @@ pub(crate) mod tests {
             ctx.pipelines
                 .select(crate::mods::engine_params::ProcessingEngine::Classic);
             crate::mods::engine_params::tests::the_engine_path_agrees_with_classic(&ctx);
+            crate::mods::engine_params::tests::the_specialised_pass_is_the_full_one(&ctx);
             ran.push(name);
         }
         eprintln!("passed on: {}", ran.join(", "));
@@ -2039,7 +2040,7 @@ pub(crate) mod tests {
             };
             let whole = Arc::new(MaskBitmap::from_pixel(w, h, image::Luma([255])));
             let mut bitmaps = vec![eye(w * 2 / 5), eye(w * 3 / 5)];
-            bitmaps.resize(8, whole);
+            bitmaps.resize(32, whole);
             // Colour grading, Lightroom's: the wheels, Blending and Balance, per row.
             let grading = |g: i64, n: i64| {
                 serde_json::json!({ "agLightroom": 1, "blending": 50 + n * 5, "balance": g * -15,
@@ -2068,6 +2069,7 @@ pub(crate) mod tests {
                 ("two eye masks", 2, 0, 0, 0, 0, 0, 0, 0, 0),
                 ("whole-frame mask", 3, 0, 0, 0, 0, 0, 0, 0, 0),
                 ("eight whole-frame masks", 8, 0, 0, 0, 0, 0, 0, 0, 0),
+                ("thirty-two whole-frame masks", 32, 0, 0, 0, 0, 0, 0, 0, 0),
                 ("blacks -40 only", 0, 0, -40, 0, 0, 0, 0, 0, 0),
                 (
                     "blacks +40 only (the hand call)",
@@ -2243,6 +2245,7 @@ pub(crate) mod tests {
                 let pairs = if w == 6960 { 21 } else { 8 };
                 let (mut ratios, mut cs, mut es) = (Vec::new(), Vec::new(), Vec::new());
                 let (mut cp, mut ep) = (Vec::new(), Vec::new());
+                let mut compiled: Vec<f64> = Vec::new();
                 // Two built-the-other-way-round pairs of processors; in each,
                 // the one that goes first alternates every round.
                 for (c_set, e_set) in [(&classic, &engine), (&classic_second, &engine_first)] {
@@ -2250,6 +2253,12 @@ pub(crate) mod tests {
                         render(c_set);
                         render(e_set);
                     }
+                    // The engine's pass for this edit compiles in the background (mods/pipeline_variants.rs):
+                    // wait for it, as the frames after the first do.
+                    let waited = Instant::now();
+                    e_set.1.pipelines().variants.wait_idle();
+                    compiled.push(waited.elapsed().as_secs_f64() * 1000.0);
+                    render(e_set);
                     for pair in 0..pairs {
                         let (c, e) = if pair % 2 == 0 {
                             let c = render(c_set);
@@ -2266,6 +2275,11 @@ pub(crate) mod tests {
                     }
                 }
                 let pairs = ratios.len();
+                let (kept, bytes) = engine.1.pipelines().variants.held();
+                eprintln!(
+                    "variants {w}x{h} {label}: waited {:.0} ms for the pass; {kept} kept, {bytes} bytes of shader text",
+                    compiled.iter().cloned().fold(0.0, f64::max)
+                );
                 for v in [&mut ratios, &mut cs, &mut es, &mut cp, &mut ep] {
                     v.sort_by(f64::total_cmp);
                 }
@@ -2300,6 +2314,108 @@ pub(crate) mod tests {
     /// A 100% view of an R6 Mark III photo with three masks, through their
     /// own processor the way their preview builds it, with and without
     /// sharpening: every GPU error, and how much is allocated.
+    /// The renders right after a cold start, with the engine's variants (the first runs the full
+    /// pass while the variant compiles on its thread) and without: what the compile costs them.
+    /// Also what `live_of` costs a render, by hand.
+    #[test]
+    #[ignore = "timing; run by hand"]
+    fn the_first_renders_are_not_slower_with_variants() {
+        use super::super::engine_params::ProcessingEngine;
+        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
+        desc.backends = wgpu::Backends::PRIMARY;
+        let ctx = device_on(wgpu::Instance::new(desc), false).expect("a GPU");
+        eprintln!("{}", ctx.device.adapter_info().name);
+        let (w, h) = (6960u32, 4640u32);
+        let edit = serde_json::json!({ "exposure": 0.2, "dehaze": 40 });
+        let adjustments = || {
+            let mut all = crate::image_processing::get_all_adjustments_from_json(
+                &edit,
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            all.global.ag_local_tone = crate::mods::local_tone::Params::of(
+                crate::mods::highlight_rule::Rule::LATEST,
+                &all.global,
+                &all.mask_adjustments[..0],
+            );
+            all
+        };
+        let started = Instant::now();
+        for _ in 0..1000 {
+            std::hint::black_box(crate::mods::engine_params::live_of(std::hint::black_box(
+                &adjustments(),
+            )));
+        }
+        let with_build = started.elapsed().as_secs_f64() * 1000.0;
+        let started = Instant::now();
+        for _ in 0..1000 {
+            std::hint::black_box(adjustments());
+        }
+        let build = started.elapsed().as_secs_f64() * 1000.0;
+        eprintln!(
+            "first renders: live_of takes {:.0} us a call",
+            (with_build - build).max(0.0)
+        );
+        let mut runs: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
+        for round in 0..3 {
+            for mode in [round % 2, 1 - round % 2] {
+                ctx.pipelines.forget();
+                ctx.pipelines.select(ProcessingEngine::Argentum);
+                let set = speed_photo(&ctx, w, h);
+                assert_eq!(
+                    set.1.pipelines().variants.held(),
+                    (0, 0),
+                    "nothing compiled at start"
+                );
+                if mode == 0 {
+                    set.1.full_pipeline_only();
+                }
+                let mut times = Vec::new();
+                for _ in 0..8 {
+                    let mut request = crate::gpu_processing::RenderRequest {
+                        adjustments: adjustments(),
+                        mask_bitmaps: &[],
+                        lut: None,
+                        roi: None,
+                    };
+                    let started = Instant::now();
+                    set.1.hand_local_tone(&set.0, Some(1), &mut request);
+                    set.1
+                        .run(&set.2, &set.3, &set.4, w, h, request, true)
+                        .expect("renders");
+                    let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+                    times.push(started.elapsed().as_secs_f64() * 1000.0);
+                }
+                runs[mode].push((times[0], times.iter().sum()));
+            }
+        }
+        ctx.pipelines.select(ProcessingEngine::Classic);
+        for (name, mode) in [("full pass only", 0), ("with variants", 1)] {
+            let mut firsts: Vec<f64> = runs[mode].iter().map(|r| r.0).collect();
+            let mut sums: Vec<f64> = runs[mode].iter().map(|r| r.1).collect();
+            firsts.sort_by(f64::total_cmp);
+            sums.sort_by(f64::total_cmp);
+            eprintln!(
+                "first renders {name}: first {:.1} ms, the first eight {:.0} ms (median of {})",
+                firsts[firsts.len() / 2],
+                sums[sums.len() / 2],
+                firsts.len()
+            );
+        }
+    }
+
+    /// The identity check of `every_backend_we_offer` on the first GPU alone.
+    #[test]
+    #[ignore = "needs a GPU; run with --ignored"]
+    fn gpu_the_specialised_pass_is_the_full_one() {
+        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
+        desc.backends = wgpu::Backends::PRIMARY;
+        let ctx = device_on(wgpu::Instance::new(desc), false).expect("a GPU");
+        crate::mods::engine_params::tests::the_specialised_pass_is_the_full_one(&ctx);
+    }
+
     #[test]
     #[ignore = "needs a GPU and ~3 GB; run with --ignored"]
     fn a_full_size_preview_with_masks() {
