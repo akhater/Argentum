@@ -113,6 +113,8 @@ pub fn proven_white_of(raw: &RawImage) -> Option<f32> {
 /// The part of the range searched for a hard clip, from the top, as a fraction
 /// of the range above black.
 const PROVEN_WHITE_SEARCH: f32 = 0.2;
+/// One past the largest value 16-bit raw data holds: the most the histogram spans.
+const HISTOGRAM_CEILING: usize = u16::MAX as usize + 1;
 
 /// Photosites a value and its lower neighbour must hold between them to be
 /// read as a clip. The 5D Mark II frames that showed the fault hold tens of
@@ -151,8 +153,9 @@ fn proven_white(raw: &RawImage, black: f32, white: f32) -> Option<f32> {
         return None;
     }
     let low = (black + (white - black) * (1.0 - PROVEN_WHITE_SEARCH)).ceil() as usize;
-    let high = white as usize;
-    if high <= low + 12 {
+    // The data is 16-bit: no value reaches a bin above 65535, so none is made for one.
+    let high = (white as usize).min(HISTOGRAM_CEILING);
+    if high <= low.saturating_add(12) {
         return None;
     }
     let (x0, y0, x1, y1) = raw
@@ -214,6 +217,38 @@ fn hard_clip(histogram: &[u32]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 32 x 32 mosaic with a hundred photosites clipped at 16383.
+    fn clipped_frame() -> RawImage {
+        use rawler::cfa::CFA;
+        use rawler::rawimage::{BlackLevel, CFAConfig, RawPhotometricInterpretation, WhiteLevel};
+        let cfa = CFA::new("RGGB");
+        let data: Vec<u16> = (0..32 * 32)
+            .map(|i| if i < 100 { 16383 } else { 8000 })
+            .collect();
+        RawImage::new(
+            rawler::decoders::Camera::new(),
+            rawler::pixarray::PixU16::new_with(data, 32, 32),
+            1,
+            [2.0, 1.0, 1.5, f32::NAN],
+            RawPhotometricInterpretation::Cfa(CFAConfig::new(&cfa, &Default::default())),
+            Some(BlackLevel::new(&[512u32], 1, 1, 1)),
+            Some(WhiteLevel::new(vec![16383])),
+            false,
+        )
+    }
+
+    /// A white level far above what 16-bit data can hold (the file says so)
+    /// must not size the histogram: it answers as the largest value would.
+    #[test]
+    fn a_white_level_past_the_data_range_does_not_size_the_histogram() {
+        let raw = clipped_frame();
+        assert_eq!(proven_white(&raw, 512.0, 16384.0), Some(16383.0));
+        for white in [65_536.0f32, 1.0e6, u32::MAX as f32, f32::MAX] {
+            assert_eq!(proven_white(&raw, 0.0, white), None, "{white}");
+        }
+        assert_eq!(proven_white(&raw, 512.0, 65_535.0), None);
+    }
 
     /// The top of a histogram as light that did not clip leaves it: up to
     /// `most` photosites per value, thinning out over the last few, never piled

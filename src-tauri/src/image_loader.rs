@@ -419,6 +419,9 @@ pub fn load_image_with_orientation(
     let mut decoder = reader.into_decoder().context("Failed to decode image")?;
     let (width, height) = decoder.dimensions();
     crate::mods::decode_limits::check_pixels(width, height).map_err(|e| anyhow!(e))?;
+    // Argentum: `into_decoder` skips the allocation budget `decode` applies.
+    crate::mods::decode_limits::check_bytes(width, height, decoder.total_bytes())
+        .map_err(|e| anyhow!(e))?;
     let icc_profile = decoder.icc_profile().ok().flatten();
     let decoded_colour = decoder.color_type(); // Argentum: for a linear float, below
     let image = DynamicImage::from_decoder(decoder).context("Failed to decode image")?;
