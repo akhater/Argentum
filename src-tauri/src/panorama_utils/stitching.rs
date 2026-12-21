@@ -35,40 +35,15 @@ pub fn progressive_seam_stitcher(
     images: &[&ImageInfo],
     global_homographies: &HashMap<usize, Matrix3<f64>>,
     app_handle: AppHandle,
-) -> Rgb32FImage {
+) -> Result<Rgb32FImage, String> {
     if images.is_empty() {
-        return Rgb32FImage::new(0, 0);
+        return Ok(Rgb32FImage::new(0, 0));
     }
 
-    let mut min_x = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    let mut min_y = f64::INFINITY;
-    let mut max_y = f64::NEG_INFINITY;
-
-    for &img_info in images {
-        let h = global_homographies[&img_info.id];
-        let (w, h_img) = img_info.image.dimensions();
-        let corners = [
-            Point3::new(0.0, 0.0, 1.0),
-            Point3::new(w as f64, 0.0, 1.0),
-            Point3::new(w as f64, h_img as f64, 1.0),
-            Point3::new(0.0, h_img as f64, 1.0),
-        ];
-        for p in corners.iter() {
-            let tp = h * p;
-            let tx = tp.x / tp.z;
-            let ty = tp.y / tp.z;
-            min_x = min_x.min(tx);
-            max_x = max_x.max(tx);
-            min_y = min_y.min(ty);
-            max_y = max_y.max(ty);
-        }
-    }
-
-    let offset_x = -min_x;
-    let offset_y = -min_y;
-    let out_width = (max_x - min_x).ceil() as u32;
-    let out_height = (max_y - min_y).ceil() as u32;
+    let (offset_x, offset_y, out_width, out_height) = canvas_of(images.iter().map(|info| {
+        let (w, h) = info.image.dimensions();
+        (global_homographies[&info.id], w, h)
+    }))?;
     println!("  - Output canvas size: {}x{}", out_width, out_height);
 
     let mut panorama = Rgb32FImage::new(out_width, out_height);
@@ -361,7 +336,53 @@ pub fn progressive_seam_stitcher(
         }
     }
 
-    panorama
+    Ok(panorama)
+}
+
+/// The canvas the images (each: its homography to the canvas, and its size) land
+/// on: the offset that brings the top-left corner to the origin, and the size.
+/// An error when a corner goes to infinity or is not a number (a near-degenerate
+/// homography), or when the canvas is over the decode pixel budget.
+fn canvas_of(
+    images: impl Iterator<Item = (Matrix3<f64>, u32, u32)>,
+) -> Result<(f64, f64, u32, u32), String> {
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+
+    for (h, w, h_img) in images {
+        let corners = [
+            Point3::new(0.0, 0.0, 1.0),
+            Point3::new(w as f64, 0.0, 1.0),
+            Point3::new(w as f64, h_img as f64, 1.0),
+            Point3::new(0.0, h_img as f64, 1.0),
+        ];
+        for p in corners.iter() {
+            let tp = h * p;
+            let tx = tp.x / tp.z;
+            let ty = tp.y / tp.z;
+            if !tx.is_finite() || !ty.is_finite() {
+                return Err("The images do not line up into a panorama".to_string());
+            }
+            min_x = min_x.min(tx);
+            max_x = max_x.max(tx);
+            min_y = min_y.min(ty);
+            max_y = max_y.max(ty);
+        }
+    }
+
+    let (width, height) = ((max_x - min_x).ceil(), (max_y - min_y).ceil());
+    if !(width >= 1.0 && height >= 1.0)
+        || width > f64::from(u32::MAX)
+        || height > f64::from(u32::MAX)
+    {
+        return Err("The images do not line up into a panorama".to_string());
+    }
+    let (out_width, out_height) = (width as u32, height as u32);
+    crate::mods::decode_limits::check_pixels(out_width, out_height)
+        .map_err(|e| format!("The panorama would be too large ({e})"))?;
+    Ok((-min_x, -min_y, out_width, out_height))
 }
 
 fn find_adaptive_seam(ctx: &SeamContext) -> Option<SeamInfo> {
@@ -688,4 +709,35 @@ fn get_interpolated_pixel(img: &Rgb32FImage, x: f64, y: f64) -> Rgb<f32> {
         final_pixel[1] as f32,
         final_pixel[2] as f32,
     ])
+}
+
+#[cfg(test)]
+mod canvas_tests {
+    use super::*;
+
+    fn at(dx: f64) -> Matrix3<f64> {
+        Matrix3::new(1.0, 0.0, dx, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+    }
+
+    #[test]
+    fn two_overlapping_images_make_a_canvas_of_their_union() {
+        let images = vec![(at(0.0), 100, 50), (at(60.0), 100, 50)];
+        let (ox, oy, w, h) = canvas_of(images.into_iter()).unwrap();
+        assert_eq!((ox, oy, w, h), (0.0, 0.0, 160, 50));
+    }
+
+    #[test]
+    fn a_homography_that_sends_a_corner_to_infinity_or_nowhere_is_an_error() {
+        let flat = Matrix3::new(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0);
+        assert!(canvas_of(vec![(flat, 100, 50)].into_iter()).is_err());
+        let nan = Matrix3::new(f64::NAN, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
+        assert!(canvas_of(vec![(nan, 100, 50)].into_iter()).is_err());
+    }
+
+    #[test]
+    fn a_canvas_over_the_pixel_budget_is_an_error() {
+        let stretched = Matrix3::new(1.0e6, 0.0, 0.0, 0.0, 1.0e6, 0.0, 0.0, 0.0, 1.0);
+        assert!(canvas_of(vec![(stretched, 100, 50)].into_iter()).is_err());
+        assert!(canvas_of(std::iter::empty()).is_err());
+    }
 }
