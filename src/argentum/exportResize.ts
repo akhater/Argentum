@@ -133,6 +133,7 @@ export function resizeRequest(mode: string, value: number, dontEnlarge: boolean,
 }
 
 export const mmToPx = (mm: number, ppi: number): number => (mm / MM_PER_INCH) * ppi;
+export const pxToMm = (px: number, ppi: number): number => (px / ppi) * MM_PER_INCH;
 export const cmToMm = (cm: number): number => cm * 10;
 export const mmToCm = (mm: number): number => mm / 10;
 

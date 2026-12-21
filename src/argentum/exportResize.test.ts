@@ -4,6 +4,9 @@ import {
   FIT_MODES,
   checkResize,
   checkResizeRequest,
+  mmToCm,
+  mmToPx,
+  pxToMm,
   readFit,
   resizeRequest,
   resizedSize,
@@ -143,5 +146,28 @@ describe('Resize to Fit beyond a single edge', () => {
     expect(readFit({})).toEqual(FIT_DEFAULTS);
     const saved = JSON.parse(JSON.stringify({ resizeFit: { ...fit, percent: 25, widthMm: 210, heightMm: 297 } }));
     expect(readFit(saved.resizeFit)).toMatchObject({ percent: 25, widthMm: 210, heightMm: 297 });
+  });
+});
+
+describe('the printed size of an edge', () => {
+  // The panel used to say this with its own constant, 2.54 cm to the inch.
+  const before = (px: number, dpi: number) => {
+    const cm = (px / dpi) * 2.54;
+    return cm < 10 ? cm.toFixed(1) : String(Math.round(cm));
+  };
+  const after = (px: number, dpi: number) => {
+    const cm = mmToCm(pxToMm(px, dpi));
+    return cm < 10 ? cm.toFixed(1) : String(Math.round(cm));
+  };
+
+  it('reads the same as it did, for every edge and DPI the panel can show', () => {
+    for (const dpi of [72, 96, 150, 240, 300, 360, 600, 1200]) {
+      for (let px = 1; px <= 30_000; px += 7) expect(after(px, dpi)).toBe(before(px, dpi));
+    }
+  });
+
+  it('is the inverse of the pixels of a print size', () => {
+    expect(pxToMm(300, 300)).toBeCloseTo(25.4, 10);
+    expect(pxToMm(mmToPx(150, 300), 300)).toBeCloseTo(150, 9);
   });
 });
