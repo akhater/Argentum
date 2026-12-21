@@ -61,6 +61,8 @@ pub(super) struct MaskSpec {
     pub(super) contrast: f32,
     /// The Curves panel's curves of this mask, a preset of `curves_preset` (0 for none).
     pub(super) curves: u8,
+    /// The light moved, as the cone log gains a mask adds (long, medium, short).
+    pub(super) wb: [f32; 3],
     pub(super) invert: bool,
 }
 
@@ -209,6 +211,7 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
             (own.green_curve, own.green_curve_count) = take("green");
             (own.blue_curve, own.blue_curve_count) = take("blue");
         }
+        [own.wb_log_gain_l, own.wb_log_gain_m, own.wb_log_gain_s] = mask.wb;
         for (band, [h, s, l]) in own.hsl.iter_mut().zip(mask.hsl) {
             band.hue = h * crate::image_processing::HSL_HUE_MULTIPLIER;
             band.saturation = s / crate::image_processing::HSL_SATURATION_SCALE;
@@ -460,6 +463,8 @@ fn engine_ab_measure() {
         contrast: f64,
         /// The photo's Curves, a preset of `curves_preset` (0 for the fixture's).
         curves: u8,
+        /// The light set, kelvin and tint (the photo's own when none).
+        light: Option<[f64; 2]>,
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -477,6 +482,7 @@ fn engine_ab_measure() {
         highlights: 0.0,
         contrast: 0.0,
         curves: 0,
+        light: None,
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -528,6 +534,11 @@ fn engine_ab_measure() {
     };
     let contrast_mask = |contrast, invert| MaskSpec {
         contrast,
+        invert,
+        ..Default::default()
+    };
+    let light_mask = |wb, invert| MaskSpec {
+        wb,
         invert,
         ..Default::default()
     };
@@ -628,6 +639,7 @@ fn engine_ab_measure() {
                     highlights: 0.0,
                     contrast: 0.0,
                     curves: 0,
+                    wb: [0.0; 3],
                 },
                 MaskSpec {
                     exposure: -1.0,
@@ -644,6 +656,7 @@ fn engine_ab_measure() {
                     highlights: 0.0,
                     contrast: 0.0,
                     curves: 0,
+                    wb: [0.0; 3],
                 },
             ],
         ),
@@ -1328,6 +1341,76 @@ fn engine_ab_measure() {
             vec![contrast_mask(3.0, false); crate::image_processing::MAX_MASKS],
         ),
         Case {
+            light: Some([3200.0, 0.0]),
+            ..case("light 3200 K", [0.0; 3], vec![])
+        },
+        Case {
+            light: Some([9500.0, 0.0]),
+            ..case("light 9500 K", [0.0; 3], vec![])
+        },
+        Case {
+            light: Some([2000.0, 150.0]),
+            ..case("light 2000 K, tint +150 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            light: Some([50000.0, -150.0]),
+            ..case("light 50000 K, tint -150 (end)", [0.0; 3], vec![])
+        },
+        Case {
+            light: Some([5600.0, 45.0]),
+            ..case(
+                "light 5600 K, tint +45 with exposure +0.6",
+                [0.6, 0.0, 0.0],
+                vec![],
+            )
+        },
+        Case {
+            light: Some([4300.0, -30.0]),
+            ..case(
+                "light 4300 K, tint -30 and saturation +30",
+                [0.0, 30.0, 0.0],
+                vec![],
+            )
+        },
+        case(
+            "mask light warmer over the photo's own",
+            [0.0; 3],
+            vec![light_mask([0.12, -0.03, -0.2], false)],
+        ),
+        Case {
+            light: Some([7000.0, 20.0]),
+            ..case(
+                "inverted mask light cooler over 7000 K",
+                [0.0; 3],
+                vec![light_mask([-0.1, 0.02, 0.15], true)],
+            )
+        },
+        Case {
+            light: Some([3800.0, -15.0]),
+            ..case(
+                "two masks of exposure and light over 3800 K",
+                [0.2, 0.0, 0.0],
+                vec![
+                    MaskSpec {
+                        exposure: 0.4,
+                        wb: [0.08, 0.0, -0.1],
+                        ..Default::default()
+                    },
+                    MaskSpec {
+                        exposure: -0.5,
+                        wb: [-0.15, 0.04, 0.12],
+                        invert: true,
+                        ..Default::default()
+                    },
+                ],
+            )
+        },
+        case(
+            "32 masks of light",
+            [0.0; 3],
+            vec![light_mask([0.01, 0.0, -0.01], false); crate::image_processing::MAX_MASKS],
+        ),
+        Case {
             blacks: -100.0,
             ..case("blacks -100 (end)", [0.0; 3], vec![])
         },
@@ -1545,6 +1628,7 @@ fn engine_ab_measure() {
             highlights,
             contrast,
             curves,
+            light,
         } in &cases
         {
             let name = *name;
@@ -1560,6 +1644,9 @@ fn engine_ab_measure() {
             edit["highlights"] = json!(*highlights);
             edit["contrast"] = json!(*contrast);
             edit["curves"] = curves_preset(*curves);
+            if let Some([kelvin, tint]) = light {
+                edit["whiteBalance"] = json!({ "temperature": kelvin, "tint": tint });
+            }
             edit["colorCalibration"] = {
                 let keys = [
                     "shadowsTint",
