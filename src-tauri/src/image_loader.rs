@@ -7,8 +7,7 @@ use crate::file_management::{parse_virtual_path, read_file_mapped};
 use crate::formats::is_raw_file;
 use crate::image_processing::ImageMetadata;
 use crate::image_processing::{
-    apply_orientation, apply_srgb_to_linear,
-    remove_raw_artifacts_and_enhance,
+    apply_orientation, apply_srgb_to_linear, remove_raw_artifacts_and_enhance,
 };
 use crate::mask_generation::{MaskDefinition, SubMask, generate_mask_bitmap};
 use crate::mods::folder_walk::{System, THIS_SYSTEM};
@@ -75,7 +74,11 @@ pub fn load_and_composite(
     let use_fast_raw_dev = use_fast_raw_dev && adjustments["aiPatches"][0].is_null(); // Argentum
     let base_image =
         load_base_image_from_bytes(base_image, path, use_fast_raw_dev, settings, cancel_token)?;
-    composite_patches_on_image(&base_image, adjustments, crate::mods::highlight_rule::rule_for(Some(path)))
+    composite_patches_on_image(
+        &base_image,
+        adjustments,
+        crate::mods::highlight_rule::rule_for(Some(path)),
+    )
 }
 
 pub fn load_base_image_from_bytes(
@@ -362,7 +365,10 @@ pub(crate) fn embedded_preview_fallback(bytes: &[u8]) -> Option<DynamicImage> {
         });
 
     Some(match orientation {
-        Some(o) if o > 1 => apply_orientation(img, Orientation::from_u16(o as u16).unwrap_or(Orientation::Normal)),
+        Some(o) if o > 1 => apply_orientation(
+            img,
+            Orientation::from_u16(o as u16).unwrap_or(Orientation::Normal),
+        ),
         _ => img,
     })
 }
@@ -475,14 +481,28 @@ pub fn load_image_with_orientation(
     Ok(DynamicImage::ImageRgb32F(rgb))
 }
 
-/// The most AI patches one edit composites; each is held at the photo's size
-/// (about 4 bytes a pixel) until all are laid down.
-const MAX_VISIBLE_PATCHES: usize = 64;
-
 pub fn composite_patches_on_image(
     base_image: &DynamicImage,
     current_adjustments: &Value,
     rule: crate::mods::highlight_rule::Rule,
+) -> Result<DynamicImage> {
+    composite_patches_on_image_within(
+        base_image,
+        current_adjustments,
+        rule,
+        crate::mods::decode_limits::MAX_ALLOC_BYTES,
+    )
+}
+
+/// The bytes the decoded patches of one edit may take together: the decode
+/// budget every decoder here uses. A patch is held until all are laid down, at
+/// its own size when it is cropped and at the photo's otherwise (4 bytes a
+/// pixel, mask and colour), so hundreds of small patches pass.
+fn composite_patches_on_image_within(
+    base_image: &DynamicImage,
+    current_adjustments: &Value,
+    rule: crate::mods::highlight_rule::Rule,
+    budget: u64,
 ) -> Result<DynamicImage> {
     let patches_val = match current_adjustments.get("aiPatches") {
         Some(val) => val,
@@ -512,9 +532,6 @@ pub fn composite_patches_on_image(
         })
         .collect();
 
-    // Each patch is kept at the photo's size until all are composited.
-    let visible_patches: Vec<&Value> = visible_patches.into_iter().take(MAX_VISIBLE_PATCHES).collect();
-
     if visible_patches.is_empty() {
         return Ok(base_image.clone());
     }
@@ -529,6 +546,7 @@ pub fn composite_patches_on_image(
         is_srgb_encoded: bool,
     }
 
+    let spent = std::sync::atomic::AtomicU64::new(0);
     let decoded_patches: Result<Vec<DecodedPatch>> = visible_patches
         .par_iter()
         .map(|patch_obj| {
@@ -542,6 +560,30 @@ pub fn composite_patches_on_image(
                 .and_then(|v| v.as_u64())
                 .map(|v| v as u32);
             let is_cropped = offset_x.is_some() && offset_y.is_some();
+
+            // What this patch will hold, from its image's header, before any of it is decoded.
+            let (cost_w, cost_h) = if is_cropped {
+                let color = patch_data
+                    .get("color")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let bytes = general_purpose::STANDARD.decode(color)?;
+                image::ImageReader::new(Cursor::new(&bytes))
+                    .with_guessed_format()?
+                    .into_dimensions()?
+            } else {
+                (base_w, base_h)
+            };
+            let total = spent.fetch_add(
+                u64::from(cost_w) * u64::from(cost_h) * 4,
+                std::sync::atomic::Ordering::Relaxed,
+            ) + u64::from(cost_w) * u64::from(cost_h) * 4;
+            if total > budget {
+                return Err(anyhow!(
+                    "The AI patches of this edit need more memory than the {} MB limit",
+                    budget / 1_000_000
+                ));
+            }
 
             let is_srgb_encoded = patch_data
                 .get("isSrgbEncoded")
@@ -591,8 +633,11 @@ pub fn composite_patches_on_image(
                     generate_mask_bitmap(&mask_def, trans_w, trans_h, 1.0, (0.0, 0.0), None)
                         .context("Failed to generate mask from sub_masks for compositing")?;
 
-                gen_mask =
-                    crate::image_processing::inverse_transform_mask(gen_mask, current_adjustments, rule);
+                gen_mask = crate::image_processing::inverse_transform_mask(
+                    gen_mask,
+                    current_adjustments,
+                    rule,
+                );
 
                 if let (Some(ox), Some(oy)) = (offset_x, offset_y) {
                     let w = patch_data
@@ -1217,10 +1262,14 @@ mod decode_limit_tests {
         DynamicImage::ImageRgb8(source.clone())
             .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
-        let loaded =
-            load_image_with_orientation(&png, None, Rule::Rebuild, crate::mods::heic::Purpose::Open)
-            .unwrap()
-            .to_rgb8();
+        let loaded = load_image_with_orientation(
+            &png,
+            None,
+            Rule::Rebuild,
+            crate::mods::heic::Purpose::Open,
+        )
+        .unwrap()
+        .to_rgb8();
         assert_eq!(loaded, source);
     }
 
@@ -1302,7 +1351,10 @@ mod patch_tests {
     #[test]
     fn a_cropped_patch_whose_colour_is_smaller_than_its_mask_does_not_panic() {
         let out = composite(vec![patch(4, 1, Some(0))]).to_rgb32f();
-        assert!(out.get_pixel(1, 1)[0] > 0.1, "the patch is laid over the photo");
+        assert!(
+            out.get_pixel(1, 1)[0] > 0.1,
+            "the patch is laid over the photo"
+        );
         assert_eq!(out.get_pixel(6, 6)[0], 0.1, "and only where its mask is");
     }
 
@@ -1314,8 +1366,14 @@ mod patch_tests {
     }
 
     #[test]
-    fn only_so_many_patches_are_made() {
-        let patches = (0..MAX_VISIBLE_PATCHES + 5).map(|_| patch(2, 2, Some(0))).collect();
-        assert!(composite(patches).to_rgb32f().get_pixel(0, 0)[0] > 0.1);
+    fn hundreds_of_small_patches_pass_and_a_budget_that_is_exceeded_is_an_error() {
+        let patches: Vec<Value> = (0..500).map(|_| patch(2, 2, Some(0))).collect();
+        assert!(composite(patches.clone()).to_rgb32f().get_pixel(0, 0)[0] > 0.1);
+        let edit = serde_json::json!({ "aiPatches": patches });
+        let rule = crate::mods::highlight_rule::Rule::LATEST;
+        // 500 patches of 2 x 2 at 4 bytes: 8,000 bytes.
+        assert!(composite_patches_on_image_within(&base(), &edit, rule, 8_000).is_ok());
+        let error = composite_patches_on_image_within(&base(), &edit, rule, 7_999).unwrap_err();
+        assert!(error.to_string().contains("more memory"), "{error}");
     }
 }
