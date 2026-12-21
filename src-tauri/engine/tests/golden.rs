@@ -371,7 +371,8 @@ fn every_tool_renders_as_it_did_and_moves_the_picture_its_way() {
                 Some(worst) if worst <= 1 => format!("as before (worst {worst})"),
                 Some(worst) => {
                     failures.push(format!(
-                        "{stem}: {name} differs from its golden by {worst} levels"
+                        "{stem}: {name} differs from its golden by {worst} levels; if the render changed on purpose, delete {} and run again to record it anew",
+                        dir.display()
                     ));
                     format!("CHANGED by {worst} levels")
                 }
