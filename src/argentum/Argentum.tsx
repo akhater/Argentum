@@ -22,6 +22,8 @@ import './history/historyKeeper';
 import './looks/filmLookInput';
 import RgbReadout from './RgbReadout';
 import FocusOverlay from './FocusOverlay';
+import SliderKeysOverlay from './SliderKeysOverlay';
+import { useSliderKeys } from './sliderKeysInput';
 import { useFocusPoints } from './focusSwitch';
 import LinearMask from './LinearMask';
 import RadialFeather from './RadialFeather';
@@ -86,6 +88,9 @@ export default function Argentum({ onLibraryRefresh, onImageSelect }: ArgentumPr
   // in their thirteen locale files. Registered here rather than at module
   // scope: i18next is only ready for it after its own init has run.
   useEffect(registerArgentumTranslations, []);
+
+  // Slider Keys: hold a slider's letter and press an arrow (off until turned on; sliderKeys.ts).
+  useSliderKeys();
 
   // Full text on hover for anything the layout has cut short — a file name on a
   // library card, a folder path, a preset. Not a portal: it adds behaviour to
@@ -181,6 +186,7 @@ export default function Argentum({ onLibraryRefresh, onImageSelect }: ArgentumPr
       {general && <PanelsSetting slot={general as HTMLElement} />}
       <RgbReadout />
       <FocusOverlay />
+      <SliderKeysOverlay />
       <LinearMask />
       <RadialFeather />
       <WhiteBalanceUpgrade />

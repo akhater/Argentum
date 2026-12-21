@@ -3,7 +3,7 @@ export interface KeybindDefinition {
   description: string;
   defaultCombo: string[];
   macDefaultCombo?: string[];
-  section: 'library' | 'view' | 'rating' | 'panels' | 'editing';
+  section: 'library' | 'view' | 'rating' | 'panels' | 'editing' | 'sliderKeys';
 }
 
 export interface KeybindSection {
@@ -17,6 +17,7 @@ export const KEYBIND_SECTIONS: KeybindSection[] = [
   { id: 'view', label: 'settings.keybinds.sections.view' },
   { id: 'rating', label: 'settings.keybinds.sections.rating' },
   { id: 'panels', label: 'settings.keybinds.sections.panels' },
+  { id: 'sliderKeys', label: 'ag:sliderKeysSection' },
 ];
 
 export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
@@ -343,6 +344,90 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     defaultCombo: ['ctrl', 'ArrowDown'],
     section: 'editing',
   },
+  {
+    action: 'toggle_slider_keys',
+    description: 'ag:toggle_slider_keys',
+    defaultCombo: ['shift', 'KeyK'],
+    section: 'editing',
+  },
+  {
+    action: 'slider_key_exposure',
+    description: 'ag:slider_key_exposure',
+    defaultCombo: ['KeyE'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_contrast',
+    description: 'ag:slider_key_contrast',
+    defaultCombo: ['KeyC'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_highlights',
+    description: 'ag:slider_key_highlights',
+    defaultCombo: ['KeyH'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_shadows',
+    description: 'ag:slider_key_shadows',
+    defaultCombo: ['KeyS'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_whites',
+    description: 'ag:slider_key_whites',
+    defaultCombo: ['KeyW'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_blacks',
+    description: 'ag:slider_key_blacks',
+    defaultCombo: ['KeyB'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_temp',
+    description: 'ag:slider_key_temp',
+    defaultCombo: ['KeyT'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_tint',
+    description: 'ag:slider_key_tint',
+    defaultCombo: ['KeyG'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_structure',
+    description: 'ag:slider_key_structure',
+    defaultCombo: ['KeyX'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_clarity',
+    description: 'ag:slider_key_clarity',
+    defaultCombo: ['KeyL'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_dehaze',
+    description: 'ag:slider_key_dehaze',
+    defaultCombo: ['KeyD'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_vibrance',
+    description: 'ag:slider_key_vibrance',
+    defaultCombo: ['KeyV'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_saturation',
+    description: 'ag:slider_key_saturation',
+    defaultCombo: ['KeyA'],
+    section: 'sliderKeys',
+  },
 ];
 
 const symMap: Record<string, string> = {
@@ -472,4 +557,38 @@ export function formatKeyCode(key: string, osPlatform: string): string {
   if (key === 'Delete' && osPlatform === 'macos') return 'Delete / ⌘+⌫';
   const label = codeToDisplayLabel(key);
   return label || key;
+}
+
+/**
+ * The keys of the shortcuts, with the user's own over the defaults: key combination to action. The
+ * window's shortcuts read the commands' (useKeyboardShortcuts); Slider Keys' letters are a layer
+ * of their own, read first and only while the mode is on, from `keyMap(..., 'sliderKeys')`. Left
+ * out of the commands' map, they take no letter from the commands that have it.
+ */
+export function keyMap(
+  userKeybinds: Record<string, string[]> | undefined,
+  osPlatform?: string,
+  layer: 'commands' | 'sliderKeys' = 'commands',
+): Map<string, string> {
+  const combos = new Map<string, string>();
+  for (const def of KEYBIND_DEFINITIONS) {
+    if ((def.section === 'sliderKeys') !== (layer === 'sliderKeys')) continue;
+    const user = userKeybinds?.[def.action];
+    const effective = user && user.length > 0 ? user : getDefaultCombo(def, osPlatform);
+    if (effective) combos.set(effective.join('+'), def.action);
+  }
+  return combos;
+}
+
+/** The action of `layer` a key press is bound to. */
+export function actionOfKey(
+  event: KeyboardEvent,
+  userKeybinds: Record<string, string[]> | undefined,
+  osPlatform?: string,
+  layer: 'commands' | 'sliderKeys' = 'commands',
+): string | undefined {
+  const combos = keyMap(userKeybinds, osPlatform, layer);
+  return comboCandidates(event, osPlatform)
+    .map((combo) => combos.get(combo.join('+')))
+    .find((found) => found !== undefined);
 }

@@ -219,6 +219,8 @@ export interface AppSettings {
   enableXmpSync?: boolean;
   createXmpIfMissing?: boolean;
   isWaveformVisible?: boolean;
+  // Argentum: Slider Keys on or off (argentum/sliderKeys.ts); off when unset.
+  sliderKeysOn?: boolean;
   waveformHeight?: number;
   activeWaveformChannel?: string;
   useWgpuRenderer?: boolean;
