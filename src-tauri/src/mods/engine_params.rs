@@ -39,6 +39,7 @@ use argentum_engine::tools::rr_curves::RrCurves;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
 use argentum_engine::tools::rr_presence::RrPresence;
+use argentum_engine::tools::rr_white_balance::RrWhiteBalance;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -157,6 +158,7 @@ fn registry() -> &'static Registry {
             .with::<RmLocalTone>()
             .with::<RrBasicTone>()
             .with::<RrCurves>()
+            .with::<RrWhiteBalance>()
     });
     &REGISTRY
 }
@@ -194,12 +196,13 @@ const SITED: &[&str] = &[
     "rm_local_tone",
     "rr_basic_tone",
     "rr_curves",
+    "rr_white_balance",
 ];
 
 /// Tools whose slots a mask adds to but that no site sums: the shader calls
 /// `rr_basic_tone_apply` itself, on the values it holds (the masks' share already in them),
 /// so the tool's own parameters are never read. Their slots are in no mask's row.
-const UNSUMMED: &[&str] = &["rr_basic_tone"];
+const UNSUMMED: &[&str] = &["rr_basic_tone", "rr_white_balance"];
 
 /// The slots of `s` a mask's row holds.
 fn summed(s: &AppSlots) -> &[usize] {
@@ -262,6 +265,14 @@ const WHITES_FN_RENAMED: &str = "fn rm_whites_hand(color: vec3<f32>, s: f32) -> 
 const LOCAL_TONE_HAND: &str =
     "            log_gain = rm_local_tone_log_gain(vec2<f32>(coord), size, get_luma(c), s, h);
             c *= exp2(log_gain);";
+
+/// White balance as the engine's `rr_white_balance_apply`: the hand call (`apply_white_balance`) is
+/// one call to it, on the summed log gains the shader holds (the photo's and the masks', from the
+/// app's own reading of the photo's light) and the two matrices the uniform carries. The function
+/// is the same text; the tool's own parameters are not read.
+const WB_HAND: &str =
+    "    composite_rgb_linear = apply_white_balance(composite_rgb_linear, t_wb_log_gains);";
+const WB_ENGINE: &str = "    composite_rgb_linear = rr_white_balance_apply(composite_rgb_linear, t_wb_log_gains, adjustments.global.wb_rgb_to_lms_matrix, adjustments.global.wb_lms_to_rgb_matrix);";
 
 /// Contrast, Highlights, Shadows, Whites and Blacks as the engine's `rr_basic_tone_apply`: the two
 /// hand calls (`apply_tonal_adjustments`, `apply_highlights_adjustment`) are one call to it, on the
@@ -560,6 +571,7 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
     swapped = replaced(&swapped, DEHAZE_HAND, &dehaze)?;
     swapped = replaced(&swapped, DEHAZE_FN, DEHAZE_FN_RENAMED)?;
     swapped = replaced(&swapped, TONE_HAND, TONE_ENGINE)?;
+    swapped = replaced(&swapped, WB_HAND, WB_ENGINE)?;
     let grade_at = layout
         .blocks
         .iter()
@@ -1533,11 +1545,11 @@ pub(crate) mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (1169, 13));
+        assert_eq!((layout.global, layout.per_mask), (1177, 13));
         let buffer = packed(&all, &layout, None);
-        assert_eq!(buffer.len(), 1169 + 13 * MAX_MASKS + 97 * MAX_MASKS);
-        near(&buffer[..1169], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[1169 + i * 13..1182 + i * 13];
+        assert_eq!(buffer.len(), 1177 + 13 * MAX_MASKS + 97 * MAX_MASKS);
+        near(&buffer[..1177], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[1177 + i * 13..1190 + i * 13];
         near(
             row(0),
             &[
@@ -2012,7 +2024,7 @@ pub(crate) mod tests {
         // One pass over the masks before each of the two anchors, and none else.
         for held in 0..13 {
             let sum =
-                format!("ag_s{held} = ag_s{held} + ag_params[1169u + i * 13u + {held}u] * w;");
+                format!("ag_s{held} = ag_s{held} + ag_params[1177u + i * 13u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source
@@ -2024,15 +2036,15 @@ pub(crate) mod tests {
         assert!(source.contains("if (i == 0u) { v += ag_msum_0; }"));
         // Blacks holds slots 1 to 401 and sums its slider, the first; Whites 402 to 1054, the
         // same, and Dehaze the next two, the first; Calibration holds the two after and sums
-        // nothing, and Contrast/tone (`rr_basic_tone`) the two after that, which no mask sums.
+        // nothing, and Contrast/tone (`rr_basic_tone`) the two after that, which no mask sums, and White balance (`rr_white_balance`) the eight after, likewise.
         assert!(source.contains("if (i == 1u) { v += ag_msum_1; }"));
         assert!(source.contains("if (i == 402u) { v += ag_msum_2; }"));
         assert!(source.contains("if (i == 1055u) { v += ag_msum_3; }"));
         assert!(source.contains("if (i == 1057u) { v += ag_msum_4; }"));
-        assert!(source.contains("if (i == 1063u) { v += ag_msum_5; }"));
+        assert!(source.contains("if (i == 1071u) { v += ag_msum_5; }"));
         assert!(!source.contains("if (i == 403u)"));
         assert!(!source.contains("if (i == 1059u)"));
-        assert!(source.contains("if (i == 1070u) { v += ag_msum_12; }"));
+        assert!(source.contains("if (i == 1078u) { v += ag_msum_12; }"));
         assert!(!source.contains("t_exposure - adjustments.global.exposure"));
     }
 }
