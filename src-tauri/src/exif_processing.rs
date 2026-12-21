@@ -300,7 +300,11 @@ fn sidecar_base() -> serde_json::Map<String, serde_json::Value> {
 /// that may save reads with `load_sidecar`. `None` when there is none or it
 /// does not read at all.
 pub fn peek_sidecar(sidecar_path: &Path) -> Option<ImageMetadata> {
-    let content = fs::read_to_string(sidecar_path).ok()?;
+    let content = crate::mods::safe_fs::read_to_string_capped(
+        sidecar_path,
+        crate::mods::safe_fs::MAX_SIDECAR_BYTES,
+    )
+    .ok()?;
     crate::mods::salvage::readable(&content, sidecar_base).map(|(meta, _)| meta)
 }
 

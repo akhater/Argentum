@@ -61,6 +61,34 @@ impl From<SafeFsError> for String {
     }
 }
 
+/// The most a sidecar (`.agdata`) is read: far more than any edit holds. A larger
+/// file is read as one that cannot be read, never into memory.
+pub const MAX_SIDECAR_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The most an external `.xmp` is read (the embedded-packet scan stops at the same size).
+pub const MAX_XMP_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The bytes of `path`, or an `InvalidData` error when there are more than `cap`.
+/// Never reads more than `cap` + 1 bytes, whatever the file is (a device, a huge file).
+pub fn read_capped(path: &Path, cap: u64) -> io::Result<Vec<u8>> {
+    use io::Read;
+    let mut bytes = Vec::new();
+    File::open(path)?.take(cap + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > cap {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} is larger than {cap} bytes", path.display()),
+        ));
+    }
+    Ok(bytes)
+}
+
+/// [`read_capped`] as text; bytes that are not UTF-8 are `InvalidData` as in `fs::read_to_string`.
+pub fn read_to_string_capped(path: &Path, cap: u64) -> io::Result<String> {
+    String::from_utf8(read_capped(path, cap)?)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
 /// Whether `path` is itself a link (not what it points to).
 pub fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
@@ -238,6 +266,26 @@ mod tests {
             .unwrap();
         copy_new(&source, &dest).unwrap();
         assert_eq!(fs::metadata(&dest).unwrap().modified().unwrap(), old);
+    }
+
+    #[test]
+    fn a_read_over_the_cap_is_refused_without_reading_it_all() {
+        let d = dir();
+        let file = d.path().join("big");
+        fs::write(&file, vec![b'a'; 11]).unwrap();
+        let error = read_capped(&file, 10).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(read_capped(&file, 11).unwrap().len(), 11);
+        assert_eq!(read_to_string_capped(&file, 11).unwrap(), "a".repeat(11));
+        fs::write(&file, [0xff, 0xfe]).unwrap();
+        assert_eq!(
+            read_to_string_capped(&file, 10).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert_eq!(
+            read_capped(&d.path().join("none"), 10).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
     }
 
     #[test]

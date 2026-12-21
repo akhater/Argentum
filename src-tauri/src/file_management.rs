@@ -3767,7 +3767,9 @@ pub fn sync_metadata_from_xmp(
         return false;
     }
     let content_opt: Option<String> = match resolve_xmp_path(source_path) {
-        Some(xmp_file) => fs::read_to_string(&xmp_file).ok(),
+        Some(xmp_file) => {
+            safe_fs::read_to_string_capped(&xmp_file, safe_fs::MAX_XMP_BYTES).ok()
+        }
         None if scan_embedded && !is_cloud_placeholder(source_path) => {
             read_embedded_xmp_packet(source_path)
         }
@@ -3881,7 +3883,8 @@ pub fn sync_metadata_to_xmp(
     }
 
     if let Some(xmp_file) = actual_xmp
-        && let Ok(mut content) = fs::read_to_string(&xmp_file)
+        && let Ok(mut content) =
+            safe_fs::read_to_string_capped(&xmp_file, safe_fs::MAX_XMP_BYTES)
     {
         let rating_str = xmp_rating(metadata);
         let re_rating_attr = regex!(r#"xmp:Rating\s*=\s*"[^"]*""#);

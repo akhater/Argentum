@@ -147,7 +147,10 @@ fn replace(mut temp: tempfile::NamedTempFile, path: &Path) -> std::io::Result<()
 pub fn read_to_string_waiting(path: &Path) -> std::io::Result<String> {
     let mut attempt = 0;
     loop {
-        match std::fs::read_to_string(path) {
+        match crate::mods::safe_fs::read_to_string_capped(
+            path,
+            crate::mods::safe_fs::MAX_SIDECAR_BYTES,
+        ) {
             Err(e) if attempt < HELD_RETRIES && is_held(&e) => {
                 attempt += 1;
                 std::thread::sleep(held_pause(attempt));

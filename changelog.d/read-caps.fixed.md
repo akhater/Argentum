@@ -1,0 +1,1 @@
+- A sidecar larger than 64 MB, or an external `.xmp` larger than 16 MB, is treated as one that cannot be read instead of being read into memory whole, and a sidecar with thousands of top-level keys is no longer re-read key by key without limit, so a damaged or hostile file in a folder cannot stall or crash the app when the folder is opened.
