@@ -27,11 +27,12 @@ pub fn read_text(sidecar: &Path) -> io::Result<Option<String>> {
     if let Some(error) = injected::failure(sidecar) {
         return Err(error);
     }
-    let bytes = match std::fs::read(sidecar) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    };
+    let bytes =
+        match crate::mods::safe_fs::read_capped(sidecar, crate::mods::safe_fs::MAX_SIDECAR_BYTES) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
     match String::from_utf8(bytes) {
         Ok(text) => Ok(Some(text)),
         Err(e) => {

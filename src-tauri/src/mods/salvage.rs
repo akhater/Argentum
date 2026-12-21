@@ -70,6 +70,9 @@ pub fn keep_copy(path: &Path, error: &dyn Display) {
     }
 }
 
+/// How many top-level keys `readable_keys` tries one by one.
+const MAX_KEYS_TRIED: usize = 2_000;
+
 /// `stored`'s top-level keys laid over `base` one at a time, each kept only if
 /// `T` still reads with it; the value, and the keys it refused. `None` when
 /// `base` itself does not read as `T`.
@@ -79,7 +82,13 @@ pub fn readable_keys<T: DeserializeOwned>(
 ) -> Option<(T, Vec<String>)> {
     let mut kept = base;
     let mut refused = Vec::new();
-    for (key, value) in stored {
+    for (position, (key, value)) in stored.into_iter().enumerate() {
+        // Each key is tried against the whole map so far: a file with a
+        // million keys would take for ever. No stored file has this many.
+        if position >= MAX_KEYS_TRIED {
+            refused.push(key);
+            continue;
+        }
         let previous = kept.insert(key.clone(), value);
         if serde_json::from_value::<T>(Value::Object(kept.clone())).is_err() {
             match previous {
@@ -206,6 +215,18 @@ mod tests {
         }
         keep_copy(&sidecar, &"not json");
         assert!(!backup_path(&sidecar).exists());
+    }
+
+    #[test]
+    fn a_file_with_a_great_many_keys_is_tried_for_a_bounded_number_of_them() {
+        let mut stored = Map::new();
+        stored.insert("zoom".to_string(), Value::from(3));
+        for i in 0..(MAX_KEYS_TRIED + 100) {
+            stored.insert(format!("zzz{i:05}"), Value::from(i));
+        }
+        let (prefs, refused) = readable_keys::<Prefs>(Map::new(), stored).expect("base reads");
+        assert_eq!(prefs.zoom, 3, "the keys tried are kept");
+        assert_eq!(refused.len(), 101, "the rest are named as not read");
     }
 
     #[test]
