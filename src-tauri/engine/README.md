@@ -415,7 +415,11 @@ read off the WGSL by naga, never restated.
 
 Golden renders are kept outside the repository, in `AG_GOLDEN` or the
 target directory's `tmp/golden`: they are of local photos. The first run
-records them; `sheet.html` beside them shows every case side by side.
+records them; `sheet.html` beside them shows every case side by side. They
+are not refreshed by themselves: after a change that moves the pictures on purpose
+(a new default, a tool taken over), delete the folder and run the test again, or it
+reports every case as changed. A worktree made from a copy of another build starts with
+that build's goldens.
 
 The sharpening tolerance: the app reads and writes half floats, the engine
 keeps f32 and gets back from the GPU only the factor each pixel's luminance
