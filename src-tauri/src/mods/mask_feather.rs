@@ -7,6 +7,28 @@
 
 use std::f32::consts::PI;
 
+/// The Gaussian sigma, in pixels, of a mask's `feather` (the slider's 0 to 100)
+/// on a mask whose shorter side is `base_dimension`; `None` when there is
+/// nothing to blur. A feather an edit file holds far past the slider (ten
+/// times it renders as it always did) is held at a tenth of the shorter side,
+/// and one that is not a number is none: a kernel of the size of the number
+/// would not end.
+pub fn feather_sigma(feather: f32, base_dimension: f32) -> Option<f32> {
+    const MAX_FEATHER_SIGMA_PERCENTAGE: f32 = 0.005;
+    if !feather.is_finite() || feather <= 0.0 {
+        return None;
+    }
+    let sigma = ((feather / 100.0) * base_dimension * MAX_FEATHER_SIGMA_PERCENTAGE)
+        .min(base_dimension * 0.05);
+    (sigma > 0.01).then_some(sigma)
+}
+
+/// The sigma of the depth mask's own blur (`feather` x 0.1, the slider's 0 to
+/// 10 pixels), held at 100 and `None` for a value that is not a number.
+pub fn depth_blur_sigma(feather: f32) -> Option<f32> {
+    (feather.is_finite() && feather > 0.0).then(|| (feather * 0.1).min(100.0))
+}
+
 use image::GrayImage;
 use rayon::prelude::*;
 
@@ -86,6 +108,39 @@ pub fn gaussian_blur_mask(mask: &GrayImage, sigma_px: f32) -> GrayImage {
 mod tests {
     use super::*;
     use image::Luma;
+
+    #[test]
+    fn the_sliders_range_blurs_as_it_always_did() {
+        for (feather, base) in [
+            (25.0f32, 4000.0f32),
+            (100.0, 4000.0),
+            (1.0, 512.0),
+            (1000.0, 800.0),
+        ] {
+            let before = (feather / 100.0) * base * 0.005;
+            let expected = (before > 0.01).then_some(before);
+            assert_eq!(
+                feather_sigma(feather, base),
+                expected,
+                "{feather} on {base}"
+            );
+        }
+        assert_eq!(feather_sigma(0.0, 4000.0), None);
+        assert_eq!(depth_blur_sigma(30.0), Some(30.0 * 0.1));
+        assert_eq!(depth_blur_sigma(100.0), Some(10.0));
+    }
+
+    #[test]
+    fn a_feather_far_past_the_slider_is_held_and_one_that_is_no_number_is_none() {
+        assert_eq!(feather_sigma(1e12, 4000.0), Some(200.0));
+        assert_eq!(feather_sigma(f32::MAX, 4000.0), Some(200.0));
+        assert_eq!(feather_sigma(f32::INFINITY, 4000.0), None);
+        assert_eq!(feather_sigma(f32::NAN, 4000.0), None);
+        assert_eq!(feather_sigma(-5.0, 4000.0), None);
+        assert_eq!(depth_blur_sigma(1e12), Some(100.0));
+        assert_eq!(depth_blur_sigma(f32::INFINITY), None);
+        assert_eq!(depth_blur_sigma(f32::NAN), None);
+    }
 
     /// Masks shaped like the editor's: a hard radial, a soft gradient, and
     /// speckle (an AI mask's ragged edge), at an odd size.

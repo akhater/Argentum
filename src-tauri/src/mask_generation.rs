@@ -355,14 +355,9 @@ fn apply_grow_and_feather(mask: &mut GrayImage, grow: f32, feather: f32, width: 
         }
     }
 
-    if feather > 0.0 {
-        const MAX_FEATHER_SIGMA_PERCENTAGE: f32 = 0.005;
-        let sigma = (feather / 100.0) * base_dimension * MAX_FEATHER_SIGMA_PERCENTAGE;
-
-        if sigma > 0.01 {
-            // RapidRAW 15a9ff2e: src-tauri/src/mask_generation.rs
-            *mask = crate::mods::mask_feather::gaussian_blur_mask(mask, sigma);
-        }
+    if let Some(sigma) = crate::mods::mask_feather::feather_sigma(feather, base_dimension) {
+        // RapidRAW 15a9ff2e: src-tauri/src/mask_generation.rs
+        *mask = crate::mods::mask_feather::gaussian_blur_mask(mask, sigma);
     }
 }
 
@@ -1067,8 +1062,8 @@ fn generate_ai_depth_bitmap(
         mask.put_pixel(x, y, Luma([(final_intensity * 255.0) as u8]));
     }
 
-    if params.feather > 0.0 {
-        mask = image::imageops::blur(&mask, params.feather * 0.1);
+    if let Some(sigma) = crate::mods::mask_feather::depth_blur_sigma(params.feather) {
+        mask = image::imageops::blur(&mask, sigma);
     }
 
     apply_grow_and_feather(
