@@ -143,7 +143,7 @@ pub fn specular_white_index(version: i16, len: usize) -> Option<usize> {
 
 /// The specular white level the camera wrote into ColorData, if the file has
 /// one and the layout is understood.
-fn specular_white(file_bytes: &[u8]) -> Option<u16> {
+pub fn specular_white(file_bytes: &[u8]) -> Option<u16> {
     let data = color_data(file_bytes)?;
     let version = *data.first()? as i16;
     let index = specular_white_index(version, data.len())?;
@@ -153,7 +153,7 @@ fn specular_white(file_bytes: &[u8]) -> Option<u16> {
 
 /// Read ColorData out of the Canon MakerNote as a vector of u16.
 fn color_data(file_bytes: &[u8]) -> Option<Vec<u16>> {
-    super::canon_makernote::shorts(file_bytes, CANON_COLOR_DATA, PLAUSIBLE_LENGTH)
+    crate::canon_makernote::shorts(file_bytes, CANON_COLOR_DATA, PLAUSIBLE_LENGTH)
 }
 
 #[cfg(test)]

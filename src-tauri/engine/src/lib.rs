@@ -10,6 +10,7 @@
 //! building the app. The app uses it through `src-tauri/src/mods/engine_bridge.rs`.
 
 mod cache;
+pub mod canon_makernote;
 pub mod colour;
 pub mod contract;
 mod develop;
@@ -39,6 +40,7 @@ pub mod rm_local_tone;
 pub mod rm_whites;
 pub mod rr_demosaic;
 mod source;
+pub mod sraw_levels;
 pub mod tool;
 
 pub use contract::{Origin, Section, Stage, sections};

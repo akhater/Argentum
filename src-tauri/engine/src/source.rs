@@ -32,6 +32,9 @@ impl Source {
         let mut raw = decoder
             .raw_image(&source, &RawDecodeParams::default(), false)
             .map_err(|e| Error::Decode(e.to_string()))?;
+        // Canon sRAW: the levels the format has, as the app sets them (sraw_levels.rs), first,
+        // since they decide what every sample means.
+        crate::sraw_levels::fix(&mut raw, bytes);
         // A DNG's lens shading (phones), before anything reads a sample.
         crate::dng_gain_map::apply(&mut raw, bytes);
         let mut key = DefaultHasher::new();
@@ -85,5 +88,41 @@ impl Source {
             RawImageData::Integer(v) => std::mem::size_of_val(v.as_slice()),
             RawImageData::Float(v) => std::mem::size_of_val(v.as_slice()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Canon sRAW the harness opens has the levels the app gives it: no black, and the
+    /// white the file states, shifted up two bits (rawspeed's rule, `sraw_levels.rs`).
+    /// Runs on the sRAWs among the local photos, `AG_RAWS`; none is not a failure.
+    #[test]
+    fn a_canon_sraw_opens_with_the_levels_the_app_gives_it() {
+        let mut seen = 0;
+        for path in std::env::var("AG_RAWS").unwrap_or_default().split(';') {
+            if path.trim().is_empty() {
+                continue;
+            }
+            let bytes = std::fs::read(path).unwrap();
+            let source = Source::decode(&bytes).unwrap();
+            let raw = &source.raw;
+            if raw.cpp != 3 || !raw.clean_make.eq_ignore_ascii_case("canon") {
+                continue;
+            }
+            seen += 1;
+            assert!(
+                raw.blacklevel.levels.iter().all(|l| l.as_f32() == 0.0),
+                "{path}: black {:?}",
+                raw.blacklevel
+            );
+            let white = crate::sraw_levels::specular_white(&bytes)
+                .map(crate::sraw_levels::shift_up_two_bits);
+            if let Some(white) = white {
+                assert_eq!(raw.whitelevel.0, vec![white; 3], "{path}");
+            }
+        }
+        eprintln!("{seen} Canon sRAW file(s) checked");
     }
 }

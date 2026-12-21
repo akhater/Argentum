@@ -37,6 +37,8 @@ half = { version = "2.7.1", features = ["bytemuck"] }
 # written, in glam's matrix types.
 glam = "0.33.5"
 serde = { version = "1.0", features = ["derive"] }
+# The Canon MakerNote reader (src/canon_makernote.rs) uses the same EXIF reader the app does.
+exif = { package = "kamadak-exif", version = "0.6.1" }
 serde_json = "1.0"
 # The interface's TypeScript types, generated from src/contract.rs by
 # tests/contract.rs. Only the tests turn it on (the "ts" feature, below).

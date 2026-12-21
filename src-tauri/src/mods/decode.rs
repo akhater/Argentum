@@ -79,7 +79,7 @@ pub fn on_raw_decoded_watched(
 
     // Canon sRAW / mRAW: black already subtracted, white level in the file.
     // Must be first — it decides what every pixel value means.
-    super::sraw_levels::fix(raw, file_bytes);
+    argentum_engine::sraw_levels::fix(raw, file_bytes);
 
     // A DNG's lens shading, as phones record it (GainMap opcodes): the
     // corners' gain, on the samples around their black. After the levels it

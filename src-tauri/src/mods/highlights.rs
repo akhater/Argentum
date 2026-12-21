@@ -1378,7 +1378,7 @@ mod proof {
                 false,
             )
             .ok()?;
-        crate::mods::sraw_levels::fix(&mut raw, &bytes);
+        argentum_engine::sraw_levels::fix(&mut raw, &bytes);
         let c4 = ceilings(&raw)?;
         let ceil = [c4[0], c4[1], c4[2]];
         if with_recovery {
@@ -1532,7 +1532,7 @@ mod diagnose {
                 false,
             )
             .expect("decode");
-        crate::mods::sraw_levels::fix(&mut raw, &bytes);
+        argentum_engine::sraw_levels::fix(&mut raw, &bytes);
 
         let c4 = ceilings(&raw).expect("ceilings");
         println!(
