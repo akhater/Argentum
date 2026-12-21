@@ -477,6 +477,7 @@ just as true of this app.
 | Project                                                                        | What it does here                                                                                           |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | [rawler](https://github.com/dnglab/dnglab)                                     | RAW decoding. The foundation everything else stands on                                                      |
+| [little_exif](https://github.com/TechnikTobi/little_exif)                      | Metadata of exported files: our fork `akhater/little_exif`, 0.6.23 plus one fix                             |
 | [lensfun](https://lensfun.github.io/)                                          | The lens correction library and its camera/lens database                                                    |
 | [Segment Anything (SAM)](https://github.com/facebookresearch/segment-anything) | The model that cuts out what a box is drawn around, for Quick Erase and Inpainting                          |
 | [U²-Net](https://github.com/xuebinqin/U-2-Net)                                 | The architecture behind Foreground detection                                                                |
