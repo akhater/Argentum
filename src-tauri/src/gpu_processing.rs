@@ -574,6 +574,8 @@ pub fn get_or_init_gpu_context(
     };
     // Argentum: the RAW engine setting (mods/engine_params.rs).
     new_context.pipelines.select(crate::mods::engine_params::selected());
+    // Argentum: build the preview pipelines now, off this thread, not at the first render.
+    new_context.pipelines.warm(&new_context.device);
     *context_lock = Some(new_context.clone());
     Ok(new_context)
 }

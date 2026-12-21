@@ -61,6 +61,9 @@ pub struct PipelineCache {
     by_precision: Mutex<[Option<Arc<GpuPipelines>>; 2 * ProcessingEngine::COUNT]>,
     // Argentum: which engine path new processors take (mods/engine_params.rs).
     engine: std::sync::atomic::AtomicU8,
+    /// Test only: how many sets of pipelines this cache built.
+    #[cfg(test)]
+    pub(crate) builds: std::sync::atomic::AtomicUsize,
 }
 
 impl PipelineCache {
@@ -74,6 +77,43 @@ impl PipelineCache {
     #[cfg(test)]
     pub(crate) fn forget(&self) {
         *self.by_precision.lock().unwrap() = Default::default();
+    }
+
+    /// Starts building the preview pipelines on a thread of its own, so they are ready, or
+    /// nearly, when the first photo is asked for: building them takes seconds on DirectX 12
+    /// and is the first render's wait. A render that comes meanwhile asks `get`, which waits
+    /// for this same build, never a second one; a failed build is left to that render to try
+    /// again, as it always did. Not on OpenGL, where one context serves every thread.
+    ///
+    /// RapidRAW 59278099: src-tauri/src/render/gpu/context.rs - warms its pipelines on a
+    /// thread when the GPU context is made.
+    pub fn warm(self: &Arc<Self>, device: &Arc<wgpu::Device>) {
+        if device.adapter_info().backend == wgpu::Backend::Gl {
+            return;
+        }
+        let (cache, device) = (Arc::clone(self), Arc::clone(device));
+        let spawned = std::thread::Builder::new()
+            .name("pipeline-warm".into())
+            .spawn(move || {
+                let started = std::time::Instant::now();
+                match cache.get(&device, Precision::Preview) {
+                    Ok(_) => log::info!(
+                        "The preview pipelines are ready after {:?}",
+                        started.elapsed()
+                    ),
+                    Err(err) => log::warn!("The first render builds the pipelines: {err}"),
+                }
+            });
+        if let Err(err) = spawned {
+            log::warn!("The first render builds the pipelines: {err}");
+        }
+    }
+
+    /// Test only: whether the pipelines for `precision` are built.
+    #[cfg(test)]
+    pub(crate) fn is_built(&self, precision: Precision) -> bool {
+        let slot = self.engine().slot() * 2 + usize::from(precision == Precision::High);
+        self.by_precision.lock().unwrap_or_else(|e| e.into_inner())[slot].is_some()
     }
 
     pub fn engine(&self) -> ProcessingEngine {
@@ -99,6 +139,9 @@ impl PipelineCache {
         if let Some(set) = &sets[slot] {
             return Ok(Arc::clone(set));
         }
+        #[cfg(test)]
+        self.builds
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let set = Arc::new(GpuPipelines::build(device, precision, engine)?);
         sets[slot] = Some(Arc::clone(&set));
         Ok(set)

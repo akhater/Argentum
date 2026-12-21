@@ -2661,6 +2661,50 @@ pub(crate) mod tests {
         }
     }
 
+    /// The preview pipelines are built by `warm` with no render asking, and a render that
+    /// comes while they build waits for that build instead of making a second one.
+    #[test]
+    #[ignore = "needs a GPU; run with --ignored"]
+    fn gpu_the_pipelines_are_built_before_a_render_asks() {
+        use super::super::export_precision::Precision;
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
+        desc.backends = wgpu::Backends::PRIMARY;
+        let ctx = device_on(wgpu::Instance::new(desc), false).expect("a GPU");
+        if ctx.device.adapter_info().backend == wgpu::Backend::Gl {
+            return; // no warm-up there: one context serves every thread
+        }
+        let pipelines = std::sync::Arc::clone(&ctx.pipelines);
+        let before = pipelines.builds.load(Relaxed);
+        pipelines.warm(&ctx.device);
+        // The render that comes first asks while the thread builds, or after it: the same set.
+        let asked = pipelines
+            .get(&ctx.device, Precision::Preview)
+            .expect("pipelines");
+        let again = pipelines
+            .get(&ctx.device, Precision::Preview)
+            .expect("pipelines");
+        assert!(std::sync::Arc::ptr_eq(&asked, &again));
+        assert_eq!(
+            pipelines.builds.load(Relaxed) - before,
+            1,
+            "one build for the warm-up and the render"
+        );
+        // And with nobody asking: a cold start builds on its own.
+        pipelines.forget();
+        let before = pipelines.builds.load(Relaxed);
+        pipelines.warm(&ctx.device);
+        let started = Instant::now();
+        while !pipelines.is_built(Precision::Preview) {
+            assert!(
+                started.elapsed().as_secs() < 300,
+                "the warm-up never finished"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(pipelines.builds.load(Relaxed) - before, 1);
+    }
+
     /// The identity check of `every_backend_we_offer` on the first GPU alone.
     #[test]
     #[ignore = "needs a GPU; run with --ignored"]
