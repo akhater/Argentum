@@ -63,7 +63,7 @@ impl From<SafeFsError> for String {
 
 /// The most a sidecar (`.agdata`) is read: far more than any edit holds. A larger
 /// file is read as one that cannot be read, never into memory.
-pub const MAX_SIDECAR_BYTES: u64 = 64 * 1024 * 1024;
+pub const MAX_SIDECAR_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// The most an external `.xmp` is read (the embedded-packet scan stops at the same size).
 pub const MAX_XMP_BYTES: u64 = 16 * 1024 * 1024;
