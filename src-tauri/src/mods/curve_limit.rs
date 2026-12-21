@@ -122,7 +122,8 @@ pub fn kept_indices(points: &[(f64, f64)]) -> Vec<usize> {
             // after it (each segment's slopes read one neighbour either side).
             let from = kept[at.saturating_sub(2)];
             let to = kept[(at + 2).min(kept.len() - 1)];
-            let lo = ((pts[from].0 * SAMPLES_PER_UNIT).floor().max(0.0)) as usize;
+            let lo = (((pts[from].0 * SAMPLES_PER_UNIT).floor().max(0.0)) as usize)
+                .min(SAMPLE_COUNT - 1);
             let hi = (((pts[to].0 * SAMPLES_PER_UNIT).ceil()) as usize).min(SAMPLE_COUNT - 1);
             let without: Vec<(f64, f64)> = kept
                 .iter()
@@ -257,6 +258,15 @@ mod tests {
             .iter()
             .map(|p| (p["x"].as_f64().unwrap(), p["y"].as_f64().unwrap()))
             .collect()
+    }
+
+    #[test]
+    fn a_curve_with_points_past_255_is_thinned_without_panicking() {
+        let mut points: Vec<(f64, f64)> =
+            (0..40).map(|i| (i as f64 * 5.0, (i % 7) as f64)).collect();
+        points.extend([(300.0, 1.0), (1.0e6, 2.0), (1.0e12, 3.0), (f64::MAX, 4.0)]);
+        let kept = fit_values(values(&points));
+        assert!(kept.len() <= MAX_CURVE_POINTS);
     }
 
     #[test]

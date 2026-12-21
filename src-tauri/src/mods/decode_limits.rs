@@ -20,12 +20,15 @@ pub const MAX_DECODE_PIXELS: u64 = 400_000_000;
 /// (16-bit RGBA); the allocation budget is the pixel budget times this.
 const MAX_BYTES_PER_PIXEL: u64 = 8;
 
+/// The most bytes a decode, or a set of decoded layers held together, may take.
+pub const MAX_ALLOC_BYTES: u64 = MAX_DECODE_PIXELS * MAX_BYTES_PER_PIXEL;
+
 /// The limits to give every `image` reader. Width and height are left open
 /// (a 100000 x 4000 panorama is within budget); `check_pixels` bounds their
 /// product, and `max_alloc` bounds what a decoder may reserve.
 pub fn limits() -> Limits {
     let mut limits = Limits::default();
-    limits.max_alloc = Some(MAX_DECODE_PIXELS * MAX_BYTES_PER_PIXEL);
+    limits.max_alloc = Some(MAX_ALLOC_BYTES);
     limits
 }
 
@@ -34,13 +37,13 @@ pub fn limits() -> Limits {
 /// `decode` does), and a float image takes twice the bytes a pixel of the
 /// integer formats does.
 pub fn check_bytes(width: u32, height: u32, total_bytes: u64) -> Result<(), String> {
-    if total_bytes <= MAX_DECODE_PIXELS * MAX_BYTES_PER_PIXEL {
+    if total_bytes <= MAX_ALLOC_BYTES {
         return Ok(());
     }
     Err(format!(
         "Image is too large to open ({width}x{height} needs {} MB; the limit is {} MB).",
         total_bytes / 1_000_000,
-        MAX_DECODE_PIXELS * MAX_BYTES_PER_PIXEL / 1_000_000
+        MAX_ALLOC_BYTES / 1_000_000
     ))
 }
 

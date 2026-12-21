@@ -480,6 +480,43 @@ pub fn composite_patches_on_image(
     current_adjustments: &Value,
     rule: crate::mods::highlight_rule::Rule,
 ) -> Result<DynamicImage> {
+    composite_patches_on_image_within(
+        base_image,
+        current_adjustments,
+        rule,
+        crate::mods::decode_limits::MAX_ALLOC_BYTES,
+    )
+}
+
+/// What a patch holds once decoded, in bytes (4 a pixel, mask and colour): at
+/// its own size when it is cropped, at the photo's otherwise. Read from its
+/// image's header, before any of it is decoded.
+fn patch_cost(patch_obj: &Value, base_w: u32, base_h: u32) -> Result<u64> {
+    let patch_data = patch_obj.get("patchData").context("Missing patchData")?;
+    let cropped = patch_data.get("offsetX").and_then(|v| v.as_u64()).is_some()
+        && patch_data.get("offsetY").and_then(|v| v.as_u64()).is_some();
+    let (w, h) = if cropped {
+        let color = patch_data.get("color").and_then(|v| v.as_str()).unwrap_or("");
+        let bytes = general_purpose::STANDARD.decode(color)?;
+        image::ImageReader::new(Cursor::new(&bytes))
+            .with_guessed_format()?
+            .into_dimensions()?
+    } else {
+        (base_w, base_h)
+    };
+    Ok(u64::from(w) * u64::from(h) * 4)
+}
+
+/// The patches of an edit laid down in their stored order, a few at a time: each
+/// batch is decoded, composited and dropped before the next, so no more than
+/// `budget` bytes of decoded patches are held at once, however many patches
+/// there are. The pixels are those of laying them all down together.
+fn composite_patches_on_image_within(
+    base_image: &DynamicImage,
+    current_adjustments: &Value,
+    rule: crate::mods::highlight_rule::Rule,
+    budget: u64,
+) -> Result<DynamicImage> {
     let patches_val = match current_adjustments.get("aiPatches") {
         Some(val) => val,
         None => return Ok(base_image.clone()),
@@ -512,6 +549,46 @@ pub fn composite_patches_on_image(
         return Ok(base_image.clone());
     }
 
+    let (base_w, base_h) = base_image.dimensions();
+    let mut batches: Vec<Vec<&Value>> = Vec::new();
+    let mut held = 0u64;
+    for patch in visible_patches {
+        let cost = patch_cost(patch, base_w, base_h)?;
+        if cost > budget {
+            return Err(anyhow!(
+                "An AI patch of this edit needs more memory than the {} MB limit",
+                budget / 1_000_000
+            ));
+        }
+        if batches.is_empty() || held + cost > budget {
+            batches.push(Vec::new());
+            held = 0;
+        }
+        held += cost;
+        if let Some(batch) = batches.last_mut() {
+            batch.push(patch);
+        }
+    }
+    let mut composited: Option<DynamicImage> = None;
+    for batch in &batches {
+        let next = composite_batch(
+            composited.as_ref().unwrap_or(base_image),
+            batch,
+            current_adjustments,
+            rule,
+        )?;
+        composited = Some(next);
+    }
+    Ok(composited.unwrap_or_else(|| base_image.clone()))
+}
+
+/// `visible_patches` decoded together and laid over `base_image`.
+fn composite_batch(
+    base_image: &DynamicImage,
+    visible_patches: &[&Value],
+    current_adjustments: &Value,
+    rule: crate::mods::highlight_rule::Rule,
+) -> Result<DynamicImage> {
     let (base_w, base_h) = base_image.dimensions();
 
     struct DecodedPatch {
@@ -612,12 +689,19 @@ pub fn composite_patches_on_image(
             let color_bytes = general_purpose::STANDARD.decode(color_b64)?;
             let color_image_u8 = image::load_from_memory(&color_bytes)?.to_rgb8();
 
+            // The colour is read with the mask's own width, so it is the mask's
+            // size (a patch that was cropped is saved at the same size as its mask).
             let (patch_w, patch_h) = color_image_u8.dimensions();
-            let final_color = if !is_cropped && (base_w != patch_w || base_h != patch_h) {
+            let (want_w, want_h) = if is_cropped {
+                mask_bitmap.dimensions()
+            } else {
+                (base_w, base_h)
+            };
+            let final_color = if want_w != patch_w || want_h != patch_h {
                 imageops::resize(
                     &color_image_u8,
-                    base_w,
-                    base_h,
+                    want_w,
+                    want_h,
                     imageops::FilterType::Lanczos3,
                 )
             } else {
@@ -1247,5 +1331,94 @@ mod decode_limit_tests {
                 before.get_pixel(1, 0)
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod patch_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn png_of(image: DynamicImage) -> String {
+        let mut bytes = Cursor::new(Vec::new());
+        image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        general_purpose::STANDARD.encode(bytes.get_ref())
+    }
+
+    fn patch(mask_side: u32, color_side: u32, offset: Option<u32>) -> Value {
+        let mask = image::GrayImage::from_pixel(mask_side, mask_side, image::Luma([255]));
+        let color = image::RgbImage::from_pixel(color_side, color_side, image::Rgb([200, 40, 40]));
+        let mut data = serde_json::json!({
+            "mask": png_of(DynamicImage::ImageLuma8(mask)),
+            "color": png_of(DynamicImage::ImageRgb8(color)),
+        });
+        if let Some(offset) = offset {
+            data["offsetX"] = offset.into();
+            data["offsetY"] = offset.into();
+        }
+        serde_json::json!({ "visible": true, "patchData": data })
+    }
+
+    fn base() -> DynamicImage {
+        DynamicImage::ImageRgb32F(image::Rgb32FImage::from_pixel(8, 8, image::Rgb([0.1; 3])))
+    }
+
+    fn composite(patches: Vec<Value>) -> DynamicImage {
+        let edit = serde_json::json!({ "aiPatches": patches });
+        composite_patches_on_image(&base(), &edit, crate::mods::highlight_rule::Rule::LATEST)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_cropped_patch_whose_colour_is_smaller_than_its_mask_does_not_panic() {
+        let out = composite(vec![patch(4, 1, Some(0))]).to_rgb32f();
+        assert!(
+            out.get_pixel(1, 1)[0] > 0.1,
+            "the patch is laid over the photo"
+        );
+        assert_eq!(out.get_pixel(6, 6)[0], 0.1, "and only where its mask is");
+    }
+
+    #[test]
+    fn a_cropped_patch_with_matching_sizes_composites_as_before() {
+        let same = composite(vec![patch(4, 4, Some(2))]).to_rgb32f();
+        assert_eq!(same.get_pixel(0, 0)[0], 0.1);
+        assert!(same.get_pixel(3, 3)[0] > 0.1);
+    }
+
+    /// Patches of different sizes and places, some uncropped, overlapping.
+    fn mixed_edit() -> Value {
+        let patches = vec![
+            patch(8, 8, None),
+            patch(4, 4, Some(0)),
+            patch(3, 2, Some(2)),
+            patch(2, 2, Some(1)),
+            patch(8, 8, None),
+        ];
+        serde_json::json!({ "aiPatches": patches })
+    }
+
+    #[test]
+    fn patches_laid_down_in_batches_are_the_pixels_of_laying_them_all_down_together() {
+        let rule = crate::mods::highlight_rule::Rule::LATEST;
+        let all = composite_patches_on_image_within(&base(), &mixed_edit(), rule, u64::MAX).unwrap();
+        // The smallest budget that takes the largest patch: one or two at a time.
+        for budget in [8 * 8 * 4, 8 * 8 * 4 + 4 * 4 * 4, 8 * 8 * 4 * 2] {
+            let batched =
+                composite_patches_on_image_within(&base(), &mixed_edit(), rule, budget).unwrap();
+            assert_eq!(batched.to_rgb32f().as_raw(), all.to_rgb32f().as_raw(), "{budget}");
+        }
+    }
+
+    #[test]
+    fn hundreds_of_patches_pass_and_only_one_over_the_budget_by_itself_is_an_error() {
+        let patches: Vec<Value> = (0..500).map(|_| patch(2, 2, Some(0))).collect();
+        assert!(composite(patches.clone()).to_rgb32f().get_pixel(0, 0)[0] > 0.1);
+        let edit = serde_json::json!({ "aiPatches": patches });
+        let rule = crate::mods::highlight_rule::Rule::LATEST;
+        // A budget that holds one patch at a time (16 bytes) renders all 500.
+        assert!(composite_patches_on_image_within(&base(), &edit, rule, 16).is_ok());
+        let error = composite_patches_on_image_within(&base(), &edit, rule, 15).unwrap_err();
+        assert!(error.to_string().contains("more memory"), "{error}");
     }
 }

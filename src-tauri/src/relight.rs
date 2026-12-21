@@ -282,6 +282,21 @@ fn build_shadow_map(
     shadow
 }
 
+/// The lights of an edit that are on, in order.
+fn visible_lights(lights: &[serde_json::Value]) -> Vec<&serde_json::Value> {
+    lights
+        .iter()
+        .filter(|l| l["visible"].as_bool().unwrap_or(true))
+        .collect()
+}
+
+/// How many lights get a shadow: each keeps two f32 buffers of the shadow
+/// grid, and together they stay within the decode budget. A light past it is
+/// still lit, without its shadow. (An edit has far fewer lights than this.)
+fn lights_with_shadows(grid_pixels: usize) -> usize {
+    (crate::mods::decode_limits::MAX_ALLOC_BYTES / (grid_pixels as u64 * 8).max(1)) as usize
+}
+
 pub fn apply_relight<'a>(
     image: Cow<'a, DynamicImage>,
     adjustments: &serde_json::Value,
@@ -319,8 +334,8 @@ pub fn apply_relight<'a>(
     let lights: Vec<RelightLight> = adjustments["relightLights"]
         .as_array()
         .map(|arr| {
-            arr.iter()
-                .filter(|l| l["visible"].as_bool().unwrap_or(true))
+            visible_lights(arr)
+                .into_iter()
                 .map(|l| {
                     let get = |key: &str, default: f64| l[key].as_f64().unwrap_or(default) as f32;
                     let temperature = get("temperature", 0.0) / 100.0;
@@ -409,10 +424,11 @@ pub fn apply_relight<'a>(
     let mut cache = match cached {
         Some(cache) => cache,
         None => {
-            let normal_map = match crate::effect_maps::resolve_rgba_map(normal_b64, adjustments, rule) {
-                Some(map) => map,
-                None => return Cow::Owned(DynamicImage::ImageRgb32F(out)),
-            };
+            let normal_map =
+                match crate::effect_maps::resolve_rgba_map(normal_b64, adjustments, rule) {
+                    Some(map) => map,
+                    None => return Cow::Owned(DynamicImage::ImageRgb32F(out)),
+                };
             let (nw, nh) = (normal_map.width() as usize, normal_map.height() as usize);
             if nw < 2 || nh < 2 {
                 return Cow::Owned(DynamicImage::ImageRgb32F(out));
@@ -490,6 +506,7 @@ pub fn apply_relight<'a>(
         Some(inputs) if shadows_enabled => {
             let models: Vec<(u64, Arc<GuidedModel>)> = lights
                 .iter()
+                .take(lights_with_shadows(sw * sh))
                 .map(|light| {
                     let key = shadow_key(light, shadow_softness);
                     if let Some((_, model)) = cache.shadow_models.iter().find(|(k, _)| *k == key) {
@@ -601,4 +618,23 @@ pub fn apply_relight<'a>(
     );
 
     Cow::Owned(DynamicImage::ImageRgb32F(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_lights_that_are_on_count_and_none_is_dropped() {
+        let mut lights = vec![json!({"visible": false, "x": -1})];
+        lights.extend((0..500).map(|i| json!({ "x": i })));
+        let kept = visible_lights(&lights);
+        assert_eq!(kept.len(), 500);
+        assert_eq!(kept[0]["x"], 0, "the light that is off is skipped");
+        // A 2048 x 1365 shadow grid: more shadowed lights than any edit holds.
+        assert!(lights_with_shadows(2048 * 1365) > 100);
+        let few = vec![json!({"x": 1}), json!({"visible": true})];
+        assert_eq!(visible_lights(&few).len(), 2);
+    }
 }

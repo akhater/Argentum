@@ -87,6 +87,10 @@ struct Dab {
     mode: LiquifyMode,
 }
 
+/// The most dabs one stroke is made of (a stroke across a 400 MP photo at the
+/// smallest spacing has about a hundred thousand).
+const MAX_DABS: usize = 1_000_000;
+
 fn stroke_dabs(stroke: &LiquifyStroke) -> Vec<Dab> {
     let dab = |x: f32, y: f32, radius: f32, handedness: f32, step: (f32, f32), amount: f32| Dab {
         x,
@@ -110,11 +114,16 @@ fn stroke_dabs(stroke: &LiquifyStroke) -> Vec<Dab> {
     for pair in points.windows(2) {
         let (a, b) = (&pair[0], &pair[1]);
         let length = (b.x - a.x).hypot(b.y - a.y);
-        if length < 1e-3 {
+        // A segment that is not a finite length (a point that is not a number)
+        // has no dabs; a stroke is held to MAX_DABS in all.
+        if !length.is_finite() || length < 1e-3 {
             continue;
         }
         let mut s = 0.0_f32;
         loop {
+            if dabs.len() >= MAX_DABS {
+                break;
+            }
             let radius = a.radius + (b.radius - a.radius) * (s / length);
             let spacing = (DAB_SPACING * radius).max(0.5);
             if s + spacing - travelled > length {
@@ -607,6 +616,32 @@ pub fn liquify_strokes(
 
 #[cfg(test)]
 mod tests {
+    fn test_stroke() -> LiquifyStroke {
+        let point = |x: f32| LiquifyPoint {
+            x,
+            y: 10.0,
+            radius: 20.0,
+            handedness: 1.0,
+        };
+        LiquifyStroke {
+            points: vec![point(10.0), point(60.0), point(110.0)],
+            mode: LiquifyMode::Push,
+            pressure: 1.0,
+            feather: 0.5,
+        }
+    }
+
+    #[test]
+    fn a_stroke_with_points_that_are_no_number_or_far_apart_ends() {
+        let mut stroke = test_stroke();
+        stroke.points[1].x = f32::INFINITY;
+        let dabs = stroke_dabs(&stroke);
+        assert!(dabs.len() <= MAX_DABS);
+        let mut far = test_stroke();
+        far.points[1].x = 1.0e30;
+        assert!(stroke_dabs(&far).len() <= MAX_DABS);
+    }
+
     use super::*;
     use crate::mask_generation::SubMaskMode;
     use image::Rgb;
