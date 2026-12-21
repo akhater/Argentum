@@ -204,12 +204,25 @@ fn rotate_normal(r: u8, g: u8, (cos, sin): (f32, f32)) -> (u8, u8) {
     (pack(rotated_x), pack(-rotated_y))
 }
 
+/// The most pixels an embedded depth or normal map has (a 100 MP photo's is far smaller).
+const MAX_MAP_PIXELS: u64 = 64_000_000;
+
 fn decode_data_url(data_url: &str) -> Option<DynamicImage> {
     let b64_data = match data_url.find(',') {
         Some(idx) => &data_url[idx + 1..],
         None => data_url,
     };
     let decoded = BASE64.decode(b64_data).ok()?;
+    // A map is made at preview size. The header's size is checked before the
+    // image is decoded, so a small file cannot declare a huge one.
+    let (width, height) = image::ImageReader::new(std::io::Cursor::new(&decoded))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    if u64::from(width) * u64::from(height) > MAX_MAP_PIXELS {
+        return None;
+    }
     image::load_from_memory(&decoded).ok()
 }
 
@@ -242,6 +255,20 @@ fn cached_map<T>(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn grey_png_url(side: u32) -> String {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::GrayImage::new(side, side)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        format!("data:image/png;base64,{}", BASE64.encode(bytes.get_ref()))
+    }
+
+    #[test]
+    fn a_map_that_declares_a_huge_image_is_not_decoded() {
+        assert!(decode_data_url(&grey_png_url(64)).is_some());
+        assert!(decode_data_url(&grey_png_url(8_001)).is_none());
+    }
 
     /// A normal map pointing every pixel the same way, as the normal model
     /// writes it: x = r/127.5 - 1, y = 1 - g/127.5 (down), z from b.

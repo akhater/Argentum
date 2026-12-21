@@ -14,12 +14,12 @@ use mozjpeg_rs::{Encoder, Preset};
 use tauri::{AppHandle, Manager, State};
 
 use crate::AppState;
-use crate::mods::worker_thread::on_worker_thread;
 use crate::cache_utils::calculate_transform_hash;
 use crate::image_processing::{
     RenderRequest, get_all_adjustments_from_json, mark_baseline_exposure,
     process_and_get_dynamic_image, resolve_render_options_from_handle,
 };
+use crate::mods::worker_thread::on_worker_thread;
 
 #[derive(Debug, Clone)]
 pub struct Lut {
@@ -187,8 +187,7 @@ fn load_library_manifest(luts_dir: &Path) -> anyhow::Result<LutLibraryManifest> 
             Err(primary_error) if declares_unsupported_manifest_version(&content) => {
                 Err(primary_error)
             }
-            Err(primary_error) => load_latest_manifest_backup(luts_dir)
-                .ok_or(primary_error),
+            Err(primary_error) => load_latest_manifest_backup(luts_dir).ok_or(primary_error),
         },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             Ok(load_latest_manifest_backup(luts_dir).unwrap_or_else(default_library_manifest))
@@ -484,8 +483,9 @@ fn parse_3dl(reader: impl BufRead) -> anyhow::Result<Lut> {
     Ok(Lut { size, data })
 }
 
-pub fn parse_hald(image: DynamicImage) -> anyhow::Result<Lut> {
-    let (width, height) = image.dimensions();
+/// The size of the cube a `width` x `height` HALD image holds, from the image's
+/// header alone: square, a perfect cube of pixels, within the supported sizes.
+pub fn hald_size(width: u32, height: u32) -> anyhow::Result<u32> {
     if width != height {
         return Err(anyhow!(
             "HALD image must be square, but dimensions are {}x{}",
@@ -494,16 +494,23 @@ pub fn parse_hald(image: DynamicImage) -> anyhow::Result<Lut> {
         ));
     }
 
-    let total_pixels = width * height;
+    let total_pixels = u64::from(width) * u64::from(height);
     let size = (total_pixels as f64).cbrt().round() as u32;
     check_lut_size(size)?;
 
-    if size * size * size != total_pixels {
+    if u64::from(size).pow(3) != total_pixels {
         return Err(anyhow!(
             "Invalid HALD image dimensions: total pixels ({}) is not a perfect cube.",
             total_pixels
         ));
     }
+    Ok(size)
+}
+
+pub fn parse_hald(image: DynamicImage) -> anyhow::Result<Lut> {
+    let (width, height) = image.dimensions();
+    let size = hald_size(width, height)?;
+    let total_pixels = width * height;
 
     let mut data = Vec::with_capacity((total_pixels * 3) as usize);
     let rgb_image = image.to_rgb8();
@@ -1026,7 +1033,19 @@ pub async fn load_and_parse_lut(
 
 #[cfg(test)]
 mod tests {
+    use super::hald_size;
     use crate::mods::dng_standard::gpu::{centre, device, image_of, render_with_lut};
+
+    #[test]
+    fn a_hald_size_is_judged_from_the_header_and_cannot_overflow() {
+        assert_eq!(hald_size(64, 64).unwrap(), 16);
+        assert!(hald_size(64, 65).is_err());
+        assert!(hald_size(65, 65).is_err());
+        assert!(hald_size(65_536, 65_536).is_err());
+        assert!(hald_size(u32::MAX, u32::MAX).is_err());
+        assert!(hald_size(0, 0).is_err());
+    }
+
     use crate::mods::film_lut;
     use crate::white_balance::WhiteBalance;
     use serde_json::json;
@@ -1080,8 +1099,11 @@ mod path_tests {
     fn a_lut_named_with_two_dots_loads_and_a_parent_folder_does_not() {
         let dir = tempfile::tempdir().unwrap();
         let lut = dir.path().join("Teal..Orange.cube");
-        std::fs::write(&lut, "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n")
-            .unwrap();
+        std::fs::write(
+            &lut,
+            "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n",
+        )
+        .unwrap();
         assert_eq!(parse_lut_file(&lut.to_string_lossy()).unwrap().size, 2);
 
         let up = dir.path().join("sub").join("..").join("Teal..Orange.cube");
@@ -1165,7 +1187,9 @@ mod size_tests {
         let dir = tempfile::tempdir().expect("dir");
         let mut manifest = default_library_manifest();
         save_library_manifest(dir.path(), &manifest).expect("first save");
-        manifest.assignments.insert("a.cube".into(), "uncategorized".into());
+        manifest
+            .assignments
+            .insert("a.cube".into(), "uncategorized".into());
         save_library_manifest(dir.path(), &manifest).expect("second save");
         let read = load_library_manifest(dir.path()).expect("read");
         assert_eq!(read.assignments.len(), 1);
@@ -1182,7 +1206,11 @@ mod size_tests {
         let result = save_library_manifest(dir.path(), &default_library_manifest());
         assert!(result.is_err(), "a failed write must be reported");
         assert_eq!(std::fs::read(blocker.join("keep")).expect("old"), b"old");
-        assert_eq!(names(dir.path()), ["library.json"], "no temporary file left");
+        assert_eq!(
+            names(dir.path()),
+            ["library.json"],
+            "no temporary file left"
+        );
     }
 
     #[test]
