@@ -1424,6 +1424,39 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_is_not_written_through_a_link_that_appears_at_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("from"), dir.path().join("to"));
+        let outside = dir.path().join("outside.txt");
+        write(&from.join("IMG.CR2"), "photo");
+        write(&from.join("IMG.CR2.agdata"), "edit");
+        fs::create_dir_all(&to).unwrap();
+        if !plant(&outside, &to.join("IMG.CR2.agdata")) {
+            return;
+        }
+        // The link is there when the copy is planned, so the copy is refused;
+        // nothing is written through it.
+        assert!(copy_files_on_disk(&[text(&from.join("IMG.CR2"))], &text(&to)).is_err());
+        assert!(!outside.exists());
+    }
+
+    #[test]
+    fn a_linked_companion_stops_a_copy_before_anything_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("from"), dir.path().join("to"));
+        let secret = dir.path().join("secret.txt");
+        fs::write(&secret, "private").unwrap();
+        write(&from.join("IMG.CR2"), "photo");
+        fs::create_dir_all(&to).unwrap();
+        if !plant(&secret, &from.join("IMG.CR2.agdata")) {
+            return;
+        }
+        let error = copy_files_on_disk(&[text(&from.join("IMG.CR2"))], &text(&to)).unwrap_err();
+        assert!(error.contains("is a link"), "{error}");
+        assert!(names_in(&to).is_empty());
+    }
+
+    #[test]
     fn a_linked_sidecar_stops_a_duplicate_before_anything_is_written() {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("photos");
