@@ -127,7 +127,7 @@ impl GpuPipelines {
         live: crate::mods::engine_params::Live,
     ) -> Option<wgpu::ComputePipeline> {
         let key = crate::mods::pipeline_variants::Key {
-            live,
+            live: live.grouped(),
             masks: mask_count > 0,
         };
         #[cfg(test)]

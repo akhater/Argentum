@@ -577,6 +577,16 @@ pub const SITE_NAMES: [&str; 11] = [
     "rendering",
 ];
 
+/// The sites that are compiled in together: the first group always, the others when any of
+/// their sites is used. A site not in a group (none now) stands alone; a test holds every
+/// site to one group.
+pub const SITE_GROUPS: [&[&str]; 4] = [
+    &["exposure", "tone", "wb"],
+    &["blacks", "whites", "dehaze", "local_tone"],
+    &["color", "grade"],
+    &["curves"],
+];
+
 /// The set of sites compiled in: one bit per entry of [`SITE_NAMES`].
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Live(u16);
@@ -614,6 +624,20 @@ impl Live {
     /// How many sites.
     pub fn count(self) -> u32 {
         self.0.count_ones()
+    }
+
+    /// The sites of every group this set touches, and the basic group always: the variant
+    /// key a render takes, so that a session settles on a few passes however its sliders
+    /// move (compiling one takes seconds on DirectX 12).
+    pub fn grouped(self) -> Live {
+        let mut out = Live::NONE;
+        for (n, group) in SITE_GROUPS.iter().enumerate() {
+            let touched = n == 0 || group.iter().any(|s| self.has(s));
+            if touched {
+                out = group.iter().fold(out, |l, s| l.with(s));
+            }
+        }
+        out
     }
 }
 
@@ -1780,6 +1804,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn every_site_is_in_one_group_and_a_session_settles_on_few_keys() {
+        let mut seen = Vec::new();
+        for group in SITE_GROUPS {
+            seen.extend(group.iter().copied());
+        }
+        seen.sort_unstable();
+        let mut names = SITE_NAMES.to_vec();
+        names.sort_unstable();
+        assert_eq!(seen, names, "every site is in exactly one group");
+        assert_eq!(Live::ALL.grouped(), Live::ALL);
+        assert!(Live::NONE.grouped().covers(Live::NONE.with("exposure")));
+        // Ten sliders in turn make three keys, however they are dragged.
+        let mut keys = Vec::new();
+        let mut live = Live::NONE;
+        for site in [
+            "exposure", "tone", "dehaze", "whites", "blacks", "tone", "color", "color", "color",
+            "tone",
+        ] {
+            live = live.with(site);
+            let key = live.grouped();
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        assert_eq!(keys.len(), 3);
+    }
+
+    #[test]
     fn the_sites_an_edit_uses_follow_its_settings() {
         for (what, edit) in identity_edits() {
             let mut all = crate::image_processing::get_all_adjustments_from_json(
@@ -1887,9 +1939,11 @@ pub(crate) mod tests {
                 .zip(&specialised)
                 .map(|(a, b)| (a - b).abs())
                 .fold(0.0f32, f32::max);
-            // Bit for bit on every GPU and on WARP. Mesa's software Vulkan compiles each kernel on
-            // its own and may fuse a multiply and an add in one and not the other, so there the
-            // two may differ in the last bits (far below one step of an 8-bit picture).
+            // Bit for bit on every GPU, WARP and OpenGL. Mesa's software Vulkan (llvmpipe) compiles
+            // each kernel on its own and, in the loop over the masks, rounds one multiply-add
+            // differently in some kernels: measured on CI, up to 5.96e-8 (one step of a float
+            // near 1) on 644 to 903 of 3072 values for the edits with a mask of their own, 0
+            // for the rest, and the same on every run. The bound is twice that.
             let software = ctx
                 .device
                 .adapter_info()
@@ -1898,7 +1952,7 @@ pub(crate) mod tests {
                 .contains("llvmpipe");
             eprintln!("variant for {what}: largest difference {worst:e}");
             assert!(
-                full == specialised || (software && worst <= 1.0 / 4096.0),
+                full == specialised || (software && worst <= 1.2e-7),
                 "{what}: the pass for {live:?} is not the full pass (largest difference {worst:e})"
             );
             ctx.pipelines.select(ProcessingEngine::Argentum);
