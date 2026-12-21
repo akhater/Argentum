@@ -35,6 +35,7 @@ use argentum_engine::tools::rm_local_tone::RmLocalTone;
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_basic_tone::RrBasicTone;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
+use argentum_engine::tools::rr_curves::RrCurves;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
 use argentum_engine::tools::rr_presence::RrPresence;
@@ -155,6 +156,7 @@ fn registry() -> &'static Registry {
             .with::<RmColorGrade>()
             .with::<RmLocalTone>()
             .with::<RrBasicTone>()
+            .with::<RrCurves>()
     });
     &REGISTRY
 }
@@ -191,6 +193,7 @@ const SITED: &[&str] = &[
     "rm_color_grade",
     "rm_local_tone",
     "rr_basic_tone",
+    "rr_curves",
 ];
 
 /// Tools whose slots a mask adds to but that no site sums: the shader calls
@@ -210,11 +213,15 @@ fn summed(s: &AppSlots) -> &[usize] {
 /// The tools a mask calls with parameters of its own, all of them (a mask's grade is
 /// mixed in by its influence, not added to the photo's): each mask has a block of the
 /// whole tool's slots after the masks' additive rows.
-const MASKED: &[&str] = &["rm_color_grade"];
+const MASKED: &[&str] = &["rm_color_grade", "rr_curves"];
 
 /// Colour grading in `ag_stage_grade` (modules.wgsl): the photo's block, and each marked
 /// mask's mixed in by its influence. The hand function `rm_grade` and its gains
 /// buffer stay for Classic.
+/// Curves in the main pass: the photo's, then each mask's, mixed in by its influence. The hand
+/// function `apply_all_curves` stays for Classic.
+const CURVES_GLOBAL: &str = "        var pass_rgb = apply_all_curves(base_srgb, CURVE_SRC_GLOBAL);";
+const CURVES_MASK: &str = "                let mask_curved_srgb = apply_all_curves(pass_rgb, i);";
 const GRADE_GLOBAL: &str = "        linear = rm_grade(linear, 0u);";
 const GRADE_MASK: &str = "            linear = mix(linear, rm_grade(linear, i + 1u), influence);";
 
@@ -600,6 +607,48 @@ pub fn argentum_source(classic: &str) -> Result<String, String> {
         site_call("rm_local_tone", "coord", "c"),
     );
     swapped = replaced(&swapped, LOCAL_TONE_HAND, &local_tone)?;
+    let curves_at = layout
+        .blocks
+        .iter()
+        .find(|(tool, ..)| *tool == "rr_curves")
+        .map(|(_, _, at)| *at)
+        .expect("the curves' block");
+    swapped = replaced(
+        &swapped,
+        CURVES_GLOBAL,
+        &format!(
+            "        var pass_rgb = base_srgb;
+        {{
+        var c = pass_rgb;
+        {}
+        pass_rgb = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+        }}",
+            site_call_at("rr_curves", "absolute_coord", "c", "AG_AT_RR_CURVES")
+        ),
+    )?;
+    swapped = replaced(
+        &swapped,
+        CURVES_MASK,
+        &format!(
+            "                var mask_curved_srgb = pass_rgb;
+                {{
+                var c = pass_rgb;
+                {}
+                mask_curved_srgb = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+                }}",
+            site_call_at(
+                "rr_curves",
+                "absolute_coord",
+                "c",
+                &format!(
+                    "{}u + i * {}u + {}u",
+                    layout.blocks_at(),
+                    layout.block_len,
+                    curves_at
+                )
+            )
+        ),
+    )?;
     for line in color_hand_lines() {
         swapped = replaced(&swapped, &line, "")?;
     }
@@ -1198,6 +1247,11 @@ pub(crate) mod tests {
         let mut grey_edit = colour_edit.clone();
         grey_edit["agBlackWhite"] = serde_json::json!({ "enabled": true, "reds": 40, "oranges": 30,
             "yellows": -20, "greens": 60, "aquas": -50, "blues": -80, "purples": 25, "magentas": 100 });
+        // The same, under the Curves panel's curves: the photo's, and each mask's own.
+        let mut curved_edit = colour_edit.clone();
+        curved_edit["curves"] = crate::mods::render_ab::curves_preset(2);
+        curved_edit["masks"][0]["adjustments"]["curves"] = crate::mods::render_ab::curves_preset(1);
+        curved_edit["masks"][1]["adjustments"]["curves"] = crate::mods::render_ab::curves_preset(3);
         let render = |engine, edit: &serde_json::Value| {
             ctx.pipelines.select(engine);
             let all = crate::image_processing::get_all_adjustments_from_json(
@@ -1233,7 +1287,11 @@ pub(crate) mod tests {
             .to_rgb32f()
             .into_raw()
         };
-        for (what, edit) in [("colour", &colour_edit), ("black & white", &grey_edit)] {
+        for (what, edit) in [
+            ("colour", &colour_edit),
+            ("black & white", &grey_edit),
+            ("curves", &curved_edit),
+        ] {
             let classic = render(ProcessingEngine::Classic, edit);
             let engine = render(ProcessingEngine::Argentum, edit);
             ctx.pipelines.select(ProcessingEngine::Classic);
@@ -1475,11 +1533,11 @@ pub(crate) mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (1136, 13));
+        assert_eq!((layout.global, layout.per_mask), (1169, 13));
         let buffer = packed(&all, &layout, None);
-        assert_eq!(buffer.len(), 1136 + 13 * MAX_MASKS + 64 * MAX_MASKS);
-        near(&buffer[..1136], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[1136 + i * 13..1149 + i * 13];
+        assert_eq!(buffer.len(), 1169 + 13 * MAX_MASKS + 97 * MAX_MASKS);
+        near(&buffer[..1169], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[1169 + i * 13..1182 + i * 13];
         near(
             row(0),
             &[
@@ -1903,6 +1961,49 @@ pub(crate) mod tests {
         assert!(source.contains("rm_black_white("));
     }
 
+    /// The Curves panel's curves are the tool's slots for the photo and a block of its own
+    /// for each mask, read from `ag_params` at the two sites; the hand calls are gone.
+    #[test]
+    fn curves_are_slots_and_a_block_per_mask() {
+        let mut edit = serde_json::json!({ "masks": [{
+            "id": "a", "name": "a", "visible": true, "invert": false,
+            "adjustments": {}, "subMasks": [{ "id": "s", "type": "radial", "visible": true,
+                                              "mode": "additive", "parameters": {} }] }] });
+        edit["curves"] = crate::mods::render_ab::curves_preset(2);
+        edit["masks"][0]["adjustments"]["curves"] = crate::mods::render_ab::curves_preset(1);
+        let all = crate::image_processing::get_all_adjustments_from_json(
+            &edit,
+            true,
+            crate::as_shot::AsShot::reference(),
+            Default::default(),
+            None,
+        );
+        let layout = layout();
+        let slots = layout.slots.iter().find(|s| s.tool == "rr_curves").unwrap();
+        let photo = &params_of(&all)[slots.slots.clone()];
+        // The counts: luma none (a straight line), red three, green three, blue two.
+        assert_eq!(photo[0], [0.0, 3.0, 3.0, 2.0]);
+        let (_, block, at) = layout
+            .blocks
+            .iter()
+            .find(|b| b.0 == "rr_curves")
+            .unwrap()
+            .clone();
+        assert_eq!(block, slots.slots);
+        let buffer = packed(&all, &layout, None);
+        let mask = layout.blocks_at() + at;
+        // The mask's luma has four points, and no channel has any.
+        assert_eq!(buffer[mask], [4.0, 0.0, 0.0, 0.0]);
+        assert_eq!(buffer[mask + 1], [0.0, 0.0, 64.0, 48.0]);
+        // The second mask's block is its own.
+        assert_eq!(buffer[mask + layout.block_len][0], 0.0);
+        let source = argentum_source(SHADER_SOURCE).unwrap();
+        assert!(!source.contains("apply_all_curves(base_srgb"));
+        assert!(!source.contains("apply_all_curves(pass_rgb"));
+        // The function and its two calls: the photo's and the masks'.
+        assert_eq!(source.matches("rr_curves(").count(), 3);
+    }
+
     /// The accessor and the loop's two calls come from the registry's slots,
     /// and the shader says so once each.
     #[test]
@@ -1911,7 +2012,7 @@ pub(crate) mod tests {
         // One pass over the masks before each of the two anchors, and none else.
         for held in 0..13 {
             let sum =
-                format!("ag_s{held} = ag_s{held} + ag_params[1136u + i * 13u + {held}u] * w;");
+                format!("ag_s{held} = ag_s{held} + ag_params[1169u + i * 13u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source

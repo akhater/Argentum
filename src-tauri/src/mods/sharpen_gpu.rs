@@ -2129,6 +2129,19 @@ pub(crate) mod tests {
                     0,
                     0,
                 ),
+                ("curves only", 0, 0, 0, 0, 0, 0, 0, 0),
+                ("two eye masks and curves", 2, 0, 0, 0, 0, 0, 0, 0),
+                (
+                    "curves, grading and the colour controls",
+                    0,
+                    1,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                ),
             ] {
                 // AG_PROBE_ONLY=a,b runs the rows whose label contains one of them.
                 if let Ok(only) = std::env::var("AG_PROBE_ONLY")
@@ -2143,6 +2156,12 @@ pub(crate) mod tests {
                     "hsl": { "reds": { "hue": colour * 25 }, "yellows": { "saturation": colour * -30 }, "aquas": { "luminance": colour * 20 } },
                     "colorGrading": grading(graded, 0),
                     "masks": (0..n).map(|i| mask(i, colour, graded)).collect::<Vec<_>>() });
+                if label.contains("curves") {
+                    edit["curves"] = crate::mods::render_ab::curves_preset(2);
+                    for m in edit["masks"].as_array_mut().unwrap() {
+                        m["adjustments"]["curves"] = crate::mods::render_ab::curves_preset(1);
+                    }
+                }
                 if black_white {
                     edit["agBlackWhite"] = serde_json::json!({ "enabled": true, "reds": 40, "oranges": 30,
                         "yellows": -20, "greens": 60, "aquas": -50, "blues": -80, "purples": 25, "magentas": 100 });

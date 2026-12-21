@@ -23,6 +23,7 @@ use argentum_engine::tools::rm_dehaze::RmDehaze;
 use argentum_engine::tools::rm_local_tone::RmLocalTone;
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
+use argentum_engine::tools::rr_curves::RrCurves;
 use argentum_engine::tools::rr_hsl::RrHsl;
 use argentum_engine::tools::rr_hue::RrHue;
 use argentum_engine::tools::rr_presence::RrPresence;
@@ -223,6 +224,22 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             },
         );
     }
+    // Curves, in the Curves section: as the shader takes them (a straight line is none, more
+    // points than it holds are thinned: `shader_curve`).
+    if is_section_visible(adjustments, "curves") {
+        let curve = |name: &str| {
+            let points = adjustments["curves"][name]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            let (points, count) = crate::image_processing::shader_curve(points);
+            (points.map(|p| [p.x(), p.y()]), count)
+        };
+        let all = ["luma", "red", "green", "blue"].map(curve);
+        if let Some(edit) = curves_edit(all.map(|(p, _)| p), all.map(|(_, n)| n)) {
+            doc.tools.insert(RrCurves::ID.to_string(), edit);
+        }
+    }
     // Colour grading, in the Color section: a block Lightroom's rule grades
     // (`agLightroom` 1, mods/color_grade.rs); one saved before keeps RapidRAW's own.
     if is_section_visible(adjustments, "color")
@@ -288,6 +305,26 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
     doc
 }
 
+/// The Curves tool's edit for curves as the shader takes them (the points of luma, red, green
+/// and blue, and how many of each to use); `None` when every curve is straight.
+pub fn curves_edit(points: [[[f32; 2]; 16]; 4], counts: [u32; 4]) -> Option<ToolEdit> {
+    if counts.iter().all(|n| *n < 2) {
+        return None;
+    }
+    let mut settings = serde_json::Map::new();
+    for (c, name) in ["luma", "red", "green", "blue"].into_iter().enumerate() {
+        settings.insert(format!("{name}_count"), json!(counts[c]));
+        for (i, p) in points[c].iter().enumerate().take(counts[c] as usize) {
+            settings.insert(format!("{name}_x{}", i + 1), json!(p[0] as f64));
+            settings.insert(format!("{name}_y{}", i + 1), json!(p[1] as f64));
+        }
+    }
+    Some(ToolEdit {
+        v: <argentum_engine::tools::rr_curves::Settings as argentum_engine::Settings>::VERSION,
+        settings: settings.into_iter().collect(),
+    })
+}
+
 /// The grading's wheels: the key in the adjustments, the engine's name.
 const GRADING_WHEELS: [(&str, &str); 4] = [
     ("shadows", "shadows"),
@@ -326,7 +363,7 @@ const HSL_BANDS: [(&str, &str); 8] = [
 /// puts the numbers back on the sliders and hands them to `edit_of`, so a
 /// tool has one mapping.
 pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
-    edit_of(&json!({
+    let mut doc = edit_of(&json!({
         "exposure": (resolved.exposure * EXPOSURE_SCALE) as f64,
         "saturation": (resolved.saturation * SATURATION_SCALE) as f64,
         "vibrance": (resolved.vibrance * VIBRANCE_SCALE) as f64,
@@ -347,7 +384,11 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "tonesRule": resolved.tones_rule,
         "tonesModel": resolved.tones_model,
         "agBlackWhite": resolved.black_white_block(),
-    }))
+    }));
+    if let Some(edit) = curves_edit(resolved.curve_points, resolved.curve_counts) {
+        doc.tools.insert(RrCurves::ID.to_string(), edit);
+    }
+    doc
 }
 
 /// The resolved values of the tools the engine has taken over, as the render
@@ -402,6 +443,10 @@ pub struct Resolved {
     /// The photo's only: a mask carries none.
     pub black_white: bool,
     pub black_white_mix: [f32; 8],
+    /// The Curves panel's curves as the shader takes them: luma, red, green, blue, each its
+    /// points and how many it uses (0 for a straight line). A mask's own are its.
+    pub curve_points: [[[f32; 2]; 16]; 4],
+    pub curve_counts: [u32; 4],
 }
 
 impl Resolved {
@@ -514,6 +559,10 @@ fn grading_of(regions: [ColorGradeSettings; 4], blending: f32, balance: f32) -> 
     out
 }
 
+fn curve_points_of(curves: [&[crate::image_processing::Point; 16]; 4]) -> [[[f32; 2]; 16]; 4] {
+    curves.map(|c| c.map(|p| [p.x(), p.y()]))
+}
+
 fn hsl_of(bands: &[HslColor; 8]) -> [[f32; 3]; 8] {
     bands.map(|b| [b.hue, b.saturation, b.luminance])
 }
@@ -567,6 +616,18 @@ impl From<&GlobalAdjustments> for Resolved {
             tones_model: g.ag_local_tone.fit_v0_11,
             black_white: g.ag_black_white.is_on(),
             black_white_mix: g.ag_black_white.mix,
+            curve_points: curve_points_of([
+                &g.luma_curve,
+                &g.red_curve,
+                &g.green_curve,
+                &g.blue_curve,
+            ]),
+            curve_counts: [
+                g.luma_curve_count,
+                g.red_curve_count,
+                g.green_curve_count,
+                g.blue_curve_count,
+            ],
         }
     }
 }
@@ -605,6 +666,18 @@ impl From<&MaskAdjustments> for Resolved {
             tones_model: 0,
             black_white: false,
             black_white_mix: [0.0; 8],
+            curve_points: curve_points_of([
+                &m.luma_curve,
+                &m.red_curve,
+                &m.green_curve,
+                &m.blue_curve,
+            ]),
+            curve_counts: [
+                m.luma_curve_count,
+                m.red_curve_count,
+                m.green_curve_count,
+                m.blue_curve_count,
+            ],
         }
     }
 }
