@@ -14,9 +14,12 @@ import {
   FLASHRAW,
   WIRING,
   harvestWarning,
+  littleExifCheck,
+  lockedLittleExif,
   missingWiring,
   pinWarning,
   pinnedFlashRaw,
+  pinnedLittleExif,
   pinnedRawler,
   rawlerWarning,
   reviewedRelease,
@@ -163,3 +166,52 @@ test('a checkout without the Cargo.toml has nothing to check', () => {
 console.log('');
 console.log(`  ${ran - failed}/${ran} passed`);
 process.exitCode = failed > 0 ? 1 : 0;
+
+const lockOf = (version, source) =>
+  `[[package]]\nname = "little_exif"\nversion = "${version}"\nsource = "${source}"\ndependencies = []\n`;
+const FORK = 'git+https://github.com/akhater/little_exif.git?rev=' + 'a'.repeat(40) + '#' + 'a'.repeat(40);
+const forkToml = `little_exif = { git = "https://github.com/akhater/little_exif.git", rev = "${'a'.repeat(40)}" }\n`;
+const upstreamTags = (...names) => new Map(names.map((name) => [name, 'x']));
+
+test('little_exif: the fork commit is read from Cargo.toml and from Cargo.lock', () => {
+  assert.equal(pinnedLittleExif(forkToml), 'a'.repeat(40));
+  assert.equal(pinnedLittleExif('little_exif = "0.6.23"'), null);
+  assert.equal(pinnedLittleExif('# little_exif = { git = "x", rev = "abc" }'), null);
+  assert.deepEqual(lockedLittleExif(lockOf('0.6.23', FORK)), { version: '0.6.23', rev: 'a'.repeat(40) });
+  assert.deepEqual(lockedLittleExif(lockOf('0.6.23', 'registry+https://github.com/rust-lang/crates.io-index')), {
+    version: '0.6.23',
+    rev: null,
+  });
+});
+
+test('little_exif: this checkout pins the same fork commit in both files', () => {
+  const result = littleExifCheck(readTree('src-tauri/Cargo.toml'), readTree('src-tauri/Cargo.lock'), new Map());
+  assert.equal(result.failure, undefined);
+});
+
+test('little_exif: a fork pinned differently in Cargo.toml and Cargo.lock fails', () => {
+  const other = lockOf('0.6.23', FORK.replaceAll('a', 'b'));
+  assert.match(littleExifCheck(forkToml, other, new Map()).failure, /pinned at aaaaaaa in Cargo.toml and bbbbbbb/);
+  assert.match(
+    littleExifCheck('little_exif = "0.6.23"', lockOf('0.6.23', FORK), new Map()).failure,
+    /nothing in Cargo.toml/,
+  );
+  assert.match(
+    littleExifCheck(forkToml, lockOf('0.6.23', 'registry+x'), new Map()).failure,
+    /the registry in Cargo.lock/,
+  );
+});
+
+test('little_exif: a newer upstream release warns, the same or an older one does not', () => {
+  const lock = lockOf('0.6.23', FORK);
+  assert.match(
+    littleExifCheck(forkToml, lock, upstreamTags('v0.6.23', 'v0.6.24')).warning,
+    /v0\.6\.24 is out and our fork is based on 0\.6\.23/,
+  );
+  assert.equal(littleExifCheck(forkToml, lock, upstreamTags('v0.6.9', 'v0.6.23')).warning, undefined);
+  assert.equal(littleExifCheck(forkToml, lock, upstreamTags('v0.6.22')).warning, undefined);
+});
+
+test('little_exif: once the registry crate is back there is nothing to check', () => {
+  assert.deepEqual(littleExifCheck('little_exif = "0.7.0"', lockOf('0.7.0', 'registry+x'), upstreamTags('v0.9.0')), {});
+});

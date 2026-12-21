@@ -20,7 +20,11 @@
 //     version is measured against rawler's image before the pin moves;
 //   * warns when Shoebox's main pins a different rawler commit: the two apps
 //     share the fork, so the pins move together, and neither release waits for
-//     the other.
+//     the other;
+//   * warns when little_exif has released past the version our patched fork is
+//     based on (the patch is then reviewed and dropped once upstream carries
+//     it), and fails when the fork's commit in Cargo.toml and in Cargo.lock
+//     disagree.
 //
 // A network failure is a warning, never a failure. No git history is needed.
 //
@@ -45,6 +49,8 @@ export const RAPIDRAW = 'https://github.com/CyberTimon/RapidRAW';
 export const FLASHRAW = 'https://github.com/ybouane/flashraw';
 const FLASHRAW_PIN = 'src-tauri/engine/Cargo.toml';
 const RAWLER_PIN = 'src-tauri/Cargo.toml';
+export const LITTLE_EXIF = 'https://github.com/TechnikTobi/little_exif';
+const LITTLE_EXIF_LOCK = 'src-tauri/Cargo.lock';
 const SHOEBOX_CARGO = 'https://raw.githubusercontent.com/akhater/shoebox/main/src-tauri/Cargo.toml';
 
 /** Calls that must stay in place. Moved here from the retired anchors (scripts/upstream-anchors.mjs). */
@@ -207,6 +213,59 @@ export async function rawlerWarning(root, readShoebox = fetchShoeboxCargo) {
   return `rawler is pinned at ${ours.slice(0, 7)} here and ${shoebox.slice(0, 7)} in Shoebox: move both to the same commit`;
 }
 
+/** The fork commit a Cargo.toml pins little_exif at, from `little_exif = { git = "...", rev = "X" }`. */
+export function pinnedLittleExif(cargoToml) {
+  return /^little_exif\s*=.*?\brev\s*=\s*"([^"]+)"/m.exec(cargoToml)?.[1] ?? null;
+}
+
+/** The commit and version Cargo.lock holds for a git-sourced little_exif, or null for the registry one. */
+export function lockedLittleExif(cargoLock) {
+  const entry = /\[\[package\]\]\nname = "little_exif"\nversion = "([^"]+)"\nsource = "([^"]+)"/.exec(cargoLock);
+  if (!entry) return null;
+  return { version: entry[1], rev: /^git\+.*#([0-9a-f]{40})$/.exec(entry[2])?.[1] ?? null };
+}
+
+/**
+ * What to say about little_exif: a `failure` when the fork is pinned in one file
+ * and not the other (the patch would silently not be what is built), a
+ * `warning` when upstream has a release newer than the one the fork is based on.
+ */
+export function littleExifCheck(cargoToml, cargoLock, tags) {
+  const pinned = pinnedLittleExif(cargoToml);
+  const locked = lockedLittleExif(cargoLock);
+  if (!pinned && !locked?.rev) return {}; // back on the registry crate: the patch is gone
+  if (!pinned || !locked?.rev || pinned !== locked.rev) {
+    return {
+      failure: `little_exif is pinned at ${pinned?.slice(0, 7) ?? 'nothing'} in Cargo.toml and ${locked?.rev?.slice(0, 7) ?? 'the registry'} in Cargo.lock: the patched fork must be the same in both`,
+    };
+  }
+  const newest = [...tags.keys()].at(-1);
+  if (!newest || newest.slice(1).localeCompare(locked.version, 'en', { numeric: true }) <= 0) return {};
+  return {
+    warning: `little_exif ${newest} is out and our fork is based on ${locked.version}: see whether it carries the fix, and drop the fork if it does (${LITTLE_EXIF_LOCK})`,
+  };
+}
+
+async function littleExifResult(root, listReleases = releases) {
+  const manifest = join(root, RAWLER_PIN);
+  const lock = join(root, LITTLE_EXIF_LOCK);
+  if (!existsSync(manifest) || !existsSync(lock)) return {};
+  const cargoToml = readFileSync(manifest, 'utf8');
+  const cargoLock = readFileSync(lock, 'utf8');
+  let tags = new Map();
+  if (pinnedLittleExif(cargoToml)) {
+    try {
+      tags = await listReleases(LITTLE_EXIF);
+    } catch (error) {
+      return {
+        ...littleExifCheck(cargoToml, cargoLock, tags),
+        warning: `could not list little_exif's releases (${error.code ?? error.message})`,
+      };
+    }
+  }
+  return littleExifCheck(cargoToml, cargoLock, tags);
+}
+
 async function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const started = Date.now();
@@ -235,8 +294,14 @@ async function main() {
       rawlerWarning(root),
     ])
   ).filter(Boolean);
+  const littleExif = await littleExifResult(root);
+  if (littleExif.warning) warnings.push(littleExif.warning);
 
   for (const warning of warnings) console.log(`  warning: ${warning}`);
+  if (littleExif.failure) {
+    console.error(`\n  SOURCES CHECK FAILED: ${littleExif.failure}\n`);
+    process.exitCode = 1;
+  }
   if (missing.length > 0) {
     console.error('\n  SOURCES CHECK FAILED: wiring that a feature depends on is gone\n');
     for (const { file, pattern, why } of missing) console.error(`    ${file}\n      ${pattern}: ${why}`);

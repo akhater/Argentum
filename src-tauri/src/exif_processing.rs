@@ -1258,6 +1258,12 @@ fn recorded_focal_length_35mm(path: &Path) -> Option<u16> {
     u16::try_from(field.value.get_uint(0)?).ok()
 }
 
+/// The most tags copied from one directory of a source. Real files hold a few
+/// dozen (a camera JPEG: 11 in the main directory, 37 in the Exif one; a TIFF
+/// with its own tags: 23), and each tag copied costs a pass over those already
+/// copied, so a directory of tens of thousands is not worth the time.
+const MAX_COPIED_TAGS_PER_IFD: usize = 1000;
+
 fn copy_full_exif_from_source(
     metadata: &mut Metadata,
     original_path: &Path,
@@ -1275,7 +1281,14 @@ fn copy_full_exif_from_source(
         if strip_gps && ifd.get_ifd_type() == ExifTagGroup::GPS {
             continue;
         }
-        for tag in ifd.get_tags() {
+        for (seen, tag) in ifd.get_tags().iter().enumerate() {
+            if seen >= MAX_COPIED_TAGS_PER_IFD {
+                log::warn!(
+                    "{}: a directory of metadata holds more than {MAX_COPIED_TAGS_PER_IFD} tags, the rest are not copied",
+                    original_path.display()
+                );
+                break;
+            }
             // RapidRAW 7d29a368: src-tauri/src/exif_processing.rs
             // `copy_full_exif_from_source`: a source's own pixel layout (a TIFF
             // carries all of it) would be wrong in the exported file, so it is
@@ -2627,5 +2640,45 @@ mod focal_length_35mm_tests {
     #[test]
     fn a_non_raw_export_still_takes_the_sidecar_when_the_file_cannot_be_copied() {
         assert_eq!(exported_equivalent("c.xyz", b"not an image"), Some(50));
+    }
+}
+
+#[cfg(test)]
+mod copied_tag_limit_tests {
+    use super::*;
+
+    /// A little endian TIFF whose first directory holds `count` tags of a kind no
+    /// reader knows, each one SHORT.
+    fn tiff_with_unknown_tags(count: u16) -> Vec<u8> {
+        let mut bytes = vec![0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0];
+        bytes.extend_from_slice(&count.to_le_bytes());
+        for i in 0..count {
+            bytes.extend_from_slice(&(0xF000 + i).to_le_bytes());
+            bytes.extend_from_slice(&3u16.to_le_bytes());
+            bytes.extend_from_slice(&1u32.to_le_bytes());
+            bytes.extend_from_slice(&[1, 0, 0, 0]);
+        }
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        bytes
+    }
+
+    fn copied_from(count: u16) -> usize {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source.tif");
+        std::fs::write(&path, tiff_with_unknown_tags(count)).unwrap();
+        let mut metadata = Metadata::new();
+        copy_full_exif_from_source(&mut metadata, &path, false);
+        metadata
+            .get_ifds()
+            .iter()
+            .filter(|ifd| ifd.get_generic_ifd_nr() == 0)
+            .map(|ifd| ifd.get_tags().len())
+            .sum()
+    }
+
+    #[test]
+    fn a_directory_of_a_few_tags_is_copied_whole_and_one_of_thousands_is_cut() {
+        assert_eq!(copied_from(60), 60);
+        assert_eq!(copied_from(1500), MAX_COPIED_TAGS_PER_IFD);
     }
 }

@@ -49,7 +49,10 @@ tauri-plugin-process = "2.3.1"
 tauri-plugin-os = "2.3.2"
 log = "0.4"
 fern = "0.7"
-little_exif = "0.6.23"
+# little_exif 0.6.23 with one fix: the chain of IFDs is not followed round a link that leads
+# back (proposed upstream: https://github.com/TechnikTobi/little_exif/pull/108). The commit is
+# tagged pinned-617f51a in the fork. Drop the fork when a release carries the fix.
+little_exif = { git = "https://github.com/akhater/little_exif.git", rev = "617f51a33f9eabc9f7e5c492d1822a4c69e6bb9e" }
 crc32fast = "1.5.0"
 chrono = "0.4"
 tokenizers = { version = "0.23.1", default-features = false, features = ["onig"] }
