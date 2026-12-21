@@ -1,1 +1,0 @@
-- A render that hits a GPU error now fails instead of handing back unfinished pixels: an export or a preview no longer writes tiles the GPU never finished (RapidRAW 7ad221218).

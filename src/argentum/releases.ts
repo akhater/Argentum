@@ -32,6 +32,25 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.52.1',
+    date: '2026-12-21',
+    notes: [
+      'New: Export can sharpen for the screen or for matte or glossy paper, after the photo is resized (Image Sizing > Sharpen for).',
+      'New: Export > Resize to Fit also takes exact dimensions, megapixels, a percentage or a print size in centimetres.',
+      'New: linear masks have an Angle setting; a double-click squares it to the nearest 45 degrees.',
+      'Opening a RAW needs about a third of the memory it did at its peak.',
+      'The RAW reader is updated (dnglab, rawler 0.8.0) and reads many more cameras, among them recent Leica, Ricoh GR, Hasselblad, Sigma fp and GoPro models. Colour changes slightly on 41 cameras that take its newer colour matrices, in old edits and new alike: mostly Pentax bodies, the Sony A7 IV, Fujifilm X100VI and GFX100 II, and the Canon EOS M200.',
+      'Sony A7CR photos at ISO 50, 64 and 80 are no longer a stop too bright.',
+      'Shake Reduction no longer leaves black rectangles on some photos.',
+      'Tethered captures no longer replace an earlier capture of the same name.',
+      'A settings file saved with a byte-order mark is no longer reset to the defaults.',
+      'Hardening against damaged or hostile files: photos, edit files, presets, looks and metadata with impossible sizes or numbers are refused or bounded instead of stalling or closing the app.',
+      'Files that sit beside a photo are no longer written or copied through a link: a sidecar, XMP or look file that is itself a link is refused with a message when the photo is duplicated, copied, renamed, moved to another drive or given a virtual copy.',
+      'A LUT on a network path is refused, also when it comes with an imported or community preset.',
+      'Settings > Processing has a preview of the new RAW engine (Classic stays the default); the picture looks the same.',
+    ],
+  },
+  {
     version: '26.51.1',
     date: '2026-12-15',
     notes: [

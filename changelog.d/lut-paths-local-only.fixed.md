@@ -1,1 +1,0 @@
-- A LUT on a network or device path is refused in every spelling Windows reads as one (`\\host\share`, `//host/share`, `\\?\UNC\...`, `\??\UNC\...`, `\\.\...`), where before the `\??\` form got through. Presets that are imported, saved from the community page or listed in the community manifest no longer keep such a LUT, so a preview cannot reach out to a network share.

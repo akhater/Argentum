@@ -1,1 +1,0 @@
-- The Sony A7CR renders its ISO 50, 64 and 80 photos a stop darker, as Camera Raw does (its lowest native ISO is 100, as RAWmakase 0.14.0 has it; `data/cameras.toml` @ `4a711d53`, in `src-tauri/src/mods/dng_baseline.tsv`). Edits saved before follow it too.

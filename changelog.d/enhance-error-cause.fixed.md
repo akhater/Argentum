@@ -1,1 +1,0 @@
-- Enhance says why a photo could not be processed (not enough free memory for the enlargement, a model that failed) instead of only "the model could not process this image".

@@ -1,1 +1,0 @@
-- Images and offsets that a file or an edit declares are checked before they are used: a look image or a depth or normal map is judged by its header's size (against the usual decode budget) before it is decoded, and a RAW with a crafted chain of TIFF sub-directories is scanned for a bounded number of them.
