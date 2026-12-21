@@ -282,6 +282,19 @@ fn build_shadow_map(
     shadow
 }
 
+/// The most lights one edit is lit with. Each light with shadows keeps its own
+/// shadow buffers and every pixel loops over all of them.
+const MAX_RELIGHT_LIGHTS: usize = 32;
+
+/// The lights of an edit that are on, in order, up to `MAX_RELIGHT_LIGHTS`.
+fn visible_lights(lights: &[serde_json::Value]) -> Vec<&serde_json::Value> {
+    lights
+        .iter()
+        .filter(|l| l["visible"].as_bool().unwrap_or(true))
+        .take(MAX_RELIGHT_LIGHTS)
+        .collect()
+}
+
 pub fn apply_relight<'a>(
     image: Cow<'a, DynamicImage>,
     adjustments: &serde_json::Value,
@@ -319,8 +332,8 @@ pub fn apply_relight<'a>(
     let lights: Vec<RelightLight> = adjustments["relightLights"]
         .as_array()
         .map(|arr| {
-            arr.iter()
-                .filter(|l| l["visible"].as_bool().unwrap_or(true))
+            visible_lights(arr)
+                .into_iter()
                 .map(|l| {
                     let get = |key: &str, default: f64| l[key].as_f64().unwrap_or(default) as f32;
                     let temperature = get("temperature", 0.0) / 100.0;
@@ -409,10 +422,11 @@ pub fn apply_relight<'a>(
     let mut cache = match cached {
         Some(cache) => cache,
         None => {
-            let normal_map = match crate::effect_maps::resolve_rgba_map(normal_b64, adjustments, rule) {
-                Some(map) => map,
-                None => return Cow::Owned(DynamicImage::ImageRgb32F(out)),
-            };
+            let normal_map =
+                match crate::effect_maps::resolve_rgba_map(normal_b64, adjustments, rule) {
+                    Some(map) => map,
+                    None => return Cow::Owned(DynamicImage::ImageRgb32F(out)),
+                };
             let (nw, nh) = (normal_map.width() as usize, normal_map.height() as usize);
             if nw < 2 || nh < 2 {
                 return Cow::Owned(DynamicImage::ImageRgb32F(out));
@@ -601,4 +615,21 @@ pub fn apply_relight<'a>(
     );
 
     Cow::Owned(DynamicImage::ImageRgb32F(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_lights_that_are_on_count_and_only_so_many() {
+        let mut lights = vec![json!({"visible": false, "x": -1})];
+        lights.extend((0..MAX_RELIGHT_LIGHTS + 50).map(|i| json!({ "x": i })));
+        let kept = visible_lights(&lights);
+        assert_eq!(kept.len(), MAX_RELIGHT_LIGHTS);
+        assert_eq!(kept[0]["x"], 0, "the light that is off is skipped");
+        let few = vec![json!({"x": 1}), json!({"visible": true})];
+        assert_eq!(visible_lights(&few).len(), 2);
+    }
 }
