@@ -191,6 +191,7 @@ pub mod override_ai;
 pub mod panorama_load;
 pub mod photo_cache_budget;
 pub mod photo_frame;
+pub mod pipeline_variants;
 pub mod preload;
 pub mod presets_read;
 pub mod preview_encode;

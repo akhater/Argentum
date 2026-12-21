@@ -434,7 +434,7 @@ impl Precision {
         self,
         engine: crate::mods::engine_params::ProcessingEngine,
     ) -> Result<std::borrow::Cow<'static, str>, String> {
-        use crate::mods::engine_params::{ProcessingEngine, argentum_source};
+        use crate::mods::engine_params::{Live, ProcessingEngine};
         match (self, engine) {
             (Precision::Preview, ProcessingEngine::Classic) => {
                 Ok(std::borrow::Cow::Borrowed(SHADER_SOURCE))
@@ -442,12 +442,21 @@ impl Precision {
             (Precision::High, ProcessingEngine::Classic) => {
                 export_shader_source().map(std::borrow::Cow::Owned)
             }
-            (Precision::Preview, ProcessingEngine::Argentum) => {
-                argentum_source(SHADER_SOURCE).map(std::borrow::Cow::Owned)
-            }
-            (Precision::High, ProcessingEngine::Argentum) => argentum_source(SHADER_SOURCE)
-                .and_then(|s| storage_32(&s))
+            (_, ProcessingEngine::Argentum) => self
+                .argentum_source_for(Live::ALL)
                 .map(std::borrow::Cow::Owned),
+        }
+    }
+
+    /// The engine path's shader with only the sites of `live` compiled in (mods/engine_params.rs).
+    pub fn argentum_source_for(
+        self,
+        live: crate::mods::engine_params::Live,
+    ) -> Result<String, String> {
+        let source = crate::mods::engine_params::argentum_source_for(SHADER_SOURCE, live)?;
+        match self {
+            Precision::Preview => Ok(source),
+            Precision::High => storage_32(&source),
         }
     }
 

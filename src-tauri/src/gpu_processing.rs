@@ -1809,9 +1809,10 @@ impl GpuProcessor {
         }
         // Argentum: the engine's parameters, read before Lightroom's grading is moved out of
         // the uniforms below: the engine's Colour Grading takes its wheels from them.
-        if let Some(params) = &self.ag_engine_params {
+        let ag_live = self.ag_engine_params.as_ref().map(|params| {
             params.write(queue, &adjustments);
-        }
+            crate::mods::engine_params::live_of(&adjustments)
+        });
         // Argentum: Lightroom's grading for the blocks marked so, theirs for the rest.
         if let Some(curves) = crate::mods::color_grade::move_to_curves(&mut adjustments) {
             queue.write_buffer(&self.ag_grade_curves_buffer, 0, bytemuck::cast_slice(&curves));
@@ -2249,7 +2250,13 @@ impl GpuProcessor {
                 {
                     let mut compute_pass = main_encoder.begin_compute_pass(&Default::default());
                     // Argentum: without masks, the variant compiled without them (mods/gpu_pipelines.rs).
-                    compute_pass.set_pipeline(if self.ag_full_pipeline_only.load(std::sync::atomic::Ordering::Relaxed) {
+                    // Argentum: the variant compiled for what the edit uses, once it is ready (mods/pipeline_variants.rs).
+                    let specialised = ag_live
+                        .filter(|_| !self.ag_full_pipeline_only.load(std::sync::atomic::Ordering::Relaxed))
+                        .and_then(|live| self.pipelines.variant_for(adjustments.mask_count, live));
+                    compute_pass.set_pipeline(if let Some(variant) = &specialised {
+                        variant
+                    } else if self.ag_full_pipeline_only.load(std::sync::atomic::Ordering::Relaxed) {
                         &self.pipelines.main_pipeline
                     } else {
                         self.pipelines.main_for(adjustments.mask_count)

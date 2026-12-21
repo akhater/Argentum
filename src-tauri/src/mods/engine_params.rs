@@ -577,6 +577,16 @@ pub const SITE_NAMES: [&str; 11] = [
     "rendering",
 ];
 
+/// The sites that are compiled in together: the first group always, the others when any of
+/// their sites is used. A site not in a group (none now) stands alone; a test holds every
+/// site to one group.
+pub const SITE_GROUPS: [&[&str]; 4] = [
+    &["exposure", "tone", "wb"],
+    &["blacks", "whites", "dehaze", "local_tone"],
+    &["color", "grade", "rendering"],
+    &["curves"],
+];
+
 /// The set of sites compiled in: one bit per entry of [`SITE_NAMES`].
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Live(u16);
@@ -594,10 +604,40 @@ impl Live {
         self.0 & Self::bit(site) != 0
     }
 
+    pub fn with(self, site: &str) -> Live {
+        Live(self.0 | Self::bit(site))
+    }
+
     /// This set without `site`.
     #[cfg(test)]
     fn without(self, site: &str) -> Live {
         Live(self.0 & !Self::bit(site))
+    }
+
+    /// Whether this set has every site `other` has.
+    pub fn covers(self, other: Live) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub const NONE: Live = Live(0);
+
+    /// How many sites.
+    pub fn count(self) -> u32 {
+        self.0.count_ones()
+    }
+
+    /// The sites of every group this set touches, and the basic group always: the variant
+    /// key a render takes, so that a session settles on a few passes however its sliders
+    /// move (compiling one takes seconds on DirectX 12).
+    pub fn grouped(self) -> Live {
+        let mut out = Live::NONE;
+        for (n, group) in SITE_GROUPS.iter().enumerate() {
+            let touched = n == 0 || group.iter().any(|s| self.has(s));
+            if touched {
+                out = group.iter().fold(out, |l, s| l.with(s));
+            }
+        }
+        out
     }
 }
 
@@ -612,6 +652,7 @@ struct Change {
 
 /// The main shader with the engine's tools in it, all of them compiled in. `Err` when a line
 /// it changes is not found exactly once, as for the export variant.
+#[cfg(test)]
 pub fn argentum_source(classic: &str) -> Result<String, String> {
     argentum_source_for(classic, Live::ALL)
 }
@@ -830,6 +871,97 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         accessor(&layout),
         app_source_sited(registry(), SITED),
     ))
+}
+
+/// The tools each site calls.
+const SITE_TOOLS: [(&str, &[&str]); 10] = [
+    ("exposure", &["ag_exposure"]),
+    (
+        "color",
+        &[
+            "rr_color_calibration",
+            "rr_hsl",
+            "rr_hue",
+            "rr_presence",
+            "rm_black_white",
+        ],
+    ),
+    ("blacks", &["rm_blacks"]),
+    ("whites", &["rm_whites"]),
+    ("dehaze", &["rm_dehaze"]),
+    ("tone", &["rr_basic_tone"]),
+    ("wb", &["rr_white_balance"]),
+    ("local_tone", &["rm_local_tone"]),
+    ("grade", &["rm_color_grade"]),
+    ("curves", &["rr_curves"]),
+];
+
+/// The sites an edit needs compiled in: a site is live when any of its tools has a value
+/// that is not at rest, in the photo's settings or in any mask's. A tool whose parameters the
+/// shader does not read (the basic tone's and White balance's: it calls them on the values it
+/// holds) is live when those values are not at rest. The test is on the settings alone, never
+/// on a measurement, so it is the same for a render and for the one before it.
+pub fn live_of(adjustments: &AllAdjustments) -> Live {
+    let layout = layout();
+    let global = &adjustments.global;
+    let rest = packed_by_engine(&Resolved::default());
+    let have = params_of(adjustments);
+    let masks: Vec<_> = adjustments
+        .mask_adjustments
+        .iter()
+        .take((adjustments.mask_count as usize).min(MAX_MASKS))
+        .enumerate()
+        .map(|(i, m)| {
+            let graded = global.ag_grade.masks >> i & 1 != 0;
+            (
+                m,
+                mask_params_of(m, global, graded),
+                mask_params_of(&MaskAdjustments::default(), global, graded),
+            )
+        })
+        .collect();
+    let moved = |tool: &str| {
+        let slots = layout
+            .slots
+            .iter()
+            .find(|s| s.tool == tool)
+            .map_or(0..0, |s| s.slots.clone());
+        have[slots.clone()] != rest[slots.clone()]
+            || masks
+                .iter()
+                .any(|(_, own, at_rest)| own[slots.clone()] != at_rest[slots.clone()])
+    };
+    let held = |site: &str| match site {
+        "tone" => {
+            let set = |c: f32, s: f32, w: f32, b: f32, h: f32| {
+                (c, s, w, b, h) != (0.0, 0.0, 0.0, 0.0, 0.0)
+            };
+            set(
+                global.contrast,
+                global.shadows,
+                global.whites,
+                global.blacks,
+                global.highlights,
+            ) || masks
+                .iter()
+                .any(|(m, ..)| set(m.contrast, m.shadows, m.whites, m.blacks, m.highlights))
+        }
+        "wb" => {
+            let set = |l: f32, m: f32, s: f32| (l, m, s) != (0.0, 0.0, 0.0);
+            set(
+                global.wb_log_gain_l,
+                global.wb_log_gain_m,
+                global.wb_log_gain_s,
+            ) || masks
+                .iter()
+                .any(|(m, ..)| set(m.wb_log_gain_l, m.wb_log_gain_m, m.wb_log_gain_s))
+        }
+        _ => false,
+    };
+    SITE_TOOLS
+        .iter()
+        .filter(|(site, tools)| held(site) || tools.iter().any(|t| moved(t)))
+        .fold(Live::NONE, |live, (site, _)| live.with(site))
 }
 
 /// The engine's parameters of the render's global adjustments, laid out by
@@ -1592,6 +1724,245 @@ pub(crate) mod tests {
         assert!(!source.contains("rr_white_balance_apply(composite"));
         assert!(!source.contains("rr_basic_tone_apply(composite"));
         assert!(calls(&argentum_source(SHADER_SOURCE).unwrap(), "rm_dehaze"));
+    }
+
+    /// The edits the identity tests render: a name, the edit, and how many masks of the two it has.
+    fn identity_edits() -> Vec<(&'static str, serde_json::Value)> {
+        let mask = |adjustments: serde_json::Value| {
+            serde_json::json!({
+                "id": "m", "name": "m", "visible": true, "invert": false,
+                "adjustments": adjustments,
+                "subMasks": [{ "id": "s", "type": "radial", "visible": true,
+                               "mode": "additive", "parameters": {} }],
+            })
+        };
+        let grading = serde_json::json!({ "agLightroom": 1, "blending": 50, "balance": -15,
+            "shadows": { "hue": 220, "saturation": 21, "luminance": 4 },
+            "midtones": { "hue": 200, "saturation": 9, "luminance": -3 },
+            "highlights": { "hue": 55, "saturation": 18, "luminance": 6 },
+            "global": { "hue": 40, "saturation": 12, "luminance": -5 } });
+        vec![
+            ("rest", serde_json::json!({})),
+            ("exposure", serde_json::json!({ "exposure": 0.3 })),
+            ("dehaze", serde_json::json!({ "dehaze": 40 })),
+            ("whites", serde_json::json!({ "whites": 40 })),
+            ("blacks", serde_json::json!({ "blacks": -40 })),
+            (
+                "shadows and highlights",
+                serde_json::json!({ "shadows": 40, "highlights": -30 }),
+            ),
+            ("contrast", serde_json::json!({ "contrast": 30 })),
+            (
+                "light",
+                serde_json::json!({ "whiteBalance": { "temperature": 3200.0, "tint": 10.0 } }),
+            ),
+            (
+                "colour",
+                serde_json::json!({ "saturation": 25, "vibrance": 35, "hue": 40,
+                "hsl": { "reds": { "hue": 30 } }, "colorCalibration": { "redHue": 40 } }),
+            ),
+            ("grading", serde_json::json!({ "colorGrading": grading })),
+            (
+                "curves",
+                serde_json::json!({ "curves": crate::mods::render_ab::curves_preset(2) }),
+            ),
+            (
+                "black & white",
+                serde_json::json!({ "agBlackWhite": { "enabled": true, "reds": 40,
+                "oranges": 30, "yellows": -20, "greens": 60, "aquas": -50, "blues": -80,
+                "purples": 25, "magentas": 100 } }),
+            ),
+            (
+                "a mask's exposure",
+                serde_json::json!({ "masks": [mask(serde_json::json!({ "exposure": 0.8 }))] }),
+            ),
+            (
+                "a mask's dehaze and whites",
+                serde_json::json!({ "masks": [mask(serde_json::json!({ "dehaze": 40, "whites": 30 }))] }),
+            ),
+            (
+                "a mask's light",
+                serde_json::json!({ "masks": [mask(serde_json::json!({ "whiteBalance": { "temperature": 3200.0, "tint": 10.0 } }))] }),
+            ),
+            (
+                "a mask's curves and grading",
+                serde_json::json!({ "masks": [mask(serde_json::json!({ "curves": crate::mods::render_ab::curves_preset(1), "colorGrading": grading }))] }),
+            ),
+            (
+                "everything, two masks",
+                serde_json::json!({ "exposure": 0.3, "saturation": 25, "dehaze": 20,
+                "contrast": 20, "curves": crate::mods::render_ab::curves_preset(2),
+                "masks": [mask(serde_json::json!({ "exposure": 0.8, "blacks": -40, "saturation": -40 })),
+                          mask(serde_json::json!({ "whites": 25, "contrast": -30, "curves": crate::mods::render_ab::curves_preset(3) }))] }),
+            ),
+        ]
+    }
+
+    /// The sites an edit uses, by name.
+    fn sites_of(live: Live) -> Vec<&'static str> {
+        SITE_NAMES.iter().copied().filter(|s| live.has(s)).collect()
+    }
+
+    #[test]
+    fn every_site_is_in_one_group_and_a_session_settles_on_few_keys() {
+        let mut seen = Vec::new();
+        for group in SITE_GROUPS {
+            seen.extend(group.iter().copied());
+        }
+        seen.sort_unstable();
+        let mut names = SITE_NAMES.to_vec();
+        names.sort_unstable();
+        assert_eq!(seen, names, "every site is in exactly one group");
+        assert_eq!(Live::ALL.grouped(), Live::ALL);
+        assert!(Live::NONE.grouped().covers(Live::NONE.with("exposure")));
+        // Ten sliders in turn make three keys, however they are dragged.
+        let mut keys = Vec::new();
+        let mut live = Live::NONE;
+        for site in [
+            "exposure", "tone", "dehaze", "whites", "blacks", "tone", "color", "color", "color",
+            "tone",
+        ] {
+            live = live.with(site);
+            let key = live.grouped();
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        assert_eq!(keys.len(), 3);
+    }
+
+    #[test]
+    fn the_sites_an_edit_uses_follow_its_settings() {
+        for (what, edit) in identity_edits() {
+            let mut all = crate::image_processing::get_all_adjustments_from_json(
+                &edit,
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            if what == "a mask's light" {
+                all.mask_adjustments[0].wb_log_gain_l = 0.15;
+            }
+            let expected: &[&str] = match what {
+                "rest" => &[],
+                "exposure" | "a mask's exposure" => &["exposure"],
+                "dehaze" => &["dehaze"],
+                "whites" => &["whites", "tone"],
+                "blacks" => &["blacks", "tone"],
+                "shadows and highlights" => &["tone", "local_tone"],
+                "contrast" => &["tone"],
+                "light" | "a mask's light" => &["wb"],
+                "colour" | "black & white" => &["color"],
+                "grading" => &["grade"],
+                "curves" => &["curves"],
+                "a mask's dehaze and whites" => &["whites", "dehaze", "tone"],
+                "a mask's curves and grading" => &["grade", "curves"],
+                _ => &[
+                    "exposure", "color", "blacks", "whites", "dehaze", "tone", "curves",
+                ],
+            };
+            let mut sites = sites_of(live_of(&all));
+            sites.sort_unstable();
+            let mut expected = expected.to_vec();
+            expected.sort_unstable();
+            assert_eq!(sites, expected, "{what}");
+        }
+    }
+
+    /// The pass compiled for what an edit uses gives the full pass's pixels, bit for bit:
+    /// the sites left out are the ones at rest. Run on every backend by
+    /// `every_backend_we_offer`.
+    pub(crate) fn the_specialised_pass_is_the_full_one(ctx: &crate::image_processing::GpuContext) {
+        use crate::mods::pipeline_variants::set_synchronous;
+        let (w, h) = (64u32, 16u32);
+        let image = image::DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(w, h, |x, y| {
+            image::Rgb([
+                0.1 + 0.8 * x as f32 / w as f32,
+                0.2 + 0.5 * y as f32 / h as f32,
+                0.15 + 0.3 * ((x + y) % 7) as f32 / 7.0,
+            ])
+        }));
+        let fade = std::sync::Arc::new(image::GrayImage::from_fn(w, h, |x, _| {
+            image::Luma([(255 * x / w) as u8])
+        }));
+        ctx.pipelines.select(ProcessingEngine::Argentum);
+        for (what, edit) in identity_edits() {
+            let mut all = crate::image_processing::get_all_adjustments_from_json(
+                &edit,
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            );
+            // A mask's light is the cone gains the app reads from the photo, set here.
+            if what == "a mask's light" {
+                let own = &mut all.mask_adjustments[0];
+                [own.wb_log_gain_l, own.wb_log_gain_m, own.wb_log_gain_s] = [0.15, -0.05, -0.2];
+            }
+            all.global.ag_local_tone = crate::mods::local_tone::Params::of(
+                crate::mods::highlight_rule::Rule::LATEST,
+                &all.global,
+                &all.mask_adjustments[..all.mask_count as usize],
+            );
+            let live = live_of(&all);
+            let masks: Vec<_> = (0..all.mask_count).map(|_| fade.clone()).collect();
+            let render = |specialised: bool| {
+                set_synchronous(specialised);
+                let out = crate::mods::export_precision::render_high_precision(
+                    ctx,
+                    &image,
+                    crate::gpu_processing::RenderRequest {
+                        adjustments: all,
+                        mask_bitmaps: &masks,
+                        lut: None,
+                        roi: None,
+                    },
+                )
+                .unwrap()
+                .to_rgb32f()
+                .into_raw();
+                set_synchronous(false);
+                out
+            };
+            let full = render(false);
+            let started = std::time::Instant::now();
+            let specialised = render(true);
+            eprintln!(
+                "variant for {what} ({} sites): compiled and rendered in {:.0} ms",
+                live.count(),
+                started.elapsed().as_secs_f64() * 1000.0
+            );
+            ctx.pipelines.select(ProcessingEngine::Classic);
+            let worst = full
+                .iter()
+                .zip(&specialised)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            // Bit for bit on every GPU, WARP and OpenGL. Mesa's software Vulkan (llvmpipe) compiles
+            // each kernel on its own and, in the loop over the masks, rounds one multiply-add
+            // differently in some kernels: measured on CI, up to 5.96e-8 (one step of a float
+            // near 1) on 644 to 903 of 3072 values for the edits with a mask of their own, 0
+            // for the rest, and the same on every run. The bound is twice that.
+            let software = ctx
+                .device
+                .adapter_info()
+                .name
+                .to_lowercase()
+                .contains("llvmpipe");
+            eprintln!("variant for {what}: largest difference {worst:e}");
+            assert!(
+                full == specialised || (software && worst <= 1.2e-7),
+                "{what}: the pass for {live:?} is not the full pass (largest difference {worst:e})"
+            );
+            ctx.pipelines.select(ProcessingEngine::Argentum);
+            if what == "rest" {
+                assert_eq!(live, Live::NONE, "an empty edit uses no site");
+            } else {
+                assert_ne!(live, Live::NONE, "{what} uses a site");
+            }
+        }
+        ctx.pipelines.select(ProcessingEngine::Classic);
     }
 
     /// What packing the buffer costs a render with the most masks, by hand.
