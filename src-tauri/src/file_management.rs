@@ -2165,8 +2165,20 @@ pub(crate) fn copy_files_on_disk(
         }
     }
 
+    // A file that goes with a photo and is a link is not copied as the file it
+    // points to, and nothing is written before that is known.
+    if let Some((source, _)) = operations_to_perform
+        .iter()
+        .find(|(source, _)| !unique_source_images.contains(source) && safe_fs::is_link(source))
+    {
+        return Err(format!(
+            "Copy failed for {}: {}",
+            source.display(),
+            safe_fs::SafeFsError::Link(source.clone())
+        ));
+    }
     for (source, dest) in operations_to_perform {
-        fs::copy(&source, &dest)
+        safe_fs::copy_new(&source, &dest)
             .map_err(|e| format!("Copy failed for {}: {}", source.display(), e))?;
     }
 
@@ -3619,7 +3631,7 @@ pub fn create_virtual_copy(source_virtual_path: String) -> Result<String, String
         let _layout = crate::mods::write_locks::lock_sidecar_layout();
 
         if source_sidecar_path.exists() {
-            fs::copy(&source_sidecar_path, &new_sidecar_path)
+            safe_fs::carry_new(&source_sidecar_path, &new_sidecar_path)
                 .map_err(|e| format!("Failed to copy sidecar file: {}", e))?;
         } else {
             crate::mods::atomic_write::write_atomic(&new_sidecar_path, &default_json)

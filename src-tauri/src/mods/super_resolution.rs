@@ -1346,7 +1346,8 @@ fn write_super_resolution_sidecar(
     let output_sidecar = crate::file_management::sidecar_for(output_path, None);
     let json = serde_json::to_string_pretty(&metadata)
         .context("Could not serialize the filtered super-resolution sidecar")?;
-    fs::write(&output_sidecar, json).with_context(|| {
+    // Whole or not at all, and a link at the name is replaced, not written through.
+    crate::mods::atomic_write::write_atomic(&output_sidecar, json).with_context(|| {
         format!(
             "Could not write the filtered sidecar {}",
             output_sidecar.display()

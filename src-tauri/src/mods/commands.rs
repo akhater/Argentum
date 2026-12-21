@@ -190,7 +190,7 @@ pub fn refresh_image_metadata(
     // 1. The sidecar's embedded copy, if there is one.
     let sidecar = crate::file_management::sidecar_for(image, None);
 
-    if sidecar.exists()
+    if crate::mods::safe_fs::is_regular_file(&sidecar)
         && let Ok(text) = std::fs::read_to_string(&sidecar)
         && let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&text)
         && let Some(obj) = json.as_object_mut()

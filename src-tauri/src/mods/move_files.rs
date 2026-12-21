@@ -31,7 +31,12 @@ impl Disk for RealDisk {
         fs::rename(from, to)
     }
     fn copy(&self, from: &Path, to: &Path) -> io::Result<u64> {
-        fs::copy(from, to)
+        // The name is ours and new (an earlier partial was removed): nothing
+        // there, a link included, is written through.
+        crate::mods::safe_fs::copy_new(from, to).map_err(|e| match e {
+            crate::mods::safe_fs::SafeFsError::Io(e) => e,
+            other => io::Error::other(other),
+        })
     }
     fn remove(&self, file: &Path) -> io::Result<()> {
         fs::remove_file(file)
@@ -120,7 +125,10 @@ fn move_photo(disk: &dyn Disk, photo: &PhotoMove) -> Result<(), String> {
         .filter(|(from, _, _)| *from == photo.photo);
     let mut arrived = Vec::new();
     for (from, to, keep_source) in own.chain(last) {
-        match arrive(disk, from, to, *keep_source) {
+        // A file that travels with the photo and is a link is not copied as the
+        // file it points to (a move on one drive renames the link itself).
+        let photo_itself = *from == photo.photo;
+        match arrive(disk, from, to, *keep_source, photo_itself) {
             Ok(step) => arrived.push(step),
             Err(e) => return Err(undo(disk, arrived, e)),
         }
@@ -141,8 +149,18 @@ fn move_photo(disk: &dyn Disk, photo: &PhotoMove) -> Result<(), String> {
     Ok(())
 }
 
-fn arrive(disk: &dyn Disk, from: &Path, to: &Path, keep_source: bool) -> Result<Arrived, String> {
+fn arrive(
+    disk: &dyn Disk,
+    from: &Path,
+    to: &Path,
+    keep_source: bool,
+    photo_itself: bool,
+) -> Result<Arrived, String> {
+    let linked_companion = !photo_itself && crate::mods::safe_fs::is_link(from);
     if keep_source {
+        if linked_companion {
+            return Err(link_error(from));
+        }
         copy_whole(disk, from, to)?;
         return Ok(Arrived::Kept {
             to: to.to_path_buf(),
@@ -154,11 +172,22 @@ fn arrive(disk: &dyn Disk, from: &Path, to: &Path, keep_source: bool) -> Result<
             to: to.to_path_buf(),
         });
     }
+    if linked_companion {
+        return Err(link_error(from));
+    }
     copy_whole(disk, from, to)?;
     Ok(Arrived::Copied {
         from: from.to_path_buf(),
         to: to.to_path_buf(),
     })
+}
+
+fn link_error(from: &Path) -> String {
+    format!(
+        "Move failed for {}: {}",
+        from.display(),
+        crate::mods::safe_fs::SafeFsError::Link(from.to_path_buf())
+    )
 }
 
 /// The temporary name a copy to `to` is written under.
@@ -370,6 +399,33 @@ mod tests {
             .iter()
             .map(|n| (n.to_string(), format!("content of {n}")))
             .collect()
+    }
+
+    #[test]
+    fn a_linked_companion_is_not_copied_across_drives_as_the_file_it_points_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let plan = setup(dir.path(), &["IMG.CR2", "IMG.xmp"]);
+        let secret = dir.path().join("secret.txt");
+        fs::write(&secret, "private").unwrap();
+        let linked = dir.path().join("a").join("IMG.CR2.agdata");
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(&secret, &linked);
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(&secret, &linked);
+        if made.is_err() {
+            return;
+        }
+        let mut plan = plan;
+        let target = dir.path().join("b").join("IMG.CR2.agdata");
+        plan.photos[0].files.insert(0, (linked, target, false));
+        let (renames, result) = plan.carry_out_on(&Flaky::new(true, None));
+        assert!(result.unwrap_err().contains("is a link"));
+        assert!(renames.is_empty());
+        assert!(
+            contents(&dir.path().join("b")).is_empty(),
+            "nothing arrived"
+        );
+        assert_eq!(fs::read_to_string(&secret).unwrap(), "private");
     }
 
     #[test]
