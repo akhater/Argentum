@@ -15,9 +15,11 @@
 #![allow(dead_code)]
 
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
+use argentum_engine::tools::ag_dng_standard::AgDngStandard;
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
 use argentum_engine::tools::rm_black_white::RmBlackWhite;
 use argentum_engine::tools::rm_blacks::RmBlacks;
+use argentum_engine::tools::rm_camera_look::RmCameraLook;
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
 use argentum_engine::tools::rm_dehaze::RmDehaze;
 use argentum_engine::tools::rm_local_tone::RmLocalTone;
@@ -240,6 +242,10 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
             doc.tools.insert(RrCurves::ID.to_string(), edit);
         }
     }
+    // The RAW rendering, as the render resolved it (`agRendering`): the tone stage's.
+    for (tool, edit) in rendering_edits(&adjustments["agRendering"]) {
+        doc.tools.insert(tool.to_string(), edit);
+    }
     // Colour grading, in the Color section: a block Lightroom's rule grades
     // (`agLightroom` 1, mods/color_grade.rs); one saved before keeps RapidRAW's own.
     if is_section_visible(adjustments, "color")
@@ -384,11 +390,82 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "tonesRule": resolved.tones_rule,
         "tonesModel": resolved.tones_model,
         "agBlackWhite": resolved.black_white_block(),
+        "agRendering": resolved.rendering_block(),
     }));
     if let Some(edit) = curves_edit(resolved.curve_points, resolved.curve_counts) {
         doc.tools.insert(RrCurves::ID.to_string(), edit);
     }
     doc
+}
+
+/// The RAW rendering of a photo as the tone stage draws it: DNG Standard (mode 3), Linear (4),
+/// or Camera Look and the film looks (5), which are DNG Standard with a look on it. The
+/// offset is read back from the curve the edit holds (`dng_standard::offset_of`), as the
+/// app reads it for a film look's input, so the tool draws the same curve. The other modes
+/// (Base Curve, Auto-Matched) are a curve on each channel and stay the shader's.
+pub fn rendering_edits(block: &Value) -> Vec<(&'static str, ToolEdit)> {
+    // A mask has no rendering of its own, and nothing says one of an unresolved value.
+    let Some(mode) = block["mode"].as_u64().map(|m| m as u32) else {
+        return Vec::new();
+    };
+    let points: Vec<crate::mods::raw_tone::ToneCurvePoint> = block["points"]
+        .as_array()
+        .map(|all| {
+            all.iter()
+                .filter_map(|p| {
+                    Some(crate::mods::raw_tone::ToneCurvePoint {
+                        x: p[0].as_f64()? as f32,
+                        y: p[1].as_f64()? as f32,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let look_number = block["look"].as_u64().unwrap_or(0) as u32;
+    // The tool is on by default (it is the app's rendering), so a photo with another
+    // rendering says so.
+    if !(3..=5).contains(&mode) || points.len() < 2 {
+        let mut off = serde_json::Map::new();
+        off.insert("enabled".into(), json!(false));
+        return vec![(
+            AgDngStandard::ID,
+            ToolEdit {
+                v: <argentum_engine::tools::ag_dng_standard::Settings as argentum_engine::Settings>::VERSION,
+                settings: off.into_iter().collect(),
+            },
+        )];
+    }
+    let linear = mode == 4;
+    let version = |v: u32| v;
+    let mut out = Vec::new();
+    let mut standard = serde_json::Map::new();
+    standard.insert("enabled".into(), json!(true));
+    standard.insert("linear".into(), json!(linear));
+    if let Some(ev) = crate::mods::dng_standard::offset_of(&points, linear) {
+        standard.insert("baseline_exposure_ev".into(), json!(ev as f64));
+    }
+    out.push((
+        AgDngStandard::ID,
+        ToolEdit {
+            v: version(<argentum_engine::tools::ag_dng_standard::Settings as argentum_engine::Settings>::VERSION),
+            settings: standard.into_iter().collect(),
+        },
+    ));
+    if mode == 5 && look_number != 0 {
+        let mut look = serde_json::Map::new();
+        match crate::mods::fuji_ish::index_of(look_number) {
+            Some(film) => look.insert("film_look".into(), json!(film)),
+            None => look.insert("fitted".into(), json!(true)),
+        };
+        out.push((
+            RmCameraLook::ID,
+            ToolEdit {
+                v: <argentum_engine::tools::rm_camera_look::Settings as argentum_engine::Settings>::VERSION,
+                settings: look.into_iter().collect(),
+            },
+        ));
+    }
+    out
 }
 
 /// The resolved values of the tools the engine has taken over, as the render
@@ -447,6 +524,14 @@ pub struct Resolved {
     /// points and how many it uses (0 for a straight line). A mask's own are its.
     pub curve_points: [[[f32; 2]; 16]; 4],
     pub curve_counts: [u32; 4],
+    /// The RAW rendering: the tone stage's mode (0 is RapidRAW's own, 1 to 5 as
+    /// `raw_tone::mode_index`), the photo's tone curve, how many points it holds, and the
+    /// number of the look on it (`camera_look::Params::look`). The photo's only: `None` for
+    /// a mask.
+    pub tone_mode: Option<u32>,
+    pub tone_points: [[f32; 2]; 16],
+    pub tone_count: u32,
+    pub look: u32,
 }
 
 impl Resolved {
@@ -465,6 +550,19 @@ impl Resolved {
             self.highlights = through(self.highlights);
         }
         self
+    }
+
+    /// The rendering back as the adjustments' `agRendering`: the stage's mode, the photo's curve
+    /// (its first `tone_count` points) and the look's number; null for a mask.
+    pub fn rendering_block(&self) -> Value {
+        let Some(mode) = self.tone_mode else {
+            return Value::Null;
+        };
+        let points: Vec<Value> = self.tone_points[..(self.tone_count as usize).min(16)]
+            .iter()
+            .map(|[x, y]| json!([*x as f64, *y as f64]))
+            .collect();
+        json!({ "mode": mode, "points": points, "look": self.look })
     }
 
     /// The treatment back as the adjustments' `agBlackWhite`; null in colour.
@@ -628,6 +726,14 @@ impl From<&GlobalAdjustments> for Resolved {
                 g.green_curve_count,
                 g.blue_curve_count,
             ],
+            tone_mode: Some(if g.is_raw_image == 1 {
+                g.raw_tone_mode
+            } else {
+                0
+            }),
+            tone_points: g.raw_tone_curve.map(|p| [p.x(), p.y()]),
+            tone_count: g.raw_tone_curve_count,
+            look: g.ag_camera_look.look,
         }
     }
 }
@@ -678,6 +784,10 @@ impl From<&MaskAdjustments> for Resolved {
                 m.green_curve_count,
                 m.blue_curve_count,
             ],
+            tone_mode: None,
+            tone_points: [[0.0; 2]; 16],
+            tone_count: 0,
+            look: 0,
         }
     }
 }

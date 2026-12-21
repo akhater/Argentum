@@ -66,6 +66,14 @@ pub(super) struct MaskSpec {
     pub(super) invert: bool,
 }
 
+/// The RAW rendering a measure case asks for.
+#[derive(Clone, Copy)]
+enum Rendering {
+    Standard,
+    Linear,
+    Film(usize),
+}
+
 /// The Curves panel's four curves for a preset, as the edit stores them (x and y on 0 to 255):
 /// 1 a luma S-curve, 2 a colour cast through the three channels, 3 a luma curve that is not
 /// monotone, with its ends off the corners, 4 sixteen points on the luma curve.
@@ -465,6 +473,10 @@ fn engine_ab_measure() {
         curves: u8,
         /// The light set, kelvin and tint (the photo's own when none).
         light: Option<[f64; 2]>,
+        /// The RAW rendering, when the case sets one (the fixture's is Base Curve): its
+        /// kind, and the exposure offset in EV its curve is made with. A film look is named
+        /// by its place among `fuji_ish::names()`, from 1.
+        rendering: Option<(Rendering, f32)>,
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -483,6 +495,7 @@ fn engine_ab_measure() {
         contrast: 0.0,
         curves: 0,
         light: None,
+        rendering: None,
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -660,6 +673,59 @@ fn engine_ab_measure() {
                 },
             ],
         ),
+        Case {
+            rendering: Some((Rendering::Standard, 0.7)),
+            ..case("rendering, DNG Standard at +0.7 EV", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Standard, -0.4)),
+            ..case("rendering, DNG Standard at -0.4 EV", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Linear, 0.5)),
+            ..case("rendering, Linear at +0.5 EV", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Linear, -0.3)),
+            ..case("rendering, Linear at -0.3 EV", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Film(1), 0.3)),
+            ..case("rendering, the first film look", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((
+                Rendering::Film(crate::mods::fuji_ish::names().len() / 2 + 1),
+                0.3,
+            )),
+            ..case("rendering, a middle film look", [0.0; 3], vec![])
+        },
+        Case {
+            rendering: Some((Rendering::Standard, 0.4)),
+            curves: 1,
+            contrast: 30.0,
+            shadows: 40.0,
+            highlights: -40.0,
+            grade: Some(GRADE_MID),
+            ..case(
+                "rendering, DNG Standard with exposure, tones, grading and curves",
+                [0.7, 20.0, 10.0],
+                vec![],
+            )
+        },
+        Case {
+            rendering: Some((Rendering::Film(2), 0.3)),
+            black_white: Some([40.0, 30.0, -20.0, 60.0, -50.0, -80.0, 25.0, 100.0]),
+            ..case(
+                "rendering, a film look over black & white",
+                [0.3, 0.0, 0.0],
+                vec![MaskSpec {
+                    exposure: 0.5,
+                    saturation: 30.0,
+                    ..Default::default()
+                }],
+            )
+        },
         Case {
             curves: 1,
             ..case("curves, a luma S-curve", [0.0; 3], vec![])
@@ -1629,6 +1695,7 @@ fn engine_ab_measure() {
             contrast,
             curves,
             light,
+            rendering,
         } in &cases
         {
             let name = *name;
@@ -1644,6 +1711,32 @@ fn engine_ab_measure() {
             edit["highlights"] = json!(*highlights);
             edit["contrast"] = json!(*contrast);
             edit["curves"] = curves_preset(*curves);
+            if let Some((rendering, ev)) = rendering {
+                let (name, points) = match rendering {
+                    Rendering::Standard => (
+                        crate::mods::dng_standard::MODE.to_string(),
+                        crate::mods::dng_standard::curve_points(*ev),
+                    ),
+                    Rendering::Linear => (
+                        crate::mods::dng_standard::LINEAR_MODE.to_string(),
+                        crate::mods::dng_standard::linear_points(*ev),
+                    ),
+                    Rendering::Film(n) => (
+                        format!(
+                            "{}{}",
+                            crate::mods::fuji_ish::PREFIX,
+                            crate::mods::fuji_ish::names()[*n - 1]
+                        ),
+                        crate::mods::dng_standard::curve_points(*ev),
+                    ),
+                };
+                edit["rawToneRendering"] = json!(name);
+                edit["rawToneCurveMode"] = json!(name);
+                edit["rawToneCurve"] = points
+                    .iter()
+                    .map(|p| json!({ "x": p.x, "y": p.y }))
+                    .collect();
+            }
             if let Some([kelvin, tint]) = light {
                 edit["whiteBalance"] = json!({ "temperature": kelvin, "tint": tint });
             }
@@ -1717,7 +1810,7 @@ fn engine_ab_measure() {
             } else if name == "hue +180 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "hue +180 moved by {}", moved.max);
-            } else if name.starts_with("curves, ") {
+            } else if name.starts_with("curves, ") || name.starts_with("rendering, ") {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "{name} moved by {}", moved.max);
             } else if name == "whites +100 (end)" {

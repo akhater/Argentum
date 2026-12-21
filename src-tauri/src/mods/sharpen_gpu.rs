@@ -2157,6 +2157,8 @@ pub(crate) mod tests {
                     0,
                     0,
                 ),
+                ("film look only", 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                ("two eye masks and a film look", 2, 0, 0, 0, 0, 0, 0, 0, 0),
                 ("curves only", 0, 0, 0, 0, 0, 0, 0, 0, 0),
                 ("two eye masks and curves", 2, 0, 0, 0, 0, 0, 0, 0, 0),
                 (
@@ -2185,6 +2187,13 @@ pub(crate) mod tests {
                     "hsl": { "reds": { "hue": colour * 25 }, "yellows": { "saturation": colour * -30 }, "aquas": { "luminance": colour * 20 } },
                     "colorGrading": grading(graded, 0),
                     "masks": (0..n).map(|i| mask(i, colour, graded)).collect::<Vec<_>>() });
+                if label.contains("film look") {
+                    edit["rawToneRendering"] = serde_json::json!(format!(
+                        "{}{}",
+                        crate::mods::fuji_ish::PREFIX,
+                        crate::mods::fuji_ish::names()[1]
+                    ));
+                }
                 if label.contains("curves") {
                     edit["curves"] = crate::mods::render_ab::curves_preset(2);
                     for m in edit["masks"].as_array_mut().unwrap() {
