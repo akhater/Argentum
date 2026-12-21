@@ -538,14 +538,17 @@ const WGSL: &str = r#"
 // points read from the tool's parameters: slot 0 the four counts, then each
 // curve's eight slots of two points. One `rr_curves_apply` call site steps
 // through the six passes (WARP compiled six inlined walks to a shader that
-// wrote nothing); at rest every count is 0 and the colour passes unchanged.
+// wrote nothing); at rest every count is 0 and the colour passes unchanged. The
+// points are read from `ag_params` itself, not through `ag_param`: no mask adds to
+// these slots, and a function around the reads costs and, on WARP, was too much
+// for FXC (the same as Colour grading's table).
 fn rr_curves_point(ch: u32, i: u32, p: u32) -> vec2<f32> {
-    let v = ag_param(p + 1u + ch * 8u + i / 2u);
+    let v = ag_params[p + 1u + ch * 8u + i / 2u];
     return select(v.xy, v.zw, (i & 1u) == 1u);
 }
 
 fn rr_curves_count(ch: u32, p: u32) -> u32 {
-    let n = ag_param(p);
+    let n = ag_params[p];
     return u32(select(select(select(n.w, n.z, ch == 2u), n.y, ch == 1u), n.x, ch == 0u));
 }
 

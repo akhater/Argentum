@@ -59,7 +59,62 @@ pub(super) struct MaskSpec {
     pub(super) highlights: f32,
     /// Contrast, in slider units.
     pub(super) contrast: f32,
+    /// The Curves panel's curves of this mask, a preset of `curves_preset` (0 for none).
+    pub(super) curves: u8,
     pub(super) invert: bool,
+}
+
+/// The Curves panel's four curves for a preset, as the edit stores them (x and y on 0 to 255):
+/// 1 a luma S-curve, 2 a colour cast through the three channels, 3 a luma curve that is not
+/// monotone, with its ends off the corners, 4 sixteen points on the luma curve.
+pub(super) fn curves_preset(preset: u8) -> Value {
+    let pts =
+        |p: &[(f64, f64)]| -> Value { p.iter().map(|(x, y)| json!({ "x": x, "y": y })).collect() };
+    let line = [(0.0, 0.0), (255.0, 255.0)];
+    type Points = Vec<(f64, f64)>;
+    let (luma, red, green, blue): (Points, Points, Points, Points) = match preset {
+        1 => (
+            vec![(0.0, 0.0), (64.0, 48.0), (192.0, 208.0), (255.0, 255.0)],
+            line.to_vec(),
+            line.to_vec(),
+            line.to_vec(),
+        ),
+        2 => (
+            line.to_vec(),
+            vec![(0.0, 10.0), (128.0, 140.0), (255.0, 255.0)],
+            vec![(0.0, 0.0), (100.0, 90.0), (255.0, 250.0)],
+            vec![(0.0, 20.0), (255.0, 235.0)],
+        ),
+        3 => (
+            vec![
+                (10.0, 5.0),
+                (40.0, 60.0),
+                (70.0, 50.0),
+                (100.0, 120.0),
+                (130.0, 110.0),
+                (160.0, 180.0),
+                (190.0, 170.0),
+                (220.0, 230.0),
+                (250.0, 240.0),
+            ],
+            line.to_vec(),
+            line.to_vec(),
+            line.to_vec(),
+        ),
+        4 => (
+            (0..16)
+                .map(|i| {
+                    let x = i as f64 * 17.0;
+                    (x, (x + 20.0 * (i as f64 * 0.9).sin()).clamp(0.0, 255.0))
+                })
+                .collect(),
+            line.to_vec(),
+            line.to_vec(),
+            line.to_vec(),
+        ),
+        _ => (line.to_vec(), line.to_vec(), line.to_vec(), line.to_vec()),
+    };
+    json!({ "luma": pts(&luma), "red": pts(&red), "green": pts(&green), "blue": pts(&blue) })
 }
 
 pub(super) struct Difference {
@@ -144,6 +199,16 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
         own.shadows = mask.shadows / crate::image_processing::SHADOWS_SCALE;
         own.highlights = mask.highlights / crate::image_processing::HIGHLIGHTS_SCALE;
         own.contrast = mask.contrast / crate::image_processing::CONTRAST_SCALE;
+        if mask.curves != 0 {
+            let curves = curves_preset(mask.curves);
+            let take = |name: &str| {
+                crate::image_processing::shader_curve(curves[name].as_array().cloned().unwrap())
+            };
+            (own.luma_curve, own.luma_curve_count) = take("luma");
+            (own.red_curve, own.red_curve_count) = take("red");
+            (own.green_curve, own.green_curve_count) = take("green");
+            (own.blue_curve, own.blue_curve_count) = take("blue");
+        }
         for (band, [h, s, l]) in own.hsl.iter_mut().zip(mask.hsl) {
             band.hue = h * crate::image_processing::HSL_HUE_MULTIPLIER;
             band.saturation = s / crate::image_processing::HSL_SATURATION_SCALE;
@@ -393,6 +458,8 @@ fn engine_ab_measure() {
         highlights: f64,
         /// Contrast, in slider units.
         contrast: f64,
+        /// The photo's Curves, a preset of `curves_preset` (0 for the fixture's).
+        curves: u8,
     }
     let case = |name, sliders, masks| Case {
         name,
@@ -409,6 +476,7 @@ fn engine_ab_measure() {
         shadows: 0.0,
         highlights: 0.0,
         contrast: 0.0,
+        curves: 0,
     };
     let bands = |set: &[(usize, [f32; 3])]| {
         let mut all = [[0.0; 3]; 8];
@@ -559,6 +627,7 @@ fn engine_ab_measure() {
                     shadows: 0.0,
                     highlights: 0.0,
                     contrast: 0.0,
+                    curves: 0,
                 },
                 MaskSpec {
                     exposure: -1.0,
@@ -574,9 +643,79 @@ fn engine_ab_measure() {
                     shadows: 0.0,
                     highlights: 0.0,
                     contrast: 0.0,
+                    curves: 0,
                 },
             ],
         ),
+        Case {
+            curves: 1,
+            ..case("curves, a luma S-curve", [0.0; 3], vec![])
+        },
+        Case {
+            curves: 2,
+            ..case(
+                "curves, a colour cast through the channels",
+                [0.0; 3],
+                vec![],
+            )
+        },
+        Case {
+            curves: 3,
+            ..case(
+                "curves, a luma curve that is not monotone",
+                [0.0; 3],
+                vec![],
+            )
+        },
+        Case {
+            curves: 4,
+            ..case("curves, sixteen points", [0.0; 3], vec![])
+        },
+        Case {
+            curves: 1,
+            contrast: 30.0,
+            shadows: 40.0,
+            highlights: -40.0,
+            whites: 20.0,
+            grade: Some(GRADE_MID),
+            ..case(
+                "curves after exposure, contrast, tones and grading",
+                [0.7, 20.0, 10.0],
+                vec![],
+            )
+        },
+        Case {
+            black_white: Some([40.0, 30.0, -20.0, 60.0, -50.0, -80.0, 25.0, 100.0]),
+            curves: 2,
+            ..case("curves over black & white", [0.0; 3], vec![])
+        },
+        case(
+            "a mask of curves over none",
+            [0.0; 3],
+            vec![MaskSpec {
+                curves: 1,
+                ..Default::default()
+            }],
+        ),
+        Case {
+            curves: 2,
+            ..case(
+                "a mask of curves over curves, one inverted, with exposure",
+                [0.0; 3],
+                vec![
+                    MaskSpec {
+                        curves: 1,
+                        exposure: 0.5,
+                        ..Default::default()
+                    },
+                    MaskSpec {
+                        curves: 3,
+                        invert: true,
+                        ..Default::default()
+                    },
+                ],
+            )
+        },
         case(
             "32 masks of saturation +3 and vibrance +2",
             [0.0; 3],
@@ -1405,6 +1544,7 @@ fn engine_ab_measure() {
             shadows,
             highlights,
             contrast,
+            curves,
         } in &cases
         {
             let name = *name;
@@ -1419,6 +1559,7 @@ fn engine_ab_measure() {
             edit["shadows"] = json!(*shadows);
             edit["highlights"] = json!(*highlights);
             edit["contrast"] = json!(*contrast);
+            edit["curves"] = curves_preset(*curves);
             edit["colorCalibration"] = {
                 let keys = [
                     "shadowsTint",
@@ -1489,6 +1630,9 @@ fn engine_ab_measure() {
             } else if name == "hue +180 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "hue +180 moved by {}", moved.max);
+            } else if name.starts_with("curves, ") {
+                let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
+                assert!(moved.max > 1.0, "{name} moved by {}", moved.max);
             } else if name == "whites +100 (end)" {
                 let moved = difference(at_rest.as_ref().expect("rest comes first"), &a);
                 assert!(moved.max > 1.0, "whites +100 moved by {}", moved.max);
