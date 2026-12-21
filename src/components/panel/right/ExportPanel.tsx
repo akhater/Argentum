@@ -37,7 +37,14 @@ import { useAgTranslation } from '../../../argentum/locales';
 import { cropFrame } from '../../../argentum/linearEdges';
 import { fileNameOf } from '../../../argentum/paths';
 import { ag } from '../../../argentum/ag';
-import { checkResizeRequest, resizeRequest, resizedSize, isFitMode } from '../../../argentum/exportResize';
+import {
+  checkResizeRequest,
+  mmToCm,
+  pxToMm,
+  resizeRequest,
+  resizedSize,
+  isFitMode,
+} from '../../../argentum/exportResize';
 import ResizeFitRow from '../../../argentum/ResizeFitRow';
 import { savedFirst } from '../../../argentum/savesInFlight';
 
@@ -89,11 +96,9 @@ function parseDpi(value: string): number | null {
   return Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_EXPORT_DPI ? parsed : null;
 }
 
-const CM_PER_INCH = 2.54;
-
 /** One printed edge in centimetres: a decimal under 10 cm, whole numbers above. */
 function formatPrintCm(px: number, dpi: number): string {
-  const cm = (px / dpi) * CM_PER_INCH;
+  const cm = mmToCm(pxToMm(px, dpi));
   return cm < 10 ? cm.toFixed(1) : String(Math.round(cm));
 }
 
