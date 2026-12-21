@@ -321,6 +321,23 @@ fn key_of(source: &Path, settings: &AppSettings) -> Option<String> {
     Some(blake3::hash(text.as_bytes()).to_hex().to_string())
 }
 
+/// A fitted look kept for the file at `photo` as a render finds it, without the fit: what the
+/// measure hands both paths in place of one made from the camera's JPEG. Replaces what was kept
+/// for the file; returns the look's number.
+#[cfg(test)]
+pub(crate) fn keep_fitted_for_test(photo: &str, look: Look) -> u32 {
+    let source = Path::new(photo);
+    let stamp = file_stamp(source).expect("the photo has a stamp");
+    let outcome = Outcome::Fitted {
+        look,
+        kind: Kind::Colour,
+        report: Box::default(),
+    };
+    let number = number_of(&outcome);
+    keep(format!("test {stamp}"), stamp, base_of(source), outcome);
+    number
+}
+
 fn kept(key: &str) -> Option<Arc<Outcome>> {
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     kept.iter()
