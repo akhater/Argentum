@@ -583,7 +583,7 @@ pub const SITE_NAMES: [&str; 11] = [
 pub const SITE_GROUPS: [&[&str]; 4] = [
     &["exposure", "tone", "wb"],
     &["blacks", "whites", "dehaze", "local_tone"],
-    &["color", "grade"],
+    &["color", "grade", "rendering"],
     &["curves"],
 ];
 
