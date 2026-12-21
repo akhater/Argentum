@@ -77,18 +77,15 @@ pub fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<HistoryRecord>,
         .filter(within_bounds))
 }
 
-/// The most steps a record holds (the editor keeps 50), and the most values a
-/// step sets or places it takes out. A record over them is read as none: it
-/// is replayed whole when the photo opens, and a step costs by its entries.
+/// The most steps a record holds (the editor keeps 50 and writes no more). A
+/// record over it is read as none: every step is replayed when the photo opens.
+/// Values in a step are not bounded: a stroke drawn in one step adds a value
+/// for each of its points, and a step costs by the path of each value, not by
+/// how many there are.
 const MAX_STEPS: usize = 64;
-const MAX_ENTRIES: usize = 5_000;
 
 fn within_bounds(record: &HistoryRecord) -> bool {
     record.steps.len() <= MAX_STEPS
-        && record
-            .steps
-            .iter()
-            .all(|step| step.set.len() <= MAX_ENTRIES && step.unset.len() <= MAX_ENTRIES)
 }
 
 /// A text that changes whenever the edit does: FNV-1a over its values, an
@@ -189,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn a_record_with_far_too_many_steps_or_entries_reads_as_none() {
+    fn a_record_with_far_too_many_steps_reads_as_none_and_a_wide_step_is_kept() {
         let read = |value: Value| lenient(value).unwrap();
         let mut many = serde_json::to_value(record()).unwrap();
         assert!(read(many.clone()).is_some());
@@ -197,12 +194,13 @@ mod tests {
         many["steps"] = Value::Array(vec![step; MAX_STEPS + 1]);
         many["end"] = 0.into();
         assert!(read(many).is_none());
+        // A step that sets many values (a long brush stroke) is kept.
         let mut wide = serde_json::to_value(record()).unwrap();
-        let set: serde_json::Map<String, Value> = (0..=MAX_ENTRIES)
-            .map(|i| (format!("/k{i}"), 1.into()))
+        let set: serde_json::Map<String, Value> = (0..20_000)
+            .map(|i| (format!("/masks/0/lines/0/points/{i}"), 1.into()))
             .collect();
-        wide["steps"][0]["set"] = Value::Object(set);
-        assert!(read(wide).is_none());
+        wide["steps"][1]["set"] = Value::Object(set);
+        assert!(read(wide).is_some());
     }
 
     #[test]
