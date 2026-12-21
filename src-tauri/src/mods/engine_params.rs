@@ -1882,9 +1882,24 @@ pub(crate) mod tests {
                 started.elapsed().as_secs_f64() * 1000.0
             );
             ctx.pipelines.select(ProcessingEngine::Classic);
+            let worst = full
+                .iter()
+                .zip(&specialised)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            // Bit for bit on every GPU and on WARP. Mesa's software Vulkan compiles each kernel on
+            // its own and may fuse a multiply and an add in one and not the other, so there the
+            // two may differ in the last bits (far below one step of an 8-bit picture).
+            let software = ctx
+                .device
+                .adapter_info()
+                .name
+                .to_lowercase()
+                .contains("llvmpipe");
+            eprintln!("variant for {what}: largest difference {worst:e}");
             assert!(
-                full == specialised,
-                "{what}: the pass for {live:?} is not the full pass"
+                full == specialised || (software && worst <= 1.0 / 4096.0),
+                "{what}: the pass for {live:?} is not the full pass (largest difference {worst:e})"
             );
             ctx.pipelines.select(ProcessingEngine::Argentum);
             if what == "rest" {
