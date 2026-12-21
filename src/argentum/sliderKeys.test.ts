@@ -9,6 +9,7 @@ import { useUIStore } from '../store/useUIStore';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
 import { KEYBIND_DEFINITIONS, actionOfKey, keyMap } from '../utils/keyboardUtils';
 import { SLIDER_KEYS, TOGGLE_SLIDER_KEYS, movedSlider, nudged, sliderKeyOf, sliderValue } from './sliderKeys';
+import { typingInto } from './typingInto';
 import { SliderKeysInput, sliderMover, type KeyLike } from './sliderKeysInput';
 
 const key = (code: string, extra: Partial<KeyLike> = {}): KeyLike => ({
@@ -258,7 +259,6 @@ describe('a held letter', () => {
     const fields = [
       { tagName: 'INPUT', type: 'text' },
       { tagName: 'INPUT', type: 'number' },
-      { tagName: 'INPUT', type: 'range' },
       { tagName: 'TEXTAREA' },
       { tagName: 'SELECT' },
       { tagName: 'DIV', isContentEditable: true },
@@ -271,6 +271,10 @@ describe('a held letter', () => {
     expect(input.slider).toBeNull();
     expect(current().exposure).toBe(0);
     expect(shown).toEqual([]);
+    // A slider left focused by a drag in its panel is not a text field: the letter is Slider Keys'.
+    expect(typingInto({ tagName: 'INPUT', type: 'range' })).toBe(true); // for the app's shortcuts it still is
+    expect(input.keyDown(key('KeyE', { target: { tagName: 'INPUT', type: 'range' } }))).toBe(true);
+    input.keyUp(key('KeyE'));
     // Off the field, with a button or the page focused, the same letter is a slider's.
     expect(input.keyDown(key('KeyE', { target: { tagName: 'BUTTON' } }))).toBe(true);
     expect(input.slider?.action).toBe('slider_key_exposure');

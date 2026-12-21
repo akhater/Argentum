@@ -24,7 +24,7 @@ import { actionOfKey } from '../utils/keyboardUtils';
 import { getWhiteBalanceMode, WhiteBalanceMode } from '../utils/whiteBalance';
 import type { Adjustments } from '../utils/adjustments';
 import { dialogHasKeys } from './modalGate';
-import { keyIsTyped } from './keyOwner';
+import { typingIntoText } from './typingInto';
 import { findPhotoSvg } from './photoBox';
 import { withMaskAdjustments } from './maskAdjustments';
 import {
@@ -45,7 +45,7 @@ export interface KeyLike {
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
-  /** Where the press went: a text field keeps its keys (the same rule as the app's shortcuts, keyOwner.ts). */
+  /** Where the press went: a text field keeps its keys (the app's rule, typingInto.ts, but a focused slider is not text). */
   target: unknown;
 }
 
@@ -104,7 +104,7 @@ export class SliderKeysInput {
   keyDown(e: KeyLike): boolean {
     if (ARROWS.includes(e.code)) this.arrowsDown.add(e.code);
     // Typing into a field: its letters and arrows are the field's, whether or not the mode is on.
-    if (keyIsTyped(e)) return false;
+    if (typingIntoText(e.target)) return false;
     if (!this.live()) return false;
     if (e.ctrlKey || e.metaKey) return false;
 
