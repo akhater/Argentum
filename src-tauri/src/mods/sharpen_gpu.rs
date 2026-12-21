@@ -2529,7 +2529,7 @@ pub(crate) mod tests {
         ctx.pipelines.select(ProcessingEngine::Argentum);
         let (w, h) = (6960u32, 4640u32);
         let big = speed_photo(&ctx, w, h);
-        let mut run = |n: usize| -> Vec<f64> {
+        let run = |n: usize| -> Vec<f64> {
             (0..n)
                 .map(|i| {
                     let mut request = crate::gpu_processing::RenderRequest {
@@ -2557,16 +2557,13 @@ pub(crate) mod tests {
             started.elapsed().as_secs_f64()
         );
         pv::set_synchronous(false);
-        let before = pv::SERVED.load(Relaxed);
         let mut variant_ticks = run(40);
         big.1.full_pipeline_only();
         let mut full_ticks = run(40);
         eprintln!(
-            "dx12 full-size exposure drag tick: full pass {:.1} ms; with the variant {:.1} ms (variant served {} of 40 asks, full-pass flag still on: {})",
+            "dx12 full-size exposure drag tick: full pass {:.1} ms; with the variant {:.1} ms",
             median(&mut full_ticks),
             median(&mut variant_ticks),
-            pv::SERVED.load(Relaxed) - before,
-            true
         );
         fresh.variants.held();
         ctx.pipelines.select(ProcessingEngine::Classic);
