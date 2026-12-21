@@ -45,9 +45,12 @@ export function tableRows(listing, aliases) {
   return profiles
     .map((f) => {
       if (!/^[0-9a-f]{40}$/.test(f.sha)) throw new Error(`${f.name}: no git hash`);
-      if (/[\t;]/.test(f.name)) throw new Error(`${f.name}: a tab or ';' in a file name`);
+      if (/[\t;\r\n]/.test(f.name)) throw new Error(`${f.name}: a tab, ';' or line break in a file name`);
+      if (/[\\/]|\.\./.test(f.name)) throw new Error(`${f.name}: a path separator in a file name`);
       const stem = f.name.slice(0, -'.dcp'.length);
-      const other = (names.get(stem.toLowerCase()) ?? []).filter((n) => !/[\t;]/.test(n) && !own.has(n.toLowerCase()));
+      const other = (names.get(stem.toLowerCase()) ?? []).filter(
+        (n) => !/[\t;\r\n]/.test(n) && !own.has(n.toLowerCase()),
+      );
       return [f.name, f.size, f.sha, other.join(';')].join('\t');
     })
     .sort((a, b) => a.localeCompare(b, 'en'));
