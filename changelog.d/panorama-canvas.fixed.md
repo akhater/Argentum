@@ -1,1 +1,0 @@
-- Stitching a panorama whose images do not line up (a near-degenerate match that would make a canvas of billions of pixels) now stops with a message instead of the app running out of memory.

@@ -1,1 +1,0 @@
-- A RAW exported with its metadata no longer gets its focal length written as its 35 mm equivalent: only the equivalent the camera recorded is written, and none when it recorded none. The Metadata panel still shows the focal length where there is no equivalent (RapidRAW e2381070f).

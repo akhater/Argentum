@@ -1,1 +1,0 @@
-- Apple RAW 9 (macOS) checks the size Core Image reports for a render before it makes the buffer for it: a size that is not a number, is empty, is over the usual pixel limit or does not fit in memory is refused with an error, where before the buffer size was worked out without checking.

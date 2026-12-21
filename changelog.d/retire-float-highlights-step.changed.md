@@ -1,1 +1,0 @@
-- A float RAW (an HDR or panorama merge saved as a float DNG) edited before 26.50.1 now keeps its highlights as merged too, like photos edited since: they are no longer judged as clipped, rebuilt and neutralised. Thumbnails are made again once.

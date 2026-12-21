@@ -1,1 +1,0 @@
-- A `settings.json` that starts with a byte-order mark (some Windows editors add one) is read as it is, instead of being taken for damaged and reset to the defaults (RapidRAW 6be43a5fd).
