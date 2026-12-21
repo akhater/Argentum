@@ -29,6 +29,21 @@ pub fn limits() -> Limits {
     limits
 }
 
+/// `Ok` when a decoder's output buffer (`total_bytes`) is within the allocation
+/// budget. `ImageReader::into_decoder` does not apply `max_alloc` to it (only
+/// `decode` does), and a float image takes twice the bytes a pixel of the
+/// integer formats does.
+pub fn check_bytes(width: u32, height: u32, total_bytes: u64) -> Result<(), String> {
+    if total_bytes <= MAX_DECODE_PIXELS * MAX_BYTES_PER_PIXEL {
+        return Ok(());
+    }
+    Err(format!(
+        "Image is too large to open ({width}x{height} needs {} MB; the limit is {} MB).",
+        total_bytes / 1_000_000,
+        MAX_DECODE_PIXELS * MAX_BYTES_PER_PIXEL / 1_000_000
+    ))
+}
+
 /// `Ok` when a `width` x `height` image is within the pixel budget.
 pub fn check_pixels(width: u32, height: u32) -> Result<(), String> {
     let pixels = u64::from(width) * u64::from(height);
@@ -90,6 +105,14 @@ mod tests {
         assert!(check_pixels(20_001, 20_000).is_err());
         assert!(check_pixels(60_000, 60_000).is_err());
         assert!(check_pixels(u32::MAX, u32::MAX).is_err());
+    }
+
+    #[test]
+    fn a_decoder_output_over_the_allocation_budget_is_refused() {
+        assert!(check_bytes(20_000, 20_000, 20_000 * 20_000 * 8).is_ok());
+        assert!(check_bytes(20_000, 10_000, 20_000 * 10_000 * 16).is_ok());
+        assert!(check_bytes(20_000, 20_000, 20_000 * 20_000 * 16).is_err());
+        assert!(check_bytes(1, 1, u64::MAX).is_err());
     }
 
     #[test]

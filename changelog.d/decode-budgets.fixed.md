@@ -1,0 +1,1 @@
+- A RAW file that states an impossible white level (far above what 16-bit data holds) no longer makes the app reserve gigabytes to look for clipped highlights, and a float image (EXR, float TIFF) whose decoded size is over the 3.2 GB decode budget is now refused with a message like any other image that is too large, instead of the app reserving that memory twice over.
