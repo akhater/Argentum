@@ -1983,7 +1983,7 @@ pub(crate) mod tests {
             all_checks(&ctx);
             ctx.pipelines
                 .select(crate::mods::engine_params::ProcessingEngine::Classic);
-            crate::mods::engine_params::tests::the_engine_path_agrees_with_classic(&ctx);
+            crate::mods::engine_params::tests::the_engine_render_is_the_recorded_one(&ctx);
             crate::mods::engine_params::tests::the_specialised_pass_is_the_full_one(&ctx);
             ran.push(name);
         }

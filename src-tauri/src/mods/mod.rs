@@ -77,6 +77,8 @@ pub mod engine_adapter;
 pub mod engine_bridge;
 pub mod engine_frame;
 pub mod engine_params;
+#[cfg(test)]
+mod engine_program;
 pub mod enhance_denoise;
 pub mod enhance_look;
 pub mod enhance_masks;

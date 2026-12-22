@@ -136,6 +136,8 @@ hex = "0.4"
 [dev-dependencies]
 ts-rs = "10.1"
 argentum-engine = { path = "engine", features = ["ts"] }
+# Argentum: the program the engine path compiles is read back as naga builds it (mods/engine_program.rs).
+naga = { version = "29.0.4", features = ["wgsl-in", "wgsl-out"] }
 
 [profile.dev]
 opt-level = 2
