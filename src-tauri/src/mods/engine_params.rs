@@ -13,9 +13,11 @@
 //! anchor's call the shader makes the sum in a pass over the masks of its own
 //! (`mask_sums`), as the shader's own loop does for what it keeps by hand.
 //!
-//! The switch lives in the pipeline cache (`PipelineCache::select`), is never
-//! read from the environment, and nothing in a release path turns it on yet:
-//! the tests and `render_ab` do, and step 1.2b's setting will.
+//! The switch lives in the pipeline cache (`PipelineCache::select`). The app
+//! selects `Argentum`, the engine, whenever it makes a GPU context; there is no
+//! setting for it. Classic stays in the code only as our test reference: the
+//! tests and `render_ab` select it on their own pipelines, and a debug build
+//! reads `AG_ENGINE=classic` (`selected`). A release build never reads it.
 //!
 //! The parameters are the render's resolved values (Exposure in stops, Hue in
 //! degrees, Saturation and Vibrance as the shader takes them), put back on the sliders by
@@ -44,7 +46,6 @@ use argentum_engine::tools::rr_presence::RrPresence;
 use argentum_engine::tools::rr_white_balance::RrWhiteBalance;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use argentum_engine::{
@@ -53,7 +54,6 @@ use argentum_engine::{
     site_call, site_call_at,
 };
 use image::DynamicImage;
-use serde::{Deserialize, Serialize};
 
 use crate::image_processing::{AllAdjustments, GlobalAdjustments, MAX_MASKS, MaskAdjustments};
 use crate::mods::engine_adapter::{Resolved, edit_of_resolved};
@@ -62,16 +62,13 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Which path a render takes through the main shader. Settings > Processing >
-/// RAW engine; the interface's type is generated from this one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(rename_all = "lowercase")]
+/// Which path a render takes through the main shader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ProcessingEngine {
-    /// The app's own hand-written stages.
-    #[default]
+    /// The app's own hand-written stages: our test reference, until its removal.
     Classic,
-    /// The engine's tools, where it has taken one over.
+    /// The engine's tools, where it has taken one over. What the app runs.
+    #[default]
     Argentum,
 }
 
@@ -83,57 +80,28 @@ impl ProcessingEngine {
     }
 }
 
-/// The setting, in our preferences file beside the profile library
-/// (mods/ag_settings.rs), as `raw_decoder` does it. A file without the key, or
-/// with a value this version does not know, reads as Classic.
-const SETTING: super::ag_settings::Setting<ProcessingEngine> =
-    super::ag_settings::Setting::new("processingEngine");
+/// The key the removed "RAW engine" setting was stored under, in our preferences
+/// file beside the profile library (mods/ag_settings.rs).
+const RETIRED_KEY: &str = "processingEngine";
 
-static ARGENTUM: AtomicBool = AtomicBool::new(false);
-
-/// The engine renders go through now.
+/// The engine renders go through: Argentum. A debug build (the tests, a
+/// developer's run) reads `AG_ENGINE=classic` to compare against Classic; a
+/// release build has no such switch.
 pub fn selected() -> ProcessingEngine {
-    if ARGENTUM.load(Ordering::Relaxed) {
-        ProcessingEngine::Argentum
-    } else {
-        ProcessingEngine::Classic
+    #[cfg(debug_assertions)]
+    if std::env::var("AG_ENGINE").is_ok_and(|v| v.eq_ignore_ascii_case("classic")) {
+        return ProcessingEngine::Classic;
     }
+    ProcessingEngine::Argentum
 }
 
-/// Read the choice at startup.
-pub fn load(library: &Path) {
-    let saved = SETTING.load(library).unwrap_or_default();
-    ARGENTUM.store(saved == ProcessingEngine::Argentum, Ordering::Relaxed);
-}
-
-/// Saves the choice, and puts it in force for the next render: the live GPU
-/// context's pipelines choose it, and what was built for the other path is let
-/// go - the editor's processor and the stage caches, so the next render is
-/// made by the new path from the start. Thumbnails and exports build their
-/// processors from the same pipelines, so they follow it too.
-pub fn save(
-    library: &Path,
-    engine: ProcessingEngine,
-    state: &crate::app_state::AppState,
-) -> Result<(), String> {
-    SETTING.save(library, &engine)?;
-    ARGENTUM.store(engine == ProcessingEngine::Argentum, Ordering::Relaxed);
-    apply(state, engine);
-    Ok(())
-}
-
-/// Puts `engine` in force on the live context, if there is one.
-fn apply(state: &crate::app_state::AppState, engine: ProcessingEngine) {
-    use crate::mods::lock_recover::LockRecover;
-    let device = state.gpu_context.lock_or_recover().as_ref().map(|context| {
-        context.pipelines.select(engine);
-        std::sync::Arc::clone(&context.device)
-    });
-    // Dropping the processor frees textures: on OpenGL that needs the turn (mods/gl_turn.rs).
-    let _turn = device.as_deref().map(crate::mods::gl_turn::take);
-    *state.gpu_processor.lock_or_recover() = None;
-    *state.cached_preview.lock_or_recover() = None;
-    crate::cache_utils::clear_preview_stage_caches(state);
+/// The choice is gone, so a value stored by an earlier release is removed at
+/// startup: nobody stays on Classic by a stored "classic", and a name reused
+/// later does not come back with its old value.
+pub fn retire_stored_choice(library: &Path) {
+    if let Err(e) = super::ag_settings::remove(library, RETIRED_KEY) {
+        log::warn!("Could not remove the retired {RETIRED_KEY} preference: {e}");
+    }
 }
 
 /// `ag_params` in the main shader's bind group, after `ag_bins` (26).
@@ -1393,7 +1361,7 @@ pub(crate) mod tests {
                 .unwrap(),
             export_shader_source().unwrap()
         );
-        assert_eq!(ProcessingEngine::default(), ProcessingEngine::Classic);
+        assert_eq!(ProcessingEngine::default(), ProcessingEngine::Argentum);
     }
 
     #[test]
@@ -1435,37 +1403,29 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_setting_reads_leniently_and_round_trips() {
+    fn the_engine_is_argentum_and_a_stored_choice_is_removed() {
+        // No stored value, "classic" or an unknown one: the engine is Argentum, and
+        // only the retired key goes from the file at startup.
+        assert_eq!(selected(), ProcessingEngine::Argentum);
         let dir = std::env::temp_dir().join(format!("ag-engine-setting-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("argentum-processing.json");
-        let read = |text: Option<&str>| {
-            match text {
-                Some(t) => std::fs::write(&file, t).unwrap(),
-                None => drop(std::fs::remove_file(&file)),
-            }
-            SETTING.load(&dir).unwrap_or_default()
-        };
-        assert_eq!(read(None), ProcessingEngine::Classic);
-        assert_eq!(read(Some("{}")), ProcessingEngine::Classic);
-        assert_eq!(
-            read(Some(r#"{"processingEngine":"argentum"}"#)),
-            ProcessingEngine::Argentum
-        );
-        assert_eq!(
-            read(Some(r#"{"processingEngine":"classic"}"#)),
-            ProcessingEngine::Classic
-        );
-        assert_eq!(
-            read(Some(r#"{"processingEngine":"future"}"#)),
-            ProcessingEngine::Classic
-        );
-        SETTING.save(&dir, &ProcessingEngine::Argentum).unwrap();
-        assert_eq!(SETTING.load(&dir), Some(ProcessingEngine::Argentum));
-        assert_eq!(
-            serde_json::to_string(&ProcessingEngine::Argentum).unwrap(),
-            "\"argentum\""
-        );
+        for stored in [r#""classic""#, r#""argentum""#, r#""future""#] {
+            std::fs::write(
+                &file,
+                format!(r#"{{"processingEngine":{stored},"tiffBitDepth":8}}"#),
+            )
+            .unwrap();
+            retire_stored_choice(&dir);
+            let kept: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            assert_eq!(kept, serde_json::json!({ "tiffBitDepth": 8 }), "{stored}");
+            assert_eq!(selected(), ProcessingEngine::Argentum);
+        }
+        // Nothing stored: the file is not touched, or made.
+        std::fs::remove_file(&file).unwrap();
+        retire_stored_choice(&dir);
+        assert!(!file.exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -229,11 +229,6 @@ freeBytes: number,
 totalBytes: number, };
 
 /**
- * The RAW engine.
- */
-export type EngineArgs = { engine: ProcessingEngine, };
-
-/**
  * What the export panel fills in and the settings file stores: the TypeScript
  * `ExportPreset` is generated from this (`mods/ag_contract.rs`).
  */
@@ -828,12 +823,6 @@ export type PresetGroup = { name: string, presets: Array<BuiltinPreset>, };
 
 export type PreviewPayload = { result: string, original: string, };
 
-/**
- * Which path a render takes through the main shader. Settings > Processing >
- * RAW engine; the interface's type is generated from this one.
- */
-export type ProcessingEngine = "classic" | "argentum";
-
 export type Progress = { 
 /**
  * The catalogue entry being downloaded.
@@ -1139,7 +1128,6 @@ export interface AgCommands {
   modern_start: { args: ModernStartArgs; answer: ModernStart };
   modern_theme: { args: Record<string, never>; answer: ModernTheme };
   preload_next: { args: PathArgs; answer: null };
-  processing_engine: { args: Record<string, never>; answer: ProcessingEngine };
   profiles_for_camera: { args: ModelArgs; answer: CameraProfiles };
   provider_look_cancel: { args: ProviderLookCancelArgs; answer: null };
   provider_look_delete: { args: ProviderLookDeleteArgs; answer: LooksDeleted };
@@ -1174,7 +1162,6 @@ export interface AgCommands {
   set_looks_favourites: { args: IdsArgs; answer: null };
   set_modern_theme: { args: ThemeArgs; answer: null };
   set_photo_raw_decoder: { args: PhotoDecoderArgs; answer: null };
-  set_processing_engine: { args: EngineArgs; answer: null };
   set_raw_decoder: { args: DecoderArgs; answer: null };
   set_snapshots: { args: SnapshotsArgs; answer: null };
   set_text_size: { args: TextSizeArgs; answer: null };

@@ -217,16 +217,18 @@ pub fn device() -> Result<(GpuContext, String), String> {
         trace: wgpu::Trace::Off,
     }))
     .map_err(|e| e.to_string())?;
-    Ok((
-        GpuContext {
-            device: Arc::new(device),
-            queue: Arc::new(queue),
-            limits,
-            display: Arc::new(std::sync::Mutex::new(None)),
-            pipelines: Default::default(),
-        },
-        name,
-    ))
+    let context = GpuContext {
+        device: Arc::new(device),
+        queue: Arc::new(queue),
+        limits,
+        display: Arc::new(std::sync::Mutex::new(None)),
+        pipelines: Default::default(),
+    };
+    // The golden photos hold what the app renders: the engine it runs.
+    context
+        .pipelines
+        .select(crate::mods::engine_params::selected());
+    Ok((context, name))
 }
 
 /// The sample decoded as the app opens it, made `RENDER_LONG` on its long
