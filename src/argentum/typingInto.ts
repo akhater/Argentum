@@ -17,7 +17,12 @@ interface Focusable {
   type?: string;
 }
 
-export function typingInto(target: unknown): boolean {
+/** Whether a focused range input (a slider of ours) counts: its own arrow keys move it, so by default it does. */
+export interface TypingOptions {
+  rangeIsTyping?: boolean;
+}
+
+export function typingInto(target: unknown, { rangeIsTyping = true }: TypingOptions = {}): boolean {
   const el = target as Focusable | null;
   if (!el || typeof el.tagName !== 'string') return false;
   if (el.isContentEditable) return true;
@@ -26,8 +31,16 @@ export function typingInto(target: unknown): boolean {
     case 'SELECT':
       return true;
     case 'INPUT':
-      return !NOT_TEXT_INPUT.has((el.type ?? 'text').toLowerCase());
+      return rangeIsTyping || (el.type ?? '').toLowerCase() !== 'range'
+        ? !NOT_TEXT_INPUT.has((el.type ?? 'text').toLowerCase())
+        : false;
     default:
       return false;
   }
 }
+
+/**
+ * Typing, but a focused slider is not: Slider Keys' letters and arrows work right after a slider was
+ * dragged in its panel, which leaves it focused. Text, number, textarea, select and contenteditable stay typing.
+ */
+export const typingIntoText = (target: unknown): boolean => typingInto(target, { rangeIsTyping: false });

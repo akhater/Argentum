@@ -822,7 +822,9 @@ export default function SettingsPanel({
           ? getDefaultCombo(def, osPlatform)
           : null;
       if (!effective) continue;
-      const key = effective.join('+');
+      // Slider Keys' letters are a layer of their own: while the mode is on they win over the app's commands
+      // on the same letter by design, so only another of their letters on the same key is a conflict.
+      const key = `${def.section === 'sliderKeys' ? 'slider-keys:' : ''}${effective.join('+')}`;
       if (!map.has(key)) map.set(key, new Set());
       map.get(key)!.add(def.action);
     }
@@ -942,6 +944,15 @@ export default function SettingsPanel({
                             id="neutral-grey-bg-toggle"
                             label={t('settings.general.enableNeutralGreyCanvas')}
                             onChange={(checked) => onSettingsChange({ ...appSettings, editorNeutralGreyBg: checked })}
+                          />
+                        </SettingItem>
+
+                        <SettingItem label={agT('sliderKeysSetting')} description={agT('sliderKeysSettingDesc')}>
+                          <Switch
+                            checked={appSettings?.sliderKeysOn ?? false}
+                            id="slider-keys-toggle"
+                            label={agT('sliderKeysSwitch')}
+                            onChange={(checked) => onSettingsChange({ ...appSettings, sliderKeysOn: checked })}
                           />
                         </SettingItem>
 

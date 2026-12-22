@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 import { ImageFile, ImageFlag, Panel, ExifOverlay } from '../components/ui/AppProperties';
-import { KEYBIND_DEFINITIONS, comboCandidates, getDefaultCombo } from '../utils/keyboardUtils';
+import { comboCandidates, keyMap } from '../utils/keyboardUtils';
 import { cancelCanvasTool, useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -30,6 +30,9 @@ import {
 } from '../argentum/zoomScale';
 import { errorReason } from '../utils/errors';
 import { dialogHasKeys } from '../argentum/modalGate';
+
+/** A shortcut that runs nothing of its own: its work is done before the list is read. */
+const NO_COMMAND = { shouldFire: () => false, execute: () => {} };
 
 interface KeyboardShortcutsProps {
   sortedImageList: Array<ImageFile>;
@@ -92,17 +95,10 @@ export const useKeyboardShortcuts = ({
     });
     type ShortcutState = ReturnType<typeof getStoreState>;
 
-    const comboMap = new Map<string, string>();
     const { appSettings, osPlatform } = useSettingsStore.getState();
-    const keybinds = appSettings?.keybinds;
-
-    for (const def of KEYBIND_DEFINITIONS) {
-      const userCombo = keybinds?.[def.action];
-      const effective = userCombo && userCombo.length > 0 ? userCombo : getDefaultCombo(def, osPlatform);
-      if (effective) {
-        comboMap.set(effective.join('+'), def.action);
-      }
-    }
+    // Without Slider Keys' letters, which are read first of all, and only while the mode is on (argentum/sliderKeysInput.ts):
+    // in this map they would take E, D, B... from the commands that have them.
+    const comboMap = keyMap(appSettings?.keybinds, osPlatform);
 
     const getImagePathsForCopy = (s: any): Array<string> => {
       if (s.editor.selectedImage) {
@@ -566,6 +562,31 @@ export const useKeyboardShortcuts = ({
           });
         },
       },
+      // Slider Keys: Shift+K turns the mode on or off (argentum/sliderKeys.ts).
+      toggle_slider_keys: {
+        shouldFire: (s: ShortcutState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
+        execute: (e: KeyboardEvent, s: ShortcutState) => {
+          e.preventDefault();
+          const current = s.settings.appSettings;
+          if (current) s.settings.handleSettingsChange({ ...current, sliderKeysOn: !current.sliderKeysOn });
+        },
+      },
+      // Slider Keys' letters are read before this list (argentum/sliderKeysInput.ts), not from it: they are
+      // left out of the key map above. They are named here so the wiring check finds each shortcut of the
+      // Settings list handled.
+      slider_key_exposure: { ...NO_COMMAND },
+      slider_key_contrast: { ...NO_COMMAND },
+      slider_key_highlights: { ...NO_COMMAND },
+      slider_key_shadows: { ...NO_COMMAND },
+      slider_key_whites: { ...NO_COMMAND },
+      slider_key_blacks: { ...NO_COMMAND },
+      slider_key_temp: { ...NO_COMMAND },
+      slider_key_tint: { ...NO_COMMAND },
+      slider_key_structure: { ...NO_COMMAND },
+      slider_key_clarity: { ...NO_COMMAND },
+      slider_key_dehaze: { ...NO_COMMAND },
+      slider_key_vibrance: { ...NO_COMMAND },
+      slider_key_saturation: { ...NO_COMMAND },
       brush_size_down: {
         shouldFire: (s: any) =>
           s.ui.activeView === 'editor' &&
