@@ -16,7 +16,7 @@ import Resizer from '../../components/ui/Resizer';
 import Waveform from '../../components/panel/editor/Waveform';
 import { Orientation } from '../../components/ui/AppProperties';
 import { useEditorStore } from '../../store/useEditorStore';
-import { useSettingsStore } from '../../store/useSettingsStore';
+import { useResolvedTheme } from './editorLayout';
 import { useEditorActions } from '../../hooks/useEditorActions';
 import { useWaveformControls } from '../../hooks/useWaveformControls';
 import type { Adjustments } from '../../utils/adjustments';
@@ -25,7 +25,8 @@ import { useAgTranslation } from '../locales';
 /** `height`: a fixed graph height, without the resize handle (the Modern window's right panel). */
 export default function HistogramSection({ height }: { height?: number } = {}) {
   const agT = useAgTranslation();
-  const theme = useSettingsStore((s) => s.theme);
+  // The palette in force, not RapidRAW's own theme setting, which nothing in Settings changes now.
+  const theme = useResolvedTheme();
   const { setAdjustments } = useEditorActions();
   const { onToggleWaveform, setActiveWaveformChannel, handleWaveformResize } = useWaveformControls();
   const { isWaveformVisible, waveform, histogram, activeWaveformChannel, waveformHeight, showClipping } =

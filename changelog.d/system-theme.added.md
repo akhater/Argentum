@@ -1,0 +1,1 @@
+- Settings > General > Theme has a fourth choice, System: the app follows the operating system's light or dark setting, switching as the system does (Light when the system is light, Grey when it is dark). The default stays Grey, and nothing changes for anyone who does not pick it. The splash screen stays dark. After RapidRAW's System theme (`19552958d`, `af5158f6f`).

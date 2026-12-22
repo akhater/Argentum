@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { isLightPalette, useEditorLayout } from './editorLayout';
+import { describe, expect, it, vi } from 'vitest';
+import { isLightPalette, resolveTheme, systemIsLight, useEditorLayout } from './editorLayout';
 
 // The two files' text, as Vite reads it.
 const sources = import.meta.glob(['../../App.tsx', '../../components/adjustments/Curves.tsx'], {
@@ -8,6 +8,44 @@ const sources = import.meta.glob(['../../App.tsx', '../../components/adjustments
   eager: true,
 }) as Record<string, string>;
 const source = (path: string) => sources[`../../${path}`];
+
+describe('the System palette', () => {
+  it('is Light when the system is light and Grey when it is dark', () => {
+    expect(resolveTheme('system', true)).toBe('light');
+    expect(resolveTheme('system', false)).toBe('grey');
+  });
+
+  it('leaves the chosen palettes as they are, whatever the system says', () => {
+    for (const light of [true, false]) {
+      expect(resolveTheme('grey', light)).toBe('grey');
+      expect(resolveTheme('deep', light)).toBe('deep');
+      expect(resolveTheme('light', light)).toBe('light');
+    }
+  });
+
+  it('reads the system setting now, and re-reads it when it changes', () => {
+    let matches = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('window', {
+      matchMedia: () => ({
+        get matches() {
+          return matches;
+        },
+        addEventListener: (_: string, l: () => void) => listeners.add(l),
+        removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+      }),
+    });
+    try {
+      expect(systemIsLight()).toBe(false);
+      matches = true;
+      listeners.forEach((l) => l());
+      expect(systemIsLight()).toBe(true);
+      expect(resolveTheme('system', systemIsLight())).toBe('light');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('the light palette', () => {
   it('is Light only', () => {
@@ -18,9 +56,9 @@ describe('the light palette', () => {
 
   it('follows the palette chosen in Settings', () => {
     useEditorLayout.setState({ theme: 'light' });
-    expect(isLightPalette(useEditorLayout.getState().theme)).toBe(true);
+    expect(isLightPalette(resolveTheme(useEditorLayout.getState().theme, false))).toBe(true);
     useEditorLayout.setState({ theme: 'grey' });
-    expect(isLightPalette(useEditorLayout.getState().theme)).toBe(false);
+    expect(isLightPalette(resolveTheme(useEditorLayout.getState().theme, false))).toBe(false);
   });
 
   // The Classic theme can no longer be set from Settings, so anything still
