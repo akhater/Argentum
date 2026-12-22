@@ -658,7 +658,7 @@ export type ModernStartArgs = { lastFolder: string | null, expanded: Array<strin
  * The Modern window's palette. Crosses to the interface as its lowercase
  * name. Classic keeps the app's own theme setting and never reads this.
  */
-export type ModernTheme = "grey" | "deep" | "light";
+export type ModernTheme = "grey" | "deep" | "light" | "system";
 
 /**
  * Leftovers in the models folder, as `list_ai_models` named them.

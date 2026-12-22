@@ -1,6 +1,6 @@
 /**
- * Settings > General > Theme in the Modern window: Grey (the default), Deep or
- * Light. Ours. Classic keeps the app's own theme list; this choice is stored
+ * Settings > General > Theme in the Modern window: Grey (the default), Deep,
+ * Light or System (follows the operating system's light or dark setting). Ours. Classic keeps the app's own theme list; this choice is stored
  * beside the layout (mods/editor_layout.rs) and only the Modern window reads it.
  */
 
@@ -19,6 +19,7 @@ export default function ModernThemeChoice() {
         { value: 'grey', label: t('mwThemeGrey') },
         { value: 'deep', label: t('mwThemeDeep') },
         { value: 'light', label: t('mwThemeLight') },
+        { value: 'system', label: t('mwThemeSystem') },
       ]}
       value={theme}
       triggerClassName="bg-bg-primary"

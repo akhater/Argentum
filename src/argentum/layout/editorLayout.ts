@@ -13,6 +13,7 @@
  * showing (isWaveformVisible, which also has its keyboard shortcut).
  */
 
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { Panel } from '../../components/ui/AppProperties';
 import { ag } from '../ag';
@@ -106,8 +107,40 @@ export const useEditorLayout = create<EditorLayoutState>((set, get) => ({
  */
 export const useModernLayout = () => true;
 
-/** Is this palette the light one? Toasts and the curve histogram follow it. */
-export const isLightPalette = (theme: ModernThemeName): boolean => theme === 'light';
+/** The palettes the Modern window draws: the choice with System resolved. */
+export type ResolvedTheme = Exclude<ModernThemeName, 'system'>;
 
-/** The chosen palette is Light (Settings > General > Theme). */
-export const useLightPalette = (): boolean => useEditorLayout((s) => isLightPalette(s.theme));
+/**
+ * The palette a choice stands for. System is Light when the operating system
+ * is set to light and Grey (our default) when it is dark, as RapidRAW's System
+ * theme follows prefers-color-scheme (19552958d, af5158f6f).
+ */
+export const resolveTheme = (theme: ModernThemeName, systemIsLight: boolean): ResolvedTheme =>
+  theme === 'system' ? (systemIsLight ? 'light' : 'grey') : theme;
+
+const LIGHT_QUERY = '(prefers-color-scheme: light)';
+const lightQuery = (): MediaQueryList | null =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(LIGHT_QUERY) : null;
+
+/** Whether the operating system is set to light now. */
+export const systemIsLight = (): boolean => lightQuery()?.matches ?? false;
+
+/** One listener for the system setting; each call to `onChange` is a change of it. */
+const watchSystem = (onChange: () => void): (() => void) => {
+  const query = lightQuery();
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+};
+
+/** The palette in force, following the system setting live when the choice is System. */
+export const useResolvedTheme = (): ResolvedTheme => {
+  const theme = useEditorLayout((s) => s.theme);
+  const light = useSyncExternalStore(watchSystem, systemIsLight, () => false);
+  return resolveTheme(theme, light);
+};
+
+/** Is this (resolved) palette the light one? Toasts and the curve histogram follow it. */
+export const isLightPalette = (theme: ResolvedTheme): boolean => theme === 'light';
+
+/** The palette in force is Light (Settings > General > Theme). */
+export const useLightPalette = (): boolean => isLightPalette(useResolvedTheme());

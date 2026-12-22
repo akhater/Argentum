@@ -90,6 +90,10 @@ pub enum ModernTheme {
     /// The same, darker.
     Deep,
     Light,
+    /// Follows the system's light or dark setting: Light when it is light, Grey
+    /// when it is dark (resolved in the interface, `resolveTheme`). From RapidRAW
+    /// 19552958d and af5158f6f.
+    System,
 }
 
 impl ModernTheme {
@@ -231,6 +235,30 @@ mod tests {
             serde_json::to_value(ModernTheme::Deep).expect("serialise"),
             Value::from("deep")
         );
+    }
+
+    /// System is a palette like the others: it is stored by name, an old file
+    /// without it still reads as before, and the name written reads back.
+    #[test]
+    fn the_system_palette_round_trips_and_old_files_still_load() {
+        let dir = scratch("theme-system");
+        let raw = Setting::<Value>::new("modernTheme");
+        for old in ["grey", "deep", "light"] {
+            raw.save(&dir, &Value::from(old)).expect("write");
+            assert_eq!(
+                serde_json::to_value(theme(&dir)).expect("serialise"),
+                Value::from(old)
+            );
+        }
+        save_theme(&dir, ModernTheme::System).expect("write");
+        assert_eq!(theme(&dir), ModernTheme::System);
+        assert_eq!(ModernTheme::from_name("system"), ModernTheme::System);
+        assert_eq!(
+            serde_json::to_value(ModernTheme::System).expect("serialise"),
+            Value::from("system")
+        );
+        raw.save(&dir, &Value::from("system")).expect("write");
+        assert_eq!(theme(&dir), ModernTheme::System);
     }
 
     #[test]
