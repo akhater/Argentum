@@ -133,6 +133,21 @@ fn set(library: &Path, key: &str, value: Value) -> Result<(), String> {
     crate::mods::atomic_write::write_atomic(&path(library), text).map_err(|e| e.to_string())
 }
 
+/// Remove one preference, leaving every other key exactly as it was. A file
+/// without the key is not rewritten.
+pub fn remove(library: &Path, key: &str) -> Result<(), String> {
+    let _serialised = WRITING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    let mut all = read_all(library);
+    if all.remove(key).is_none() {
+        return Ok(());
+    }
+    let text = serde_json::to_string_pretty(&Value::Object(all)).map_err(|e| e.to_string())?;
+    crate::mods::atomic_write::write_atomic(&path(library), text).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

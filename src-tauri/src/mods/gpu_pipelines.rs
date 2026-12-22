@@ -717,8 +717,14 @@ impl GpuPipelines {
                 pipeline_layout.clone(),
                 main_constants.clone(),
             );
+            // Tests only: AG_NO_VARIANTS=1 measures the engine's full pass alone.
+            #[cfg(test)]
+            let variants_allowed = std::env::var_os("AG_NO_VARIANTS").is_none();
+            #[cfg(not(test))]
+            let variants_allowed = true;
             let enabled = engine == ProcessingEngine::Argentum
                 && precision == Precision::Preview
+                && variants_allowed
                 && device.adapter_info().backend != wgpu::Backend::Gl;
             crate::mods::pipeline_variants::Variants::new(enabled, move |key| {
                 let source = precision.argentum_source_for(key.live).ok()?;

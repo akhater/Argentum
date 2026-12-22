@@ -95,7 +95,6 @@ fn processing() -> String {
         ("lutProvider", json!("")),
         ("providerLooksOn", json!(false)),
         ("rawDecoder", json!("flashraw")),
-        ("processingEngine", json!("argentum")),
         ("recentFolders", json!(["/example/photos"])),
         ("preSharpeningRetired", json!(true)),
         ("whiteBalancePresetsMigrated", json!(true)),

@@ -1,7 +1,7 @@
 {
   "startupMs": {
-    "libraryMs": 721,
-    "editorMs": 759
+    "libraryMs": 659,
+    "editorMs": 710
   },
   "reachable": [
     "Editor > Filmstrip > 0 [button]",
@@ -844,7 +844,6 @@
     "Settings > Processing > Auto [button]",
     "Settings > Processing > Base Color Noise Reduction [slider]",
     "Settings > Processing > Base Pre-Sharpening [slider]",
-    "Settings > Processing > Classic [button]",
     "Settings > Processing > Clear > Dialog \"Confirm Deletion\" > Cancel [button]",
     "Settings > Processing > Clear > Dialog \"Confirm Deletion\" > Confirm Deletion [button]",
     "Settings > Processing > Clear > Dialog \"Confirm Deletion\" > Delete All Edits [button]",
