@@ -5,14 +5,14 @@
 //! is what is held now: for each variant the app builds (the two precisions, and the
 //! sites compiled in per group, `engine_params::SITE_GROUPS`), the generated shader
 //! is parsed and validated by naga, stripped of everything no entry point reaches,
-//! written back as WGSL (which drops comments, spacing and spans) and hashed. Equal
+//! and hashed as naga's own debug text of what is left (no comments, spacing or source positions). Equal
 //! hashes mean the same program runs on every backend: a change that leaves them
 //! equal cannot move a pixel, and one that moves them is a change to the picture
 //! or to the program's size, and says so.
 //!
 //! The hashes are in `tests/engine/programs.tsv`, recorded by
 //! `AG_ENGINE_RECORD=1 cargo test --lib mods::engine_program::`. A new naga version
-//! may write the same program differently: the hashes move with it, and that is
+//! may describe the same program differently: the hashes move with it, and that is
 //! the reason to give when they are recorded again.
 //!
 //! The functions a change left unused are listed by
@@ -23,6 +23,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
+use wgpu::naga;
 
 use crate::mods::engine_params::{Live, SITE_GROUPS};
 use crate::mods::export_precision::Precision;
@@ -73,13 +74,40 @@ fn validate(module: &naga::Module) -> naga::valid::ModuleInfo {
     .unwrap_or_else(|e| panic!("{}", e.emit_to_string(""))) // the module is the app's own
 }
 
-/// The program: what an entry point reaches, written back as WGSL.
+/// The program: what an entry point reaches, as naga's debug text.
 fn program(source: &str) -> String {
     let mut module = parsed(source);
     naga::compact::compact(&mut module, naga::compact::KeepUnused::No);
-    let info = validate(&module);
-    naga::back::wgsl::write_string(&module, &info, naga::back::wgsl::WriterFlags::empty())
-        .expect("the program writes back as WGSL")
+    validate(&module);
+    let text = format!(
+        "{:?}",
+        (
+            &module.types,
+            &module.constants,
+            &module.overrides,
+            &module.global_variables,
+            &module.global_expressions,
+            &module.functions,
+            &module.entry_points
+        )
+    );
+    without_spans(&text)
+}
+
+/// The text without the positions in the source (`span_info: [Span { start: 0, end: 0 }, ...]`),
+/// which a comment or a blank line moves.
+fn without_spans(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("span_info: [") {
+        out.push_str(&rest[..at]);
+        out.push_str("span_info: []");
+        let tail = &rest[at..];
+        let end = tail.find("] ").map_or(tail.len(), |e| e + 1);
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn hash_of(source: &str) -> String {
@@ -165,4 +193,13 @@ fn dead_functions() {
             dead.into_iter().collect::<Vec<_>>().join(" ")
         );
     }
+}
+
+#[test]
+fn comments_spacing_and_unused_functions_do_not_move_the_hash() {
+    let plain = "@compute @workgroup_size(1) fn main() { var a = 1.0; a = a + 2.0; }";
+    let dressed = "// a comment\nfn unused() -> f32 { return 3.0; }\n\n/* more */ @compute @workgroup_size(1) fn main() {\n    var a = 1.0;   a = a + 2.0;\n}\n";
+    assert_eq!(hash_of(plain), hash_of(dressed));
+    let changed = plain.replace("2.0", "2.5");
+    assert_ne!(hash_of(plain), hash_of(&changed));
 }
