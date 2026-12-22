@@ -1311,24 +1311,6 @@ fn agx_full_transform(color_in: vec3<f32>) -> vec3<f32> {
     return final_color;
 }
 
-// Argentum: one apply_curve call site, stepping through the six curve passes:
-// the luma curve on red, green and blue, then each channel's own curve, which is
-// the order their version ran them in. A straight-line curve arrives with no
-// points (image_processing.rs, shader_curve), so apply_curve passes the value
-// through and their per-pixel is_default_curve check is gone. Six inlined curve
-// walks inside the mask loop made DirectX 12's software renderer (WARP) compile
-// a shader that wrote nothing at all.
-fn apply_all_curves(color: vec3<f32>, src: u32) -> vec3<f32> {
-    var rgb = color;
-    for (var step = 0u; step < 6u; step = step + 1u) {
-        let ch = select(step - 2u, 0u, step < 3u);
-        let c = step % 3u;
-        let v = apply_curve(select(select(rgb.b, rgb.g, c == 1u), rgb.r, c == 0u), src, ch, curve_count(src, ch));
-        rgb = select(rgb, vec3<f32>(v), vec3<bool>(c == 0u, c == 1u, c == 2u));
-    }
-    return clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
-}
-
 fn get_mask_influence(mask_index: u32, coords: vec2<u32>) -> f32 {
     return textureLoad(mask_textures, vec2<i32>(coords), i32(mask_index), 0).r;
 }
@@ -1831,12 +1813,12 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
         base_srgb = apply_filmic_exposure(base_srgb, t_brightness);
 
-        var pass_rgb = apply_all_curves(base_srgb, CURVE_SRC_GLOBAL);
+        var pass_rgb = base_srgb;
 
         for (var i = 0u; AG_MASKS && i < adjustments.mask_count; i = i + 1u) {
             let influence = get_mask_influence(i, absolute_coord);
             if (influence > 0.001) {
-                let mask_curved_srgb = apply_all_curves(pass_rgb, i);
+                let mask_curved_srgb = pass_rgb;
                 pass_rgb = mix(pass_rgb, mask_curved_srgb, influence);
             }
         }

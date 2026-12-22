@@ -195,17 +195,21 @@ const MASKED: &[&str] = &["rm_color_grade", "rr_curves"];
 /// Colour grading in `ag_stage_grade` (modules.wgsl): the photo's block, and each marked
 /// mask's mixed in by its influence. The hand function `rm_grade` and its gains
 /// buffer stay for Classic.
-/// Curves in the main pass: the photo's, then each mask's, mixed in by its influence. The hand
-/// function `apply_all_curves` stays for Classic.
-const CURVES_GLOBAL: &str = "        var pass_rgb = apply_all_curves(base_srgb, CURVE_SRC_GLOBAL);";
-const CURVES_MASK: &str = "                let mask_curved_srgb = apply_all_curves(pass_rgb, i);";
+/// Curves in the main pass: the photo's, then each mask's, mixed in by its influence. The
+/// shader holds the two places with the picture as it is; a site on puts the tool's call
+/// there. The engine's call is one call site that walks six curve passes (the luma curve on
+/// red, green and blue, then each channel's own, the order the version they come from ran
+/// them in): six inlined curve walks inside the mask loop made DirectX 12's software
+/// renderer (WARP) compile a shader that wrote nothing at all.
+const CURVES_GLOBAL: &str = "        var pass_rgb = base_srgb;";
+const CURVES_MASK: &str = "                let mask_curved_srgb = pass_rgb;";
 /// The RAW rendering (DNG Standard, Linear, Camera Look and the film looks) in `ag_stage_tone`:
 /// the hand function is renamed, since the tool has a function of its name, and the stage calls
 /// one that draws the same stage from the tools' steps with the look's two halves between them.
 /// Modes 1 and 2 (a curve on each channel) stay as they are.
-const DNG_HAND_HEADER: &str =
-    "fn ag_dng_standard(linear: vec3<f32>, count: u32, look: bool, judging: bool) -> vec3<f32> {";
-const DNG_HAND_CALL: &str = "        return ag_dng_standard(linear, count, mode == 5u, judging);";
+const DNG_HAND_HEADER: &str = DNG_HAND_RENAMED;
+const DNG_HAND_CALL: &str =
+    "        return ag_dng_standard_hand(linear, count, mode == 5u, judging);";
 const DNG_ENGINE_FN: &str = "/// Argentum: the RAW rendering as the engine's tools draw it (ag_dng_standard, rm_camera_look).
 fn ag_dng_standard_engine(linear: vec3<f32>, look: bool, judging: bool) -> vec3<f32> {
     let px = Px(vec2<u32>(0u, 0u), linear, AG_AT_RM_CAMERA_LOOK);
@@ -771,7 +775,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         }}",
                 site_call_at("rr_curves", "absolute_coord", "c", "AG_AT_RR_CURVES")
             ),
-            off: "        var pass_rgb = base_srgb;",
+            off: CURVES_GLOBAL,
         },
         Change {
             site: "curves",
@@ -790,7 +794,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
                     &mask_slot(at_of("rr_curves"))
                 )
             ),
-            off: "                let mask_curved_srgb = pass_rgb;",
+            off: CURVES_MASK,
         },
         // The RAW rendering: the hand function is renamed either way, since the tool has a
         // function of its name; with the site on the tone stage calls the one the tools'
@@ -805,7 +809,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
             site: "rendering",
             hand: DNG_HAND_CALL,
             on: "        return ag_dng_standard_engine(linear, mode == 5u, judging);".into(),
-            off: "        return ag_dng_standard_hand(linear, count, mode == 5u, judging);",
+            off: DNG_HAND_CALL,
         },
     ];
     for change in &changes {

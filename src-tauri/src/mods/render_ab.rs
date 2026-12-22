@@ -177,6 +177,32 @@ pub(super) fn difference(a: &DynamicImage, b: &DynamicImage) -> Difference {
     }
 }
 
+/// `AG_HASH_OUT`: a file the sha256 of every case's rendered pixels (32-bit float, as the
+/// engine renders them) is appended to, one line per photo and case: the record a change
+/// that must not move a pixel is held to, taken before it and compared after.
+fn record_hash(name: &str, photo: usize, image: &DynamicImage) {
+    use sha2::Digest;
+    use std::io::Write;
+    let Some(path) = std::env::var_os("AG_HASH_OUT") else {
+        return;
+    };
+    let mut hasher = sha2::Sha256::new();
+    for v in image.to_rgb32f().into_raw() {
+        hasher.update(v.to_le_bytes());
+    }
+    let hash: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .unwrap();
+    writeln!(file, "photo {photo} | {name} | {hash}").unwrap();
+}
+
 fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config) -> DynamicImage {
     // A photo's own fitted Camera Look is found by its path, as the app finds it.
     let fitted = config.edit["rawToneRendering"] == crate::mods::camera_look::MODE;
@@ -1876,6 +1902,7 @@ fn engine_ab_measure() {
                 masks: masks.clone(),
             };
             let a = render(&ctx, &photo, &image, &side(ProcessingEngine::Argentum));
+            record_hash(name, i, &a);
             // The cases that move a colour do move it, or "equal" proves nothing.
             if name == "rest" {
                 at_rest = Some(a.clone());

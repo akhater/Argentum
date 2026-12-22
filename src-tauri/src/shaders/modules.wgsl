@@ -804,7 +804,7 @@ fn ag_stage_tone(theirs: vec3<f32>, linear: vec3<f32>, judging: bool) -> vec3<f3
         return theirs;
     }
     if (mode == 3u || mode == 4u || mode == 5u) {
-        return ag_dng_standard(linear, count, mode == 5u, judging);
+        return ag_dng_standard_hand(linear, count, mode == 5u, judging);
     }
     let encoded = linear_to_srgb(ag_judged_linear(linear, judging));
     return vec3<f32>(
@@ -881,7 +881,7 @@ fn ag_prophoto_to_white(linear: vec3<f32>) -> vec3<f32> {
 /// Standard is unchanged.
 ///
 /// `judging` (mods/judge.rs): the toned ProPhoto in Melissa RGB, never clipped by sRGB.
-fn ag_dng_standard(linear: vec3<f32>, count: u32, look: bool, judging: bool) -> vec3<f32> {
+fn ag_dng_standard_hand(linear: vec3<f32>, count: u32, look: bool, judging: bool) -> vec3<f32> {
     var gains = vec3<f32>(1.0);
     if (look) {
         gains = vec3<f32>(

@@ -1,0 +1,1 @@
+- The old engine's curves code is removed from the main shader, which the new engine's curves had replaced. Pictures are unchanged: the compiled program of every variant is identical.

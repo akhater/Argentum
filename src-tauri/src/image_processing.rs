@@ -1855,7 +1855,7 @@ fn convert_points_to_aligned(frontend_points: Vec<serde_json::Value>) -> [Point;
 /// to use. A straight line (the test their shader's `is_default_curve` ran on
 /// every pixel: each point within half a level of x = y, from 0,0 to 255,255) is
 /// sent with no points, which `apply_curve` leaves as it is. See
-/// `apply_all_curves` in shader.wgsl for why the test moved here.
+/// the curves pass in mods/engine_params.rs for why the test moved here.
 pub(crate) fn shader_curve(frontend_points: Vec<serde_json::Value>) -> ([Point; MAX_CURVE_POINTS], u32) {
     // Argentum: more points than the shader holds are thinned to its limit (mods/curve_limit.rs).
     let frontend_points = fit_values(frontend_points);
