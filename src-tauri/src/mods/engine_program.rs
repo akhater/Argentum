@@ -11,11 +11,15 @@
 //! or to the program's size, and says so.
 //!
 //! The hashes are in `tests/engine/programs.tsv`, recorded by
-//! `AG_ENGINE_RECORD=1 cargo test --lib mods::engine_program::`. A new naga version
-//! may describe the same program differently: the hashes move with it, and that is
-//! the reason to give when they are recorded again.
+//! `AG_ENGINE_RECORD=1 cargo test --lib mods::engine_program::`.
 //!
-//! The functions a change left unused are listed by
+//! A naga version bump changes how a program is described, so it moves every hash at once.
+//! Record them again only when `Cargo.lock`'s naga is what moved and nothing else did (the
+//! pull request says so); any other move is a change to the program and is reviewed as one.
+//!
+//! The functions a change left unused are listed (naga's `compact`, which needs no feature
+//! beyond the front end the app already builds, drops what no entry point reaches; the
+//! names before and after are compared) by
 //! `cargo test --lib mods::engine_program::dead_functions -- --ignored --nocapture`:
 //! what a pull request deleting hand code may delete.
 
@@ -200,6 +204,12 @@ fn comments_spacing_and_unused_functions_do_not_move_the_hash() {
     let plain = "@compute @workgroup_size(1) fn main() { var a = 1.0; a = a + 2.0; }";
     let dressed = "// a comment\nfn unused() -> f32 { return 3.0; }\n\n/* more */ @compute @workgroup_size(1) fn main() {\n    var a = 1.0;   a = a + 2.0;\n}\n";
     assert_eq!(hash_of(plain), hash_of(dressed));
+    // A changed constant, and one changed token in a reachable function, each move it.
     let changed = plain.replace("2.0", "2.5");
     assert_ne!(hash_of(plain), hash_of(&changed));
+    let flipped = plain.replace("a + 2.0", "a - 2.0");
+    assert_ne!(hash_of(plain), hash_of(&flipped));
+    let reached = "fn f() -> f32 { return 3.0; } @compute @workgroup_size(1) fn main() { var a = f(); a = a + 2.0; }";
+    let reached_changed = reached.replace("return 3.0", "return 3.5");
+    assert_ne!(hash_of(reached), hash_of(&reached_changed));
 }
