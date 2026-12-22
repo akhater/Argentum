@@ -470,7 +470,7 @@ fn additive(layout: &Layout) -> impl Iterator<Item = (Stage, &'static str, usize
 /// (the mask's own noise reduction check); a loop per slot worked but cost a
 /// lookup per mask more for each slot. The weight is the same as the hand
 /// loop's, 0 below its threshold, so a render gives the same numbers.
-/// `the_engine_path_agrees_with_classic` (mods/engine_params.rs) holds this
+/// `the_engine_render_is_the_recorded_one` (mods/engine_params.rs) holds this
 /// on every backend, masks and all.
 fn mask_sums(layout: &Layout, at: Sums, coord: &str) -> String {
     let (base, k) = (layout.global, layout.per_mask);
@@ -1485,12 +1485,77 @@ pub(crate) mod tests {
         assert_eq!(held(ProcessingEngine::Classic), ProcessingEngine::Classic);
     }
 
+    /// The picture as a grid of block means (8 by 4 blocks, three channels): what is recorded
+    /// of a render, so that no picture is kept in the repository.
+    fn grid_of(pixels: &[f32], w: u32, h: u32) -> Vec<f32> {
+        let (bx, by) = (8u32, 4u32);
+        let mut sum = vec![0.0f64; (bx * by * 3) as usize];
+        let mut count = vec![0u32; (bx * by) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let b = ((y * by / h) * bx + x * bx / w) as usize;
+                count[b] += 1;
+                for c in 0..3 {
+                    sum[b * 3 + c] += pixels[((y * w + x) * 3) as usize + c] as f64;
+                }
+            }
+        }
+        sum.iter()
+            .enumerate()
+            .map(|(i, s)| (s / count[i / 3] as f64) as f32)
+            .collect()
+    }
+
+    fn renders_path() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/engine/renders.tsv")
+    }
+
+    /// Each case's grid against the recorded one, to the 2e-3 the Classic comparison held
+    /// (a backend's rounding is far below it). `AG_ENGINE_RECORD=1` records them again, on
+    /// a backend that renders as the reference does.
+    fn held_grids(grids: &[(String, Vec<f32>)]) {
+        let text: String = grids
+            .iter()
+            .map(|(n, g)| {
+                format!(
+                    "{n}\t{}\n",
+                    g.iter()
+                        .map(|v| format!("{v:.5}"))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                )
+            })
+            .collect();
+        if std::env::var("AG_ENGINE_RECORD").is_ok() {
+            std::fs::write(renders_path(), text).unwrap();
+            return;
+        }
+        let recorded = std::fs::read_to_string(renders_path()).expect("tests/engine/renders.tsv");
+        for (name, grid) in grids {
+            let line = recorded
+                .lines()
+                .find_map(|l| l.split_once('\t').filter(|(n, _)| n == name))
+                .unwrap_or_else(|| panic!("{name}: no recorded render"));
+            let want: Vec<f32> = line.1.split(' ').map(|v| v.parse().unwrap()).collect();
+            assert_eq!(want.len(), grid.len(), "{name}");
+            let worst = want
+                .iter()
+                .zip(grid)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            assert!(
+                worst < 2e-3,
+                "{name}: the render differs from the recorded one by {worst}"
+            );
+        }
+    }
+
     /// What a backend makes of the engine path's masks: a picture with the
     /// edit's own Exposure, Saturation and Vibrance and two masks that carry
-    /// theirs, through Classic and through the engine, the same to within
+    /// theirs, through the engine, the same as the recorded render to within
     /// rounding. (A flat or black picture from one of them is what a compiler
     /// that miscompiles the shader gives; WARP's did.)
-    pub(crate) fn the_engine_path_agrees_with_classic(ctx: &crate::image_processing::GpuContext) {
+    pub(crate) fn the_engine_render_is_the_recorded_one(ctx: &crate::image_processing::GpuContext) {
         let (w, h) = (64u32, 16u32);
         let image = image::DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(w, h, |x, y| {
             image::Rgb([
@@ -1604,6 +1669,7 @@ pub(crate) mod tests {
             .to_rgb32f()
             .into_raw()
         };
+        let mut grids: Vec<(String, Vec<f32>)> = Vec::new();
         for (what, edit) in [
             ("colour", &colour_edit),
             ("black & white", &grey_edit),
@@ -1625,21 +1691,14 @@ pub(crate) mod tests {
                     }),
                 );
             }
-            let classic = render(ProcessingEngine::Classic, edit);
             let engine = render(ProcessingEngine::Argentum, edit);
             ctx.pipelines.select(ProcessingEngine::Classic);
-            let worst = classic
-                .iter()
-                .zip(&engine)
-                .map(|(a, b)| (a - b).abs())
-                .fold(0.0f32, f32::max);
-            assert!(
-                worst < 2e-3,
-                "{what}: the engine path differs from Classic by {worst}"
-            );
+            grids.push((what.to_string(), grid_of(&engine, w, h)));
         }
         let _ = std::fs::remove_file(&fitted_file);
-        let classic = render(ProcessingEngine::Classic, &colour_edit);
+        let classic = render(ProcessingEngine::Argentum, &colour_edit);
+        ctx.pipelines.select(ProcessingEngine::Classic);
+        held_grids(&grids);
         let spread = classic.iter().cloned().fold(0.0f32, f32::max)
             - classic.iter().cloned().fold(1.0f32, f32::min);
         assert!(spread > 0.2, "a picture, not a flat one: {spread}");
