@@ -110,8 +110,8 @@ mod tests {
         assert!(!shader.contains("mask_adjustments[src]"));
         assert_eq!(
             shader.matches("letmask=min(src,LAST_MASK_SLOT);").count(),
-            2,
-            "curve_point and curve_count each clamp their index"
+            1,
+            "curve_point clamps its index"
         );
         assert!(shader.contains(&format!(
             "constLAST_MASK_SLOT:u32={}u;",
@@ -312,9 +312,9 @@ mod tests {
             "the grading stage should be called exactly once"
         );
         assert_eq!(
-            SOURCE.matches("= ag_stage_color(").count(),
+            SOURCE.matches("// ag:color").count(),
             1,
-            "the colour stage (B&W) should be called exactly once"
+            "the colour place (the engine's colour tools) should be marked exactly once"
         );
         assert_eq!(
             SOURCE.matches("linear_to_vlog(ag_film_lut_input(").count(),

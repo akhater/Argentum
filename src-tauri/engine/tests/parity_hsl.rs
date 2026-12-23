@@ -1,18 +1,13 @@
-//! `rr_hsl` against the app's `apply_hsl_panel` (`shaders/shader.wgsl`): the
-//! engine's through its pixel pass, the app's as it is, on the same GPU and
-//! the same half-float input. (The app's function takes the pixel's
-//! coordinates and never reads them; the test passes zeros.)
-//!
-//! Stated tolerance: 2 parts in 10^5 of the value, or 10^-6 absolute near
-//! zero. Both run the same WGSL in different shaders, which the GPU's
-//! compiler may arrange differently. At rest the result is the input,
-//! exactly.
+//! `rr_hsl` through its pixel pass on a picture of every colour, held to what it drew when the
+//! app's `apply_hsl_panel` (`shaders/shader.wgsl`) was still there to compare with (2 parts in 10^5
+//! of the value, or 10^-6 absolute near zero): the output of each case is recorded as block means
+//! in `tests/rr_hsl.tsv` (`common::held`); record again with `AG_RECORD=1 cargo test --test
+//! parity_hsl`. At rest the result is the input, exactly.
 
 mod common;
 
 use argentum_engine::Source;
 use argentum_engine::tools::rr_hsl::RrHsl;
-use common::app_shader::{AppShader, Job};
 
 const BANDS: [&str; 8] = [
     "red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta",
@@ -20,16 +15,6 @@ const BANDS: [&str; 8] = [
 
 /// The slider values as the app's shader takes them: hue x 0.3, the others
 /// over 100, laid out as `HslBands`' six `vec4`s.
-fn app_params(values: &[[f32; 3]; 8]) -> Vec<[f32; 4]> {
-    let mut out = vec![[0.0f32; 4]; 6];
-    for (i, v) in values.iter().enumerate() {
-        out[i / 4][i % 4] = v[0] * 0.3;
-        out[2 + i / 4][i % 4] = v[1] / 100.0;
-        out[4 + i / 4][i % 4] = v[2] / 100.0;
-    }
-    out
-}
-
 fn patch(values: &[[f32; 3]; 8]) -> serde_json::Value {
     let mut map = serde_json::Map::new();
     for (band, v) in BANDS.iter().zip(values) {
@@ -47,16 +32,11 @@ fn one(band: usize, v: [f32; 3]) -> [[f32; 3]; 8] {
 }
 
 #[test]
-fn the_hsl_panel_is_the_apps_shader() {
-    let Some(gpu) = common::gpu("the_hsl_panel_is_the_apps_shader") else {
+fn the_hsl_panel_is_the_recorded_one() {
+    let Some(gpu) = common::gpu("the_hsl_panel_is_the_recorded_one") else {
         return;
     };
-    let shader = AppShader::new(
-        gpu.clone(),
-        "return vec4<f32>(apply_hsl_panel(v.xyz, HslBands(ag_test_params[0], ag_test_params[1], ag_test_params[2], ag_test_params[3], ag_test_params[4], ag_test_params[5]), vec2<i32>(0, 0)), 0.0);",
-    );
     let rgb = common::colours();
-    let inputs = common::elements(&rgb);
     let source = Source::new(0, common::bayer(16, 16, |_, _| 0));
     let mut cases: Vec<(String, [[f32; 3]; 8])> = Vec::new();
     // Each band alone, at the slider's ends and in the middle, for each of
@@ -88,32 +68,17 @@ fn the_hsl_panel_is_the_apps_shader() {
     cases.push(("all bands, spread".into(), all));
     cases.push(("all bands, ends".into(), ends));
     cases.push(("all bands, other ends".into(), ends.map(|v| v.map(|x| -x))));
-    let mut worst = 0.0f32;
+    let mut held = Vec::new();
     for (name, values) in &cases {
-        let theirs = shader.run(&Job {
-            inputs: &inputs,
-            params: &app_params(values),
-            ..Default::default()
-        });
         let ours = common::only::<RrHsl>(gpu.clone(), patch(values))
             .run_pixel_tools(&source, &rgb)
             .unwrap();
-        for ((p, ours), b) in rgb.pixels.iter().zip(&ours.pixels).zip(&theirs) {
-            for c in 0..3 {
-                let miss = (ours[c] - b[c]).abs();
-                let allowed = b[c].abs() * 2e-5 + 1e-6;
-                worst = worst.max(miss / allowed);
-                assert!(
-                    miss <= allowed,
-                    "{name}, {p:?}: ours {ours:?}, the app's {b:?}"
-                );
-            }
-        }
+        held.push((
+            name.clone(),
+            common::grid_of(&ours.pixels, rgb.width, rgb.height),
+        ));
     }
-    eprintln!(
-        "\n  {} cases, worst miss: {worst:.2} of the tolerance",
-        cases.len()
-    );
+    common::held("rr_hsl.tsv", &held);
 }
 
 #[test]

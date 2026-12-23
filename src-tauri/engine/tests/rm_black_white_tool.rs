@@ -1,25 +1,17 @@
-//! `rm_black_white`, the tool, against the app's `rm_gray` as `ag_stage_color`
-//! calls it (linear sRGB in, the grey out), on a picture of every hue,
-//! saturation and value, at two sizes: the engine's pixel pass with the grid as
-//! the tool's data, the app's shader reading the same grid from `ag_gray_grid`.
-//!
-//! Stated tolerance: ΔE00 over the picture, mean under 0.1 and 99th percentile
-//! under 0.5.
+//! `rm_black_white`, the tool (linear sRGB in, the grey out), on a picture of every hue, saturation
+//! and value, at two sizes: the engine's pixel pass with the grid as the tool's data, held to what
+//! it drew when the app's `rm_gray` was still there to compare with (ΔE00 mean under 0.1, 99th
+//! percentile under 0.5). The output of each case is recorded as block means in
+//! `tests/rm_black_white.tsv` (`common::held`); record again with `AG_RECORD=1`.
 
 mod common;
 
 use std::sync::Arc;
 
 use argentum_engine::colour::{delta_e2000, lab};
-use argentum_engine::rm_black_white::{BANDS, CELLS, gray_grid};
+use argentum_engine::rm_black_white::{BANDS, CELLS};
 use argentum_engine::tools::rm_black_white::RmBlackWhite;
 use argentum_engine::{GpuSlot, Pipeline, Registry, Rgb};
-use common::app_shader::{AppShader, Job};
-
-const APP_GRAY: &str = r#"
-    return vec4<f32>(vec3<f32>(rm_gray(v.xyz)), 0.0);
-"#;
-
 /// A linear picture of every hue, saturation and value.
 fn picture(w: usize, h: usize) -> Rgb {
     let pixels = (0..w * h)
@@ -67,48 +59,38 @@ fn pipeline(gpu: Arc<argentum_engine::Gpu>, patch: serde_json::Value) -> Pipelin
 }
 
 #[test]
-fn the_tool_is_the_apps_gray_on_a_picture() {
-    let Some(gpu) = common::gpu("the_tool_is_the_apps_gray_on_a_picture") else {
+fn the_tools_gray_is_the_recorded_one_on_a_picture() {
+    let Some(gpu) = common::gpu("the_tools_gray_is_the_recorded_one_on_a_picture") else {
         return;
     };
-    let shader = AppShader::new(gpu.clone(), APP_GRAY);
+    let mut held = Vec::new();
     let source = common::source(64, 48);
     for (w, h) in [(300, 200), (1200, 800)] {
         let rgb = picture(w, h);
-        let inputs = common::elements(&rgb);
         for (n, mix) in MIXES.into_iter().enumerate() {
-            let grid = gray_grid(mix.map(|v| v / 100.0));
-            let theirs = shader.run(&Job {
-                inputs: &inputs,
-                gray_grid: &grid,
-                input_size: (w as u32, h as u32),
-                ..Default::default()
-            });
             let ours = pipeline(gpu.clone(), patch(mix))
                 .run_pixel_tools(&source, &rgb)
                 .unwrap();
             let pos = |v: [f32; 3]| v.map(|c| c.max(0.0));
-            let mut errors: Vec<f64> = ours
-                .pixels
-                .iter()
-                .zip(&theirs)
-                .map(|(a, g)| delta_e2000(lab(pos(*a)), lab(pos([g[0], g[1], g[2]]))))
-                .collect();
             let effect = rgb
                 .pixels
                 .iter()
                 .zip(&ours.pixels)
                 .map(|(i, o)| delta_e2000(lab(pos(*i)), lab(pos(*o))))
                 .sum::<f64>()
-                / errors.len() as f64;
-            errors.sort_by(f64::total_cmp);
-            let mean = errors.iter().sum::<f64>() / errors.len() as f64;
-            let p99 = errors[(errors.len() - 1) * 99 / 100];
-            eprintln!("  {w}x{h} mix {n}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})");
-            assert!(mean < 0.1 && p99 < 0.5, "{w}x{h} mix {n}");
+                / ours.pixels.len() as f64;
             assert!(effect > 1.0, "{w}x{h} mix {n}: no effect");
+            held.push((
+                format!("{w}x{h} mix {n}"),
+                common::grid_of(
+                    &ours.pixels.iter().map(|p| pos(*p)).collect::<Vec<_>>(),
+                    w,
+                    h,
+                ),
+            ));
         }
     }
+    common::held("rm_black_white.tsv", &held);
 }
 
 #[test]

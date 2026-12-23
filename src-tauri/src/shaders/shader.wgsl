@@ -313,18 +313,6 @@ fn hsv_to_rgb(c: vec3<f32>) -> vec3<f32> {
     return rgb_prime + vec3<f32>(m, m, m);
 }
 
-fn apply_hue_shift(color: vec3<f32>, shift_degrees: f32) -> vec3<f32> {
-    if (abs(shift_degrees) < 0.01) {
-        return color;
-    }
-    let srgb_color = linear_to_srgb_extended(color);
-    let hsv = rgb_to_hsv(srgb_color);
-    var shifted_h = hsv.x + shift_degrees;
-    shifted_h = (shifted_h + 360.0) % 360.0;
-    let shifted_srgb = hsv_to_rgb(vec3<f32>(shifted_h, hsv.y, hsv.z));
-    return srgb_to_linear(shifted_srgb);
-}
-
 fn gradient_noise(p: vec2<f32>) -> f32 {
     let i = floor(p);
     let f = fract(p);
@@ -391,25 +379,6 @@ fn curve_point(src: u32, ch: u32, i: u32) -> Point {
         case 1u: { return adjustments.mask_adjustments[mask].red_curve[i]; }
         case 2u: { return adjustments.mask_adjustments[mask].green_curve[i]; }
         default: { return adjustments.mask_adjustments[mask].blue_curve[i]; }
-    }
-}
-
-fn curve_count(src: u32, ch: u32) -> u32 {
-    if (src == CURVE_SRC_GLOBAL) {
-        switch ch {
-            case 0u: { return adjustments.global.luma_curve_count; }
-            case 1u: { return adjustments.global.red_curve_count; }
-            case 2u: { return adjustments.global.green_curve_count; }
-            default: { return adjustments.global.blue_curve_count; }
-        }
-    }
-    // RapidRAW 4a11c30b: an index past the array reads nothing on GL, which left the photo black.
-    let mask = min(src, LAST_MASK_SLOT);
-    switch ch {
-        case 0u: { return adjustments.mask_adjustments[mask].luma_curve_count; }
-        case 1u: { return adjustments.mask_adjustments[mask].red_curve_count; }
-        case 2u: { return adjustments.mask_adjustments[mask].green_curve_count; }
-        default: { return adjustments.mask_adjustments[mask].blue_curve_count; }
     }
 }
 
@@ -611,44 +580,6 @@ fn apply_filmic_exposure(color_in: vec3<f32>, brightness_adj: f32) -> vec3<f32> 
     return vec3<f32>(new_luma) + chroma * chroma_scale;
 }
 
-fn apply_color_calibration(color: vec3<f32>, cal: ColorCalibrationSettings) -> vec3<f32> {
-    let h_r = cal.red_hue;
-    let h_g = cal.green_hue;
-    let h_b = cal.blue_hue;
-    let r_prime = vec3<f32>(1.0 - abs(h_r), max(0.0, h_r), max(0.0, -h_r));
-    let g_prime = vec3<f32>(max(0.0, -h_g), 1.0 - abs(h_g), max(0.0, h_g));
-    let b_prime = vec3<f32>(max(0.0, h_b), max(0.0, -h_b), 1.0 - abs(h_b));
-    let hue_matrix = mat3x3<f32>(r_prime, g_prime, b_prime);
-    var c = hue_matrix * color;
-
-    let luma = get_luma(max(vec3(0.0), c));
-    let desaturated_color = vec3<f32>(luma);
-    let sat_vector = c - desaturated_color;
-
-    let color_sum = c.r + c.g + c.b;
-    var masks = vec3<f32>(0.0);
-    if (color_sum > 0.001) {
-        masks = c / color_sum;
-    }
-
-    let total_sat_adjustment =
-        masks.r * cal.red_saturation +
-        masks.g * cal.green_saturation +
-        masks.b * cal.blue_saturation;
-
-    c += sat_vector * total_sat_adjustment;
-
-    let st = cal.shadows_tint;
-    if (abs(st) > 0.001) {
-        let shadow_luma = get_luma(max(vec3(0.0), c));
-        let mask = 1.0 - smoothstep(0.0, 0.3, shadow_luma);
-        let tint_mult = vec3<f32>(1.0 + st * 0.25, 1.0 - st * 0.25, 1.0 + st * 0.25);
-        c = mix(c, c * tint_mult, mask);
-    }
-
-    return c;
-}
-
 fn apply_creative_color(color: vec3<f32>, sat: f32, vib: f32) -> vec3<f32> {
     if (sat == 0.0 && vib == 0.0) {
         return color;
@@ -697,85 +628,6 @@ struct HslBands {
     hue_lo: vec4<f32>, hue_hi: vec4<f32>,
     sat_lo: vec4<f32>, sat_hi: vec4<f32>,
     lum_lo: vec4<f32>, lum_hi: vec4<f32>,
-}
-
-fn get_raw_hsl_influence4(hue: f32, center: vec4<f32>, width: vec4<f32>) -> vec4<f32> {
-    let d = abs(vec4<f32>(hue) - center);
-    let dist = min(d, vec4<f32>(360.0) - d);
-    const sharpness = 1.5;
-    let falloff = dist / (width * 0.5);
-    return exp(-sharpness * falloff * falloff);
-}
-
-/// The eight lanes added in band order, as their loop added them.
-fn sum_bands(lo: vec4<f32>, hi: vec4<f32>) -> f32 {
-    return ((((((lo.x + lo.y) + lo.z) + lo.w) + hi.x) + hi.y) + hi.z) + hi.w;
-}
-
-fn apply_hsl_panel(color: vec3<f32>, bands: HslBands, coords_i: vec2<i32>) -> vec3<f32> {
-    let eps = vec4<f32>(0.0001);
-    let has_adjustments =
-        any(abs(bands.hue_lo) > eps) || any(abs(bands.hue_hi) > eps) ||
-        any(abs(bands.sat_lo) > eps) || any(abs(bands.sat_hi) > eps) ||
-        any(abs(bands.lum_lo) > eps) || any(abs(bands.lum_hi) > eps);
-    if (!has_adjustments) {
-        return color;
-    }
-
-    let safe_color = max(color, vec3<f32>(0.0));
-    if (distance(safe_color.r, safe_color.g) < 0.001 && distance(safe_color.g, safe_color.b) < 0.001) {
-        return safe_color;
-    }
-    let original_hsv = rgb_to_hsv(linear_to_srgb_extended(safe_color));
-    let original_luma = get_luma(safe_color);
-
-    let saturation_mask = smoothstep(0.05, 0.20, original_hsv.y);
-    let luminance_weight = smoothstep(0.0, 1.0, original_hsv.y);
-
-    if (saturation_mask < 0.001 && luminance_weight < 0.001) {
-        return safe_color;
-    }
-
-    let original_hue = original_hsv.x;
-
-    let raw_lo = get_raw_hsl_influence4(
-        original_hue,
-        vec4<f32>(HSL_RANGES[0].center, HSL_RANGES[1].center, HSL_RANGES[2].center, HSL_RANGES[3].center),
-        vec4<f32>(HSL_RANGES[0].width, HSL_RANGES[1].width, HSL_RANGES[2].width, HSL_RANGES[3].width),
-    );
-    let raw_hi = get_raw_hsl_influence4(
-        original_hue,
-        vec4<f32>(HSL_RANGES[4].center, HSL_RANGES[5].center, HSL_RANGES[6].center, HSL_RANGES[7].center),
-        vec4<f32>(HSL_RANGES[4].width, HSL_RANGES[5].width, HSL_RANGES[6].width, HSL_RANGES[7].width),
-    );
-    let total_raw_influence = sum_bands(raw_lo, raw_hi);
-
-    let norm_lo = raw_lo / total_raw_influence;
-    let norm_hi = raw_hi / total_raw_influence;
-    let hue_sat_lo = norm_lo * saturation_mask;
-    let hue_sat_hi = norm_hi * saturation_mask;
-    let luma_lo = norm_lo * luminance_weight;
-    let luma_hi = norm_hi * luminance_weight;
-
-    let total_hue_shift = sum_bands(bands.hue_lo * 2.0 * hue_sat_lo, bands.hue_hi * 2.0 * hue_sat_hi);
-    let total_sat_multiplier = sum_bands(bands.sat_lo * hue_sat_lo, bands.sat_hi * hue_sat_hi);
-    let total_lum_adjust = sum_bands(bands.lum_lo * luma_lo, bands.lum_hi * luma_hi);
-
-    if (original_hsv.y * (1.0 + total_sat_multiplier) < 0.0001) {
-        let final_luma = original_luma * (1.0 + total_lum_adjust);
-        return vec3<f32>(final_luma);
-    }
-    var hsv = original_hsv;
-    hsv.x = (hsv.x + total_hue_shift + 360.0) % 360.0;
-    hsv.y = clamp(hsv.y * (1.0 + total_sat_multiplier), 0.0, 1.0);
-    let hs_shifted_rgb = srgb_to_linear(hsv_to_rgb(vec3<f32>(hsv.x, hsv.y, original_hsv.z)));
-    let new_luma = get_luma(hs_shifted_rgb);
-    let target_luma = original_luma * (1.0 + total_lum_adjust);
-    if (new_luma < 0.0001) {
-        return vec3<f32>(max(0.0, target_luma));
-    }
-    let final_color = hs_shifted_rgb * (target_luma / new_luma);
-    return final_color;
 }
 
 fn apply_color_grading(color: vec3<f32>, shadows: ColorGradeSettings, midtones: ColorGradeSettings, highlights: ColorGradeSettings, global: ColorGradeSettings, blending: f32, balance: f32) -> vec3<f32> {
@@ -1456,9 +1308,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     var t_shadows = adjustments.global.shadows;
     var t_whites = adjustments.global.whites;
     var t_blacks = adjustments.global.blacks;
-    var t_saturation = adjustments.global.saturation;
     var t_wb_log_gains = vec3<f32>(adjustments.global.wb_log_gain_l, adjustments.global.wb_log_gain_m, adjustments.global.wb_log_gain_s);
-    var t_vibrance = adjustments.global.vibrance;
     var t_luma_nr = adjustments.global.luma_noise_reduction;
     var t_color_nr = adjustments.global.color_noise_reduction;
     var t_clarity = adjustments.global.clarity;
@@ -1469,16 +1319,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     var t_flare = adjustments.global.flare_amount;
     var t_sharpness = adjustments.global.sharpness;
     var t_sharp_thresh = adjustments.global.sharpness_threshold;
-    var t_hue = adjustments.global.hue;
 
-    var h0_h = adjustments.global.hsl[0].hue; var h0_s = adjustments.global.hsl[0].saturation; var h0_l = adjustments.global.hsl[0].luminance;
-    var h1_h = adjustments.global.hsl[1].hue; var h1_s = adjustments.global.hsl[1].saturation; var h1_l = adjustments.global.hsl[1].luminance;
-    var h2_h = adjustments.global.hsl[2].hue; var h2_s = adjustments.global.hsl[2].saturation; var h2_l = adjustments.global.hsl[2].luminance;
-    var h3_h = adjustments.global.hsl[3].hue; var h3_s = adjustments.global.hsl[3].saturation; var h3_l = adjustments.global.hsl[3].luminance;
-    var h4_h = adjustments.global.hsl[4].hue; var h4_s = adjustments.global.hsl[4].saturation; var h4_l = adjustments.global.hsl[4].luminance;
-    var h5_h = adjustments.global.hsl[5].hue; var h5_s = adjustments.global.hsl[5].saturation; var h5_l = adjustments.global.hsl[5].luminance;
-    var h6_h = adjustments.global.hsl[6].hue; var h6_s = adjustments.global.hsl[6].saturation; var h6_l = adjustments.global.hsl[6].luminance;
-    var h7_h = adjustments.global.hsl[7].hue; var h7_s = adjustments.global.hsl[7].saturation; var h7_l = adjustments.global.hsl[7].luminance;
 
     for (var i = 0u; AG_MASKS && i < adjustments.mask_count; i = i + 1u) {
         let influence = get_mask_influence(i, absolute_coord);
@@ -1496,9 +1337,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             t_whites += m.whites * influence;
             t_blacks += m.blacks * influence;
 
-            t_saturation += m.saturation * influence;
             t_wb_log_gains += vec3<f32>(m.wb_log_gain_l, m.wb_log_gain_m, m.wb_log_gain_s) * influence;
-            t_vibrance += m.vibrance * influence;
 
             t_luma_nr += m.luma_noise_reduction * influence;
             t_color_nr += m.color_noise_reduction * influence;
@@ -1509,25 +1348,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             t_glow += m.glow_amount * influence;
             t_halation += m.halation_amount * influence;
             t_flare += m.flare_amount * influence;
-            t_hue += m.hue * influence;
             t_sharpness += m.sharpness * influence;
 
-            h0_h += m.hsl[0].hue * influence; h0_s += m.hsl[0].saturation * influence; h0_l += m.hsl[0].luminance * influence;
-            h1_h += m.hsl[1].hue * influence; h1_s += m.hsl[1].saturation * influence; h1_l += m.hsl[1].luminance * influence;
-            h2_h += m.hsl[2].hue * influence; h2_s += m.hsl[2].saturation * influence; h2_l += m.hsl[2].luminance * influence;
-            h3_h += m.hsl[3].hue * influence; h3_s += m.hsl[3].saturation * influence; h3_l += m.hsl[3].luminance * influence;
-            h4_h += m.hsl[4].hue * influence; h4_s += m.hsl[4].saturation * influence; h4_l += m.hsl[4].luminance * influence;
-            h5_h += m.hsl[5].hue * influence; h5_s += m.hsl[5].saturation * influence; h5_l += m.hsl[5].luminance * influence;
-            h6_h += m.hsl[6].hue * influence; h6_s += m.hsl[6].saturation * influence; h6_l += m.hsl[6].luminance * influence;
-            h7_h += m.hsl[7].hue * influence; h7_s += m.hsl[7].saturation * influence; h7_l += m.hsl[7].luminance * influence;
         }
     }
 
-    let final_hsl = HslBands(
-        vec4<f32>(h0_h, h1_h, h2_h, h3_h), vec4<f32>(h4_h, h5_h, h6_h, h7_h),
-        vec4<f32>(h0_s, h1_s, h2_s, h3_s), vec4<f32>(h4_s, h5_s, h6_s, h7_s),
-        vec4<f32>(h0_l, h1_l, h2_l, h3_l), vec4<f32>(h4_l, h5_l, h6_l, h7_l)
-    );
 
     // Argentum: the global amounts ran before sharpening when they were on
     // (mods/denoise_gpu.rs) and arrive here as 0; a mask adds its own here.
@@ -1627,11 +1452,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         tonal_mid_detail = (gf.z * gf_i + gf.w) - (gf_broad.x * gf_i + gf_broad.y);
     }
     // ag:tone
-    composite_rgb_linear = apply_color_calibration(composite_rgb_linear, adjustments.global.color_calibration);
-    composite_rgb_linear = apply_hsl_panel(composite_rgb_linear, final_hsl, absolute_coord_i);
-    composite_rgb_linear = apply_hue_shift(composite_rgb_linear, t_hue);
-    composite_rgb_linear = apply_creative_color(composite_rgb_linear, t_saturation, t_vibrance);
-    composite_rgb_linear = ag_stage_color(composite_rgb_linear);  // Argentum: the colour anchor, see modules.wgsl
+    // ag:color
 
     composite_rgb_linear = apply_color_grading(
         composite_rgb_linear,
