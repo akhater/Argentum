@@ -916,7 +916,7 @@ fn ag_dng_standard_hand(linear: vec3<f32>, count: u32, look: bool, judging: bool
 // (v0.7.1, MIT): `Table::apply` and `Table::lookup` (the DNG SDK's HSV table,
 // value sRGB-encoded; RawTherapee's rtengine/dcp.cc `hsdApply` @ ca9234b1 is
 // the same lookup), and enhanced.rs `apply_curve`. Each channel is a scalar
-// of its own, as rm_grade_channel's comment explains for DirectX 12.
+// of its own, as the grading tool's own WGSL does for DirectX 12.
 // ============================================================================
 
 /// Which look a render uses, as `camera_look::Params` lays it out (16 bytes).
@@ -1146,45 +1146,6 @@ struct AgGrade {
     _pad1: u32,
 }
 
-/// The marked blocks' curves (mods/color_grade.rs `move_to_curves`): a slot
-/// per block, the photo's then each mask's, of 64 gains for each channel of
-/// linear ProPhoto RGB, sample by sample. Written when a render has a
-/// Lightroom block.
-@group(0) @binding(15) var<storage, read> ag_grade_curves: array<f32>;
-
-/// Gains per channel in each slot of `ag_grade_curves`.
-const RM_GRADE_BINS = 64u;
-
-// from RAWmakase crates/rawmakase-engine/src/develop/gpu/develop.wgsl @ 5a2414b4
-// (v0.4.1, MIT), `grade`, with its curves in slot `slot`. Each channel of
-// linear ProPhoto RGB is scaled by its gain at its own value, sampled at
-// x^(1/2.2). The engine's rm_color_grade.rs `apply` is its CPU twin.
-//
-// Changed from theirs: their loop over the channels wrote `out[c]`, and FXC,
-// the HLSL compiler DirectX 12 uses, cannot write a vector through an index
-// known only when it runs. It unrolled that loop and then could not unroll
-// the per-mask loop in ag_stage_grade, so the shader failed to build on
-// DirectX 12. Here each channel is a call and the vector is built from the
-// three; the arithmetic and its order are theirs.
-fn rm_grade_channel(v: f32, c: u32, base: u32) -> f32 {
-    let f = pow(clamp(v, 0.0, 1.0), 1.0 / 2.2) * f32(RM_GRADE_BINS - 1u);
-    let i = min(u32(f), RM_GRADE_BINS - 2u);
-    let t = f - f32(i);
-    let g = ag_grade_curves[base + i * 3u + c] * (1.0 - t)
-        + ag_grade_curves[base + (i + 1u) * 3u + c] * t;
-    return v * g;
-}
-
-fn rm_grade(rgb: vec3<f32>, slot: u32) -> vec3<f32> {
-    let base = slot * RM_GRADE_BINS * 3u;
-    let q = AG_SRGB_TO_PROPHOTO * rgb;
-    return AG_PROPHOTO_TO_SRGB * vec3<f32>(
-        rm_grade_channel(q.x, 0u, base),
-        rm_grade_channel(q.y, 1u, base),
-        rm_grade_channel(q.z, 2u, base),
-    );
-}
-
 // ============================================================================
 // A PROVIDER LOOK'S GRAIN - ours (mods/look_grain.rs)
 //
@@ -1280,7 +1241,7 @@ fn ag_stage_grade(color: vec3<f32>, coord: vec2<u32>) -> vec3<f32> {
     }
     var linear = srgb_to_linear(srgb);
     if (marked.global != 0u) {
-        linear = rm_grade(linear, 0u);
+        // ag:grade-global
     }
     for (var i = 0u; AG_MASKS && i < adjustments.mask_count; i = i + 1u) {
         if (((marked.masks >> i) & 1u) == 0u) {
@@ -1288,7 +1249,7 @@ fn ag_stage_grade(color: vec3<f32>, coord: vec2<u32>) -> vec3<f32> {
         }
         let influence = get_mask_influence(i, coord);
         if (influence > 0.001) {
-            linear = mix(linear, rm_grade(linear, i + 1u), influence);
+            // ag:grade-mask
         }
     }
     return linear_to_srgb_extended(linear);

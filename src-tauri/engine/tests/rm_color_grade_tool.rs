@@ -1,11 +1,10 @@
-//! `rm_color_grade`, the tool, against the app's `rm_grade` as `ag_stage_grade`
-//! calls it (linear sRGB in and out, the photo's gains in slot 0) on a
-//! picture of every hue, at two sizes: the engine's pixel pass with the gains
-//! as the tool's parameters, the app's shader reading the same gains from
-//! `ag_grade_curves`.
-//!
-//! Stated tolerance: ΔE00 over the picture, mean under 0.1 and 99th percentile
-//! under 0.5 (the outputs read through the sRGB curve).
+//! `rm_color_grade`, the tool, held to what it drew when the app's hand `rm_grade` was still
+//! there to compare with (linear sRGB in and out, the photo's gains in slot 0): the tool's
+//! output on a picture of every hue under five gradings is recorded as block means in
+//! `tests/rm_color_grade.tsv`, and the tool must give them again. At the last commit with
+//! both, the tool and the hand function agreed to a mean ΔE00 under 0.1 and a 99th percentile
+//! under 0.5 on every case, at two sizes. After a change meant to move it, record again:
+//! `AG_RECORD=1 cargo test --test rm_color_grade_tool`.
 
 mod common;
 
@@ -15,11 +14,6 @@ use argentum_engine::colour::{delta_e2000, lab};
 use argentum_engine::rm_color_grade::{self, SAMPLES};
 use argentum_engine::tools::rm_color_grade::RmColorGrade;
 use argentum_engine::{GpuSlot, Pipeline, Registry, Rgb};
-use common::app_shader::{AppShader, Job};
-
-const APP_GRADE: &str = r#"
-    return vec4<f32>(rm_grade(v.xyz, 0u), 0.0);
-"#;
 
 /// A linear picture of every hue, saturation and value.
 fn picture(w: usize, h: usize) -> Rgb {
@@ -71,50 +65,30 @@ fn settings(patch: &serde_json::Value) -> argentum_engine::tools::rm_color_grade
 }
 
 #[test]
-fn the_tool_is_the_apps_grade_on_a_picture() {
-    let Some(gpu) = common::gpu("the_tool_is_the_apps_grade_on_a_picture") else {
+fn the_tools_grading_is_the_recorded_one() {
+    let Some(gpu) = common::gpu("the_tools_grading_is_the_recorded_one") else {
         return;
     };
-    let shader = AppShader::new(gpu.clone(), APP_GRADE);
     let source = common::source(64, 48);
-    for (w, h) in [(300, 200), (1200, 800)] {
-        let rgb = picture(w, h);
-        let inputs = common::elements(&rgb);
-        for (n, patch) in gradings().into_iter().enumerate() {
-            let gains = rm_color_grade::gains(&settings(&patch).grading()).unwrap();
-            let theirs = shader.run(&Job {
-                inputs: &inputs,
-                grade_curves: gains.as_flattened(),
-                input_size: (w as u32, h as u32),
-                ..Default::default()
-            });
-            let ours = pipeline(gpu.clone(), patch)
-                .run_pixel_tools(&source, &rgb)
-                .unwrap();
-            let linear = |v: [f32; 3]| v.map(|c| c.max(0.0));
-            let mut errors: Vec<f64> = ours
-                .pixels
-                .iter()
-                .zip(&theirs)
-                .map(|(a, g)| delta_e2000(lab(linear(*a)), lab(linear([g[0], g[1], g[2]]))))
-                .collect();
-            let effect = rgb
-                .pixels
-                .iter()
-                .zip(&ours.pixels)
-                .map(|(i, o)| delta_e2000(lab(linear(*i)), lab(linear(*o))))
-                .sum::<f64>()
-                / errors.len() as f64;
-            errors.sort_by(f64::total_cmp);
-            let mean = errors.iter().sum::<f64>() / errors.len() as f64;
-            let p99 = errors[(errors.len() - 1) * 99 / 100];
-            eprintln!(
-                "  {w}x{h} grading {n}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})"
-            );
-            assert!(mean < 0.1 && p99 < 0.5, "{w}x{h} grading {n}");
-            assert!(effect > 0.1, "{w}x{h} grading {n}: no effect");
-        }
+    let (w, h) = (300, 200);
+    let rgb = picture(w, h);
+    let mut cases = Vec::new();
+    for (n, patch) in gradings().into_iter().enumerate() {
+        let ours = pipeline(gpu.clone(), patch)
+            .run_pixel_tools(&source, &rgb)
+            .unwrap();
+        let linear = |v: [f32; 3]| v.map(|c| c.max(0.0));
+        let effect = rgb
+            .pixels
+            .iter()
+            .zip(&ours.pixels)
+            .map(|(i, o)| delta_e2000(lab(linear(*i)), lab(linear(*o))))
+            .sum::<f64>()
+            / ours.pixels.len() as f64;
+        assert!(effect > 0.1, "grading {n}: no effect");
+        cases.push((format!("grading {n}"), common::grid_of(&ours.pixels, w, h)));
     }
+    common::held("rm_color_grade.tsv", &cases);
 }
 
 #[test]

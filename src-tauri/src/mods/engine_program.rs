@@ -81,6 +81,11 @@ fn validate(module: &naga::Module) -> naga::valid::ModuleInfo {
 /// The program: what an entry point reaches, as naga's debug text.
 fn program(source: &str) -> String {
     let mut module = parsed(source);
+    // A named constant is kept by definition, used or not; without its name an unused one goes,
+    // so a constant nothing reads (which compiles to nothing) does not move the hash.
+    for (_, constant) in module.constants.iter_mut() {
+        constant.name = None;
+    }
     naga::compact::compact(&mut module, naga::compact::KeepUnused::No);
     validate(&module);
     let text = format!(
@@ -212,4 +217,42 @@ fn comments_spacing_and_unused_functions_do_not_move_the_hash() {
     let reached = "fn f() -> f32 { return 3.0; } @compute @workgroup_size(1) fn main() { var a = f(); a = a + 2.0; }";
     let reached_changed = reached.replace("return 3.0", "return 3.5");
     assert_ne!(hash_of(reached), hash_of(&reached_changed));
+}
+
+#[test]
+#[ignore = "writes the programs for a look; run by hand"]
+fn dump_programs() {
+    let Some(dir) = std::env::var_os("AG_PROGRAM_OUT") else {
+        println!("set AG_PROGRAM_OUT to a folder");
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, precision, live) in variants() {
+        let text = program(&source_of(precision, live)).replace(", ", ",\n");
+        std::fs::write(
+            dir.join(format!("{}.txt", name.replace([' ', '+'], "_"))),
+            text,
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_constant_nothing_reads_does_not_move_the_hash_but_a_read_one_does() {
+    let entry = "@compute @workgroup_size(1) fn main() { var x = A; x = x + B; }";
+    let plain = format!("const A: f32 = 1.0; const B: f32 = 2.0; {entry}");
+    // An unreferenced named constant compiles to nothing.
+    let unread =
+        format!("const UNUSED: f32 = 9.0; const A: f32 = 1.0; const B: f32 = 2.0; {entry}");
+    assert_eq!(hash_of(&plain), hash_of(&unread));
+    // Names are not the program: the same constants under other names.
+    let renamed = "const P: f32 = 1.0; const Q: f32 = 2.0; @compute @workgroup_size(1) fn main() { var x = P; x = x + Q; }";
+    assert_eq!(hash_of(&plain), hash_of(renamed));
+    // A constant that is read moves it with its value, and two read constants with their
+    // values swapped are another program.
+    let valued = plain.replace("A: f32 = 1.0", "A: f32 = 1.5");
+    assert_ne!(hash_of(&plain), hash_of(&valued));
+    let swapped = format!("const A: f32 = 2.0; const B: f32 = 1.0; {entry}");
+    assert_ne!(hash_of(&plain), hash_of(&swapped));
 }
