@@ -509,7 +509,8 @@ impl Live {
 
 /// Exposure's hand call, which a site on replaces; the picture as it is stands there when the site is not
 /// compiled in. The shader keeps the call: a Classic render (the tests' default context) still has it.
-const EXPOSURE_HAND: &str = "var processed_rgb = apply_linear_exposure(locally_contrasted_rgb, t_exposure);";
+const EXPOSURE_HAND: &str =
+    "var processed_rgb = apply_linear_exposure(locally_contrasted_rgb, t_exposure);";
 const EXPOSURE_AT_REST: &str = "var processed_rgb = locally_contrasted_rgb;";
 
 /// The place the shader holds for a site: a comment the generator replaces with the site's call,
