@@ -561,91 +561,6 @@ fn apply_tonal_adjustments(
     return rgb;
 }
 
-fn apply_highlights_adjustment(
-    color_in: vec3<f32>,
-    local_log_detail: f32,
-    mid_log_detail: f32,
-    is_raw: u32,
-    highlights_adj: f32
-) -> vec3<f32> {
-    if (abs(highlights_adj) < 0.001) {
-        return color_in;
-    }
-
-    let pixel_luma = get_luma(max(color_in, vec3<f32>(0.0)));
-    if (pixel_luma < 0.0001) {
-        return color_in;
-    }
-
-    const l_pivot: f32 = 0.06;
-    if (pixel_luma <= l_pivot) {
-        return color_in;
-    }
-
-    let luma_base = pixel_luma * exp2(-local_log_detail);
-    let detail_ratio = pixel_luma / max(luma_base, 1e-4);
-    // RapidRAW faf039cf: the slider no longer jumps when it leaves zero. The
-    // base moves by the change alone, and the texture's own detail is faded
-    // into the reshaped detail as the slider moves, instead of swapped at once.
-    let orig_log_detail = log2(max(detail_ratio, 1e-4));
-
-    let safe_detail = clamp(detail_ratio, 0.65, 1.55);
-
-    let log_detail = log2(safe_detail);
-    let soft_log_detail = log_detail / (1.0 + abs(log_detail) * 0.40);
-
-    // RapidRAW faf039cf
-    let k_abs = min(abs(highlights_adj), 1.0);
-    let detail_ramp = k_abs * (2.0 - k_abs);
-
-    var target_luma: f32 = pixel_luma;
-
-    if (highlights_adj < 0.0) {
-        let k = -highlights_adj;
-        let delta_base = max(luma_base - l_pivot, 0.0);
-
-        let compression_strength = k * 2.2;
-        let compressed_delta = delta_base / (1.0 + compression_strength * (delta_base / (1.0 + delta_base * 0.35)));
-        let target_base = luma_base + (compressed_delta - delta_base); // RapidRAW faf039cf
-
-        let neg_soft_detail = local_log_detail / (1.0 + abs(local_log_detail) * 0.80);
-        let restoration_gain = 1.0 + k * 0.3;
-        let structure_gain = shape_detail(mid_log_detail, GF_REINJECT_SIGMA) * k * 0.6;
-        // RapidRAW faf039cf
-        let recovered_log = mix(orig_log_detail, neg_soft_detail * restoration_gain, detail_ramp);
-        let recovered_detail = exp2(recovered_log + structure_gain);
-
-        let recovered_target = target_base * recovered_detail;
-
-        let blend = smoothstep(l_pivot, l_pivot + 0.22, pixel_luma);
-        target_luma = mix(pixel_luma, recovered_target, blend);
-
-    } else {
-        let boost = highlights_adj * 0.70;
-        let delta_base = max(luma_base - l_pivot, 0.0);
-        let boosted_delta = delta_base * (1.0 + boost / (1.0 + delta_base * 0.25));
-        let target_base = luma_base + (boosted_delta - delta_base); // RapidRAW faf039cf
-
-        // RapidRAW faf039cf
-        let boosted_log = mix(orig_log_detail, soft_log_detail * (1.0 + highlights_adj * 0.20), detail_ramp);
-        let detail_boost = exp2(boosted_log);
-        let boosted_target = target_base * detail_boost;
-
-        let blend = smoothstep(l_pivot, l_pivot + 0.22, pixel_luma);
-        target_luma = mix(pixel_luma, boosted_target, blend);
-    }
-
-    let luma_ratio = target_luma / pixel_luma;
-    var final_color = color_in * luma_ratio;
-
-    if (highlights_adj < 0.0 && pixel_luma > 1.0) {
-        let blowout = smoothstep(1.0, 3.5, pixel_luma) * (-highlights_adj) * 0.40;
-        final_color = mix(final_color, vec3<f32>(target_luma), blowout);
-    }
-
-    return final_color;
-}
-
 fn apply_linear_exposure(color_in: vec3<f32>, exposure_adj: f32) -> vec3<f32> {
     if (exposure_adj == 0.0) {
         return color_in;
@@ -732,17 +647,6 @@ fn apply_color_calibration(color: vec3<f32>, cal: ColorCalibrationSettings) -> v
     }
 
     return c;
-}
-
-fn apply_white_balance(color: vec3<f32>, log_gains: vec3<f32>) -> vec3<f32> {
-    if (all(log_gains == vec3<f32>(0.0))) {
-        return color;
-    }
-    let rgb_to_lms = adjustments.global.wb_rgb_to_lms_matrix;
-    let lms_to_rgb = adjustments.global.wb_lms_to_rgb_matrix;
-    let gains = exp(log_gains);
-    let white = lms_to_rgb * (gains * (rgb_to_lms * vec3<f32>(1.0)));
-    return lms_to_rgb * (gains * (rgb_to_lms * color)) / get_luma(white);
 }
 
 fn apply_creative_color(color: vec3<f32>, sat: f32, vib: f32) -> vec3<f32> {
@@ -1712,7 +1616,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     var composite_rgb_linear = apply_dehaze(processed_rgb, structure_blurred, dehaze_dark, is_raw, t_dehaze);
     composite_rgb_linear = ag_stage_scene_linear(composite_rgb_linear, adjustments.global.ag_profile_row0, adjustments.global.ag_profile_row1, adjustments.global.ag_profile_row2);  // Argentum: the single anchor, see modules.wgsl
-    composite_rgb_linear = apply_white_balance(composite_rgb_linear, t_wb_log_gains);
+    // ag:wb
     composite_rgb_linear = apply_centre_tonal_and_color(composite_rgb_linear, adjustments.global.centre, vec2<f32>(adjustments.global.centre_x, adjustments.global.centre_y), absolute_coord_i);
     composite_rgb_linear = ag_stage_local_tone(composite_rgb_linear, absolute_coord, &t_shadows, &t_highlights, t_exposure, ag_dehaze, ag_whites, ag_blacks);  // Argentum: the local tone anchor, see modules.wgsl
     var tonal_log_detail = 0.0;
@@ -1722,8 +1626,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let gf_broad = sample_gf_tex(gf_dehaze_texture, absolute_coord).xy;
         tonal_mid_detail = (gf.z * gf_i + gf.w) - (gf_broad.x * gf_i + gf_broad.y);
     }
-    composite_rgb_linear = apply_tonal_adjustments(composite_rgb_linear, tonal_log_detail, tonal_mid_detail, is_raw, t_contrast, t_shadows, t_whites, t_blacks);
-    composite_rgb_linear = apply_highlights_adjustment(composite_rgb_linear, tonal_log_detail, tonal_mid_detail, is_raw, t_highlights);
+    // ag:tone
     composite_rgb_linear = apply_color_calibration(composite_rgb_linear, adjustments.global.color_calibration);
     composite_rgb_linear = apply_hsl_panel(composite_rgb_linear, final_hsl, absolute_coord_i);
     composite_rgb_linear = apply_hue_shift(composite_rgb_linear, t_hue);
