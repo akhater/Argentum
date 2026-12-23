@@ -191,14 +191,6 @@ struct AgLocalTone {
 /// Written by gpu_processing.rs when `on` is 1.
 @group(0) @binding(25) var<storage, read> ag_local_tone: array<f32>;
 
-const AG_LT_CURVE = 50u;       // lo, hi, 48 values
-const AG_LT_CURVES_AT = 4u;
-const AG_LT_PIX_AT = 204u;
-const AG_LT_PAIR_AT = 404u;
-const AG_LT_GRIDS_AT = 420u;
-const AG_LT_FLOOR = 6.1035156e-5;
-const AG_LT_SAME_POWER = 1.7;
-const AG_LT_OPPOSITE_RATE = 2.4;
 /// Their t_shadows and t_highlights are the slider over SCALES' 120; the rule
 /// takes it over 100.
 const AG_LT_SLIDER = 1.2;
@@ -211,94 +203,6 @@ const AG_MASK_TONE_BOW = 0.35;
 fn ag_mask_tone(v: f32) -> f32 {
     let s = v * AG_LT_SLIDER;
     return s * (1.0 + AG_MASK_TONE_BOW * max(1.0 - abs(s), 0.0)) / AG_LT_SLIDER;
-}
-
-/// `Curve::eval` of the curve at `at`.
-fn rm_lt_curve(at: u32, x: f32) -> f32 {
-    let lo = ag_local_tone[at];
-    let hi = ag_local_tone[at + 1u];
-    let f = clamp((x - lo) / (hi - lo) * 48.0 - 0.5, 0.0, 47.0);
-    let j = min(u32(f), 46u);
-    let a = ag_local_tone[at + 2u + j];
-    return a + (ag_local_tone[at + 3u + j] - a) * (f - f32(j));
-}
-
-/// `ramp`: how much of a slider's fraction applies when the other slider is
-/// `ratio` of it.
-fn rm_lt_ramp(ratio: f32, same: bool) -> f32 {
-    let r = clamp(ratio, 0.0, 1.0);
-    if (same) {
-        return pow(r, AG_LT_SAME_POWER);
-    }
-    return (1.0 - exp(-AG_LT_OPPOSITE_RATE * r)) / (1.0 - exp(-AG_LT_OPPOSITE_RATE));
-}
-
-/// One map cell's prediction of the base level at `l` (`MapBase::base`).
-fn rm_lt_corner(idx: u32, cells: u32, l: f32) -> f32 {
-    let g = AG_LT_GRIDS_AT + idx;
-    let lap_hat = ag_local_tone[g] * l + ag_local_tone[g + cells];
-    let d = ag_local_tone[g + 2u * cells] * l + ag_local_tone[g + 3u * cells];
-    return l + exp(-0.5 * d * d) * (lap_hat - l);
-}
-
-/// `LocalTone::log_gain`: the log2 gain of the pixel at `coord` of a picture
-/// `size` big, whose scene luminance is `lum`, at Shadows `s` and Highlights
-/// `h` (-1 to 1).
-fn rm_local_tone_log_gain(coord: vec2<f32>, size: vec2<f32>, lum: f32, s: f32, h: f32) -> f32 {
-    if (s == 0.0 && h == 0.0) {
-        return 0.0;
-    }
-    let own = log2(clamp(lum, AG_LT_FLOOR, 1e12));
-    let w = u32(ag_local_tone[0]);
-    let ht = u32(ag_local_tone[1]);
-    let fx = clamp((coord.x + 0.5) * (f32(w) / size.x) - 0.5, 0.0, f32(w - 1u));
-    let fy = clamp((coord.y + 0.5) * (f32(ht) / size.y) - 0.5, 0.0, f32(ht - 1u));
-    let ix = u32(fx);
-    let iy = u32(fy);
-    let jx = min(ix + 1u, w - 1u);
-    let jy = min(iy + 1u, ht - 1u);
-    let tx = fx - f32(ix);
-    let ty = fy - f32(iy);
-    let cells = w * ht;
-    let base = (1.0 - tx) * (1.0 - ty) * rm_lt_corner(iy * w + ix, cells, own)
-        + tx * (1.0 - ty) * rm_lt_corner(iy * w + jx, cells, own)
-        + (1.0 - tx) * ty * rm_lt_corner(jy * w + ix, cells, own)
-        + tx * ty * rm_lt_corner(jy * w + jx, cells, own);
-    // With both set, each curve is blended toward a uniform gain at its
-    // extreme (`Pair::at`): its fraction for the sliders' signs, ramped in
-    // over the other slider's share of it.
-    var blend = vec4<f32>(0.0);
-    var pair_shift = 0.0;
-    if (s != 0.0 && h != 0.0) {
-        let same = (s > 0.0) == (h > 0.0);
-        let c = select(select(3u, 1u, h < 0.0), select(2u, 0u, h > 0.0), s > 0.0);
-        let a = min(abs(s), 1.0);
-        let b = min(abs(h), 1.0);
-        let lo = min(a, b);
-        let hi = max(a, b);
-        blend = vec4<f32>(
-            ag_local_tone[AG_LT_PAIR_AT + 4u + 2u * c] * rm_lt_ramp(b / a, same),
-            ag_local_tone[AG_LT_PAIR_AT + select(2u, 0u, s > 0.0)],
-            ag_local_tone[AG_LT_PAIR_AT + 5u + 2u * c] * rm_lt_ramp(a / b, same),
-            ag_local_tone[AG_LT_PAIR_AT + select(1u, 3u, h > 0.0)],
-        );
-        pair_shift = ag_local_tone[AG_LT_PAIR_AT + 12u + c] * lo * rm_lt_ramp(lo / hi, same);
-    }
-    var sg = 0.0;
-    if (s != 0.0) {
-        let k = select(2u, 0u, s > 0.0);
-        let g = rm_lt_curve(AG_LT_CURVES_AT + k * AG_LT_CURVE, base);
-        let pg = rm_lt_curve(AG_LT_PIX_AT + k * AG_LT_CURVE, own);
-        sg = (g + blend.x * (blend.y - g) + pg) * min(abs(s), 1.0);
-    }
-    var hg = 0.0;
-    if (h != 0.0) {
-        let k = select(1u, 3u, h > 0.0);
-        let g = rm_lt_curve(AG_LT_CURVES_AT + k * AG_LT_CURVE, base);
-        let pg = rm_lt_curve(AG_LT_PIX_AT + k * AG_LT_CURVE, own);
-        hg = (g + blend.z * (blend.w - g) + pg) * min(abs(h), 1.0);
-    }
-    return sg + hg + pair_shift;
 }
 
 /// Local tone stage: Shadows and Highlights by the rule, for a render whose
@@ -332,25 +236,18 @@ fn ag_stage_local_tone(
         *shadows = 0.0;
         *highlights = 0.0;
         if (s != 0.0 || h != 0.0) {
-            log_gain = rm_local_tone_log_gain(vec2<f32>(coord), size, get_luma(c), s, h);
-            c *= exp2(log_gain);
+            // ag:local-tone
         }
     }
     // A haze handed over: its width is not 0. One exit per function on this
     // path, no early return: FXC's code for one made the whole shader time out on
     // DirectX 12's WARP.
-    if (dehaze != 0.0 && ag_local_tone[AG_DH_AT] >= 1.0) {
-        c = rm_dehaze(c, vec2<f32>(coord), size, dehaze, exp2(exposure + log_gain));
-    }
+    // ag:dehaze
     // Shares handed over: their header starts with 1, not the buffer's 0. Read
     // whatever the setting and kept by `select`: WARP renders black with this and
     // Blacks below both behind an `if` of their own.
-    let handed = whites > 0.0 && ag_local_tone[AG_WH_AT] == 1.0;
-    c = select(c, rm_whites(c, whites), handed);
-    // Gains handed over: their Blacks 0 row is 1, not the buffer's 0.
-    if (blacks < 0.0 && ag_local_tone[AG_BK_AT + AG_BK_ZERO_AT] == 1.0) {
-        c = rm_blacks(c, blacks);
-    }
+    // ag:whites
+    // ag:blacks
     return c;
 }
 
@@ -376,8 +273,6 @@ fn ag_stage_local_tone(
 /// Where the haze starts in `ag_local_tone`: after the most the map and curves
 /// take (rm_local_tone.rs `layout::LEN`), laid out as rm_haze.rs `layout`.
 const AG_DH_AT = 1048996u;
-const AG_DH_AIR_AT = 4u;
-const AG_DH_DENSITY_AT = 8u;
 /// Their t_dehaze is the slider over SCALES' 750; the rule takes it over 100.
 const AG_DH_SLIDER = 7.5;
 /// rm_haze.rs `luminance`: linear ProPhoto's Y, at RAWmakase's haze precision
@@ -385,7 +280,6 @@ const AG_DH_SLIDER = 7.5;
 /// more ProPhoto Y weights exist, each at its own source's precision and kept
 /// apart so no pixel moves: AG_PROPHOTO_Y below (histogram) and `luminance` in
 /// engine/src/rm_camera_look/pairs.rs (alignment).
-const AG_DH_LW = vec3<f32>(0.2880402, 0.7118741, 0.0000857);
 
 /// Takes Dehaze (a mask's added in) from their apply_dehaze for a render that
 /// dehazes by the rule, leaving it at 0 for them; returns it over 100, or 0.
@@ -396,138 +290,6 @@ fn ag_take_dehaze(dehaze: ptr<function, f32>) -> f32 {
         *dehaze = 0.0;
     }
     return s;
-}
-
-fn rm_haze_omega(s_in: f32) -> f32 {
-    let s = clamp(s_in, 0.0, 1.0);
-    var v = 0.46 + (0.88 - 0.46) * (s - 0.5) / 0.5;
-    if (s <= 0.5) {
-        v = 0.23 + (0.46 - 0.23) * (s - 0.2) / 0.3;
-    }
-    if (s <= 0.2) {
-        v = 1.15 * s;
-    }
-    return v;
-}
-
-fn rm_haze_omega_rendered(s_in: f32) -> f32 {
-    let s = clamp(s_in, 0.0, 1.0);
-    var v = 0.72 + (0.88 - 0.72) * (s - 0.75) / 0.25;
-    if (s <= 0.75) {
-        v = 0.50 + (0.72 - 0.50) * (s - 0.50) / 0.25;
-    }
-    if (s <= 0.50) {
-        v = 0.26 + (0.50 - 0.26) * (s - 0.25) / 0.25;
-    }
-    if (s <= 0.25) {
-        v = 0.26 * s / 0.25;
-    }
-    return v;
-}
-
-fn rm_haze_neg_strength(mag_in: f32) -> f32 {
-    let s = clamp(mag_in, 0.0, 1.0);
-    var v = 2.30 + (4.30 - 2.30) * (s - 0.75) / 0.25;
-    if (s <= 0.75) {
-        v = 1.25 + (2.30 - 1.25) * (s - 0.50) / 0.25;
-    }
-    if (s <= 0.50) {
-        v = 0.50 + (1.25 - 0.50) * (s - 0.25) / 0.25;
-    }
-    if (s <= 0.25) {
-        v = 0.50 * s / 0.25;
-    }
-    return v;
-}
-
-fn rm_haze_neg_strength_rendered(mag_in: f32) -> f32 {
-    let s = clamp(mag_in, 0.0, 1.0);
-    var v = 3.00 + (6.50 - 3.00) * (s - 0.75) / 0.25;
-    if (s <= 0.75) {
-        v = 1.45 + (3.00 - 1.45) * (s - 0.50) / 0.25;
-    }
-    if (s <= 0.50) {
-        v = 0.55 + (1.45 - 0.55) * (s - 0.25) / 0.25;
-    }
-    if (s <= 0.25) {
-        v = 0.55 * s / 0.25;
-    }
-    return v;
-}
-
-fn rm_haze_dark_weight(y: f32) -> f32 {
-    let u = clamp((y - 0.0005) / (0.003 - 0.0005), 0.0, 1.0);
-    return u * u * (3.0 - 2.0 * u);
-}
-
-fn rm_haze_grid_sample(base: u32, w: u32, ix: u32, iy: u32, jx: u32, jy: u32, tx: f32, ty: f32) -> f32 {
-    let top = ag_local_tone[base + iy * w + ix] * (1.0 - tx) + ag_local_tone[base + iy * w + jx] * tx;
-    let bottom = ag_local_tone[base + jy * w + ix] * (1.0 - tx) + ag_local_tone[base + jy * w + jx] * tx;
-    return top * (1.0 - ty) + bottom * ty;
-}
-
-/// `Dehazing::density` at position `pos` of a picture `size` big.
-fn rm_haze_density(pos: vec2<f32>, size: vec2<f32>, y_rel: f32) -> f32 {
-    let w = u32(ag_local_tone[AG_DH_AT]);
-    let h = u32(ag_local_tone[AG_DH_AT + 1u]);
-    let fx = clamp((pos.x + 0.5) * (f32(w) / size.x) - 0.5, 0.0, f32(w - 1u));
-    let fy = clamp((pos.y + 0.5) * (f32(h) / size.y) - 0.5, 0.0, f32(h - 1u));
-    let ix = u32(fx);
-    let iy = u32(fy);
-    let jx = min(ix + 1u, w - 1u);
-    let jy = min(iy + 1u, h - 1u);
-    let tx = fx - f32(ix);
-    let ty = fy - f32(iy);
-    let base = AG_DH_AT + AG_DH_DENSITY_AT;
-    var density = rm_haze_grid_sample(base, w, ix, iy, jx, jy, tx, ty);
-    if (ag_local_tone[AG_DH_AT + 2u] != 0.0) {
-        let second = rm_haze_grid_sample(base + w * h, w, ix, iy, jx, jy, tx, ty);
-        density = clamp(density * clamp(y_rel, 0.0, 2.0) + second, 0.0, 1.0);
-    }
-    return density;
-}
-
-/// `Dehazing::at`: Dehaze `s` (-1 to 1) on `color` (linear sRGB, taken to
-/// ProPhoto and back) at position `pos` of a picture `size` big; `gain` is
-/// what the airlight, measured at Exposure 0, has been multiplied by since:
-/// Exposure and the local tone gain.
-fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f32) -> vec3<f32> {
-    let pro = AG_SRGB_TO_PROPHOTO * color;
-    let rendered = ag_local_tone[AG_DH_AT + 2u] != 0.0;
-    let positive = s > 0.0;
-    let air0 = vec3<f32>(
-        ag_local_tone[AG_DH_AT + AG_DH_AIR_AT],
-        ag_local_tone[AG_DH_AT + AG_DH_AIR_AT + 1u],
-        ag_local_tone[AG_DH_AT + AG_DH_AIR_AT + 2u],
-    );
-    // Positive Dehaze keeps the airlight above 1e-9 (`Dehazing::apply`), negative
-    // does not (`apply_negative`).
-    let air = select(air0 * gain, max(air0 * gain, vec3<f32>(1e-9)), positive);
-    let y = max(dot(pro, AG_DH_LW), 0.0);
-    let y_rel = y / max(dot(air, AG_DH_LW), 1e-9);
-    // One density read for both signs (FXC's code for two made the shader time out
-    // on DirectX 12's WARP): positive Dehaze reads it at y_rel only for a rendered
-    // file.
-    let density = rm_haze_density(pos, size, select(y_rel, select(0.0, y_rel, rendered), positive));
-    let dark = rm_haze_dark_weight(y);
-    var out: vec3<f32>;
-    if (positive) {
-        let pixel_dc = max(min(min(pro.x / air.x, pro.y / air.y), pro.z / air.z), 0.0);
-        let d = min(density, pixel_dc) * dark;
-        let omega = select(rm_haze_omega(s), rm_haze_omega_rendered(s), rendered);
-        let drop = min(omega * d, 1.0 - 0.28);
-        let t = 1.0 - drop;
-        let j = (pro - drop * air) / t;
-        // No channel below half the colour scaled by the luminance's change.
-        let ratio = max(dot(j, AG_DH_LW), 0.0) / max(y, 1e-9);
-        out = max(j, 0.5 * pro * ratio);
-    } else {
-        let d = min(density, y_rel) * dark;
-        let k = select(rm_haze_neg_strength(-s), rm_haze_neg_strength_rendered(-s), rendered);
-        let t = select(exp(-k * d), 1.0 / (1.0 + k * d), rendered);
-        out = t * pro + (1.0 - t) * air;
-    }
-    return AG_PROPHOTO_TO_SRGB * out;
 }
 
 
@@ -553,11 +315,7 @@ fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f3
 /// Where the Blacks gains start in `ag_local_tone`: after the haze's most
 /// (rm_haze.rs `layout::LEN`), laid out as rm_blacks.rs `layout`.
 const AG_BK_AT = 1573292u;
-const AG_BK_SAMPLES = 177u;
-const AG_BK_FIRST = -16.0;
-const AG_BK_STEP = 0.125;
 /// The first gain of the Blacks 0 row, always 1.
-const AG_BK_ZERO_AT = 1416u;
 /// Their t_blacks is the slider over SCALES' 40; the rule takes it over 100.
 const AG_BK_SLIDER = 0.4;
 
@@ -571,43 +329,6 @@ fn ag_take_blacks(blacks: ptr<function, f32>) -> f32 {
         *blacks = 0.0;
     }
     return s;
-}
-
-/// The gain of row `r` at sample `k` and `t` of the way to the next.
-fn rm_blacks_sample(r: u32, k: u32, t: f32) -> f32 {
-    let at = AG_BK_AT + r * AG_BK_SAMPLES + k;
-    return ag_local_tone[at] * (1.0 - t) + ag_local_tone[at + 1u] * t;
-}
-
-/// `Blacks::at`: Blacks `s` (-1 to 0) on `color` (linear sRGB, taken to
-/// ProPhoto and back). One exit, no branch around a read (WARP, engine README).
-fn rm_blacks(color: vec3<f32>, s: f32) -> vec3<f32> {
-    let pro = AG_SRGB_TO_PROPHOTO * color;
-    let fs = clamp((s + 1.0) * 8.0, 0.0, 8.0);
-    let r = min(u32(fs), 7u);
-    let ts = fs - f32(r);
-    let fy = clamp(
-        (log2(max(pro, vec3<f32>(1e-30))) - AG_BK_FIRST) / AG_BK_STEP,
-        vec3<f32>(0.0),
-        vec3<f32>(f32(AG_BK_SAMPLES - 1u)),
-    );
-    let k = min(vec3<u32>(fy), vec3<u32>(AG_BK_SAMPLES - 2u));
-    let ty = fy - vec3<f32>(k);
-    let lo = vec3<f32>(
-        rm_blacks_sample(r, k.x, ty.x),
-        rm_blacks_sample(r, k.y, ty.y),
-        rm_blacks_sample(r, k.z, ty.z),
-    );
-    let hi = vec3<f32>(
-        rm_blacks_sample(r + 1u, k.x, ty.x),
-        rm_blacks_sample(r + 1u, k.y, ty.y),
-        rm_blacks_sample(r + 1u, k.z, ty.z),
-    );
-    // Values at and above 1 keep theirs, but for an edit that reads Blacks' input
-    // through Camera Raw's default white curve (`blacks` 2), whose gains reach on.
-    let top = select(1.0, 3.0e38, adjustments.global.ag_local_tone.blacks == 2u);
-    let gain = select(lo * (1.0 - ts) + hi * ts, vec3<f32>(1.0), pro >= vec3<f32>(top));
-    return AG_PROPHOTO_TO_SRGB * (pro * gain);
 }
 
 // ============================================================================
@@ -633,10 +354,6 @@ fn rm_blacks(color: vec3<f32>, s: f32) -> vec3<f32> {
 /// (rm_blacks.rs `layout::LEN`), laid out as rm_whites.rs `layout`: 1, the white,
 /// two unused, then the rows from AG_WH_ROWS_AT.
 const AG_WH_AT = 1574885u;
-const AG_WH_ROWS_AT = 4u;
-const AG_WH_SAMPLES = 289u;
-const AG_WH_FIRST = -10.0;
-const AG_WH_STEP = 0.0625;
 /// Their t_whites is the slider over SCALES' 40; the rule takes it over 100.
 const AG_WH_SLIDER = 0.4;
 
@@ -650,39 +367,6 @@ fn ag_take_whites(whites: ptr<function, f32>) -> f32 {
         *whites = 0.0;
     }
     return s;
-}
-
-/// The share of row `r` at sample `k` and `t` of the way to the next
-/// (`Whites::share`).
-fn rm_whites_sample(r: u32, k: u32, t: f32) -> f32 {
-    let at = AG_WH_AT + AG_WH_ROWS_AT + r * AG_WH_SAMPLES + k;
-    return ag_local_tone[at] * (1.0 - t) + ag_local_tone[at + 1u] * t;
-}
-
-/// `Whites::at`: Whites `s` (0 to 1) on `color` (linear sRGB, taken to ProPhoto
-/// and back), RGBTone: the darkest and brightest channel take the share of their
-/// room to the white, the middle one keeps its place between them. One exit, no
-/// branch around a read (WARP, engine README).
-fn rm_whites(color: vec3<f32>, s: f32) -> vec3<f32> {
-    let pro = AG_SRGB_TO_PROPHOTO * color;
-    let fs = clamp(s * 8.0, 0.0, 8.0);
-    let r = min(u32(fs), 7u);
-    let ts = fs - f32(r);
-    let ends = vec2<f32>(min(pro.x, min(pro.y, pro.z)), max(pro.x, max(pro.y, pro.z)));
-    let fy = clamp(
-        (log2(max(ends, vec2<f32>(1e-30))) - AG_WH_FIRST) / AG_WH_STEP,
-        vec2<f32>(0.0),
-        vec2<f32>(f32(AG_WH_SAMPLES - 1u)),
-    );
-    let k = min(vec2<u32>(fy), vec2<u32>(AG_WH_SAMPLES - 2u));
-    let ty = fy - vec2<f32>(k);
-    let lo = vec2<f32>(rm_whites_sample(r, k.x, ty.x), rm_whites_sample(r, k.y, ty.y));
-    let hi = vec2<f32>(rm_whites_sample(r + 1u, k.x, ty.x), rm_whites_sample(r + 1u, k.y, ty.y));
-    let white = ag_local_tone[AG_WH_AT + 1u];
-    let added = max(vec2<f32>(white) - ends, vec2<f32>(0.0)) * (lo * (1.0 - ts) + hi * ts);
-    let span = ends.y - ends.x;
-    let t = select(vec3<f32>(1.0), (pro - vec3<f32>(ends.x)) / max(span, 1e-30), span > 1e-12);
-    return AG_PROPHOTO_TO_SRGB * (pro + vec3<f32>(added.x) + vec3<f32>(added.y - added.x) * t);
 }
 
 // ============================================================================

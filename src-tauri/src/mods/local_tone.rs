@@ -476,6 +476,8 @@ mod tests {
         use crate::gpu_processing::RenderRequest;
         use crate::mods::highlight_rule::Rule;
         let ctx = super::super::render_check::device();
+        ctx.pipelines
+            .select(crate::mods::engine_params::ProcessingEngine::Argentum);
         let (w, h) = (64u32, 8u32);
         let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(w, h, |x, _| {
             let v = 2f32.powf(-8.0 + 8.0 * x as f32 / (w - 1) as f32);
@@ -645,36 +647,10 @@ mod tests {
 
     #[test]
     fn the_shader_reads_the_data_where_it_is_laid_out() {
-        let wgsl = include_str!("../shaders/modules.wgsl");
         let constant = wgsl_constant;
-        assert_eq!(constant("AG_LT_CURVE") as usize, layout::CURVE);
-        // `rm_lt_curve` writes the level count of `Curve::eval` as numbers.
-        let levels = argentum_engine::rm_local_tone::LEVELS;
-        for text in [
-            format!("* {levels}.0 - 0.5, 0.0, {}.0);", levels - 1),
-            format!("min(u32(f), {}u);", levels - 2),
-        ] {
-            assert!(wgsl.contains(&text), "modules.wgsl has no `{text}`");
-        }
-        assert_eq!(constant("AG_LT_CURVES_AT") as usize, layout::CURVES_AT);
-        assert_eq!(constant("AG_LT_PIX_AT") as usize, layout::PIX_AT);
-        assert_eq!(constant("AG_LT_PAIR_AT") as usize, layout::PAIR_AT);
-        assert_eq!(constant("AG_LT_GRIDS_AT") as usize, layout::GRIDS_AT);
         assert_eq!(constant("AG_DH_AT") as usize, HAZE_AT);
         assert_eq!(constant("AG_BK_AT") as usize, BLACKS_AT);
         assert_eq!(constant("AG_WH_AT") as usize, WHITES_AT);
-        assert_eq!(
-            constant("AG_LT_FLOOR") as f32,
-            argentum_engine::rm_local_tone::FLOOR
-        );
-        assert_eq!(
-            constant("AG_LT_SAME_POWER") as f32,
-            argentum_engine::rm_local_tone::PAIR_SAME_POWER
-        );
-        assert_eq!(
-            constant("AG_LT_OPPOSITE_RATE") as f32,
-            argentum_engine::rm_local_tone::PAIR_OPPOSITE_RATE
-        );
         // Their t_shadows and t_highlights are the slider over SCALES' 120.
         let all = crate::image_processing::get_all_adjustments_from_json(
             &serde_json::json!({ "shadows": 50, "highlights": -100 }),

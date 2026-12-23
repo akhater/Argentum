@@ -245,30 +245,20 @@ enum Sums<'a> {
 /// that takes it), which also leaves a positive Blacks, and any Blacks under
 /// the old look, to the hand tone call. The hand function keeps its text under
 /// another name, the engine's taking `rm_blacks`.
-const BLACKS_HAND: &str = "    // Gains handed over: their Blacks 0 row is 1, not the buffer's 0.
-    if (blacks < 0.0 && ag_local_tone[AG_BK_AT + AG_BK_ZERO_AT] == 1.0) {
-        c = rm_blacks(c, blacks);
-    }";
-const BLACKS_FN: &str = "fn rm_blacks(color: vec3<f32>, s: f32) -> vec3<f32> {";
-const BLACKS_FN_RENAMED: &str = "fn rm_blacks_hand(color: vec3<f32>, s: f32) -> vec3<f32> {";
+const BLACKS_HAND: &str = "    // ag:blacks";
 
 /// Positive Whites by Camera Raw's response (`rm_whites`): the engine's call where the hand
 /// rule has its own, before Blacks, gated by the hand take (`whites`, the summed slider
 /// above 0 under a rule that takes it), which leaves a negative Whites and any Whites under
 /// the old look to the hand tone call.
-const WHITES_HAND: &str = "    let handed = whites > 0.0 && ag_local_tone[AG_WH_AT] == 1.0;
-    c = select(c, rm_whites(c, whites), handed);";
-const WHITES_FN: &str = "fn rm_whites(color: vec3<f32>, s: f32) -> vec3<f32> {";
-const WHITES_FN_RENAMED: &str = "fn rm_whites_hand(color: vec3<f32>, s: f32) -> vec3<f32> {";
+const WHITES_HAND: &str = "    // ag:whites";
 
 /// Shadows and Highlights by RAWmakase's rule (`rm_local_tone`): the engine's call where
 /// the hand rule has its own, first in the stage, inside the hand take (the summed
 /// sliders, taken when the rule is on and either is set). The map and curves are the
 /// tool's data; the gain, log2, is left in `ag_log_gain` for Dehaze, as the hand rule's
 /// `log_gain` is.
-const LOCAL_TONE_HAND: &str =
-    "            log_gain = rm_local_tone_log_gain(vec2<f32>(coord), size, get_luma(c), s, h);
-            c *= exp2(log_gain);";
+const LOCAL_TONE_HAND: &str = "            // ag:local-tone";
 
 /// White balance as the engine's `rr_white_balance_apply`: the hand call (`apply_white_balance`) is
 /// one call to it, on the summed log gains the shader holds (the photo's and the masks', from the
@@ -292,11 +282,7 @@ const TONE_ENGINE: &str = "    composite_rgb_linear = rr_basic_tone_apply(compos
 /// size `ag_size()`, and `ag_log_gain` what the airlight has been multiplied by since it was
 /// measured, beyond the render's Exposure that the tool's parameters hold: the local tone
 /// gain and the pixel's Exposure from masks.
-const DEHAZE_HAND: &str = "    if (dehaze != 0.0 && ag_local_tone[AG_DH_AT] >= 1.0) {
-        c = rm_dehaze(c, vec2<f32>(coord), size, dehaze, exp2(exposure + log_gain));
-    }";
-const DEHAZE_FN: &str = "fn rm_dehaze(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f32) -> vec3<f32> {";
-const DEHAZE_FN_RENAMED: &str = "fn rm_dehaze_hand(color: vec3<f32>, pos: vec2<f32>, size: vec2<f32>, s: f32, gain: f32) -> vec3<f32> {";
+const DEHAZE_HAND: &str = "    // ag:dehaze";
 
 /// Colour calibration, the HSL panel, Hue, then Saturation and Vibrance
 /// (`rr_color_calibration`, `rr_hsl`, `rr_hue`, `rr_presence`, `Color`): the
@@ -820,10 +806,6 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         };
         swapped = replaced(&swapped, change.hand, text)?;
     }
-    // The hand functions the engine's tools take the names of keep their text, renamed.
-    swapped = replaced(&swapped, BLACKS_FN, BLACKS_FN_RENAMED)?;
-    swapped = replaced(&swapped, WHITES_FN, WHITES_FN_RENAMED)?;
-    swapped = replaced(&swapped, DEHAZE_FN, DEHAZE_FN_RENAMED)?;
     for line in color_hand_lines() {
         swapped = replaced(&swapped, &line, "")?;
     }

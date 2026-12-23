@@ -442,10 +442,6 @@ pub(crate) mod tests {
     fn the_shader_reads_the_shares_where_they_are_laid_out() {
         use argentum_engine::rm_whites::layout;
         let constant = crate::mods::local_tone::wgsl_constant;
-        assert_eq!(constant("AG_WH_ROWS_AT") as usize, layout::HEADER);
-        assert_eq!(constant("AG_WH_SAMPLES") as usize, layout::SAMPLES);
-        assert_eq!(constant("AG_WH_FIRST") as f32, layout::FIRST);
-        assert_eq!(constant("AG_WH_STEP") as f32, layout::STEP);
         // Eight rows from 0 to 1, the first all 0.
         assert_eq!(layout::ROWS, 9);
         let all = adjustments(serde_json::json!({ "whites": 50 }));

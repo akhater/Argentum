@@ -1,34 +1,24 @@
-//! `rm_dehaze`, the tool, against the app's `rm_dehaze` shader function on the
-//! parity fixture of `parity_rm_haze.rs`: the photo measured by the tool
-//! itself (`Context::measured`), its haze handed to the pass as data
-//! (`Tool::pixel_data`), the engine's pixel pass against the app's shader
-//! reading the twin's haze. Then the measurement's own behaviour: made once
-//! and sent to the GPU once across 20 ticks of the slider, again when a
-//! setting it reads changes, its real bytes counted.
-//!
-//! Stated tolerance: the parity test's, ΔE00 over the picture mean under 0.1
-//! and 99th percentile under 0.5.
+//! `rm_dehaze`, the tool, held to what it drew when the app's hand `rm_dehaze` was still there to
+//! compare with, on the scene of the hand parity fixture (the photo measured by the tool itself,
+//! its haze handed to the pass as data, `Tool::pixel_data`): the tool's output for each case is
+//! recorded as block means in `tests/rm_dehaze.tsv` (`common::held`), and the tool must give them
+//! again. At the last commit with both, the tool and the hand function agreed to a mean ΔE00
+//! under 0.1 and a 99th percentile under 0.5 on every case. Then the measurement's own
+//! behaviour: made once and sent to the GPU once across 20 ticks of the slider, again when a
+//! setting it reads changes, its real bytes counted. After a change meant to move the render,
+//! record again: `AG_RECORD=1 cargo test --test rm_dehaze_tool`.
 
 mod common;
 
 use std::sync::Arc;
 
-use argentum_engine::colour::{SRGB_TO_PROPHOTO, delta_e2000, lab, mul};
-use argentum_engine::rm_haze::{Haze, layout};
-use argentum_engine::rm_local_tone::{LocalTone, layout as tone};
+use argentum_engine::colour::{delta_e2000, lab};
+use argentum_engine::rm_haze::layout;
 use argentum_engine::tools::rm_dehaze::RmDehaze;
 use argentum_engine::{
     Anchor, GpuSlot, MeasuredInput, Measurements, Pipeline, Registry, Rgb, app_data_measured,
     app_params_measured,
 };
-use common::app_shader::{AppShader, Job};
-
-const APP_DEHAZE: &str = r#"
-    let p = ag_test_params[0];
-    let width = u32(p.z);
-    let coord = vec2<f32>(f32(i % width), f32(i / width));
-    return vec4<f32>(rm_dehaze(v.xyz, coord, p.zw, p.x, p.y), 0.0);
-"#;
 
 const SLIDERS: [f32; 6] = [25.0, 60.0, 100.0, -25.0, -60.0, -100.0];
 
@@ -51,18 +41,6 @@ fn scene(w: usize, h: usize) -> Rgb {
     Rgb::new(w, h, pixels)
 }
 
-/// The twin's haze for `rgb`, as the app lays it out.
-fn twin(rgb: &Rgb, rendered: bool) -> Haze {
-    let channel = |k: usize| {
-        LocalTone::reduce(rgb.width, rgb.height, |x, y| {
-            mul(SRGB_TO_PROPHOTO, rgb.pixels[y * rgb.width + x])[k]
-        })
-    };
-    let ((r, w, h), (g, ..), (b, ..)) = (channel(0), channel(1), channel(2));
-    let scene: Vec<[f32; 3]> = (0..w * h).map(|i| [r[i], g[i], b[i]]).collect();
-    Haze::new(&scene, w, h, rendered)
-}
-
 fn anchor(exposure: f32) -> Anchor {
     Anchor {
         exposure,
@@ -82,27 +60,17 @@ fn pipeline(gpu: Arc<argentum_engine::Gpu>, patch: serde_json::Value) -> Pipelin
 }
 
 #[test]
-fn the_tool_is_the_apps_rm_dehaze_on_a_picture() {
-    let Some(gpu) = common::gpu("the_tool_is_the_apps_rm_dehaze_on_a_picture") else {
+fn the_tools_dehaze_is_the_recorded_one() {
+    let Some(gpu) = common::gpu("the_tools_dehaze_is_the_recorded_one") else {
         return;
     };
-    let shader = AppShader::new(gpu.clone(), APP_DEHAZE);
     let source = common::source(64, 48);
+    let mut cases = Vec::new();
     for (w, h) in [(300, 200), (1200, 800)] {
         let rgb = scene(w, h);
-        let inputs = common::elements(&rgb);
         for rendered in [false, true] {
-            let mut data = vec![0f32; tone::LEN];
-            data.extend(twin(&rgb, rendered).gpu_data());
             for exposure in [0.0, 1.0] {
                 for slider in SLIDERS {
-                    let theirs = shader.run(&Job {
-                        inputs: &inputs,
-                        params: &[[slider / 100.0, f32::exp2(exposure), w as f32, h as f32]],
-                        input_size: (w as u32, h as u32),
-                        local_tone: &data,
-                        ..Default::default()
-                    });
                     let kind = if rendered { "rendered" } else { "raw" };
                     let mut p = pipeline(
                         gpu.clone(),
@@ -110,16 +78,6 @@ fn the_tool_is_the_apps_rm_dehaze_on_a_picture() {
                     );
                     p.set_anchor(anchor(exposure));
                     let ours = p.run_pixel_tools(&source, &rgb).unwrap();
-                    let mut errors: Vec<f64> = ours
-                        .pixels
-                        .iter()
-                        .zip(&theirs)
-                        .map(|(a, g)| {
-                            let a = a.map(|v| v.max(0.0));
-                            let b = [g[0].max(0.0), g[1].max(0.0), g[2].max(0.0)];
-                            delta_e2000(lab(a), lab(b))
-                        })
-                        .collect();
                     let effect: f64 = rgb
                         .pixels
                         .iter()
@@ -128,27 +86,23 @@ fn the_tool_is_the_apps_rm_dehaze_on_a_picture() {
                             delta_e2000(lab(i.map(|v| v.max(0.0))), lab(o.map(|v| v.max(0.0))))
                         })
                         .sum::<f64>()
-                        / errors.len() as f64;
-                    errors.sort_by(f64::total_cmp);
-                    let mean = errors.iter().sum::<f64>() / errors.len() as f64;
-                    let p99 = errors[(errors.len() - 1) * 99 / 100];
-                    eprintln!(
-                        "  {w}x{h} {kind} exposure {exposure} Dehaze {slider}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})"
-                    );
-                    assert!(
-                        mean < 0.1 && p99 < 0.5,
-                        "{w}x{h} {kind} {exposure} {slider}"
-                    );
+                        / ours.pixels.len() as f64;
                     assert!(
                         effect > 0.05,
                         "{w}x{h} {kind} {exposure} {slider}: no effect"
                     );
+                    let shown: Vec<[f32; 3]> =
+                        ours.pixels.iter().map(|p| p.map(|v| v.max(0.0))).collect();
+                    cases.push((
+                        format!("{w}x{h} {kind} exposure {exposure} Dehaze {slider}"),
+                        common::grid_of(&shown, w, h),
+                    ));
                 }
             }
         }
     }
+    common::held("rm_dehaze.tsv", &cases);
 }
-
 #[test]
 fn the_haze_is_made_and_sent_once_across_twenty_ticks_and_again_when_the_kind_moves() {
     let Some(gpu) = common::gpu("the_haze_is_made_and_sent_once_across_twenty_ticks") else {

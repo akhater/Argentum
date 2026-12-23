@@ -15,9 +15,8 @@
 //! `t = exp(−κ(|s|) · d)` ([`Dehazing::at`]). The airlight follows the render's
 //! Exposure and the local tone gain already applied to the pixel.
 //!
-//! [`Dehazing::at`] is the CPU twin of `rm_dehaze` in the app's `shaders/modules.wgsl`,
-//! which reads [`Haze::gpu_data`]; the engine's tests hold the two together
-//! (`tests/parity_rm_haze.rs`).
+//! [`Dehazing::at`] is the CPU twin of the dehaze the engine draws, whose data is
+//! [`Haze::gpu_data`]; the tool's recorded render (`tests/rm_dehaze.tsv`) holds the result.
 //!
 //! FROM RAWMAKASE
 //!
