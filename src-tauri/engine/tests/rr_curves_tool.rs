@@ -91,7 +91,6 @@ fn settings(curves: &[Curve; CURVES]) -> Value {
     Value::Object(out)
 }
 
-
 fn run_tool(gpu: &Arc<argentum_engine::Gpu>, curves: &[Curve; CURVES], rgb: &Rgb) -> Rgb {
     let mut p = Pipeline::with_gpu(
         Arc::new(Registry::new().with::<RrCurves>()),
@@ -102,7 +101,6 @@ fn run_tool(gpu: &Arc<argentum_engine::Gpu>, curves: &[Curve; CURVES], rgb: &Rgb
         .unwrap();
     p.run_pixel_tools(&common::source(64, 48), rgb).unwrap()
 }
-
 
 fn effect(input: &Rgb, ours: &[[f32; 3]]) -> f64 {
     input
@@ -187,7 +185,10 @@ fn the_tools_curves_are_the_recorded_ones() {
             .zip(grid)
             .map(|(a, b)| (a - b).abs())
             .fold(0.0f32, f32::max);
-        assert!(worst < 2e-3, "{name}: differs from the recorded one by {worst}");
+        assert!(
+            worst < 2e-3,
+            "{name}: differs from the recorded one by {worst}"
+        );
     }
 }
 
