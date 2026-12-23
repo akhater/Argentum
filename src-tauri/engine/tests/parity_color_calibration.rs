@@ -1,17 +1,14 @@
-//! `rr_color_calibration` against the app's `apply_color_calibration`
-//! (`shaders/shader.wgsl`): the engine's through its pixel pass, the app's as
-//! it is, on the same GPU and the same half-float input.
-//!
-//! Stated tolerance: 2 parts in 10^5 of the value, or 10^-6 absolute near
-//! zero. Both run the same WGSL in different shaders, which the GPU's
-//! compiler may arrange differently. At rest the result is the input,
-//! exactly.
+//! `rr_color_calibration` through its pixel pass on a picture of every colour, held to what it
+//! drew when the app's `apply_color_calibration` (`shaders/shader.wgsl`) was still there to
+//! compare with (2 parts in 10^5 of the value, or 10^-6 absolute near zero): the output of each
+//! case is recorded as block means in `tests/rr_color_calibration.tsv` (`common::held`); record
+//! again with `AG_RECORD=1 cargo test --test parity_color_calibration`. At rest the result is the
+//! input, exactly.
 
 mod common;
 
 use argentum_engine::Source;
 use argentum_engine::tools::rr_color_calibration::RrColorCalibration;
-use common::app_shader::{AppShader, Job};
 
 /// Slider values in the order the settings struct holds them: shadows tint,
 /// then hue and saturation of red, green and blue.
@@ -25,26 +22,12 @@ const KEYS: [&str; 7] = [
     "blue_saturation",
 ];
 
-/// As the app's shader takes them: the tint and hues over 400, saturations
-/// over 120, laid out as `ColorCalibrationSettings`.
-fn app_params(v: &[f32; 7]) -> [[f32; 4]; 2] {
-    [
-        [v[0] / 400.0, v[1] / 400.0, v[2] / 120.0, v[3] / 400.0],
-        [v[4] / 120.0, v[5] / 400.0, v[6] / 120.0, 0.0],
-    ]
-}
-
 #[test]
-fn colour_calibration_is_the_apps_shader() {
-    let Some(gpu) = common::gpu("colour_calibration_is_the_apps_shader") else {
+fn colour_calibration_is_the_recorded_one() {
+    let Some(gpu) = common::gpu("colour_calibration_is_the_recorded_one") else {
         return;
     };
-    let shader = AppShader::new(
-        gpu.clone(),
-        "return vec4<f32>(apply_color_calibration(v.xyz, ColorCalibrationSettings(ag_test_params[0].x, ag_test_params[0].y, ag_test_params[0].z, ag_test_params[0].w, ag_test_params[1].x, ag_test_params[1].y, ag_test_params[1].z, ag_test_params[1].w)), 0.0);",
-    );
     let rgb = common::colours();
-    let inputs = common::elements(&rgb);
     let source = Source::new(0, common::bayer(16, 16, |_, _| 0));
     let mut cases: Vec<(String, [f32; 7])> = Vec::new();
     // Each slider alone, at both ends and in the middle.
@@ -67,13 +50,8 @@ fn colour_calibration_is_the_apps_shader() {
         "all, other ends".into(),
         [-100.0, -100.0, -100.0, -100.0, -100.0, -100.0, -100.0],
     ));
-    let mut worst = 0.0f32;
+    let mut held = Vec::new();
     for (name, v) in &cases {
-        let theirs = shader.run(&Job {
-            inputs: &inputs,
-            params: &app_params(v),
-            ..Default::default()
-        });
         let patch: serde_json::Map<String, serde_json::Value> = KEYS
             .iter()
             .zip(v)
@@ -82,22 +60,12 @@ fn colour_calibration_is_the_apps_shader() {
         let ours = common::only::<RrColorCalibration>(gpu.clone(), patch.into())
             .run_pixel_tools(&source, &rgb)
             .unwrap();
-        for ((p, ours), b) in rgb.pixels.iter().zip(&ours.pixels).zip(&theirs) {
-            for c in 0..3 {
-                let miss = (ours[c] - b[c]).abs();
-                let allowed = b[c].abs() * 2e-5 + 1e-6;
-                worst = worst.max(miss / allowed);
-                assert!(
-                    miss <= allowed,
-                    "{name}, {p:?}: ours {ours:?}, the app's {b:?}"
-                );
-            }
-        }
+        held.push((
+            name.clone(),
+            common::grid_of(&ours.pixels, rgb.width, rgb.height),
+        ));
     }
-    eprintln!(
-        "\n  {} cases, worst miss: {worst:.2} of the tolerance",
-        cases.len()
-    );
+    common::held("rr_color_calibration.tsv", &held);
 }
 
 #[test]

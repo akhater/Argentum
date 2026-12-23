@@ -285,60 +285,12 @@ const DEHAZE_HAND: &str = "    // ag:dehaze";
 /// Colour calibration, the HSL panel, Hue, then Saturation and Vibrance
 /// (`rr_color_calibration`, `rr_hsl`, `rr_hue`, `rr_presence`, `Color`): the
 /// anchor takes the four calls' place, in the app's order (the registry's
-/// order at an anchor); the sums the hand code kept for them, global and each
-/// mask's part, go, the engine's replacing both.
+/// order at an anchor); the engine's call replaces the one marker the shader holds for them.
 const COLOR: Swap = Swap {
-    hand: "    composite_rgb_linear = apply_color_calibration(composite_rgb_linear, adjustments.global.color_calibration);
-    composite_rgb_linear = apply_hsl_panel(composite_rgb_linear, final_hsl, absolute_coord_i);
-    composite_rgb_linear = apply_hue_shift(composite_rgb_linear, t_hue);
-    composite_rgb_linear = apply_creative_color(composite_rgb_linear, t_saturation, t_vibrance);",
+    hand: "    // ag:color",
     engine: "    composite_rgb_linear = ag_engine_color(composite_rgb_linear, Px(absolute_coord, color_from_texture, 0u));",
     stage: Stage::Color,
 };
-/// The hand stage of B&W, after the colour controls (`ag_stage_color`).
-const BLACK_WHITE_HAND: &str = "    composite_rgb_linear = ag_stage_color(composite_rgb_linear);  // Argentum: the colour anchor, see modules.wgsl
-";
-fn color_hand_lines() -> Vec<String> {
-    let mut lines: Vec<String> = [
-        "    var t_saturation = adjustments.global.saturation;
-",
-        "    var t_vibrance = adjustments.global.vibrance;
-",
-        "            t_saturation += m.saturation * influence;
-",
-        "            t_vibrance += m.vibrance * influence;
-",
-        "    var t_hue = adjustments.global.hue;
-",
-        "            t_hue += m.hue * influence;
-",
-    ]
-    .map(String::from)
-    .into();
-    // The HSL panel's eight bands: the sums, global and each mask's part, and
-    // the struct the call takes them in.
-    for b in 0..8 {
-        lines.push(format!(
-            "    var h{b}_h = adjustments.global.hsl[{b}].hue; var h{b}_s = adjustments.global.hsl[{b}].saturation; var h{b}_l = adjustments.global.hsl[{b}].luminance;
-"
-        ));
-        lines.push(format!(
-            "            h{b}_h += m.hsl[{b}].hue * influence; h{b}_s += m.hsl[{b}].saturation * influence; h{b}_l += m.hsl[{b}].luminance * influence;
-"
-        ));
-    }
-    lines.push(
-        "    let final_hsl = HslBands(
-        vec4<f32>(h0_h, h1_h, h2_h, h3_h), vec4<f32>(h4_h, h5_h, h6_h, h7_h),
-        vec4<f32>(h0_s, h1_s, h2_s, h3_s), vec4<f32>(h4_s, h5_s, h6_s, h7_s),
-        vec4<f32>(h0_l, h1_l, h2_l, h3_l), vec4<f32>(h4_l, h5_l, h6_l, h7_l)
-    );
-"
-        .into(),
-    );
-    lines
-}
-
 /// Where the global slots end and the masks' rows start, and how many additive
 /// slots a mask has: from the registry, never written by hand.
 struct Layout {
@@ -804,12 +756,6 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         };
         swapped = replaced(&swapped, change.hand, text)?;
     }
-    for line in color_hand_lines() {
-        swapped = replaced(&swapped, &line, "")?;
-    }
-    // B&W is the Color anchor's last tool: the hand stage that turned the photo grey stands
-    // aside for it.
-    swapped = replaced(&swapped, BLACK_WHITE_HAND, "")?;
     Ok(format!(
         "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}
          @group(0) @binding({BINDING}) var<storage, read> ag_params: array<vec4<f32>>;
@@ -1376,9 +1322,6 @@ pub(crate) mod tests {
         assert_eq!(source.matches("ag_engine_scene_linear(").count(), 2);
         assert!(!source.contains(COLOR.hand));
         assert_eq!(source.matches("ag_engine_color(").count(), 2);
-        for line in color_hand_lines() {
-            assert!(!source.contains(&line), "{line}");
-        }
         assert!(
             source.contains("apply_creative_color(processed_color,"),
             "the centre's own call stays by hand"
@@ -2614,7 +2557,6 @@ pub(crate) mod tests {
             .is_empty()
         );
         let source = argentum_source(SHADER_SOURCE).unwrap();
-        assert!(!source.contains(BLACK_WHITE_HAND));
         assert!(source.contains("rm_black_white("));
     }
 
