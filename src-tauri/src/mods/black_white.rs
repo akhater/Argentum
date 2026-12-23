@@ -58,7 +58,8 @@ use crate::app_state::LoadedImage;
 use crate::image_processing::{GlobalAdjustments, HslColor};
 
 use argentum_engine::colour::srgb_decode;
-pub use argentum_engine::rm_black_white::{CELLS, gray_grid};
+#[cfg(test)]
+pub use argentum_engine::rm_black_white::gray_grid;
 use argentum_engine::rm_black_white::{ColorSpread, SRGB_TO_PROPHOTO, auto_mix};
 
 /// The key in an edit.

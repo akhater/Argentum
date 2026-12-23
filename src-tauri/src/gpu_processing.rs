@@ -782,11 +782,6 @@ pub struct GpuProcessor {
     flare_final_view: wgpu::TextureView,
 
     adjustments_buffer: wgpu::Buffer,
-    // Argentum: Lightroom's grading curves, written when a render has a block
-    // of it (mods/color_grade.rs).
-    ag_grade_curves_buffer: wgpu::Buffer,
-    // Argentum: B&W's grid, written when a render asks for B&W (mods/black_white.rs).
-    ag_gray_grid_buffer: wgpu::Buffer,
     // Argentum: a provider look's grain map (mods/look_grain.rs).
     ag_look_grain: crate::mods::look_grain::Gpu,
     // Argentum: the Camera Look a render uses, and which one it holds (0 none),
@@ -1083,20 +1078,6 @@ impl GpuProcessor {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let ag_grade_curves_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Grading Curves Buffer"),
-            size: (crate::mods::color_grade::SLOTS
-                * crate::mods::color_grade::SLOT_LEN
-                * std::mem::size_of::<f32>()) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let ag_gray_grid_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("B&W Grid Buffer"),
-            size: (crate::mods::black_white::CELLS * std::mem::size_of::<f32>()) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
         let ag_camera_look_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Camera Look Buffer"),
             size: (crate::mods::camera_look::GPU_LEN * std::mem::size_of::<f32>()) as u64,
@@ -1199,8 +1180,6 @@ impl GpuProcessor {
             flare_ghosts_view,
             flare_final_view,
             adjustments_buffer,
-            ag_grade_curves_buffer,
-            ag_gray_grid_buffer,
             ag_look_grain,
             ag_camera_look_buffer,
             ag_camera_look_held: std::sync::atomic::AtomicU32::new(0),
@@ -1816,14 +1795,7 @@ impl GpuProcessor {
             crate::mods::engine_params::live_of(&adjustments)
         });
         // Argentum: Lightroom's grading for the blocks marked so, theirs for the rest.
-        if let Some(curves) = crate::mods::color_grade::move_to_curves(&mut adjustments) {
-            queue.write_buffer(&self.ag_grade_curves_buffer, 0, bytemuck::cast_slice(&curves));
-        }
-        let black_white = adjustments.global.ag_black_white; // Argentum: B&W's grid for this render
-        if black_white.is_on() {
-            let grid = crate::mods::black_white::gray_grid(black_white.mix);
-            queue.write_buffer(&self.ag_gray_grid_buffer, 0, bytemuck::cast_slice(&grid));
-        }
+        let _ = crate::mods::color_grade::move_to_curves(&mut adjustments);
         // Argentum: the Camera Look this render uses, unless the buffer holds it already.
         let look = adjustments.global.ag_camera_look.look;
         if look != 0
@@ -2222,14 +2194,6 @@ impl GpuProcessor {
                 bind_group_entries.push(wgpu::BindGroupEntry {
                     binding: 12 + MAX_MASK_BINDINGS,
                     resource: wgpu::BindingResource::TextureView(gf_dehaze_view),
-                });
-                bind_group_entries.push(wgpu::BindGroupEntry {
-                    binding: 14 + MAX_MASK_BINDINGS,
-                    resource: self.ag_grade_curves_buffer.as_entire_binding(),
-                });
-                bind_group_entries.push(wgpu::BindGroupEntry {
-                    binding: 13 + MAX_MASK_BINDINGS,
-                    resource: self.ag_gray_grid_buffer.as_entire_binding(),
                 });
                 bind_group_entries.extend(self.ag_look_grain.bind_entries(&grain_bound));
                 bind_group_entries.push(wgpu::BindGroupEntry {

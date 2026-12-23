@@ -378,11 +378,6 @@ fn ag_take_whites(whites: ptr<function, f32>) -> f32 {
 // 2026-10-20 for B&W, once their shader had joined the render path (DEC-36).
 // ============================================================================
 
-/// B&W's grid (mods/black_white.rs `gray_grid`): for each cell of the mix's
-/// 36 hues x 6 saturations x 6 values, log2 of the grey's luminance over the
-/// colour's. Written by gpu_processing.rs when a render asks for B&W.
-@group(0) @binding(14) var<storage, read> ag_gray_grid: array<f32>;
-
 // from RAWmakase crates/rawmakase-engine/src/develop/gpu/develop.wgsl @ a8c5d6d7
 // (v0.4.0, MIT), `rem_euclid`.
 fn rm_rem_euclid(a: f32, b: f32) -> f32 {
