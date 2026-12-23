@@ -131,11 +131,6 @@ mod tests {
     }
 
     #[test]
-    fn neutral_highlights_are_an_exact_noop() {
-        assert!(compact_shader(SOURCE).contains("if(abs(highlights_adj)<0.001){returncolor_in;}"));
-    }
-
-    #[test]
     fn neutral_vibrance_is_an_exact_noop() {
         assert!(compact_shader(SOURCE).contains("if(sat==0.0&&vib==0.0){returncolor;}"));
     }

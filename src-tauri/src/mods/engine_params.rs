@@ -260,20 +260,18 @@ const WHITES_HAND: &str = "    // ag:whites";
 /// `log_gain` is.
 const LOCAL_TONE_HAND: &str = "            // ag:local-tone";
 
-/// White balance as the engine's `rr_white_balance_apply`: the hand call (`apply_white_balance`) is
+/// White balance as the engine's `rr_white_balance_apply`: the call is
 /// one call to it, on the summed log gains the shader holds (the photo's and the masks', from the
 /// app's own reading of the photo's light) and the two matrices the uniform carries. The function
 /// is the same text; the tool's own parameters are not read.
-const WB_HAND: &str =
-    "    composite_rgb_linear = apply_white_balance(composite_rgb_linear, t_wb_log_gains);";
+const WB_HAND: &str = "    // ag:wb";
 const WB_ENGINE: &str = "    composite_rgb_linear = rr_white_balance_apply(composite_rgb_linear, t_wb_log_gains, adjustments.global.wb_rgb_to_lms_matrix, adjustments.global.wb_lms_to_rgb_matrix);";
 
 /// Contrast, Highlights, Shadows, Whites and Blacks as the engine's `rr_basic_tone_apply`: the two
 /// hand calls (`apply_tonal_adjustments`, `apply_highlights_adjustment`) are one call to it, on the
 /// detail and the sliders the shader holds at that point (the earlier pieces have taken theirs, a
 /// mask's are added in). The functions are the same text; the tool's own parameters are not read.
-const TONE_HAND: &str = "    composite_rgb_linear = apply_tonal_adjustments(composite_rgb_linear, tonal_log_detail, tonal_mid_detail, is_raw, t_contrast, t_shadows, t_whites, t_blacks);
-    composite_rgb_linear = apply_highlights_adjustment(composite_rgb_linear, tonal_log_detail, tonal_mid_detail, is_raw, t_highlights);";
+const TONE_HAND: &str = "    // ag:tone";
 const TONE_ENGINE: &str = "    composite_rgb_linear = rr_basic_tone_apply(composite_rgb_linear, tonal_log_detail, tonal_mid_detail, t_contrast, t_shadows, t_whites, t_blacks, t_highlights);";
 
 /// Dehaze by RAWmakase's model (`rm_dehaze`): the engine's call where the hand rule has

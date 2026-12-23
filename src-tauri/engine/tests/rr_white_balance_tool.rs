@@ -1,16 +1,14 @@
-//! `rr_white_balance`, the tool, against the app's white balance as its `main`
-//! applies it: the photo's log gains plus each mask's, summed, through
-//! `apply_white_balance`.
+//! `rr_white_balance`, the tool: the photo's log gains plus each mask's, summed.
 //!
 //! - A photo's gains run from the light it was shot in, which the host hands in
 //!   the settings (`app_params` has no photo to read it from).
 //! - A mask's share is the move from the photo's light to the light its relative
 //!   sliders shift it to, the app's `shifted`, in its own slot, which the host
 //!   weights by the mask's influence and sums.
-//! - The pixels: the engine's pixel pass with both slots at full influence, and
-//!   the app's shader given the sum of the app's own gains, on a picture of
-//!   every hue, at two sizes. Stated tolerance: ΔE00 mean under 0.1 and 99th
-//!   percentile under 0.5.
+//! - The pixels: the engine's pixel pass with both slots at full influence, on a picture of
+//!   every hue, at two sizes, held to what it drew when the app's `apply_white_balance` was still
+//!   there to compare with (ΔE00 mean under 0.1, 99th percentile under 0.5): recorded as block
+//!   means in `tests/rr_white_balance_tool.tsv` (`common::held`); record again with `AG_RECORD=1`.
 
 mod common;
 
@@ -20,7 +18,6 @@ use argentum_engine::colour::{delta_e2000, lab};
 use argentum_engine::tools::rr_white_balance::{RrWhiteBalance, Settings, WhiteBalance};
 use argentum_engine::{Context, GpuSlot, Masks, Pipeline, Registry, Rgb, Source, Tool};
 use argentum_engine_reference::white_balance as app;
-use common::app_shader::{AppShader, Job, mat3_bytes};
 
 fn theirs(wb: WhiteBalance) -> app::WhiteBalance {
     app::WhiteBalance {
@@ -135,51 +132,15 @@ fn the_photos_gains_and_a_masks_are_the_apps() {
 }
 
 #[test]
-fn the_pixels_with_a_mask_summed_are_the_apps() {
-    let Some(gpu) = common::gpu("the_pixels_with_a_mask_summed_are_the_apps") else {
+fn the_pixels_with_a_mask_summed_are_the_recorded_ones() {
+    let Some(gpu) = common::gpu("the_pixels_with_a_mask_summed_are_the_recorded_ones") else {
         return;
     };
-    let shader = AppShader::new(
-        gpu.clone(),
-        "return vec4<f32>(apply_white_balance(v.xyz, ag_test_params[0].xyz), 0.0);",
-    );
-    let to_lms = app::rgb_to_lms();
-    let rows = |m: glam::Mat3| [0, 1, 2].map(|r| [0, 1, 2].map(|c| m.col(c)[r]));
-    let matrices = [
-        (
-            &["global", "wb_rgb_to_lms_matrix"][..],
-            mat3_bytes(rows(to_lms)),
-        ),
-        (
-            &["global", "wb_lms_to_rgb_matrix"][..],
-            mat3_bytes(rows(to_lms.inverse())),
-        ),
-    ];
     let source = common::source(64, 48);
+    let mut cases = Vec::new();
     for (w, h) in [(300, 200), (1200, 800)] {
         let rgb = picture(w, h);
-        let inputs = common::elements(&rgb);
         for (n, c) in CASES.iter().enumerate() {
-            let (app_shot, app_set) = (
-                app::WhiteBalance {
-                    temperature: c.shot.0,
-                    tint: c.shot.1,
-                },
-                app::WhiteBalance {
-                    temperature: c.set.0,
-                    tint: c.set.1,
-                },
-            );
-            let own = app::adaptation_log_gains(app_shot, app_set);
-            let mask = app::adaptation_log_gains(app_set, app_set.shifted(c.shift.0, c.shift.1));
-            let sum = [0, 1, 2].map(|i| own[i] + mask[i]);
-            let theirs = shader.run(&Job {
-                inputs: &inputs,
-                params: &[[sum[0], sum[1], sum[2], 0.0]],
-                adjustments: &matrices,
-                input_size: (w as u32, h as u32),
-                ..Default::default()
-            });
             let mut p = Pipeline::with_gpu(
                 Arc::new(Registry::new().with::<RrWhiteBalance>()),
                 GpuSlot::with(gpu.clone()),
@@ -194,27 +155,21 @@ fn the_pixels_with_a_mask_summed_are_the_apps() {
             .unwrap();
             let ours = p.run_pixel_tools(&source, &rgb).unwrap();
             let pos = |v: [f32; 3]| v.map(|c| c.clamp(0.0, 1.0));
-            let mut errors: Vec<f64> = ours
-                .pixels
-                .iter()
-                .zip(&theirs)
-                .map(|(a, g)| delta_e2000(lab(pos(*a)), lab(pos([g[0], g[1], g[2]]))))
-                .collect();
             let effect = rgb
                 .pixels
                 .iter()
                 .zip(&ours.pixels)
                 .map(|(i, o)| delta_e2000(lab(pos(*i)), lab(pos(*o))))
                 .sum::<f64>()
-                / errors.len() as f64;
-            errors.sort_by(f64::total_cmp);
-            let mean = errors.iter().sum::<f64>() / errors.len() as f64;
-            let p99 = errors[(errors.len() - 1) * 99 / 100];
-            eprintln!("  {w}x{h} case {n}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})");
-            assert!(mean < 0.1 && p99 < 0.5, "{w}x{h} case {n}");
+                / ours.pixels.len() as f64;
             assert!(effect > 0.1, "{w}x{h} case {n}: no effect");
+            cases.push((
+                format!("{w}x{h} case {n}"),
+                common::grid_of(&ours.pixels, w, h),
+            ));
         }
     }
+    common::held("rr_white_balance_tool.tsv", &cases);
 }
 
 #[test]

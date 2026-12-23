@@ -1,8 +1,12 @@
 //! `rr_basic_tone` as the app calls it: the tool's generated source
 //! (`app_source_sited`, the tool called by the host) inside the app's own shader,
-//! and `rr_basic_tone_apply` on the values the app's `main` holds, against the
-//! app's `apply_tonal_adjustments` and `apply_highlights_adjustment` called
-//! one after the other with the same values.
+//! and `rr_basic_tone_apply` on the values the app's `main` holds, held to what it drew
+//! when the app's `apply_tonal_adjustments` and `apply_highlights_adjustment` were still
+//! there to compare with: the output for each case is recorded as block means in
+//! `tests/rr_basic_tone_site.tsv` (`common::held`), and the tool must give them again. At
+//! the last commit with both, the two agreed to ΔE00 over the picture, mean under 0.1
+//! and 99th percentile under 0.5. After a change meant to move the render, record again:
+//! `AG_RECORD=1 cargo test --test rr_basic_tone_site`.
 //!
 //! Each pixel has its own detail and its own sliders (the residual values the
 //! earlier pieces leave), as the app's calls do, so nothing here reads the
@@ -10,9 +14,6 @@
 //! would give are zeros. Contrast, Highlights, Shadows, Whites and Blacks are
 //! at each end, in the middle and combined, on a picture from deep shadow to
 //! well above white.
-//!
-//! Stated tolerance: ΔE00 over the picture, mean under 0.1 and 99th percentile
-//! under 0.5.
 
 mod common;
 
@@ -53,11 +54,6 @@ const ARGS: &str = r#"
 const THE_TOOL: &str =
     "return vec4<f32>(rr_basic_tone_apply(v.xyz, local, mid, con, sh, wh, bl, hi), 0.0);";
 
-const THE_APP: &str = r#"
-    let toned = apply_tonal_adjustments(v.xyz, local, mid, 1u, con, sh, wh, bl);
-    return vec4<f32>(apply_highlights_adjustment(toned, local, mid, 1u, hi), 0.0);
-"#;
-
 /// Contrast, shadows, whites, blacks, highlights: the values the shader takes
 /// (the sliders over `SCALES`), at the ends, in the middle and combined.
 const SLIDERS: [[f32; 5]; 14] = [
@@ -95,16 +91,16 @@ fn pixel(i: usize, w: usize, h: usize) -> ([f32; 3], f32, f32) {
 }
 
 #[test]
-fn the_tool_called_by_the_host_is_the_apps_two_calls() {
-    let Some(gpu) = common::gpu("the_tool_called_by_the_host_is_the_apps_two_calls") else {
+fn the_tool_called_by_the_host_is_the_recorded_one() {
+    let Some(gpu) = common::gpu("the_tool_called_by_the_host_is_the_recorded_one") else {
         return;
     };
     let extra = format!(
         "{TEMPLATE}{}",
         app_source_sited(&Registry::new().with::<RrBasicTone>(), &["rr_basic_tone"])
     );
-    let tool = AppShader::with_extra(gpu.clone(), &extra, &format!("{ARGS}{THE_TOOL}"));
-    let app = AppShader::new(gpu, &format!("{ARGS}{THE_APP}"));
+    let tool = AppShader::with_extra(gpu, &extra, &format!("{ARGS}{THE_TOOL}"));
+    let mut cases = Vec::new();
     for (w, h) in [(300, 200), (1200, 800)] {
         let n = w * h;
         let mut inputs = Vec::with_capacity(n);
@@ -120,37 +116,35 @@ fn the_tool_called_by_the_host_is_the_apps_two_calls() {
                 .iter()
                 .flat_map(|mid| [[*mid, con, sh, wh], [bl, hi, 0.0, 0.0]])
                 .collect();
-            let job = Job {
+            let ours = tool.run(&Job {
                 inputs: &inputs,
                 params: &params,
                 input_size: (w as u32, h as u32),
                 ..Default::default()
-            };
-            let (ours, theirs) = (tool.run(&job), app.run(&job));
-            let pos = |v: [f32; 4]| [v[0], v[1], v[2]].map(|c| c.clamp(0.0, 1.0));
-            let mut errors: Vec<f64> = ours
+            });
+            let shown: Vec<[f32; 3]> = ours
                 .iter()
-                .zip(&theirs)
-                .map(|(a, b)| delta_e2000(lab(pos(*a)), lab(pos(*b))))
+                .map(|v| [v[0], v[1], v[2]].map(|c| c.clamp(0.0, 1.0)))
                 .collect();
+            // The tool does something, except at rest.
             let effect = inputs
                 .iter()
-                .zip(&theirs)
-                .map(|(i, o)| delta_e2000(lab(pos(*i)), lab(pos(*o))))
+                .zip(&shown)
+                .map(|(i, o)| {
+                    delta_e2000(lab([i[0], i[1], i[2]].map(|c| c.clamp(0.0, 1.0))), lab(*o))
+                })
                 .sum::<f64>()
                 / n as f64;
-            errors.sort_by(f64::total_cmp);
-            let mean = errors.iter().sum::<f64>() / n as f64;
-            let p99 = errors[(n - 1) * 99 / 100];
-            eprintln!(
-                "  {w}x{h} sliders {s}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})"
-            );
-            assert!(mean < 0.1 && p99 < 0.5, "{w}x{h} sliders {s}");
             assert_eq!(
                 effect > 0.05,
                 s != 0,
                 "{w}x{h} sliders {s}: effect {effect}"
             );
+            cases.push((
+                format!("{w}x{h} sliders {s}"),
+                common::grid_of(&shown, w, h),
+            ));
         }
     }
+    common::held("rr_basic_tone_site.tsv", &cases);
 }

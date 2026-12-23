@@ -1,16 +1,14 @@
 //! `rr_white_balance` against the app's white balance.
 //!
 //! The app's side is its own files: `white_balance.rs` and
-//! `raw_processing.rs`, compiled unchanged by the reference crate, and
-//! `apply_white_balance` in `shaders/shader.wgsl`, run on the GPU.
+//! `raw_processing.rs`, compiled unchanged by the reference crate.
 //!
 //! - The as-shot light, read from the same RAW: identical, every bit.
 //! - Kelvin and tint to cone gains, and the RGB-to-LMS matrix: identical.
-//! - The pixels, the engine's through its pixel pass and the app's shader as
-//!   it is, on the same GPU and the same half-float input. Stated tolerance:
-//!   2 parts in 10^6 of the pixel's largest channel, in or out, or 10^-7
-//!   absolute - a few f32 steps of what the matrices sum. Relative to the
-//!   channel itself would be wrong where a matrix row nearly cancels out.
+//! - The pixels, held to what they were when the app's `apply_white_balance` shader function was
+//!   still there to compare with (2 parts in 10^6 of the pixel's largest channel): the engine's
+//!   output is recorded as block means in `tests/rr_white_balance.tsv` (`common::held`); record
+//!   again with `AG_RECORD=1 cargo test --test parity_white_balance`.
 
 mod common;
 
@@ -18,7 +16,6 @@ use argentum_engine::tools::rr_white_balance::{self, RrWhiteBalance, WhiteBalanc
 use argentum_engine::{Context, GpuSlot, Source, Tool};
 use argentum_engine_reference::raw_processing as app_raw;
 use argentum_engine_reference::white_balance as app;
-use common::app_shader::{AppShader, Job, mat3_bytes};
 
 fn theirs(wb: WhiteBalance) -> app::WhiteBalance {
     app::WhiteBalance {
@@ -112,32 +109,14 @@ fn kelvin_and_tint_to_cone_gains_are_the_apps() {
 }
 
 #[test]
-fn the_pixels_are_the_apps_shader() {
-    let Some(gpu) = common::gpu("the_pixels_are_the_apps_shader") else {
+fn the_pixels_are_the_recorded_ones() {
+    let Some(gpu) = common::gpu("the_pixels_are_the_recorded_ones") else {
         return;
     };
-    let shader = AppShader::new(
-        gpu.clone(),
-        "return vec4<f32>(apply_white_balance(v.xyz, ag_test_params[0].xyz), 0.0);",
-    );
-    let to_lms = app::rgb_to_lms();
-    let rows = |m: glam::Mat3| [0, 1, 2].map(|r| [0, 1, 2].map(|c| m.col(c)[r]));
-    let matrices = [
-        (
-            &["global", "wb_rgb_to_lms_matrix"][..],
-            mat3_bytes(rows(to_lms)),
-        ),
-        (
-            &["global", "wb_lms_to_rgb_matrix"][..],
-            mat3_bytes(rows(to_lms.inverse())),
-        ),
-    ];
     let rgb = common::colours();
-    let inputs = common::elements(&rgb);
     // A sensor with no colour matrix: the light it was shot in reads as D65.
     let source = Source::new(0, common::bayer(16, 16, |_, _| 0));
-    let shot = WhiteBalance::reference();
-    let mut worst = 0.0f32;
+    let mut cases = Vec::new();
     for (t, tint) in [
         (2400.0, 0.0),
         (3800.0, 21.0),
@@ -145,37 +124,18 @@ fn the_pixels_are_the_apps_shader() {
         (9000.0, 10.0),
         (30000.0, -120.0),
     ] {
-        let target = WhiteBalance {
-            temperature: t,
-            tint,
-        };
-        let gains = rr_white_balance::adaptation_log_gains(shot, target);
-        let app_out = shader.run(&Job {
-            inputs: &inputs,
-            params: &[[gains[0], gains[1], gains[2], 0.0]],
-            adjustments: &matrices,
-            ..Default::default()
-        });
         let ours = common::only::<RrWhiteBalance>(
             gpu.clone(),
             serde_json::json!({ "temperature_k": t, "tint": tint }),
         )
         .run_pixel_tools(&source, &rgb)
         .unwrap();
-        for ((p, a), b) in rgb.pixels.iter().zip(&ours.pixels).zip(&app_out) {
-            let largest = p.iter().chain(a.iter()).fold(0.0f32, |m, v| m.max(v.abs()));
-            for c in 0..3 {
-                let miss = (a[c] - b[c]).abs();
-                let allowed = largest * 2e-6 + 1e-7;
-                worst = worst.max(miss / allowed);
-                assert!(
-                    miss <= allowed,
-                    "{target:?}, {p:?}: ours {a:?}, the app's {b:?}"
-                );
-            }
-        }
+        cases.push((
+            format!("{t} K tint {tint}"),
+            common::grid_of(&ours.pixels, rgb.width, rgb.height),
+        ));
     }
-    eprintln!("\n  worst miss: {worst:.2} of the tolerance");
+    common::held("rr_white_balance.tsv", &cases);
 }
 
 #[test]

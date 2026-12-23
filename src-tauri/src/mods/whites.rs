@@ -460,6 +460,8 @@ pub(crate) mod tests {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         use crate::gpu_processing::RenderRequest;
         let ctx = super::super::render_check::device();
+        ctx.pipelines
+            .select(crate::mods::engine_params::ProcessingEngine::Argentum);
         let (w, h) = (64u32, 8u32);
         let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(w, h, |x, _| {
             let v = 2f32.powf(-8.0 + 8.5 * x as f32 / (w - 1) as f32);
@@ -607,6 +609,8 @@ pub(crate) mod tests {
     fn gpu_the_rendering_white_is_where_the_render_reaches_the_top() {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let ctx = super::super::render_check::device();
+        ctx.pipelines
+            .select(crate::mods::engine_params::ProcessingEngine::Argentum);
         for (plain, agx) in [(false, false), (true, false), (true, true)] {
             let mut all = rendered_by("dngStandard", 0.4);
             if plain {
