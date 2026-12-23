@@ -1,12 +1,13 @@
-//! `rr_curves`, the tool, against the app's `apply_all_curves` as the display
-//! passes call it: the photo's curves (`CURVE_SRC_GLOBAL`), then a mask's mixed
-//! in by its influence, on a picture of every hue, saturation and value, at
-//! two sizes. The engine's pixel pass has the points as the tool's parameters;
-//! the app's shader reads the same points from its `adjustments` uniform.
+//! `rr_curves`, the tool, held to what it drew when the app's hand curves pass was still there
+//! to compare with (the photo's curves, then a mask's mixed in by its influence, on a picture of
+//! every hue, saturation and value): the tool's output on the same picture and curve sets is
+//! recorded as block means in `tests/rr_curves.tsv`, and the tool must give them again.
+//! At the last commit with both, the tool and the app's pass agreed to a mean ΔE00 under 0.1
+//! and a 99th percentile under 0.5 on every case below, at two sizes.
 //!
-//! Stated tolerance: ΔE00 over the picture, mean under 0.1 and 99th percentile
-//! under 0.5 (the colours are display-referred values, read through the sRGB
-//! curve).
+//! This holds the tool against drift, backends against each other (2e-3 on a block mean), not
+//! against the picture's meaning. After a change meant to move it, record again:
+//! `AG_RECORD=1 cargo test --test rr_curves_tool`.
 
 mod common;
 
@@ -15,20 +16,7 @@ use std::sync::Arc;
 use argentum_engine::colour::{delta_e2000, lab};
 use argentum_engine::tools::rr_curves::{CURVES, RrCurves, SLOTS, shader_points, slots};
 use argentum_engine::{GpuSlot, Pipeline, Registry, Rgb};
-use common::app_shader::{AppShader, Job};
 use serde_json::{Value, json};
-
-const APP_GLOBAL: &str = r#"
-    return vec4<f32>(apply_all_curves(v.xyz, CURVE_SRC_GLOBAL), 0.0);
-"#;
-
-/// The photo's curves, then mask 0's, mixed in by an influence of 0.6, as the
-/// display pass does.
-const APP_MASKED: &str = r#"
-    let photo = apply_all_curves(v.xyz, CURVE_SRC_GLOBAL);
-    let masked = apply_all_curves(photo, 0u);
-    return vec4<f32>(mix(photo, masked, 0.6), 0.0);
-"#;
 
 const CHANNELS: [&str; CURVES] = ["luma", "red", "green", "blue"];
 
@@ -103,56 +91,6 @@ fn settings(curves: &[Curve; CURVES]) -> Value {
     Value::Object(out)
 }
 
-/// Their `Point`s of one curve, 16 of them, and its count, as bytes.
-fn curve_bytes(points: &Curve) -> (Vec<u8>, Vec<u8>) {
-    let points = shader_points(points);
-    let mut bytes = Vec::new();
-    for i in 0..16 {
-        let [x, y] = points.get(i).copied().unwrap_or([0.0, 0.0]);
-        bytes.extend_from_slice(bytemuck::cast_slice(&[x, y, 0.0f32, 0.0f32]));
-    }
-    (bytes, (points.len() as u32).to_le_bytes().to_vec())
-}
-
-/// Fields of their `adjustments` that hold these curves, under `prefix`.
-fn adjustments<'a>(
-    curves: &[Curve; CURVES],
-    names: &'a [[&'a [&'a str]; 2]; CURVES],
-) -> Vec<(&'a [&'a str], Vec<u8>)> {
-    let mut out = Vec::new();
-    for (curve, [points, count]) in curves.iter().zip(names) {
-        let (bytes, n) = curve_bytes(curve);
-        out.push((*points, bytes));
-        out.push((*count, n));
-    }
-    out
-}
-
-const GLOBAL: [[&[&str]; 2]; CURVES] = [
-    [&["global", "luma_curve"], &["global", "luma_curve_count"]],
-    [&["global", "red_curve"], &["global", "red_curve_count"]],
-    [&["global", "green_curve"], &["global", "green_curve_count"]],
-    [&["global", "blue_curve"], &["global", "blue_curve_count"]],
-];
-
-const MASK: [[&[&str]; 2]; CURVES] = [
-    [
-        &["mask_adjustments", "0", "luma_curve"],
-        &["mask_adjustments", "0", "luma_curve_count"],
-    ],
-    [
-        &["mask_adjustments", "0", "red_curve"],
-        &["mask_adjustments", "0", "red_curve_count"],
-    ],
-    [
-        &["mask_adjustments", "0", "green_curve"],
-        &["mask_adjustments", "0", "green_curve_count"],
-    ],
-    [
-        &["mask_adjustments", "0", "blue_curve"],
-        &["mask_adjustments", "0", "blue_curve_count"],
-    ],
-];
 
 fn run_tool(gpu: &Arc<argentum_engine::Gpu>, curves: &[Curve; CURVES], rgb: &Rgb) -> Rgb {
     let mut p = Pipeline::with_gpu(
@@ -165,18 +103,6 @@ fn run_tool(gpu: &Arc<argentum_engine::Gpu>, curves: &[Curve; CURVES], rgb: &Rgb
     p.run_pixel_tools(&common::source(64, 48), rgb).unwrap()
 }
 
-/// The mean and 99th percentile ΔE00 between two pictures read as sRGB.
-fn compare(ours: &[[f32; 3]], theirs: &[[f32; 4]]) -> (f64, f64) {
-    let linear = |v: [f32; 3]| v.map(|c| c.clamp(0.0, 1.0));
-    let mut errors: Vec<f64> = ours
-        .iter()
-        .zip(theirs)
-        .map(|(a, g)| delta_e2000(lab(linear(*a)), lab(linear([g[0], g[1], g[2]]))))
-        .collect();
-    errors.sort_by(f64::total_cmp);
-    let mean = errors.iter().sum::<f64>() / errors.len() as f64;
-    (mean, errors[(errors.len() - 1) * 99 / 100])
-}
 
 fn effect(input: &Rgb, ours: &[[f32; 3]]) -> f64 {
     input
@@ -188,67 +114,80 @@ fn effect(input: &Rgb, ours: &[[f32; 3]]) -> f64 {
         / ours.len() as f64
 }
 
-#[test]
-fn the_tool_is_the_apps_curves_on_a_picture() {
-    let Some(gpu) = common::gpu("the_tool_is_the_apps_curves_on_a_picture") else {
-        return;
-    };
-    let shader = AppShader::new(gpu.clone(), APP_GLOBAL);
-    for (w, h) in [(300, 200), (1200, 800)] {
-        let rgb = picture(w, h);
-        let inputs = common::elements(&rgb);
-        for (n, curves) in sets().iter().enumerate() {
-            let theirs = shader.run(&Job {
-                inputs: &inputs,
-                adjustments: &adjustments(curves, &GLOBAL),
-                input_size: (w as u32, h as u32),
-                ..Default::default()
-            });
-            let ours = run_tool(&gpu, curves, &rgb);
-            let (mean, p99) = compare(&ours.pixels, &theirs);
-            let moved = effect(&rgb, &ours.pixels);
-            eprintln!(
-                "  {w}x{h} curves {n}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {moved:.2})"
-            );
-            assert!(mean < 0.1 && p99 < 0.5, "{w}x{h} curves {n}");
-            // The straight set changes nothing, and the tool says so.
-            assert_eq!(moved > 0.1, n != 3, "{w}x{h} curves {n}: effect {moved}");
+/// The picture as 8 by 6 blocks of mean colour: what is recorded of a render.
+fn grid_of(pixels: &[[f32; 3]], w: usize, h: usize) -> Vec<f32> {
+    let (bx, by) = (8usize, 6usize);
+    let mut sum = vec![0.0f64; bx * by * 3];
+    let mut count = vec![0u32; bx * by];
+    for y in 0..h {
+        for x in 0..w {
+            let b = (y * by / h) * bx + x * bx / w;
+            count[b] += 1;
+            for c in 0..3 {
+                sum[b * 3 + c] += pixels[y * w + x][c] as f64;
+            }
         }
     }
+    sum.iter()
+        .enumerate()
+        .map(|(i, s)| (s / count[i / 3] as f64) as f32)
+        .collect()
 }
 
 #[test]
-fn a_masks_curves_mixed_in_by_influence_are_the_apps() {
-    let Some(gpu) = common::gpu("a_masks_curves_mixed_in_by_influence_are_the_apps") else {
+fn the_tools_curves_are_the_recorded_ones() {
+    let Some(gpu) = common::gpu("the_tools_curves_are_the_recorded_ones") else {
         return;
     };
-    let shader = AppShader::new(gpu.clone(), APP_MASKED);
+    let (w, h) = (300, 200);
+    let rgb = picture(w, h);
     let all = sets();
-    for (w, h) in [(300, 200), (1200, 800)] {
-        let rgb = picture(w, h);
-        let inputs = common::elements(&rgb);
-        for (n, (photo, mask)) in all.iter().zip(all.iter().cycle().skip(1)).enumerate() {
-            let mut fields = adjustments(photo, &GLOBAL);
-            fields.extend(adjustments(mask, &MASK));
-            let theirs = shader.run(&Job {
-                inputs: &inputs,
-                adjustments: &fields,
-                input_size: (w as u32, h as u32),
-                ..Default::default()
-            });
-            // The host calls the tool on the photo's points, then on the mask's.
-            let first = run_tool(&gpu, photo, &rgb);
-            let second = run_tool(&gpu, mask, &first);
-            let mixed: Vec<[f32; 3]> = first
-                .pixels
-                .iter()
-                .zip(&second.pixels)
-                .map(|(a, b)| [0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * 0.6))
-                .collect();
-            let (mean, p99) = compare(&mixed, &theirs);
-            eprintln!("  {w}x{h} photo {n} and mask: ΔE00 mean {mean:.4}, p99 {p99:.4}");
-            assert!(mean < 0.1 && p99 < 0.5, "{w}x{h} photo {n} and mask");
-        }
+    let mut cases: Vec<(String, Vec<f32>)> = Vec::new();
+    for (n, curves) in all.iter().enumerate() {
+        let ours = run_tool(&gpu, curves, &rgb);
+        // The straight set changes nothing, and the tool says so.
+        let moved = effect(&rgb, &ours.pixels);
+        assert_eq!(moved > 0.1, n != 3, "curves {n}: effect {moved}");
+        cases.push((format!("curves {n}"), grid_of(&ours.pixels, w, h)));
+    }
+    for (n, (photo, mask)) in all.iter().zip(all.iter().cycle().skip(1)).enumerate() {
+        // The host calls the tool on the photo's points, then on the mask's, and mixes by 0.6.
+        let first = run_tool(&gpu, photo, &rgb);
+        let second = run_tool(&gpu, mask, &first);
+        let mixed: Vec<[f32; 3]> = first
+            .pixels
+            .iter()
+            .zip(&second.pixels)
+            .map(|(a, b)| [0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * 0.6))
+            .collect();
+        cases.push((format!("photo {n} and mask"), grid_of(&mixed, w, h)));
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/rr_curves.tsv");
+    let text: String = cases
+        .iter()
+        .map(|(name, g)| {
+            let values: Vec<String> = g.iter().map(|v| format!("{v:.5}")).collect();
+            format!("{name}\t{}\n", values.join(" "))
+        })
+        .collect();
+    if std::env::var("AG_RECORD").is_ok() {
+        std::fs::write(&path, text).unwrap();
+        return;
+    }
+    let recorded = std::fs::read_to_string(&path).expect("tests/rr_curves.tsv");
+    for (name, grid) in &cases {
+        let line = recorded
+            .lines()
+            .find_map(|l| l.split_once('\t').filter(|(n, _)| n == name))
+            .unwrap_or_else(|| panic!("{name}: no recorded render"));
+        let want: Vec<f32> = line.1.split(' ').map(|v| v.parse().unwrap()).collect();
+        assert_eq!(want.len(), grid.len(), "{name}");
+        let worst = want
+            .iter()
+            .zip(grid)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst < 2e-3, "{name}: differs from the recorded one by {worst}");
     }
 }
 
