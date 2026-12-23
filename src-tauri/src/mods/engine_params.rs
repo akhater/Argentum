@@ -135,24 +135,18 @@ fn registry() -> &'static Registry {
     &REGISTRY
 }
 
-/// The hand-written call the engine's takes the place of.
-const HAND_CALL: &str =
-    "var processed_rgb = apply_linear_exposure(locally_contrasted_rgb, t_exposure);";
-
 /// The engine's call: the whole of Exposure, masks included.
 const ENGINE_CALL: &str = "var processed_rgb = ag_engine_scene_linear(locally_contrasted_rgb, Px(absolute_coord, color_from_texture, 0u));";
 
 /// One hand-written call the engine's anchor takes the place of: the call
 /// the shader has, what stands there instead, and the anchor it is.
 struct Swap {
-    hand: &'static str,
     engine: &'static str,
     stage: Stage,
 }
 
 /// Exposure (`ag_exposure`, `SceneLinear`).
 const EXPOSURE: Swap = Swap {
-    hand: HAND_CALL,
     engine: ENGINE_CALL,
     stage: Stage::SceneLinear,
 };
@@ -239,55 +233,19 @@ enum Sums<'a> {
     Tool(&'a str),
 }
 
-/// Negative Blacks by Camera Raw's response (`rm_blacks`): the engine's call in
-/// the local tone stage where the hand rule has its own, after Whites. The call
-/// is gated by the hand take (`blacks`, the summed slider below 0 under a rule
-/// that takes it), which also leaves a positive Blacks, and any Blacks under
-/// the old look, to the hand tone call. The hand function keeps its text under
-/// another name, the engine's taking `rm_blacks`.
-const BLACKS_HAND: &str = "    // ag:blacks";
-
-/// Positive Whites by Camera Raw's response (`rm_whites`): the engine's call where the hand
-/// rule has its own, before Blacks, gated by the hand take (`whites`, the summed slider
-/// above 0 under a rule that takes it), which leaves a negative Whites and any Whites under
-/// the old look to the hand tone call.
-const WHITES_HAND: &str = "    // ag:whites";
-
-/// Shadows and Highlights by RAWmakase's rule (`rm_local_tone`): the engine's call where
-/// the hand rule has its own, first in the stage, inside the hand take (the summed
-/// sliders, taken when the rule is on and either is set). The map and curves are the
-/// tool's data; the gain, log2, is left in `ag_log_gain` for Dehaze, as the hand rule's
-/// `log_gain` is.
-const LOCAL_TONE_HAND: &str = "            // ag:local-tone";
-
-/// White balance as the engine's `rr_white_balance_apply`: the call is
-/// one call to it, on the summed log gains the shader holds (the photo's and the masks', from the
-/// app's own reading of the photo's light) and the two matrices the uniform carries. The function
-/// is the same text; the tool's own parameters are not read.
-const WB_HAND: &str = "    // ag:wb";
 const WB_ENGINE: &str = "    composite_rgb_linear = rr_white_balance_apply(composite_rgb_linear, t_wb_log_gains, adjustments.global.wb_rgb_to_lms_matrix, adjustments.global.wb_lms_to_rgb_matrix);";
 
 /// Contrast, Highlights, Shadows, Whites and Blacks as the engine's `rr_basic_tone_apply`: the two
 /// hand calls (`apply_tonal_adjustments`, `apply_highlights_adjustment`) are one call to it, on the
 /// detail and the sliders the shader holds at that point (the earlier pieces have taken theirs, a
 /// mask's are added in). The functions are the same text; the tool's own parameters are not read.
-const TONE_HAND: &str = "    // ag:tone";
 const TONE_ENGINE: &str = "    composite_rgb_linear = rr_basic_tone_apply(composite_rgb_linear, tonal_log_detail, tonal_mid_detail, t_contrast, t_shadows, t_whites, t_blacks, t_highlights);";
-
-/// Dehaze by RAWmakase's model (`rm_dehaze`): the engine's call where the hand rule has
-/// its own, first of the three, gated by the hand take (`dehaze`, the summed slider, 0
-/// when the model does not take it). The haze is the tool's data (`ag_data`), the picture's
-/// size `ag_size()`, and `ag_log_gain` what the airlight has been multiplied by since it was
-/// measured, beyond the render's Exposure that the tool's parameters hold: the local tone
-/// gain and the pixel's Exposure from masks.
-const DEHAZE_HAND: &str = "    // ag:dehaze";
 
 /// Colour calibration, the HSL panel, Hue, then Saturation and Vibrance
 /// (`rr_color_calibration`, `rr_hsl`, `rr_hue`, `rr_presence`, `Color`): the
 /// anchor takes the four calls' place, in the app's order (the registry's
 /// order at an anchor); the engine's call replaces the one marker the shader holds for them.
 const COLOR: Swap = Swap {
-    hand: "    // ag:color",
     engine: "    composite_rgb_linear = ag_engine_color(composite_rgb_linear, Px(absolute_coord, color_from_texture, 0u));",
     stage: Stage::Color,
 };
@@ -549,11 +507,22 @@ impl Live {
     }
 }
 
+/// Exposure's hand call, which a site on replaces; the picture as it is stands there when the site is not
+/// compiled in. The shader keeps the call: a Classic render (the tests' default context) still has it.
+const EXPOSURE_HAND: &str = "var processed_rgb = apply_linear_exposure(locally_contrasted_rgb, t_exposure);";
+const EXPOSURE_AT_REST: &str = "var processed_rgb = locally_contrasted_rgb;";
+
+/// The place the shader holds for a site: a comment the generator replaces with the site's call,
+/// or with what stands there when the site is not compiled in.
+fn marker(site: &str) -> String {
+    format!("// ag:{site}")
+}
+
 /// The text of one change to the shader: the hand code it replaces, what stands there with
 /// its site compiled in, and what stands there without it.
 struct Change {
     site: &'static str,
-    hand: &'static str,
+    hand: String,
     on: String,
     off: &'static str,
 }
@@ -610,19 +579,19 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
     let changes = [
         Change {
             site: "exposure",
-            hand: EXPOSURE.hand,
+            hand: EXPOSURE_HAND.into(),
             on: anchor(&EXPOSURE),
-            off: "var processed_rgb = locally_contrasted_rgb;",
+            off: EXPOSURE_AT_REST,
         },
         Change {
             site: "color",
-            hand: COLOR.hand,
+            hand: marker("color"),
             on: anchor(&COLOR),
             off: "",
         },
         Change {
             site: "blacks",
-            hand: BLACKS_HAND,
+            hand: marker("blacks"),
             on: format!(
                 "    if (blacks < 0.0) {{
 {}        {}
@@ -634,7 +603,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "whites",
-            hand: WHITES_HAND,
+            hand: marker("whites"),
             on: format!(
                 "    if (whites > 0.0) {{
 {}        {}
@@ -646,7 +615,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "dehaze",
-            hand: DEHAZE_HAND,
+            hand: marker("dehaze"),
             on: format!(
                 "    if (dehaze != 0.0) {{
 {}        ag_log_gain = log_gain + exposure - adjustments.global.exposure;
@@ -659,19 +628,19 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "tone",
-            hand: TONE_HAND,
+            hand: marker("tone"),
             on: TONE_ENGINE.into(),
             off: "",
         },
         Change {
             site: "wb",
-            hand: WB_HAND,
+            hand: marker("wb"),
             on: WB_ENGINE.into(),
             off: "",
         },
         Change {
             site: "grade",
-            hand: GRADE_GLOBAL,
+            hand: GRADE_GLOBAL.into(),
             on: format!(
                 "        {{
         {}
@@ -683,7 +652,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "grade",
-            hand: GRADE_MASK,
+            hand: GRADE_MASK.into(),
             on: format!(
                 "            {{
             {}
@@ -695,13 +664,13 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "local_tone",
-            hand: LOCAL_TONE_HAND,
+            hand: marker("local_tone"),
             on: local_tone_on,
             off: "",
         },
         Change {
             site: "curves",
-            hand: CURVES_GLOBAL,
+            hand: CURVES_GLOBAL.into(),
             on: format!(
                 "        var pass_rgb = base_srgb;
         {{
@@ -715,7 +684,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "curves",
-            hand: CURVES_MASK,
+            hand: CURVES_MASK.into(),
             on: format!(
                 "                var mask_curved_srgb = pass_rgb;
                 {{
@@ -737,13 +706,13 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         // steps make, with it off the hand one it always called.
         Change {
             site: "rendering",
-            hand: DNG_HAND_HEADER,
+            hand: DNG_HAND_HEADER.into(),
             on: format!("{DNG_ENGINE_FN}{DNG_HAND_RENAMED}"),
             off: DNG_HAND_RENAMED,
         },
         Change {
             site: "rendering",
-            hand: DNG_HAND_CALL,
+            hand: DNG_HAND_CALL.into(),
             on: "        return ag_dng_standard_engine(linear, mode == 5u, judging);".into(),
             off: DNG_HAND_CALL,
         },
@@ -754,7 +723,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         } else {
             change.off
         };
-        swapped = replaced(&swapped, change.hand, text)?;
+        swapped = replaced(&swapped, &change.hand, text)?;
     }
     Ok(format!(
         "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}
@@ -1318,9 +1287,9 @@ pub(crate) mod tests {
     #[test]
     fn the_engine_replaces_the_hand_call_once() {
         let source = argentum_source(SHADER_SOURCE).unwrap();
-        assert!(!source.contains(EXPOSURE.hand));
+        assert!(!source.contains(EXPOSURE_HAND));
         assert_eq!(source.matches("ag_engine_scene_linear(").count(), 2);
-        assert!(!source.contains(COLOR.hand));
+        assert!(!source.contains(&marker("color")));
         assert_eq!(source.matches("ag_engine_color(").count(), 2);
         assert!(
             source.contains("apply_creative_color(processed_color,"),
