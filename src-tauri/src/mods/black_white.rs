@@ -412,6 +412,8 @@ mod gpu {
     #[ignore = "needs a GPU; run with --ignored"]
     fn gpu_the_shader_turns_each_colour_into_the_grey_the_chart_gives() {
         let ctx = device().expect("no wgpu adapter");
+        ctx.pipelines
+            .select(crate::mods::engine_params::ProcessingEngine::Argentum);
         let wb = WhiteBalance::reference();
         let colours = colours();
         for mix in [
@@ -457,6 +459,8 @@ mod gpu {
     #[ignore = "needs a GPU; run with --ignored"]
     fn gpu_grading_tints_the_grey_and_colour_controls_wait() {
         let ctx = device().expect("no wgpu adapter");
+        ctx.pipelines
+            .select(crate::mods::engine_params::ProcessingEngine::Argentum);
         let wb = WhiteBalance::reference();
         let image = image_of(&colours());
         let sepia = json!({ "colorGrading": {
