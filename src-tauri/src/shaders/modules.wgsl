@@ -236,7 +236,7 @@ fn ag_stage_local_tone(
         *shadows = 0.0;
         *highlights = 0.0;
         if (s != 0.0 || h != 0.0) {
-            // ag:local-tone
+            // ag:local_tone
         }
     }
     // A haze handed over: its width is not 0. One exit per function on this

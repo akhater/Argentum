@@ -1,0 +1,1 @@
+- The hand-written places in the main shader that the engine's tools fill are now plain markers, one named after each tool site. Pictures are unchanged: the compiled program of every variant is identical.
