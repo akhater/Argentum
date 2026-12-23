@@ -1,0 +1,1 @@
+- Two graphics-memory buffers the old engine's shader read for black-and-white and colour grading are no longer created. Pictures are unchanged.

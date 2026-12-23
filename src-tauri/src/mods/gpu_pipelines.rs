@@ -598,28 +598,6 @@ impl GpuPipelines {
             },
             count: None,
         });
-        // Argentum: Lightroom's grading curves, ag_grade_curves in modules.wgsl.
-        bind_group_layout_entries.push(wgpu::BindGroupLayoutEntry {
-            binding: 14 + MAX_MASK_BINDINGS,
-            visibility: wgpu::ShaderStages::COMPUTE,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        });
-        // Argentum: B&W's grid, ag_gray_grid in modules.wgsl.
-        bind_group_layout_entries.push(wgpu::BindGroupLayoutEntry {
-            binding: 13 + MAX_MASK_BINDINGS,
-            visibility: wgpu::ShaderStages::COMPUTE,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        });
 
         // Argentum: a provider look's grain map, ag_grain_map in modules.wgsl.
         bind_group_layout_entries.extend(crate::mods::look_grain::Gpu::layout_entries());
