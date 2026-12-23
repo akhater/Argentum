@@ -88,19 +88,83 @@ fn program(source: &str) -> String {
     }
     naga::compact::compact(&mut module, naga::compact::KeepUnused::No);
     validate(&module);
+    // The constants are read where they are used, by value: the order the arenas hold them in
+    // follows the order the source is lowered in, which deleting a function moves.
+    let global_variables: Vec<String> = module
+        .global_variables
+        .iter()
+        .map(|(_, v)| {
+            let init = v.init.map(|h| value_of(&module, h));
+            format!(
+                "{:?} {:?} {:?} {:?} {init:?}",
+                v.name, v.space, v.binding, v.ty
+            )
+        })
+        .collect();
     let text = format!(
         "{:?}",
         (
             &module.types,
-            &module.constants,
             &module.overrides,
-            &module.global_variables,
-            &module.global_expressions,
+            &global_variables,
             &module.functions,
             &module.entry_points
         )
     );
-    without_spans(&text)
+    without_spans(&inline_constants(&module, &text))
+}
+
+/// The value of a module-level expression, written out.
+fn value_of(module: &naga::Module, at: naga::Handle<naga::Expression>) -> String {
+    use naga::Expression as E;
+    match &module.global_expressions[at] {
+        E::Literal(l) => format!("{l:?}"),
+        E::Constant(c) => value_of(module, module.constants[*c].init),
+        E::ZeroValue(ty) => format!("zero({ty:?})"),
+        E::Splat { size, value } => format!("splat({size:?},{})", value_of(module, *value)),
+        E::Compose { ty, components } => {
+            let parts: Vec<String> = components.iter().map(|c| value_of(module, *c)).collect();
+            format!("compose({ty:?},[{}])", parts.join(","))
+        }
+        other => format!("{other:?}"),
+    }
+}
+
+/// `Constant([n])` in the text, as the constant's value.
+fn inline_constants(module: &naga::Module, text: &str) -> String {
+    const OPEN: &str = "Constant([";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(OPEN) {
+        let digits = &rest[at + OPEN.len()..];
+        let len = digits
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(digits.len());
+        let value = digits[..len]
+            .parse::<usize>()
+            .ok()
+            .filter(|_| digits[len..].starts_with("])"))
+            .and_then(|i| {
+                module
+                    .constants
+                    .iter()
+                    .find(|(h, _)| h.index() == i)
+                    .map(|(_, c)| value_of(module, c.init))
+            });
+        match value {
+            Some(v) => {
+                out.push_str(&rest[..at]);
+                out.push_str(&format!("Constant<{v}>"));
+                rest = &digits[len + 2..];
+            }
+            None => {
+                out.push_str(&rest[..at + OPEN.len()]);
+                rest = digits;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The text without the positions in the source (`span_info: [Span { start: 0, end: 0 }, ...]`),
@@ -255,4 +319,39 @@ fn a_constant_nothing_reads_does_not_move_the_hash_but_a_read_one_does() {
     assert_ne!(hash_of(&plain), hash_of(&valued));
     let swapped = format!("const A: f32 = 2.0; const B: f32 = 1.0; {entry}");
     assert_ne!(hash_of(&plain), hash_of(&swapped));
+}
+
+#[test]
+fn the_order_constants_are_lowered_in_does_not_move_the_hash() {
+    let entry = "@compute @workgroup_size(1) fn main() { var x = A; x = x + B; }";
+    let plain = format!("const A: f32 = 1.0; const B: f32 = 2.0; {entry}");
+    // Declared the other way round.
+    let reordered = format!("const B: f32 = 2.0; const A: f32 = 1.0; {entry}");
+    assert_eq!(hash_of(&plain), hash_of(&reordered));
+    // A function nothing calls, which reads B before the entry point does, is dropped by
+    // compaction; the constants are then in another order in the arena than without it.
+    let early = format!(
+        "const A: f32 = 1.0; const B: f32 = 2.0; fn unused() -> f32 {{ return B; }} {entry}"
+    );
+    assert_eq!(hash_of(&plain), hash_of(&early));
+}
+
+/// What no variant reaches: the names dead in every one of the variants.
+#[test]
+#[ignore = "lists what a change left unused in every variant; run by hand"]
+fn dead_in_every_variant() {
+    let mut all: Option<BTreeSet<String>> = None;
+    for (_, precision, live) in variants() {
+        let dead = dead_in(&source_of(precision, live));
+        all = Some(match all {
+            None => dead,
+            Some(so_far) => so_far.intersection(&dead).cloned().collect(),
+        });
+    }
+    let all = all.unwrap();
+    println!(
+        "dead in every variant: {} {}",
+        all.len(),
+        all.into_iter().collect::<Vec<_>>().join(" ")
+    );
 }
