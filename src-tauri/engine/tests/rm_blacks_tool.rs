@@ -1,31 +1,22 @@
-//! `rm_blacks`, the tool, against the app's `rm_blacks` shader function on the
-//! parity fixture of `parity_rm_blacks.rs`: the photo measured by the tool
-//! itself (`Context::measured`), the engine's pixel pass against the app's
-//! shader reading the twin's gains. Then the measurement's own behaviour: made
-//! once across 20 ticks of the slider, again when a setting it reads
-//! changes, its bytes counted.
-//!
-//! Stated tolerance: the parity test's, ΔE00 over the picture mean under 0.1
-//! and 99th percentile under 0.5.
+//! `rm_blacks`, the tool, held to what it drew when the app's hand `rm_blacks` was still there to
+//! compare with, on the scene of the hand parity fixture (the photo measured by the tool itself):
+//! the tool's output for each case is recorded as block means in `tests/rm_blacks.tsv`
+//! (`common::held`), and the tool must give them again. At the last commit with both, the tool
+//! and the hand function agreed to a mean ΔE00 under 0.1 and a 99th percentile under 0.5 on
+//! every case. Then the measurement's own behaviour: made once across 20 ticks of the slider,
+//! again when a setting it reads changes, its bytes counted. After a change meant to move the
+//! render, record again: `AG_RECORD=1 cargo test --test rm_blacks_tool`.
 
 mod common;
 
 use std::sync::Arc;
 
-use argentum_engine::colour::{SRGB_TO_PROPHOTO, delta_e2000, lab, mul};
+use argentum_engine::colour::{delta_e2000, lab};
 use argentum_engine::rm_blacks::{Blacks, Keys};
-use argentum_engine::rm_haze::layout as haze;
-use argentum_engine::rm_local_tone::layout as tone;
-use argentum_engine::rm_whites::{DefaultWhite, Measures, luminance};
 use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::{
     Anchor, GpuSlot, MeasuredInput, Measurements, Pipeline, Registry, Rgb, app_params_measured,
 };
-use common::app_shader::{AppShader, Job};
-
-const APP_BLACKS: &str = r#"
-    return vec4<f32>(rm_blacks(v.xyz, ag_test_params[0].x), 0.0);
-"#;
 
 const SETTINGS: [f32; 4] = [-12.5, -40.0, -77.0, -100.0];
 const SENSOR_WHITE: f32 = 1.0;
@@ -41,27 +32,6 @@ fn scene(w: usize, h: usize) -> Rgb {
         })
         .collect();
     Rgb::new(w, h, pixels)
-}
-
-fn to_pro(rgb: &Rgb) -> Vec<[f32; 3]> {
-    rgb.pixels
-        .iter()
-        .map(|p| mul(SRGB_TO_PROPHOTO, *p))
-        .collect()
-}
-
-/// The twin's gains for `rgb`, as the app lays them out for a model.
-fn twin(rgb: &Rgb, exposure: f32, rolled: bool) -> Blacks {
-    let scene = to_pro(rgb);
-    let keys = Keys::of(&scene);
-    if rolled {
-        let lum: Vec<f32> = scene.iter().map(|p| luminance(*p)).collect();
-        let m = Measures::of(&scene, &lum, rgb.width, rgb.height, SENSOR_WHITE);
-        let white = DefaultWhite::new(m, exposure, OFFSET);
-        Blacks::rolled(keys, exposure, OFFSET, &white)
-    } else {
-        Blacks::new(keys, exposure)
-    }
 }
 
 fn anchor(exposure: f32) -> Anchor {
@@ -85,31 +55,16 @@ fn pipeline(gpu: Arc<argentum_engine::Gpu>, patch: serde_json::Value) -> Pipelin
 }
 
 #[test]
-fn the_tool_is_the_apps_rm_blacks_on_a_picture() {
-    let Some(gpu) = common::gpu("the_tool_is_the_apps_rm_blacks_on_a_picture") else {
+fn the_tools_blacks_are_the_recorded_ones() {
+    let Some(gpu) = common::gpu("the_tools_blacks_are_the_recorded_ones") else {
         return;
     };
-    let shader = AppShader::new(gpu.clone(), APP_BLACKS);
     let rgb = scene(400, 60);
     let source = common::source(64, 48);
-    let inputs = common::elements(&rgb);
+    let mut cases = Vec::new();
     for exposure in [0.0, 1.5] {
         for rolled in [false, true] {
-            let blacks = twin(&rgb, exposure, rolled);
-            let mut data = vec![0f32; tone::LEN + haze::LEN];
-            data.extend(blacks.gpu_data());
-            let flag: &[&str] = &["global", "ag_local_tone", "blacks"];
-            let adjustments = [(flag, (1u32 + u32::from(rolled)).to_le_bytes().to_vec())];
             for slider in SETTINGS {
-                let s = slider / 100.0;
-                let theirs = shader.run(&Job {
-                    inputs: &inputs,
-                    params: &[[s, 0.0, 0.0, 0.0]],
-                    adjustments: &adjustments,
-                    input_size: (rgb.width as u32, rgb.height as u32),
-                    local_tone: &data,
-                    ..Default::default()
-                });
                 let model = if rolled { "rolled" } else { "rule" };
                 let mut p = pipeline(
                     gpu.clone(),
@@ -117,16 +72,6 @@ fn the_tool_is_the_apps_rm_blacks_on_a_picture() {
                 );
                 p.set_anchor(anchor(exposure));
                 let ours = p.run_pixel_tools(&source, &rgb).unwrap();
-                let mut errors: Vec<f64> = ours
-                    .pixels
-                    .iter()
-                    .zip(&theirs)
-                    .map(|(a, g)| {
-                        let a = a.map(|v| v.max(0.0));
-                        let b = [g[0].max(0.0), g[1].max(0.0), g[2].max(0.0)];
-                        delta_e2000(lab(a), lab(b))
-                    })
-                    .collect();
                 // The tool does something: it is not the input.
                 let effect: f64 = rgb
                     .pixels
@@ -136,18 +81,18 @@ fn the_tool_is_the_apps_rm_blacks_on_a_picture() {
                         delta_e2000(lab(i.map(|v| v.max(0.0))), lab(o.map(|v| v.max(0.0))))
                     })
                     .sum::<f64>()
-                    / errors.len() as f64;
-                errors.sort_by(f64::total_cmp);
-                let mean = errors.iter().sum::<f64>() / errors.len() as f64;
-                let p99 = errors[(errors.len() - 1) * 99 / 100];
-                eprintln!(
-                    "  exposure {exposure} {model} Blacks {slider}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})"
-                );
-                assert!(mean < 0.1 && p99 < 0.5, "{exposure} {model} {slider}");
+                    / ours.pixels.len() as f64;
                 assert!(effect > 0.3, "{exposure} {model} {slider}: no effect");
+                let shown: Vec<[f32; 3]> =
+                    ours.pixels.iter().map(|p| p.map(|v| v.max(0.0))).collect();
+                cases.push((
+                    format!("exposure {exposure} {model} Blacks {slider}"),
+                    common::grid_of(&shown, rgb.width, rgb.height),
+                ));
             }
         }
     }
+    common::held("rm_blacks.tsv", &cases);
 }
 
 fn params(

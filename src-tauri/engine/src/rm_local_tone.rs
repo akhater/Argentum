@@ -11,9 +11,8 @@
 //! level and four of the pixel's own level (`rule.rs`). A slider scales its curve;
 //! both sliders together blend each curve toward its extreme ([`Pair`]).
 //!
-//! [`LocalTone::log_gain`] is the CPU twin of `ag_rm_local_tone` in the app's
-//! `shaders/modules.wgsl`, which reads [`LocalTone::gpu_data`]; the engine's tests hold
-//! the two together (`tests/parity_rm_local_tone.rs`).
+//! [`LocalTone::log_gain`] is the CPU twin of the local tone the engine draws, whose data is
+//! [`LocalTone::gpu_data`]; the tool's recorded render (`tests/rm_local_tone.tsv`) holds the result.
 //!
 //! FROM RAWMAKASE
 //!

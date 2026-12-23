@@ -1,31 +1,22 @@
-//! `rm_whites`, the tool, against the app's `rm_whites` shader function on the
-//! parity fixture of `parity_rm_whites.rs`: the photo measured by the tool
-//! itself (`Context::measured`), the engine's pixel pass against the app's
-//! shader reading the twin's shares. Then the measurement's own behaviour: made
-//! once across 20 ticks of the slider, again when a setting it reads changes,
-//! its bytes counted.
-//!
-//! Stated tolerance: the parity test's, ΔE00 over the picture mean under 0.1
-//! and 99th percentile under 0.5.
+//! `rm_whites`, the tool, held to what it drew when the app's hand `rm_whites` was still there to
+//! compare with, on the scene of the hand parity fixture (the photo measured by the tool itself):
+//! the tool's output for each case is recorded as block means in `tests/rm_whites.tsv`
+//! (`common::held`), and the tool must give them again. At the last commit with both, the tool
+//! and the hand function agreed to a mean ΔE00 under 0.1 and a 99th percentile under 0.5 on
+//! every case. Then the measurement's own behaviour: made once across 20 ticks of the slider,
+//! again when a setting it reads changes, its bytes counted. After a change meant to move the
+//! render, record again: `AG_RECORD=1 cargo test --test rm_whites_tool`.
 
 mod common;
 
 use std::sync::Arc;
 
-use argentum_engine::colour::{SRGB_TO_PROPHOTO, delta_e2000, lab, mul};
-use argentum_engine::rm_blacks::layout as blacks;
-use argentum_engine::rm_haze::layout as haze;
-use argentum_engine::rm_local_tone::layout as tone;
-use argentum_engine::rm_whites::{Measures, Whites, layout, luminance};
+use argentum_engine::colour::{delta_e2000, lab};
+use argentum_engine::rm_whites::{Measures, layout};
 use argentum_engine::tools::rm_whites::RmWhites;
 use argentum_engine::{
     Anchor, GpuSlot, MeasuredInput, Measurements, Pipeline, Registry, Rgb, app_params_measured,
 };
-use common::app_shader::{AppShader, Job};
-
-const APP_WHITES: &str = r#"
-    return vec4<f32>(rm_whites(v.xyz, ag_test_params[0].x), 0.0);
-"#;
 
 const SETTINGS: [f32; 5] = [12.5, 40.0, 50.0, 77.0, 100.0];
 const SENSOR_WHITE: f32 = 1.0;
@@ -42,18 +33,6 @@ fn scene(w: usize, h: usize) -> Rgb {
         })
         .collect();
     Rgb::new(w, h, pixels)
-}
-
-/// The twin's shares for `rgb`, as the app lays them out.
-fn twin(rgb: &Rgb, exposure: f32) -> Whites {
-    let scene: Vec<[f32; 3]> = rgb
-        .pixels
-        .iter()
-        .map(|p| mul(SRGB_TO_PROPHOTO, *p))
-        .collect();
-    let lum: Vec<f32> = scene.iter().map(|p| luminance(*p)).collect();
-    let m = Measures::of(&scene, &lum, rgb.width, rgb.height, SENSOR_WHITE);
-    Whites::new(m, exposure, OFFSET, WHITE)
 }
 
 fn anchor(exposure: f32) -> Anchor {
@@ -77,43 +56,21 @@ fn pipeline(gpu: Arc<argentum_engine::Gpu>, patch: serde_json::Value) -> Pipelin
 }
 
 #[test]
-fn the_tool_is_the_apps_rm_whites_on_a_picture() {
-    let Some(gpu) = common::gpu("the_tool_is_the_apps_rm_whites_on_a_picture") else {
+fn the_tools_whites_are_the_recorded_ones() {
+    let Some(gpu) = common::gpu("the_tools_whites_are_the_recorded_ones") else {
         return;
     };
-    let shader = AppShader::new(gpu.clone(), APP_WHITES);
     let rgb = scene(400, 60);
     let source = common::source(64, 48);
-    let inputs = common::elements(&rgb);
+    let mut cases = Vec::new();
     for exposure in [0.0, 1.5] {
-        let whites = twin(&rgb, exposure);
-        let mut data = vec![0f32; tone::LEN + haze::LEN + blacks::LEN];
-        data.extend(whites.gpu_data());
         for slider in SETTINGS {
-            let s = slider / 100.0;
-            let theirs = shader.run(&Job {
-                inputs: &inputs,
-                params: &[[s, 0.0, 0.0, 0.0]],
-                input_size: (rgb.width as u32, rgb.height as u32),
-                local_tone: &data,
-                ..Default::default()
-            });
             let mut p = pipeline(
                 gpu.clone(),
                 serde_json::json!({ "whites": slider, "white": WHITE }),
             );
             p.set_anchor(anchor(exposure));
             let ours = p.run_pixel_tools(&source, &rgb).unwrap();
-            let mut errors: Vec<f64> = ours
-                .pixels
-                .iter()
-                .zip(&theirs)
-                .map(|(a, g)| {
-                    let a = a.map(|v| v.max(0.0));
-                    let b = [g[0].max(0.0), g[1].max(0.0), g[2].max(0.0)];
-                    delta_e2000(lab(a), lab(b))
-                })
-                .collect();
             // The tool does something: it is not the input.
             let effect: f64 = rgb
                 .pixels
@@ -121,17 +78,16 @@ fn the_tool_is_the_apps_rm_whites_on_a_picture() {
                 .zip(&ours.pixels)
                 .map(|(i, o)| delta_e2000(lab(i.map(|v| v.max(0.0))), lab(o.map(|v| v.max(0.0)))))
                 .sum::<f64>()
-                / errors.len() as f64;
-            errors.sort_by(f64::total_cmp);
-            let mean = errors.iter().sum::<f64>() / errors.len() as f64;
-            let p99 = errors[(errors.len() - 1) * 99 / 100];
-            eprintln!(
-                "  exposure {exposure} Whites {slider}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})"
-            );
-            assert!(mean < 0.1 && p99 < 0.5, "{exposure} {slider}");
+                / ours.pixels.len() as f64;
             assert!(effect > 0.1, "{exposure} {slider}: no effect");
+            let shown: Vec<[f32; 3]> = ours.pixels.iter().map(|p| p.map(|v| v.max(0.0))).collect();
+            cases.push((
+                format!("exposure {exposure} Whites {slider}"),
+                common::grid_of(&shown, rgb.width, rgb.height),
+            ));
         }
     }
+    common::held("rm_whites.tsv", &cases);
 }
 
 fn params(

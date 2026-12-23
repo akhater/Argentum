@@ -1,20 +1,18 @@
-//! `rm_local_tone`, the tool, against the app's `rm_local_tone_log_gain` on the
-//! parity picture: the photo measured by the tool itself (`Context::measured`),
-//! its map and curves handed to the pass as data (`Tool::pixel_data`), the
-//! engine's pixel pass against the app's shader reading the twin's own
-//! `gpu_data`. Then the hand-over of the gain to `rm_dehaze` (`ag_log_gain`),
-//! and the measurement's behaviour: made once and sent to the GPU once across 20
-//! ticks, again when Exposure or a setting it reads moves, its real bytes counted.
-//!
-//! Stated tolerance: the parity test's, ΔE00 over the picture mean under 0.1
-//! and 99th percentile under 0.5.
+//! `rm_local_tone`, the tool, held to what it drew when the app's hand local tone was still there
+//! to compare with, on the parity picture (the photo measured by the tool itself, its map and
+//! curves handed to the pass as data, `Tool::pixel_data`): the tool's output for each case is
+//! recorded as block means in `tests/rm_local_tone.tsv` and `tests/rm_local_tone_dehaze.tsv`
+//! (`common::held`), and the tool must give them again. At the last commit with both, the tool and
+//! the hand function agreed to a mean ΔE00 under 0.1 and a 99th percentile under 0.5 on every
+//! case. Then the measurement's behaviour: made once and sent to the GPU once across 20 ticks,
+//! again when Exposure or a setting it reads moves, its real bytes counted. After a change meant
+//! to move the render, record again: `AG_RECORD=1 cargo test --test rm_local_tone_tool`.
 
 mod common;
 
 use std::sync::Arc;
 
 use argentum_engine::colour::{delta_e2000, lab, luma};
-use argentum_engine::rm_haze::Haze;
 use argentum_engine::rm_local_tone::{Fit, LocalTone, layout};
 use argentum_engine::tools::rm_dehaze::RmDehaze;
 use argentum_engine::tools::rm_local_tone::RmLocalTone;
@@ -22,22 +20,6 @@ use argentum_engine::{
     Anchor, GpuSlot, MeasuredInput, Measurements, Pipeline, Registry, Rgb, app_data_measured,
     app_params_measured,
 };
-use common::app_shader::{AppShader, Job};
-
-/// The app's local tone stage on one pixel: Shadows `p.x` and Highlights `p.y`,
-/// then Dehaze `p.z` with the airlight following Exposure `p.w` and the gain.
-const APP_STAGE: &str = r#"
-    let p = ag_test_params[0];
-    let q = ag_test_params[1];
-    let width = u32(q.x);
-    let coord = vec2<f32>(f32(i % width), f32(i / width));
-    let g = rm_local_tone_log_gain(coord, q.xy, get_luma(v.xyz), p.x, p.y);
-    var c = v.xyz * exp2(g);
-    if (p.z != 0.0) {
-        c = rm_dehaze(c, coord, q.xy, p.z, exp2(p.w + g));
-    }
-    return vec4<f32>(c, g);
-"#;
 
 const SETTINGS: [(f32, f32); 8] = [
     (50.0, 0.0),
@@ -88,55 +70,33 @@ fn pipeline(gpu: Arc<argentum_engine::Gpu>, patch: serde_json::Value, dehaze: bo
     p
 }
 
-/// Mean and 99th percentile ΔE00 of two pictures, and the effect of `ours` on `rgb`.
-fn compare(rgb: &Rgb, ours: &Rgb, theirs: &[[f32; 4]]) -> (f64, f64, f64) {
+/// The effect of `ours` on `rgb`: the mean ΔE00 between them.
+fn effect(rgb: &Rgb, ours: &Rgb) -> f64 {
     let pos = |v: [f32; 3]| v.map(|c| c.max(0.0));
-    let mut errors: Vec<f64> = ours
-        .pixels
-        .iter()
-        .zip(theirs)
-        .map(|(a, g)| delta_e2000(lab(pos(*a)), lab(pos([g[0], g[1], g[2]]))))
-        .collect();
-    let effect = rgb
-        .pixels
+    rgb.pixels
         .iter()
         .zip(&ours.pixels)
         .map(|(i, o)| delta_e2000(lab(pos(*i)), lab(pos(*o))))
         .sum::<f64>()
-        / errors.len() as f64;
-    errors.sort_by(f64::total_cmp);
-    let mean = errors.iter().sum::<f64>() / errors.len() as f64;
-    (mean, errors[(errors.len() - 1) * 99 / 100], effect)
+        / ours.pixels.len() as f64
+}
+
+fn shown(ours: &Rgb) -> Vec<[f32; 3]> {
+    ours.pixels.iter().map(|p| p.map(|v| v.max(0.0))).collect()
 }
 
 #[test]
-fn the_tool_is_the_apps_local_tone_on_a_picture() {
-    let Some(gpu) = common::gpu("the_tool_is_the_apps_local_tone_on_a_picture") else {
+fn the_tools_local_tone_is_the_recorded_one() {
+    let Some(gpu) = common::gpu("the_tools_local_tone_is_the_recorded_one") else {
         return;
     };
-    let shader = AppShader::new(gpu.clone(), APP_STAGE);
     let source = common::source(64, 48);
+    let mut cases = Vec::new();
     for (w, h) in [(300, 200), (1200, 800)] {
         let rgb = scene(w, h);
-        let inputs = common::elements(&rgb);
-        for (rendered, model, fit) in [
-            (false, "skies", Fit::Skies),
-            (true, "skies", Fit::Skies),
-            (false, "v0_11", Fit::V0_11),
-        ] {
+        for (rendered, model) in [(false, "skies"), (true, "skies"), (false, "v0_11")] {
             for exposure in [0.0, 1.0] {
-                let data = twin(&rgb, rendered, exposure, fit).gpu_data();
                 for (s, hl) in SETTINGS {
-                    let theirs = shader.run(&Job {
-                        inputs: &inputs,
-                        params: &[
-                            [s / 100.0, hl / 100.0, 0.0, exposure],
-                            [w as f32, h as f32, 0.0, 0.0],
-                        ],
-                        input_size: (w as u32, h as u32),
-                        local_tone: &data,
-                        ..Default::default()
-                    });
                     let kind = if rendered { "rendered" } else { "raw" };
                     let mut p = pipeline(
                         gpu.clone(),
@@ -146,56 +106,31 @@ fn the_tool_is_the_apps_local_tone_on_a_picture() {
                     );
                     p.set_anchor(anchor(exposure));
                     let ours = p.run_pixel_tools(&source, &rgb).unwrap();
-                    let (mean, p99, effect) = compare(&rgb, &ours, &theirs);
-                    eprintln!(
-                        "  {w}x{h} {kind} {model} exposure {exposure} S {s} H {hl}: ΔE00 mean {mean:.4}, p99 {p99:.4} (effect {effect:.2})"
-                    );
                     assert!(
-                        mean < 0.1 && p99 < 0.5,
-                        "{w}x{h} {kind} {model} {exposure} {s} {hl}"
+                        effect(&rgb, &ours) > 0.02,
+                        "{w}x{h} {kind} {model} {s} {hl}: no effect"
                     );
-                    assert!(effect > 0.02, "{w}x{h} {kind} {model} {s} {hl}: no effect");
+                    cases.push((
+                        format!("{w}x{h} {kind} {model} exposure {exposure} S {s} H {hl}"),
+                        common::grid_of(&shown(&ours), w, h),
+                    ));
                 }
             }
         }
     }
+    common::held("rm_local_tone.tsv", &cases);
 }
 
+/// Dehaze follows the gain local tone applied (the airlight is multiplied by it).
 #[test]
 fn dehaze_follows_the_gain_local_tone_applied() {
     let Some(gpu) = common::gpu("dehaze_follows_the_gain_local_tone_applied") else {
         return;
     };
-    let shader = AppShader::new(gpu.clone(), APP_STAGE);
     let (rgb, source) = (scene(300, 200), common::source(64, 48));
-    let (w, h) = (rgb.width, rgb.height);
-    let inputs = common::elements(&rgb);
+    let mut cases = Vec::new();
     for exposure in [0.0, 1.0] {
-        let tone = twin(&rgb, false, exposure, Fit::Skies).gpu_data();
-        let channel = |k: usize| {
-            LocalTone::reduce(w, h, |x, y| {
-                argentum_engine::colour::mul(
-                    argentum_engine::colour::SRGB_TO_PROPHOTO,
-                    rgb.pixels[y * w + x],
-                )[k]
-            })
-        };
-        let ((r, cw, ch), (g, ..), (b, ..)) = (channel(0), channel(1), channel(2));
-        let cells: Vec<[f32; 3]> = (0..cw * ch).map(|i| [r[i], g[i], b[i]]).collect();
-        let mut data = tone;
-        data.resize(layout::LEN, 0.0);
-        data.extend(Haze::new(&cells, cw, ch, false).gpu_data());
         for (s, hl, dehaze) in [(60.0, 0.0, 50.0), (-40.0, 70.0, -50.0), (0.0, 0.0, 60.0)] {
-            let theirs = shader.run(&Job {
-                inputs: &inputs,
-                params: &[
-                    [s / 100.0, hl / 100.0, dehaze / 100.0, exposure],
-                    [w as f32, h as f32, 0.0, 0.0],
-                ],
-                input_size: (w as u32, h as u32),
-                local_tone: &data,
-                ..Default::default()
-            });
             let mut p = pipeline(
                 gpu.clone(),
                 serde_json::json!({
@@ -206,13 +141,13 @@ fn dehaze_follows_the_gain_local_tone_applied() {
             );
             p.set_anchor(anchor(exposure));
             let ours = p.run_pixel_tools(&source, &rgb).unwrap();
-            let (mean, p99, _) = compare(&rgb, &ours, &theirs);
-            eprintln!(
-                "  exposure {exposure} S {s} H {hl} Dehaze {dehaze}: ΔE00 mean {mean:.4}, p99 {p99:.4}"
-            );
-            assert!(mean < 0.1 && p99 < 0.5, "{exposure} {s} {hl} {dehaze}");
+            cases.push((
+                format!("exposure {exposure} S {s} H {hl} Dehaze {dehaze}"),
+                common::grid_of(&shown(&ours), rgb.width, rgb.height),
+            ));
         }
     }
+    common::held("rm_local_tone_dehaze.tsv", &cases);
 }
 
 #[test]

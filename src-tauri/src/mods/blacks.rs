@@ -258,13 +258,6 @@ mod tests {
     fn the_shader_reads_the_gains_where_they_are_laid_out() {
         use argentum_engine::rm_blacks::layout;
         let constant = crate::mods::local_tone::wgsl_constant;
-        assert_eq!(constant("AG_BK_SAMPLES") as usize, layout::SAMPLES);
-        assert_eq!(
-            constant("AG_BK_ZERO_AT") as usize,
-            (layout::ROWS - 1) * layout::SAMPLES
-        );
-        assert_eq!(constant("AG_BK_FIRST") as f32, layout::FIRST);
-        assert_eq!(constant("AG_BK_STEP") as f32, layout::STEP);
         // Eight rows from -1 to 0.
         assert_eq!(layout::ROWS, 9);
         let all = adjustments(serde_json::json!({ "blacks": -50 }));

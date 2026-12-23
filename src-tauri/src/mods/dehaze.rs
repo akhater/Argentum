@@ -200,10 +200,7 @@ mod tests {
 
     #[test]
     fn the_shader_reads_the_haze_where_it_is_laid_out() {
-        use argentum_engine::rm_haze::layout;
         let constant = crate::mods::local_tone::wgsl_constant;
-        assert_eq!(constant("AG_DH_AIR_AT") as usize, layout::AIR_AT);
-        assert_eq!(constant("AG_DH_DENSITY_AT") as usize, layout::DENSITY_AT);
         // Their t_dehaze is the slider over SCALES' 750; the rule takes it over 100.
         let all = adjustments(serde_json::json!({ "dehaze": 50 }));
         let slider = constant("AG_DH_SLIDER") as f32;
