@@ -271,3 +271,64 @@ pub fn blank_raw() -> RawImage {
         false,
     )
 }
+
+/// The picture as 8 by 6 blocks of mean colour: what is recorded of a render, so that no
+/// picture is kept in the repository.
+#[allow(dead_code)]
+pub fn grid_of(pixels: &[[f32; 3]], w: usize, h: usize) -> Vec<f32> {
+    let (bx, by) = (8usize, 6usize);
+    let mut sum = vec![0.0f64; bx * by * 3];
+    let mut count = vec![0u32; bx * by];
+    for y in 0..h {
+        for x in 0..w {
+            let b = (y * by / h) * bx + x * bx / w;
+            count[b] += 1;
+            for c in 0..3 {
+                sum[b * 3 + c] += pixels[y * w + x][c] as f64;
+            }
+        }
+    }
+    sum.iter()
+        .enumerate()
+        .map(|(i, s)| (s / count[i / 3] as f64) as f32)
+        .collect()
+}
+
+/// Holds `cases` (name, block means) against the recorded ones in `tests/<file>`, each block
+/// within 2e-3: a guard against a tool drifting, and backends against each other, not a
+/// proof of the picture. `AG_RECORD=1` records them again, after a change meant to move them.
+#[allow(dead_code)]
+pub fn held(file: &str, cases: &[(String, Vec<f32>)]) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(file);
+    let text: String = cases
+        .iter()
+        .map(|(name, g)| {
+            let values: Vec<String> = g.iter().map(|v| format!("{v:.5}")).collect();
+            format!("{name}\t{}\n", values.join(" "))
+        })
+        .collect();
+    if std::env::var("AG_RECORD").is_ok() {
+        std::fs::write(&path, text).unwrap();
+        return;
+    }
+    let recorded = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("tests/{file}"));
+    for (name, grid) in cases {
+        let line = recorded
+            .lines()
+            .find_map(|l| l.split_once('\t').filter(|(n, _)| n == name))
+            .unwrap_or_else(|| panic!("{name}: no recorded render"));
+        let want: Vec<f32> = line.1.split(' ').map(|v| v.parse().unwrap()).collect();
+        assert_eq!(want.len(), grid.len(), "{name}");
+        let worst = want
+            .iter()
+            .zip(grid)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            worst < 2e-3,
+            "{name}: differs from the recorded one by {worst}"
+        );
+    }
+}

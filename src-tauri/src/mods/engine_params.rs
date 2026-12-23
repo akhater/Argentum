@@ -193,8 +193,8 @@ fn summed(s: &AppSlots) -> &[usize] {
 const MASKED: &[&str] = &["rm_color_grade", "rr_curves"];
 
 /// Colour grading in `ag_stage_grade` (modules.wgsl): the photo's block, and each marked
-/// mask's mixed in by its influence. The hand function `rm_grade` and its gains
-/// buffer stay for Classic.
+/// mask's mixed in by its influence. The shader holds a marked place for each call, left empty when
+/// the site is off.
 /// Curves in the main pass: the photo's, then each mask's, mixed in by its influence. The
 /// shader holds the two places with the picture as it is; a site on puts the tool's call
 /// there. The engine's call is one call site that walks six curve passes (the luma curve on
@@ -229,8 +229,8 @@ fn ag_dng_standard_engine(linear: vec3<f32>, look: bool, judging: bool) -> vec3<
 
 ";
 const DNG_HAND_RENAMED: &str = "fn ag_dng_standard_hand(linear: vec3<f32>, count: u32, look: bool, judging: bool) -> vec3<f32> {";
-const GRADE_GLOBAL: &str = "        linear = rm_grade(linear, 0u);";
-const GRADE_MASK: &str = "            linear = mix(linear, rm_grade(linear, i + 1u), influence);";
+const GRADE_GLOBAL: &str = "        // ag:grade-global";
+const GRADE_MASK: &str = "            // ag:grade-mask";
 
 /// Whose sums a pass makes: every tool at an anchor the anchor calls, or one tool.
 #[derive(Clone, Copy)]
@@ -2155,8 +2155,8 @@ pub(crate) mod tests {
             "a mask that is not there"
         );
         let source = argentum_source(SHADER_SOURCE).unwrap();
-        assert!(!source.contains("rm_grade(linear, 0u)"));
-        assert!(!source.contains("rm_grade(linear, i + 1u)"));
+        assert!(!source.contains("ag:grade"));
+        assert!(!source.contains("rm_grade("));
         assert_eq!(
             source
                 .matches("rm_color_grade(c, Px(coord, linear, AG_AT_RM_COLOR_GRADE))")
@@ -2170,8 +2170,6 @@ pub(crate) mod tests {
             at
         );
         assert_eq!(source.matches(&at_mask).count(), 1);
-        // The hand function stays for Classic.
-        assert!(source.contains("fn rm_grade("));
     }
 
     /// A mask's own adjustments map to the number the render packs for it, and
