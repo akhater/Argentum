@@ -107,13 +107,15 @@ const STORAGE_8: &str = "rgba8unorm, write>";
 /// What it has to be for a high-precision render.
 const STORAGE_32: &str = "rgba32float, write>";
 
-/// Shader source for the export pipeline.
+/// The hand-written shader as the export would take it: the main shader before the engine's sites
+/// are swapped in, for the tests that read its text.
 ///
 /// `Err` rather than a silent no-op when the declaration is not found exactly
 /// once: if upstream respells it, the replace would quietly do nothing, the bind
 /// group layout would say `Rgba32Float`, the shader would still say
 /// `rgba8unorm`, and pipeline creation would fail at the moment a user first
 /// exports. A test asserts this on every build instead.
+#[cfg(test)]
 pub fn export_shader_source() -> Result<String, String> {
     storage_32(SHADER_SOURCE)
 }
@@ -430,22 +432,8 @@ impl Precision {
     }
 
     /// The shader text to compile.
-    pub fn shader_source(
-        self,
-        engine: crate::mods::engine_params::ProcessingEngine,
-    ) -> Result<std::borrow::Cow<'static, str>, String> {
-        use crate::mods::engine_params::{Live, ProcessingEngine};
-        match (self, engine) {
-            (Precision::Preview, ProcessingEngine::Classic) => {
-                Ok(std::borrow::Cow::Borrowed(SHADER_SOURCE))
-            }
-            (Precision::High, ProcessingEngine::Classic) => {
-                export_shader_source().map(std::borrow::Cow::Owned)
-            }
-            (_, ProcessingEngine::Argentum) => self
-                .argentum_source_for(Live::ALL)
-                .map(std::borrow::Cow::Owned),
-        }
+    pub fn shader_source(self) -> Result<String, String> {
+        self.argentum_source_for(crate::mods::engine_params::Live::ALL)
     }
 
     /// The engine path's shader with only the sites of `live` compiled in (mods/engine_params.rs).
@@ -714,7 +702,7 @@ fn read_back_on(
     // Shadows and Highlights by RAWmakase's rule (mods/local_tone.rs), as the
     // preview path hands them; an export's picture is not kept.
     let mut request = request;
-    processor.hand_local_tone(base_image, None, &mut request);
+    processor.prepare_local_tone(base_image, None, &mut request);
     let staged = super::input_stage::run_for_export(context, base_image, &input_view, request);
     let (bytes, out_w, out_h, _, _) = processor.run(
         staged.view.as_ref().unwrap_or(&input_view),

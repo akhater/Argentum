@@ -38,33 +38,20 @@
 //! to it (`ag_take_whites`). Edits made before the rule keep RapidRAW's Whites at every
 //! value: the photo's mark says which (`highlight_rule::Rule::whites_by_rule`).
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use argentum_engine::colour::{SRGB_TO_PROPHOTO, mul, srgb_encode};
-use argentum_engine::rm_whites::{Measures, Whites, luminance};
+use argentum_engine::rm_whites::luminance;
 use image::DynamicImage;
 
-use super::local_tone::{Prepared, anchor, copy_of};
-use super::recent::remember;
-use crate::image_processing::{AllAdjustments, GlobalAdjustments};
+use super::local_tone::anchor;
+use crate::image_processing::GlobalAdjustments;
 
-/// A picture's measures, by what they were measured from: the picture and whether on
-/// the full picture, the anchor's matrix and the sensor's white.
-type KeptMeasures = Vec<((u64, bool), [u32; 10], Measures)>;
-/// The shares laid out, by the measures, the Exposure, the offset and the white.
-type KeptShares = Vec<(([u32; 4], [u32; 3]), Arc<Prepared>)>;
-
-static MEASURES: Mutex<KeptMeasures> = Mutex::new(Vec::new());
-static SHARES: Mutex<KeptShares> = Mutex::new(Vec::new());
 /// A display value at the top 8-bit step.
 const DISPLAY_WHITE: f32 = 1.0 - 0.5 / 255.0;
 /// AgX's white: its log encoding stops 5 stops over middle grey (shader.wgsl
 /// `AGX_MAX_EV`).
 const AGX_WHITE: f32 = 0.18 * 32.0;
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
 
 /// The sensor's white for a neutral in the decoded picture, log2: the decode
 /// white-balances each channel, which clips at its coefficient over the smallest, so a
@@ -193,137 +180,12 @@ pub(crate) fn anchored_sensor_white(global: &GlobalAdjustments) -> f32 {
     global.ag_local_tone.sensor_white + luminance(white).max(1e-6).log2()
 }
 
-/// The measures of `image` at the anchor of `adjustments`, at Exposure 0. `picture`
-/// names the picture as the GPU's image cache does; one with none (an export's) is
-/// measured fresh and not kept.
-fn measures(
-    image: &DynamicImage,
-    picture: Option<u64>,
-    adjustments: &AllAdjustments,
-) -> Option<Measures> {
-    let global = &adjustments.global;
-    if image.width() == 0 || image.height() == 0 {
-        return None;
-    }
-    let to_anchor = anchor(global);
-    let sensor = anchored_sensor_white(global);
-    let mut setting = [0u32; 10];
-    setting[..9].copy_from_slice(&to_anchor.to_cols_array().map(f32::to_bits));
-    setting[9] = sensor.to_bits();
-    let full = source_of(image, picture);
-    let kept = picture.map(|p| (p, full.is_some()));
-    if let Some(key) = kept
-        && let Some((_, _, m)) = lock(&MEASURES)
-            .iter()
-            .find(|(k, s, _)| *k == key && *s == setting)
-    {
-        return Some(*m);
-    }
-    let source = full.as_deref().unwrap_or(image);
-    // RAWmakase's measurement copy: boxes of whole pixels, 512 px on the long edge.
-    let key = (picture.unwrap_or(0), source.width(), source.height(), 0);
-    let copy = copy_of(source, key, false)?;
-    let n = copy.width * copy.height;
-    let rgb = |i: usize| glam::Vec3::new(copy.rgb[0][i], copy.rgb[1][i], copy.rgb[2][i]);
-    let scene: Vec<[f32; 3]> = (0..n)
-        .map(|i| mul(SRGB_TO_PROPHOTO, (to_anchor * rgb(i)).to_array()))
-        .collect();
-    // Flat cells are found before the white balance the user set.
-    let flat: Vec<f32> = (0..n)
-        .map(|i| luminance(mul(SRGB_TO_PROPHOTO, rgb(i).to_array())))
-        .collect();
-    let measures = Measures::of(&scene, &flat, copy.width, copy.height, sensor);
-    if let Some(key) = kept {
-        let mut all = lock(&MEASURES);
-        remember(&mut all, (key, setting, measures), |(k, s, _)| {
-            *k == key && *s == setting
-        });
-    }
-    Some(measures)
-}
-
-/// The response a render of `image` with `adjustments` takes, when its
-/// `ag_local_tone.whites` is on: for what it measures (`scene_tone_measure`).
-#[cfg(test)]
-pub(crate) fn response(
-    image: &DynamicImage,
-    picture: Option<u64>,
-    adjustments: &AllAdjustments,
-) -> Option<Whites> {
-    let global = &adjustments.global;
-    Some(Whites::new(
-        measures(image, picture, adjustments)?,
-        global.exposure,
-        rendering_offset(global),
-        rendering_white(global),
-    ))
-}
-
-/// The measures a render of `image` with `adjustments` reads, kept per picture: for
-/// Camera Raw's default white curve under negative Blacks too (`mods/blacks.rs`).
-pub(crate) fn measured(
-    image: &DynamicImage,
-    picture: Option<u64>,
-    adjustments: &AllAdjustments,
-) -> Option<Measures> {
-    measures(image, picture, adjustments)
-}
-
-/// The shares a render of `image` with `adjustments` reads, when its
-/// `ag_local_tone.whites` is on.
-pub fn prepare(
-    image: &DynamicImage,
-    picture: Option<u64>,
-    adjustments: &AllAdjustments,
-) -> Option<Arc<Prepared>> {
-    // Under the GPU turn, the processor and its image cache: all of it, the copy and the
-    // measures too, off rayon's global pool (mods/gpu_side_pool.rs).
-    on_side_pool(|| made(image, picture, adjustments))
-}
-
-fn made(
-    image: &DynamicImage,
-    picture: Option<u64>,
-    adjustments: &AllAdjustments,
-) -> Option<Arc<Prepared>> {
-    let global = &adjustments.global;
-    if global.ag_local_tone.whites == 0 {
-        return None;
-    }
-    let measures = measures(image, picture, adjustments)?;
-    let (exposure, offset, white) = (
-        global.exposure,
-        rendering_offset(global),
-        rendering_white(global),
-    );
-    let id = (
-        [
-            measures.sensor_white,
-            measures.max,
-            measures.whites_p99,
-            measures.whites_p01,
-        ]
-        .map(f32::to_bits),
-        [exposure, offset, white].map(f32::to_bits),
-    );
-    if let Some((_, p)) = lock(&SHARES).iter().find(|(k, _)| *k == id) {
-        return Some(p.clone());
-    }
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let prepared = Arc::new(Prepared {
-        id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-        data: Whites::new(measures, exposure, offset, white)
-            .gpu_data()
-            .to_vec(),
-    });
-    let mut all = lock(&SHARES);
-    remember(&mut all, (id, prepared.clone()), |(k, _)| *k == id);
-    Some(prepared)
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    use crate::image_processing::AllAdjustments;
     use crate::mods::highlight_rule::Rule;
     use crate::mods::local_tone::Params;
 
@@ -335,25 +197,6 @@ pub(crate) mod tests {
             Default::default(),
             None,
         )
-    }
-
-    /// Mid tones under a bright sky, both softly textured: no area is flat, as none
-    /// is in a photo but a blown one.
-    fn picture(scale: u32) -> DynamicImage {
-        DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(
-            96 * scale,
-            64 * scale,
-            |x, y| {
-                let (x, y) = (x as f32 / scale as f32, y as f32 / scale as f32);
-                let ripple = 1.0 + 0.1 * (x * 0.7).sin() * (y * 0.5).cos();
-                let v = if y < 20.0 {
-                    0.3 * ripple + 0.002 * x
-                } else {
-                    (0.02 + 0.002 * x) * ripple
-                };
-                image::Rgb([v, v * 1.02, v * 0.97])
-            },
-        ))
     }
 
     /// The kept shares and the input stage's one full picture are shared by these
@@ -395,60 +238,6 @@ pub(crate) mod tests {
         assert_eq!(of(&all, Rule::LATEST).whites, 0);
     }
 
-    /// Preparing positive Whites goes on while every worker of rayon's global pool waits on a
-    /// lock, as batch thumbnails do on the GPU turn: the caller holds the turn, the
-    /// processor and its image cache (mods/gpu_side_pool.rs).
-    #[test]
-    fn prepares_while_the_global_pool_waits() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let image = picture(1);
-        let all = adjustments(serde_json::json!({ "whites": 60 }));
-        assert!(
-            crate::mods::gpu_side_pool::tests::finishes_while_the_global_pool_waits(move || {
-                assert!(prepare(&image, None, &all).is_some());
-            })
-        );
-    }
-
-    /// The measures are taken once per picture and profile, whatever size it renders
-    /// at; an Exposure tick lays the shares out again from the kept measures, and the
-    /// same Exposure reads the same shares.
-    #[test]
-    fn the_measures_are_kept_and_the_shares_follow_exposure() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let image = picture(1);
-        let id = Some(0x5EED_3417);
-        let at = |exposure: f32| {
-            let mut all = adjustments(serde_json::json!({ "whites": 60 }));
-            all.global.exposure = exposure;
-            all
-        };
-        let rest = prepare(&image, id, &at(0.0)).unwrap();
-        assert_eq!(prepare(&image, id, &at(0.0)).unwrap().id, rest.id);
-        // Kept by picture: the same picture at another size reads them.
-        assert_eq!(prepare(&picture(2), id, &at(0.0)).unwrap().id, rest.id);
-        let brighter = prepare(&image, id, &at(1.0)).unwrap();
-        assert_ne!(brighter.id, rest.id);
-        assert_eq!(rest.data.len(), argentum_engine::rm_whites::layout::LEN);
-        // An edit made before the rule gets none.
-        let mut old = at(0.0);
-        old.global.ag_local_tone.whites = 0;
-        assert!(prepare(&image, id, &old).is_none());
-    }
-
-    /// The shader reads the shares as the engine lays them out, and takes the slider
-    /// over 100.
-    #[test]
-    fn the_shader_reads_the_shares_where_they_are_laid_out() {
-        use argentum_engine::rm_whites::layout;
-        let constant = crate::mods::local_tone::wgsl_constant;
-        // Eight rows from 0 to 1, the first all 0.
-        assert_eq!(layout::ROWS, 9);
-        let all = adjustments(serde_json::json!({ "whites": 50 }));
-        let slider = constant("AG_WH_SLIDER") as f32;
-        assert!((all.global.whites * slider - 0.5).abs() < 1e-6);
-    }
-
     /// A mask's Whites adds to the global one, pixel by pixel, and the sum decides:
     /// above 0 the rule's response, below 0 RapidRAW's curve. Global −50 under a mask
     /// at +100 renders as global +50 alone (by the rule), and global −50 under a mask
@@ -460,8 +249,6 @@ pub(crate) mod tests {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         use crate::gpu_processing::RenderRequest;
         let ctx = super::super::render_check::device();
-        ctx.pipelines
-            .select(crate::mods::engine_params::ProcessingEngine::Argentum);
         let (w, h) = (64u32, 8u32);
         let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(w, h, |x, _| {
             let v = 2f32.powf(-8.0 + 8.5 * x as f32 / (w - 1) as f32);
@@ -609,8 +396,6 @@ pub(crate) mod tests {
     fn gpu_the_rendering_white_is_where_the_render_reaches_the_top() {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let ctx = super::super::render_check::device();
-        ctx.pipelines
-            .select(crate::mods::engine_params::ProcessingEngine::Argentum);
         for (plain, agx) in [(false, false), (true, false), (true, true)] {
             let mut all = rendered_by("dngStandard", 0.4);
             if plain {
@@ -654,66 +439,5 @@ pub(crate) mod tests {
                 assert!(under < DISPLAY_WHITE, "plain {plain}: {white} -> {under}");
             }
         }
-    }
-
-    /// The preview is a smaller copy of the full picture the input stage keeps, which
-    /// an export renders: the preview measures on that picture, so the two read the
-    /// same shares exactly.
-    #[test]
-    fn the_preview_reads_the_exports_shares() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let all = adjustments(serde_json::json!({ "whites": 80 }));
-        let full = picture(24);
-        let hash = 0x5EED_0F0F_u64;
-        super::super::input_stage::keep_full_picture("whites-parity.CR3", hash, || {
-            Arc::new(full.clone())
-        });
-        let preview = crate::image_processing::downscale_f32_image(&full, 600, 600);
-        let export = prepare(&full, None, &all).unwrap();
-        let shown = prepare(&preview, Some(hash), &all).unwrap();
-        assert_eq!(shown.data, export.data);
-    }
-
-    /// A thumbnail of the photo open in the editor measures on the full picture the
-    /// preview and an export read, so all three read the same shares; a thumbnail of
-    /// another photo has only its own smaller picture, and lands within a few
-    /// thousandths of a stop (`scene_tone_measure` measures it on photos).
-    #[test]
-    fn a_thumbnail_reads_the_exports_shares() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let js = serde_json::json!({ "whites": 100 });
-        let all = adjustments(js.clone());
-        let full = picture(24);
-        let thumbnail = crate::image_processing::downscale_f32_image(&full, 720, 720);
-        let export = prepare(&full, None, &all).unwrap();
-        let path = "whites-thumbnail.CR3";
-        let transform = crate::mods::cache_key::preview_transform_hash(path, &js);
-        super::super::input_stage::keep_full_picture(path, transform, || Arc::new(full.clone()));
-        let photo = super::super::input_stage::photo_key_of(path, &js);
-        let open = rendering_photo(photo, || prepare(&thumbnail, Some(0x7B), &all)).unwrap();
-        assert_eq!(open.data, export.data);
-        let other = prepare(&thumbnail, Some(0x7C), &all).unwrap();
-        let worst = worst_stops(&other.data, &export.data);
-        assert!(worst < 0.005, "{worst} EV");
-    }
-
-    /// The most two layouts of shares move a value apart, in stops, over the samples
-    /// below the white.
-    pub(crate) fn worst_stops(a: &[f32], b: &[f32]) -> f32 {
-        use argentum_engine::rm_whites::layout;
-        let white = a[1];
-        let mut worst = 0f32;
-        for row in 0..layout::ROWS {
-            for k in 0..layout::SAMPLES {
-                let x = (layout::FIRST + k as f32 * layout::STEP).exp2();
-                if x >= white {
-                    continue;
-                }
-                let i = layout::HEADER + row * layout::SAMPLES + k;
-                let out = |d: &[f32]| x + (d[1] - x) * d[i];
-                worst = worst.max((out(a) / out(b)).log2().abs());
-            }
-        }
-        worst
     }
 }

@@ -1977,12 +1977,6 @@ pub(crate) mod tests {
             let info = ctx.device.adapter_info();
             eprintln!("{name}: {} ({:?})", info.name, info.backend);
             all_checks(&ctx);
-            // Argentum: the same checks through the engine's path (mods/engine_params.rs).
-            ctx.pipelines
-                .select(crate::mods::engine_params::ProcessingEngine::Argentum);
-            all_checks(&ctx);
-            ctx.pipelines
-                .select(crate::mods::engine_params::ProcessingEngine::Classic);
             crate::mods::engine_params::tests::the_engine_render_is_the_recorded_one(&ctx);
             crate::mods::engine_params::tests::the_specialised_pass_is_the_full_one(&ctx);
             ran.push(name);
@@ -1999,318 +1993,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// What the engine path costs, as a ratio: the same render of the speed
-    /// photo timed in turn on Classic's processor and Argentum's (C, A, C, A,
-    /// ...), in one process on the Auto backend, and the median of the
-    /// per-pair ratio Argentum / Classic, with its quartiles. Every tool the
-    /// engine takes over reports it again. The bar: at most 1.01 at
-    /// 6960x4640, with no masks and with masks that carry their own values.
-    /// Two processors built one after the other differ by 2-3% on their own
-    /// (Classic against Classic read 1.03), so each engine gets one built
-    /// first and one built second and the pairs of both are pooled. Run it
-    /// a few times: one run's median moves by about 2.5%.
-    /// `AG_SPEED_BUDGETS=report` prints the table without failing, as the
-    /// budget test does; absolute times do not matter, so a busy machine is
-    /// fine, but the spread says how far to trust a run.
-    #[test]
-    #[ignore = "timing; run by hand beside where_the_time_goes"]
-    fn the_engine_path_costs_no_more_than_classic() {
-        use super::super::engine_params::ProcessingEngine;
-        let mut desc = argentum_engine::gpu_instance::instance_descriptor();
-        desc.backends = wgpu::Backends::PRIMARY;
-        let ctx = device_on(wgpu::Instance::new(desc), false).expect("a GPU");
-        eprintln!("{}", ctx.device.adapter_info().name);
-        let mut over = Vec::new();
-        for &[w, h] in &[[3328u32, 2219u32], [6960, 4640]] {
-            ctx.pipelines.select(ProcessingEngine::Classic);
-            let classic = speed_photo(&ctx, w, h);
-            ctx.pipelines.select(ProcessingEngine::Argentum);
-            let engine = speed_photo(&ctx, w, h);
-            // A second copy of each, built the other way round: the processor
-            // built second reads a few percent slower on its own, so the
-            // ratio is taken over both assignments, where that cancels.
-            let engine_first = speed_photo(&ctx, w, h);
-            ctx.pipelines.select(ProcessingEngine::Classic);
-            let classic_second = speed_photo(&ctx, w, h);
-            ctx.pipelines.select(ProcessingEngine::Classic);
-            let eye = |cx: u32| {
-                Arc::new(MaskBitmap::from_fn(w, h, |x, y| {
-                    image::Luma([u8::from(x.abs_diff(cx) < 150 && y.abs_diff(h / 3) < 80) * 255])
-                }))
-            };
-            let whole = Arc::new(MaskBitmap::from_pixel(w, h, image::Luma([255])));
-            let mut bitmaps = vec![eye(w * 2 / 5), eye(w * 3 / 5)];
-            bitmaps.resize(32, whole);
-            // Colour grading, Lightroom's: the wheels, Blending and Balance, per row.
-            let grading = |g: i64, n: i64| {
-                serde_json::json!({ "agLightroom": 1, "blending": 50 + n * 5, "balance": g * -15,
-                    "shadows": { "hue": 220, "saturation": g * 21, "luminance": g * 4 },
-                    "midtones": { "hue": 200 + n * 10, "saturation": g * 9, "luminance": g * -3 },
-                    "highlights": { "hue": 55, "saturation": g * 18, "luminance": g * 6 },
-                    "global": { "hue": 40, "saturation": g * 12, "luminance": g * -5 } })
-            };
-            let mask = |n: usize, colour: i64, graded: i64| {
-                let n = n as i64;
-                serde_json::json!({ "id": format!("m{n}"), "name": "m", "visible": true,
-                    "invert": false, "adjustments": { "exposure": 0.3 + n as f64 * 0.1,
-                                   "colorGrading": grading(graded, n),
-                                   "saturation": colour * (20 + n * 5), "vibrance": colour * (30 - n * 5),
-                                   "hue": colour * (15 + n * 5), "blacks": colour * -(10 + n * 3), "whites": colour * (8 + n * 3), "dehaze": colour * (6 + n * 4), "shadows": colour * (10 + n * 4), "highlights": colour * -(12 + n * 3), "contrast": colour * (7 + n * 5),
-                                   "hsl": { "reds": { "hue": colour * (10 + n * 3), "saturation": colour * 20 },
-                                            "greens": { "luminance": colour * (-20 + n * 4) },
-                                            "blues": { "hue": colour * -15, "saturation": colour * (n * 5) } } },
-                    "subMasks": [{ "id": "s", "type": "radial", "visible": true,
-                                   "mode": "additive", "parameters": {} }] })
-            };
-            // (label, masks, whether Saturation, Vibrance, Hue, HSL and Calibration are in the edit,
-            // the masks' included)
-            for (label, n, colour, blacks, whites, graded, dehaze, shadows, contrast, light) in [
-                ("no masks", 0usize, 0i64, 0i64, 0i64, 0, 0, 0, 0, 0),
-                ("two eye masks", 2, 0, 0, 0, 0, 0, 0, 0, 0),
-                ("whole-frame mask", 3, 0, 0, 0, 0, 0, 0, 0, 0),
-                ("eight whole-frame masks", 8, 0, 0, 0, 0, 0, 0, 0, 0),
-                ("thirty-two whole-frame masks", 32, 0, 0, 0, 0, 0, 0, 0, 0),
-                ("blacks -40 only", 0, 0, -40, 0, 0, 0, 0, 0, 0),
-                (
-                    "blacks +40 only (the hand call)",
-                    0,
-                    0,
-                    40,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                ),
-                ("whites +40 only", 0, 0, 0, 40, 0, 0, 0, 0, 0),
-                (
-                    "whites -40 only (the hand call)",
-                    0,
-                    0,
-                    0,
-                    -40,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                ),
-                ("two eye masks and whites +40", 2, 0, 0, 40, 0, 0, 0, 0, 0),
-                ("two eye masks and blacks -40", 2, 0, -40, 0, 0, 0, 0, 0, 0),
-                ("dehaze +40 only", 0, 0, 0, 0, 0, 40, 0, 0, 0),
-                ("dehaze -40 only", 0, 0, 0, 0, 0, -40, 0, 0, 0),
-                ("two eye masks and dehaze +40", 2, 0, 0, 0, 0, 40, 0, 0, 0),
-                ("shadows +40 only", 0, 0, 0, 0, 0, 0, 40, 0, 0),
-                ("two eye masks and shadows +40", 2, 0, 0, 0, 0, 0, 40, 0, 0),
-                ("contrast +40 only", 0, 0, 0, 0, 0, 0, 0, 40, 0),
-                ("two eye masks and contrast +40", 2, 0, 0, 0, 0, 0, 0, 40, 0),
-                ("light only", 0, 0, 0, 0, 0, 0, 0, 0, 1),
-                ("two eye masks and light", 2, 0, 0, 0, 0, 0, 0, 0, 1),
-                (
-                    "no masks, saturation, vibrance, hue, hsl, calibration, blacks, whites, dehaze, shadows and highlights",
-                    0,
-                    1,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                ),
-                (
-                    "two eye masks, saturation, vibrance, hue, hsl, calibration, blacks, whites, dehaze, shadows and highlights",
-                    2,
-                    1,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                ),
-                ("grading only", 0, 0, 0, 0, 1, 0, 0, 0, 0),
-                ("two eye masks and grading", 2, 0, 0, 0, 1, 0, 0, 0, 0),
-                (
-                    "eight whole-frame masks and grading",
-                    8,
-                    0,
-                    0,
-                    0,
-                    1,
-                    0,
-                    0,
-                    0,
-                    0,
-                ),
-                ("black & white only", 0, 0, 0, 0, 0, 0, 0, 0, 0),
-                ("two eye masks and black & white", 2, 0, 0, 0, 0, 0, 0, 0, 0),
-                (
-                    "black & white, grading and the colour controls",
-                    0,
-                    1,
-                    0,
-                    0,
-                    1,
-                    0,
-                    0,
-                    0,
-                    0,
-                ),
-                ("film look only", 0, 0, 0, 0, 0, 0, 0, 0, 0),
-                ("two eye masks and a film look", 2, 0, 0, 0, 0, 0, 0, 0, 0),
-                ("curves only", 0, 0, 0, 0, 0, 0, 0, 0, 0),
-                ("two eye masks and curves", 2, 0, 0, 0, 0, 0, 0, 0, 0),
-                (
-                    "curves, grading and the colour controls",
-                    0,
-                    1,
-                    0,
-                    0,
-                    1,
-                    0,
-                    0,
-                    0,
-                    0,
-                ),
-            ] {
-                // AG_PROBE_ONLY=a,b runs the rows whose label contains one of them.
-                if let Ok(only) = std::env::var("AG_PROBE_ONLY")
-                    && !only.split(',').any(|part| label.contains(part))
-                {
-                    continue;
-                }
-                let black_white = label.contains("black & white");
-                let mut edit = serde_json::json!({ "exposure": 0.2,
-                    "saturation": colour * 25, "vibrance": colour * 35, "hue": colour * 30, "blacks": colour * -40 + blacks, "whites": colour * 35 + whites, "dehaze": colour * 30 + dehaze, "shadows": colour * 45 + shadows, "highlights": colour * -30, "contrast": contrast, "whiteBalance": if light != 0 { serde_json::json!({ "temperature": 3200.0, "tint": 10.0 }) } else { serde_json::Value::Null },
-                    "colorCalibration": { "redHue": colour * 40, "blueSaturation": colour * -30, "shadowsTint": colour * 20 },
-                    "hsl": { "reds": { "hue": colour * 25 }, "yellows": { "saturation": colour * -30 }, "aquas": { "luminance": colour * 20 } },
-                    "colorGrading": grading(graded, 0),
-                    "masks": (0..n).map(|i| mask(i, colour, graded)).collect::<Vec<_>>() });
-                if label.contains("film look") {
-                    edit["rawToneRendering"] = serde_json::json!(format!(
-                        "{}{}",
-                        crate::mods::fuji_ish::PREFIX,
-                        crate::mods::fuji_ish::names()[1]
-                    ));
-                }
-                if label.contains("curves") {
-                    edit["curves"] = crate::mods::render_ab::curves_preset(2);
-                    for m in edit["masks"].as_array_mut().unwrap() {
-                        m["adjustments"]["curves"] = crate::mods::render_ab::curves_preset(1);
-                    }
-                }
-                if black_white {
-                    edit["agBlackWhite"] = serde_json::json!({ "enabled": true, "reds": 40, "oranges": 30,
-                        "yellows": -20, "greens": 60, "aquas": -50, "blues": -80, "purples": 25, "magentas": 100 });
-                }
-                let render = |set: &(
-                    image::DynamicImage,
-                    crate::gpu_processing::GpuProcessor,
-                    wgpu::TextureView,
-                    wgpu::TextureView,
-                    wgpu::TextureView,
-                )| {
-                    let adjustments = crate::image_processing::get_all_adjustments_from_json(
-                        &edit,
-                        true,
-                        crate::as_shot::AsShot::reference(),
-                        Default::default(),
-                        None,
-                    );
-                    let mut adjustments = adjustments;
-                    // Blacks by the rule, as the photo's edit was made under it.
-                    adjustments.global.ag_local_tone = crate::mods::local_tone::Params::of(
-                        crate::mods::highlight_rule::Rule::LATEST,
-                        &adjustments.global,
-                        &adjustments.mask_adjustments[..adjustments.mask_count as usize],
-                    );
-                    let mut request = crate::gpu_processing::RenderRequest {
-                        adjustments,
-                        mask_bitmaps: &bitmaps[..n],
-                        lut: None,
-                        roi: None,
-                    };
-                    let started = Instant::now();
-                    set.1.hand_local_tone(&set.0, Some(1), &mut request);
-                    let prepared = started.elapsed().as_secs_f64() * 1000.0;
-                    set.1
-                        .run(&set.2, &set.3, &set.4, w, h, request, true)
-                        .expect("renders");
-                    let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
-                    (started.elapsed().as_secs_f64() * 1000.0, prepared)
-                };
-                let pairs = if w == 6960 { 21 } else { 8 };
-                let (mut ratios, mut cs, mut es) = (Vec::new(), Vec::new(), Vec::new());
-                let (mut cp, mut ep) = (Vec::new(), Vec::new());
-                let mut compiled: Vec<f64> = Vec::new();
-                // Two built-the-other-way-round pairs of processors; in each,
-                // the one that goes first alternates every round.
-                for (c_set, e_set) in [(&classic, &engine), (&classic_second, &engine_first)] {
-                    for _ in 0..2 {
-                        render(c_set);
-                        render(e_set);
-                    }
-                    // The engine's pass for this edit compiles in the background (mods/pipeline_variants.rs):
-                    // wait for it, as the frames after the first do.
-                    let waited = Instant::now();
-                    e_set.1.pipelines().variants.wait_idle();
-                    compiled.push(waited.elapsed().as_secs_f64() * 1000.0);
-                    render(e_set);
-                    for pair in 0..pairs {
-                        let (c, e) = if pair % 2 == 0 {
-                            let c = render(c_set);
-                            (c, render(e_set))
-                        } else {
-                            let e = render(e_set);
-                            (render(c_set), e)
-                        };
-                        ratios.push(e.0 / c.0);
-                        cs.push(c.0);
-                        es.push(e.0);
-                        cp.push(c.1);
-                        ep.push(e.1);
-                    }
-                }
-                let pairs = ratios.len();
-                let (kept, bytes) = engine.1.pipelines().variants.held();
-                eprintln!(
-                    "variants {w}x{h} {label}: waited {:.0} ms for the pass; {kept} kept, {bytes} bytes of shader text",
-                    compiled.iter().cloned().fold(0.0, f64::max)
-                );
-                for v in [&mut ratios, &mut cs, &mut es, &mut cp, &mut ep] {
-                    v.sort_by(f64::total_cmp);
-                }
-                let at = |v: &Vec<f64>, q: usize| v[(v.len() - 1) * q / 100];
-                let median = at(&ratios, 50);
-                eprintln!(
-                    "ratio {w}x{h} {label}: median {median:.3} (quartiles {:.3} - {:.3}; min {:.3}, max {:.3}) of {pairs} pairs; Classic {:.1} ms, Argentum {:.1} ms; CPU before the GPU: Classic {:.2} ms, Argentum {:.2} ms",
-                    at(&ratios, 25),
-                    at(&ratios, 75),
-                    ratios[0],
-                    ratios[pairs - 1],
-                    at(&cs, 50),
-                    at(&es, 50),
-                    at(&cp, 50),
-                    at(&ep, 50)
-                );
-                if w == 6960 && median > 1.01 {
-                    over.push(format!("{label}: {median:.3}"));
-                }
-            }
-        }
-        if std::env::var("AG_SPEED_BUDGETS").as_deref() == Ok("report") {
-            eprintln!("ratio, report only: over 1.01 at 6960x4640: {over:?}");
-        } else {
-            assert!(
-                over.is_empty(),
-                "the engine path costs more than 1.01 x Classic: {over:?}"
-            );
-        }
-    }
-
     /// A 100% view of an R6 Mark III photo with three masks, through their
     /// own processor the way their preview builds it, with and without
     /// sharpening: every GPU error, and how much is allocated.
@@ -2319,7 +2001,7 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "timing; run by hand"]
     fn what_the_variants_cost_on_directx_12() {
-        use super::super::engine_params::{Live, ProcessingEngine};
+        use super::super::engine_params::Live;
         use super::super::export_precision::Precision;
         use super::super::pipeline_variants::{self as pv, Key};
         use std::sync::atomic::Ordering::Relaxed;
@@ -2343,7 +2025,6 @@ pub(crate) mod tests {
         );
         // (1) Compile times.
         ctx.pipelines.forget();
-        ctx.pipelines.select(ProcessingEngine::Argentum);
         let started = Instant::now();
         let pipelines = ctx
             .pipelines
@@ -2411,7 +2092,7 @@ pub(crate) mod tests {
                 roi: None,
             };
             let started = Instant::now();
-            set.1.hand_local_tone(&set.0, Some(1), &mut request);
+            set.1.prepare_local_tone(&set.0, Some(1), &mut request);
             set.1
                 .run(&set.2, &set.3, &set.4, w, h, request, true)
                 .expect("renders");
@@ -2425,7 +2106,6 @@ pub(crate) mod tests {
         let mut quiet: Vec<f64> = (0..30).map(|i| tick(&set, &drag(i))).collect();
         // A compile of a key nothing has made: every site, with masks, on a pass built just now.
         ctx.pipelines.forget();
-        ctx.pipelines.select(ProcessingEngine::Argentum);
         let fresh = ctx
             .pipelines
             .get(&ctx.device, Precision::Preview)
@@ -2466,7 +2146,6 @@ pub(crate) mod tests {
         pv::SERVED.store(0, Relaxed);
         pv::FULL.store(0, Relaxed);
         ctx.pipelines.forget();
-        ctx.pipelines.select(ProcessingEngine::Argentum);
         let (w, h) = (3328u32, 2219u32);
         let live_set = speed_photo(&ctx, w, h);
         let tick = |edit: &serde_json::Value| {
@@ -2479,7 +2158,7 @@ pub(crate) mod tests {
             let started = Instant::now();
             live_set
                 .1
-                .hand_local_tone(&live_set.0, Some(1), &mut request);
+                .prepare_local_tone(&live_set.0, Some(1), &mut request);
             live_set
                 .1
                 .run(&live_set.2, &live_set.3, &live_set.4, w, h, request, true)
@@ -2526,7 +2205,6 @@ pub(crate) mod tests {
         );
         // (4) What a ready variant is worth here: exposure drag at full size, the full pass against the variant for exposure.
         ctx.pipelines.forget();
-        ctx.pipelines.select(ProcessingEngine::Argentum);
         let (w, h) = (6960u32, 4640u32);
         let big = speed_photo(&ctx, w, h);
         let run = |n: usize| -> Vec<f64> {
@@ -2539,7 +2217,7 @@ pub(crate) mod tests {
                         roi: None,
                     };
                     let started = Instant::now();
-                    big.1.hand_local_tone(&big.0, Some(1), &mut request);
+                    big.1.prepare_local_tone(&big.0, Some(1), &mut request);
                     big.1
                         .run(&big.2, &big.3, &big.4, w, h, request, true)
                         .expect("renders");
@@ -2566,7 +2244,6 @@ pub(crate) mod tests {
             median(&mut variant_ticks),
         );
         fresh.variants.held();
-        ctx.pipelines.select(ProcessingEngine::Classic);
     }
 
     /// The renders right after a cold start, with the engine's variants (the first runs the full
@@ -2575,7 +2252,6 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "timing; run by hand"]
     fn the_first_renders_are_not_slower_with_variants() {
-        use super::super::engine_params::ProcessingEngine;
         let mut desc = argentum_engine::gpu_instance::instance_descriptor();
         desc.backends = wgpu::Backends::PRIMARY;
         let ctx = device_on(wgpu::Instance::new(desc), false).expect("a GPU");
@@ -2617,7 +2293,6 @@ pub(crate) mod tests {
         for round in 0..3 {
             for mode in [round % 2, 1 - round % 2] {
                 ctx.pipelines.forget();
-                ctx.pipelines.select(ProcessingEngine::Argentum);
                 let set = speed_photo(&ctx, w, h);
                 assert_eq!(
                     set.1.pipelines().variants.held(),
@@ -2636,7 +2311,7 @@ pub(crate) mod tests {
                         roi: None,
                     };
                     let started = Instant::now();
-                    set.1.hand_local_tone(&set.0, Some(1), &mut request);
+                    set.1.prepare_local_tone(&set.0, Some(1), &mut request);
                     set.1
                         .run(&set.2, &set.3, &set.4, w, h, request, true)
                         .expect("renders");
@@ -2646,7 +2321,6 @@ pub(crate) mod tests {
                 runs[mode].push((times[0], times.iter().sum()));
             }
         }
-        ctx.pipelines.select(ProcessingEngine::Classic);
         for (name, mode) in [("full pass only", 0), ("with variants", 1)] {
             let mut firsts: Vec<f64> = runs[mode].iter().map(|r| r.0).collect();
             let mut sums: Vec<f64> = runs[mode].iter().map(|r| r.1).collect();
@@ -2942,38 +2616,24 @@ pub(crate) mod tests {
             }
         }
     }
+
     /// Where an editor render's time goes: their render alone, the auto
     /// contrast measurement, and sharpening the first time and once kept -
     /// each waited for on the GPU, which their log line is not. Every row is
     /// held to its budget in `speed_budgets.rs`, which are one laptop's:
-    /// run there before every release (docs/RELEASING.md). Both values of
-    /// Settings > Processing > RAW engine are held to the same budgets, and a
-    /// breach names the engine it was measured on. Classic is measured in
-    /// three rounds on every backend; Argentum in three rounds on Auto only,
-    /// which saves most of a second full run: its path differs from Classic by one
-    /// buffer and one call, and the backend checks that run both variants
-    /// (`every_backend_we_offer`) cover its spread across backends.
+    /// run there before every release (docs/RELEASING.md). Measured in three rounds on Auto
+    /// only: `every_backend_we_offer` covers the spread across backends.
     #[test]
     #[ignore = "timing against the reference laptop's budgets; run by hand"]
     fn where_the_time_goes() {
-        use super::super::engine_params::ProcessingEngine;
         use super::super::speed_budgets;
         speed_budgets::full_speed::hold();
-        let mut breaches = Vec::new();
-        for engine in [ProcessingEngine::Classic, ProcessingEngine::Argentum] {
-            eprintln!("engine {engine:?}:");
-            breaches.extend(
-                time_where_it_goes(engine)
-                    .into_iter()
-                    .map(|line| format!("[{engine:?}] {line}")),
-            );
-        }
+        let breaches = time_where_it_goes();
         speed_budgets::assert_none(&breaches);
     }
 
-    /// One engine's rows against their budgets: the lines over budget.
-    fn time_where_it_goes(engine: super::super::engine_params::ProcessingEngine) -> Vec<String> {
-        use super::super::engine_params::ProcessingEngine;
+    /// The rows against their budgets: the lines over budget.
+    fn time_where_it_goes() -> Vec<String> {
         use super::super::speed_budgets;
         let gpu_ms = |ctx: &GpuContext, started: Instant| {
             let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
@@ -2983,14 +2643,8 @@ pub(crate) mod tests {
             // What Settings > Processing Backend = Auto asks for on Windows
             // (gpu_processing.rs); the adapter line says which one it got.
             ("Auto", wgpu::Backends::PRIMARY),
-            ("DirectX 12", wgpu::Backends::DX12),
-            ("OpenGL", wgpu::Backends::GL),
-            ("Vulkan", wgpu::Backends::VULKAN),
         ];
-        let (all_backends, repeats) = match engine {
-            ProcessingEngine::Classic => (all_backends.to_vec(), 3),
-            ProcessingEngine::Argentum => (all_backends[..1].to_vec(), 3),
-        };
+        let repeats = 3;
         let sizes = speed_budgets::sizes();
         // Three rounds, each on a device of its own, and each row judged by
         // its fastest: noise only adds time, a slowdown slows all three.
@@ -2998,13 +2652,12 @@ pub(crate) mod tests {
         // A key of its own each time, so the auto contrast cache never hands
         // "measure first" an earlier answer.
         let mut photo = 0u64;
-        for (name, backends) in std::iter::repeat_n(all_backends.clone(), repeats).flatten() {
+        for (name, backends) in std::iter::repeat_n(all_backends, repeats).flatten() {
             let mut desc = argentum_engine::gpu_instance::instance_descriptor();
             desc.backends = backends;
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;
             };
-            ctx.pipelines.select(engine);
             for &[w, h] in &sizes {
                 let (base, processor, input, gf, dehaze) = speed_photo(&ctx, w, h);
                 let adjustments = || {
@@ -3081,7 +2734,7 @@ pub(crate) mod tests {
                         roi: None,
                     };
                     let started = Instant::now();
-                    processor.hand_local_tone(&base, Some(picture), &mut request);
+                    processor.prepare_local_tone(&base, Some(picture), &mut request);
                     assert_eq!(request.adjustments.global.ag_local_tone.on, 1);
                     processor
                         .run(&input, &gf, &dehaze, w, h, request, true)
@@ -3120,7 +2773,7 @@ pub(crate) mod tests {
                         roi: None,
                     };
                     let started = Instant::now();
-                    processor.hand_local_tone(&base, Some(picture), &mut request);
+                    processor.prepare_local_tone(&base, Some(picture), &mut request);
                     let tone = &request.adjustments.global.ag_local_tone;
                     assert_eq!(
                         match slider {
@@ -3320,13 +2973,12 @@ pub(crate) mod tests {
         // alone" at 6960 px) took twice as long. One person's app runs on one
         // backend; that was this test's order, not the app's.
         let mut to_fill = rounds.iter_mut();
-        for (name, backends) in std::iter::repeat_n(all_backends.clone(), repeats).flatten() {
+        for (name, backends) in std::iter::repeat_n(all_backends, repeats).flatten() {
             let mut desc = argentum_engine::gpu_instance::instance_descriptor();
             desc.backends = backends;
             let Some(ctx) = device_on(wgpu::Instance::new(desc), false) else {
                 continue;
             };
-            ctx.pipelines.select(engine);
             for &[w, h] in &sizes {
                 let (base, processor, input, gf, dehaze) = speed_photo(&ctx, w, h);
                 photo += 1;

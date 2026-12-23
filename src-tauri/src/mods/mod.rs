@@ -22,6 +22,7 @@ pub mod auto_wb;
 pub mod auto_wb_photo;
 pub mod bitmap_anchor;
 pub mod black_white;
+#[cfg(test)]
 pub mod blacks;
 // build.rs includes it; here only so its tests run.
 #[cfg(test)]
@@ -58,7 +59,6 @@ pub mod dcp;
 pub mod decode;
 pub mod decode_limits;
 pub mod decode_memory;
-pub mod dehaze;
 #[cfg(test)]
 mod demosaic_measure;
 pub mod denoise_gpu;
@@ -207,7 +207,6 @@ pub mod profiles_online;
 pub mod provider_look;
 pub mod raw_decoder;
 pub mod raw_tone;
-mod recent;
 pub mod recent_folders;
 pub mod recycle;
 pub mod redecode;

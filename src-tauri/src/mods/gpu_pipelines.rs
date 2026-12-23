@@ -10,7 +10,6 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::mods::engine_params::ProcessingEngine;
 use crate::mods::export_precision::Precision;
 
 // RapidRAW 2c1dca20: src-tauri/src/gpu_processing.rs
@@ -31,8 +30,6 @@ pub struct GpuPipelines {
     pub(crate) gf_coeffs_pipeline: wgpu::ComputePipeline,
     pub(crate) gf_pack_pipeline: wgpu::ComputePipeline,
     pub(crate) main_bgl: wgpu::BindGroupLayout,
-    /// Argentum: which path these pipelines are for (mods/engine_params.rs).
-    pub(crate) engine: ProcessingEngine,
     pub(crate) main_pipeline: wgpu::ComputePipeline,
     /// Argentum: `main_pipeline` with its mask loops compiled out (`AG_MASKS` in shader.wgsl),
     /// for the preview's renders without masks; set once it has compiled, on a thread of its
@@ -58,21 +55,13 @@ pub struct GpuPipelines {
 /// made them.
 #[derive(Default)]
 pub struct PipelineCache {
-    by_precision: Mutex<[Option<Arc<GpuPipelines>>; 2 * ProcessingEngine::COUNT]>,
-    // Argentum: which engine path new processors take (mods/engine_params.rs).
-    engine: std::sync::atomic::AtomicU8,
+    by_precision: Mutex<[Option<Arc<GpuPipelines>>; 2]>,
     /// Test only: how many sets of pipelines this cache built.
     #[cfg(test)]
     pub(crate) builds: std::sync::atomic::AtomicUsize,
 }
 
 impl PipelineCache {
-    /// Chooses the path processors made from now on take. Classic until asked.
-    pub fn select(&self, engine: ProcessingEngine) {
-        self.engine
-            .store(engine.slot() as u8, std::sync::atomic::Ordering::Relaxed);
-    }
-
     /// Test only: let go of every set built, so the next ask builds again (a cold start).
     #[cfg(test)]
     pub(crate) fn forget(&self) {
@@ -112,15 +101,8 @@ impl PipelineCache {
     /// Test only: whether the pipelines for `precision` are built.
     #[cfg(test)]
     pub(crate) fn is_built(&self, precision: Precision) -> bool {
-        let slot = self.engine().slot() * 2 + usize::from(precision == Precision::High);
+        let slot = usize::from(precision == Precision::High);
         self.by_precision.lock().unwrap_or_else(|e| e.into_inner())[slot].is_some()
-    }
-
-    pub fn engine(&self) -> ProcessingEngine {
-        match self.engine.load(std::sync::atomic::Ordering::Relaxed) {
-            1 => ProcessingEngine::Argentum,
-            _ => ProcessingEngine::Classic,
-        }
     }
 
     /// The pipelines for `precision`, built now if this is the first ask.
@@ -129,12 +111,10 @@ impl PipelineCache {
         device: &wgpu::Device,
         precision: Precision,
     ) -> Result<Arc<GpuPipelines>, String> {
-        let engine = self.engine();
-        let slot = engine.slot() * 2
-            + match precision {
-                Precision::Preview => 0,
-                Precision::High => 1,
-            };
+        let slot = match precision {
+            Precision::Preview => 0,
+            Precision::High => 1,
+        };
         let mut sets = self.by_precision.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(set) = &sets[slot] {
             return Ok(Arc::clone(set));
@@ -142,7 +122,7 @@ impl PipelineCache {
         #[cfg(test)]
         self.builds
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let set = Arc::new(GpuPipelines::build(device, precision, engine)?);
+        let set = Arc::new(GpuPipelines::build(device, precision)?);
         sets[slot] = Some(Arc::clone(&set));
         Ok(set)
     }
@@ -198,11 +178,7 @@ impl GpuPipelines {
         true
     }
     // RapidRAW 2c1dca20: src-tauri/src/gpu_processing.rs - moved out of GpuProcessor::new.
-    fn build(
-        device: &wgpu::Device,
-        precision: Precision,
-        engine: ProcessingEngine,
-    ) -> Result<Self, String> {
+    fn build(device: &wgpu::Device, precision: Precision) -> Result<Self, String> {
         const MAX_MASK_BINDINGS: u32 = 1;
 
         let blur_shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -455,7 +431,7 @@ impl GpuPipelines {
 
         let shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Image Processing Shader"),
-            source: wgpu::ShaderSource::Wgsl(precision.shader_source(engine)?),
+            source: wgpu::ShaderSource::Wgsl(precision.shader_source()?.into()),
         });
 
         let mut bind_group_layout_entries = vec![
@@ -631,9 +607,7 @@ impl GpuPipelines {
         ));
 
         // Argentum: the engine's parameters, ag_params (mods/engine_params.rs).
-        if engine == ProcessingEngine::Argentum {
-            bind_group_layout_entries.extend(crate::mods::engine_params::Params::layout_entries());
-        }
+        bind_group_layout_entries.extend(crate::mods::engine_params::Params::layout_entries());
 
         let main_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Main BGL"),
@@ -700,8 +674,7 @@ impl GpuPipelines {
             let variants_allowed = std::env::var_os("AG_NO_VARIANTS").is_none();
             #[cfg(not(test))]
             let variants_allowed = true;
-            let enabled = engine == ProcessingEngine::Argentum
-                && precision == Precision::Preview
+            let enabled = precision == Precision::Preview
                 && variants_allowed
                 && device.adapter_info().backend != wgpu::Backend::Gl;
             crate::mods::pipeline_variants::Variants::new(enabled, move |key| {
@@ -791,7 +764,6 @@ impl GpuPipelines {
             gf_coeffs_pipeline,
             gf_pack_pipeline,
             main_bgl,
-            engine,
             main_pipeline,
             plain_pipeline,
             variants,
