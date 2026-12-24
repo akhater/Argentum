@@ -436,7 +436,7 @@ impl Precision {
         self.argentum_source_for(crate::mods::engine_params::Live::ALL)
     }
 
-    /// The engine path's shader with only the sites of `live` compiled in (mods/engine_params.rs).
+    /// The engine's shader with only the sites of `live` compiled in (mods/engine_params.rs).
     pub fn argentum_source_for(
         self,
         live: crate::mods::engine_params::Live,

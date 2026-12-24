@@ -2013,16 +2013,6 @@ pub(crate) mod tests {
             v.sort_by(f64::total_cmp);
             v[v.len() / 2]
         };
-        // The Classic pass, for comparison.
-        ctx.pipelines.forget();
-        let started = Instant::now();
-        ctx.pipelines
-            .get(&ctx.device, Precision::Preview)
-            .expect("pipelines");
-        eprintln!(
-            "dx12 build of the Classic pipelines: {:.1} s",
-            started.elapsed().as_secs_f64()
-        );
         // (1) Compile times.
         ctx.pipelines.forget();
         let started = Instant::now();

@@ -101,8 +101,7 @@ fn registry() -> &'static Registry {
 /// The engine's call: the whole of Exposure, masks included.
 const ENGINE_CALL: &str = "var processed_rgb = ag_engine_scene_linear(locally_contrasted_rgb, Px(absolute_coord, color_from_texture, 0u));";
 
-/// One hand-written call the engine's anchor takes the place of: the call
-/// the shader has, what stands there instead, and the anchor it is.
+/// One call the engine's anchor makes in the shader: what stands there, and the anchor it is.
 struct Swap {
     engine: &'static str,
     stage: Stage,
@@ -114,9 +113,8 @@ const EXPOSURE: Swap = Swap {
     stage: Stage::SceneLinear,
 };
 
-/// The tools the shader calls at their own site, not at their anchor: Blacks, where
-/// the hand rule runs, in the local tone stage (`BLACKS`), Whites, Dehaze and Local tone likewise, and Colour Grading
-/// in the grading stage (`GRADE_GLOBAL`, `GRADE_MASK`).
+/// The tools the shader calls at their own site, not at their anchor: Blacks, Whites,
+/// Dehaze and Local tone in the local tone stage, and Colour Grading in the grading stage (`GRADE_GLOBAL`, `GRADE_MASK`).
 const SITED: &[&str] = &[
     "rm_blacks",
     "rm_whites",
@@ -318,7 +316,7 @@ fn additive(layout: &Layout) -> impl Iterator<Item = (Stage, &'static str, usize
 /// 1700 lines further down in `main`, the picture of an edit with no mask at
 /// all came out wrong (the manual chromatic aberration check read 0.99 where
 /// 0.71 was the brightest neighbour; a variant read black), though the same
-/// text is right on Vulkan, Metal, Mesa, DirectX 12 on a GPU and in Classic.
+/// text is right on Vulkan, Metal, Mesa, DirectX 12 on a GPU.
 /// Keeping the sums in locals, in module-scope variables, written in the loop
 /// or published just before the call made no difference; only a short pass
 /// of its own right before each anchor's call did. The price is a lookup per
@@ -378,20 +376,20 @@ fn mask_sums(layout: &Layout, at: Sums, coord: &str) -> String {
     out
 }
 
-fn replaced(classic: &str, old: &str, new: &str) -> Result<String, String> {
-    let hits = classic.matches(old).count();
+fn replaced(shader: &str, old: &str, new: &str) -> Result<String, String> {
+    let hits = shader.matches(old).count();
     if hits != 1 {
         return Err(format!(
             "expected exactly one `{old}` in the shader, found {hits}"
         ));
     }
-    Ok(classic.replace(old, new))
+    Ok(shader.replace(old, new))
 }
 
 /// The sites of the generated shader, each one tool or anchor the shader calls where the
 /// hand code was: what the picture's edit uses decides which of them are compiled in. A
 /// site left out is not called, which is what it comes to when its parameters are at rest;
-/// the kernel without it is smaller (fewer registers, the largest cost of the engine path).
+/// the kernel without it is smaller (fewer registers, the largest cost of the engine).
 pub const SITE_NAMES: [&str; 11] = [
     "exposure",
     "color",
@@ -471,7 +469,7 @@ impl Live {
 }
 
 /// Exposure's hand call, which a site on replaces; the picture as it is stands there when the site is not
-/// compiled in. The shader keeps the call: a Classic render (the tests' default context) still has it.
+/// compiled in. The shader keeps the call, for the passes that are not the engine's.
 const EXPOSURE_HAND: &str =
     "var processed_rgb = apply_linear_exposure(locally_contrasted_rgb, t_exposure);";
 const EXPOSURE_AT_REST: &str = "var processed_rgb = locally_contrasted_rgb;";
@@ -482,11 +480,11 @@ fn marker(site: &str) -> String {
     format!("// ag:{site}")
 }
 
-/// The text of one change to the shader: the hand code it replaces, what stands there with
+/// The text of one change to the shader: the text the shader holds at its place, what stands there with
 /// its site compiled in, and what stands there without it.
 struct Change {
     site: &'static str,
-    hand: String,
+    place: String,
     on: String,
     off: &'static str,
 }
@@ -494,16 +492,16 @@ struct Change {
 /// The main shader with the engine's tools in it, all of them compiled in. `Err` when a line
 /// it changes is not found exactly once, as for the export variant.
 #[cfg(test)]
-pub fn argentum_source(classic: &str) -> Result<String, String> {
-    argentum_source_for(classic, Live::ALL)
+pub fn argentum_source(shader: &str) -> Result<String, String> {
+    argentum_source_for(shader, Live::ALL)
 }
 
 /// The same with only the sites of `live` compiled in: the other sites' calls are left out.
-pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> {
+pub fn argentum_source_for(shader: &str, live: Live) -> Result<String, String> {
     let layout = layout();
     // A checkout may have CRLF line endings (a Windows runner's does); the
-    // swaps below match whole lines. Classic's own text is never touched.
-    let mut swapped = classic.replace("\r\n", "\n");
+    // swaps below match whole lines.
+    let mut swapped = shader.replace("\r\n", "\n");
     let anchor = |swap: &Swap| {
         format!(
             "{}{}",
@@ -543,19 +541,19 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
     let changes = [
         Change {
             site: "exposure",
-            hand: EXPOSURE_HAND.into(),
+            place: EXPOSURE_HAND.into(),
             on: anchor(&EXPOSURE),
             off: EXPOSURE_AT_REST,
         },
         Change {
             site: "color",
-            hand: marker("color"),
+            place: marker("color"),
             on: anchor(&COLOR),
             off: "",
         },
         Change {
             site: "blacks",
-            hand: marker("blacks"),
+            place: marker("blacks"),
             on: format!(
                 "    if (blacks < 0.0) {{
 {}        {}
@@ -567,7 +565,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "whites",
-            hand: marker("whites"),
+            place: marker("whites"),
             on: format!(
                 "    if (whites > 0.0) {{
 {}        {}
@@ -579,7 +577,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "dehaze",
-            hand: marker("dehaze"),
+            place: marker("dehaze"),
             on: format!(
                 "    if (dehaze != 0.0) {{
 {}        ag_log_gain = log_gain + exposure - adjustments.global.exposure;
@@ -592,19 +590,19 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "tone",
-            hand: marker("tone"),
+            place: marker("tone"),
             on: TONE_ENGINE.into(),
             off: "",
         },
         Change {
             site: "wb",
-            hand: marker("wb"),
+            place: marker("wb"),
             on: WB_ENGINE.into(),
             off: "",
         },
         Change {
             site: "grade",
-            hand: GRADE_GLOBAL.into(),
+            place: GRADE_GLOBAL.into(),
             on: format!(
                 "        {{
         {}
@@ -616,7 +614,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "grade",
-            hand: GRADE_MASK.into(),
+            place: GRADE_MASK.into(),
             on: format!(
                 "            {{
             {}
@@ -628,13 +626,13 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "local_tone",
-            hand: marker("local_tone"),
+            place: marker("local_tone"),
             on: local_tone_on,
             off: "",
         },
         Change {
             site: "curves",
-            hand: CURVES_GLOBAL.into(),
+            place: CURVES_GLOBAL.into(),
             on: format!(
                 "        var pass_rgb = base_srgb;
         {{
@@ -648,7 +646,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         },
         Change {
             site: "curves",
-            hand: CURVES_MASK.into(),
+            place: CURVES_MASK.into(),
             on: format!(
                 "                var mask_curved_srgb = pass_rgb;
                 {{
@@ -670,13 +668,13 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         // steps make, with it off the hand one it always called.
         Change {
             site: "rendering",
-            hand: DNG_HAND_HEADER.into(),
+            place: DNG_HAND_HEADER.into(),
             on: format!("{DNG_ENGINE_FN}{DNG_HAND_RENAMED}"),
             off: DNG_HAND_RENAMED,
         },
         Change {
             site: "rendering",
-            hand: DNG_HAND_CALL.into(),
+            place: DNG_HAND_CALL.into(),
             on: "        return ag_dng_standard_engine(linear, mode == 5u, judging);".into(),
             off: DNG_HAND_CALL,
         },
@@ -687,7 +685,7 @@ pub fn argentum_source_for(classic: &str, live: Live) -> Result<String, String> 
         } else {
             change.off
         };
-        swapped = replaced(&swapped, &change.hand, text)?;
+        swapped = replaced(&swapped, &change.place, text)?;
     }
     Ok(format!(
         "struct Px {{ coord: vec2<u32>, input: vec3<f32>, p: u32, }}
@@ -1053,8 +1051,8 @@ impl Measuring {
     /// included. `picture` names the picture as the GPU's image cache does; one with
     /// none (an export's) is measured and not kept. `false` when the picture could
     /// not be measured: the render then takes the tools as at rest (the caller
-    /// clears `ag_local_tone.blacks` and `.whites`, as the hand rules' are). It runs
-    /// on the GPU-side pool, as the hand rules' do (mods/gpu_side_pool.rs).
+    /// clears `ag_local_tone.blacks` and `.whites`, as before). It runs
+    /// on the GPU-side pool (mods/gpu_side_pool.rs).
     #[cfg(test)]
     pub(crate) fn prepare(
         &self,
@@ -1126,7 +1124,7 @@ impl Measuring {
             exposure: global.exposure,
             sensor_white: super::whites::anchored_sensor_white(global),
             offset: super::whites::rendering_offset(global),
-            // A dragged slider reads the picture's last measurement, as the hand rules do.
+            // A dragged slider reads the picture's last measurement.
             drag: global.ag_local_tone.drag != 0,
         };
         let input = MeasuredInput {
@@ -1155,15 +1153,15 @@ impl Measuring {
         }
     }
 
-    /// The picture's measurement copy (`local_tone::copy_of`, the pixels the hand
-    /// rule measures) as the engine's `Rgb`, with its key; kept for the last picture.
+    /// The picture's measurement copy (`local_tone::copy_of`, the pixels the tools
+    /// measure) as the engine's `Rgb`, with its key; kept for the last picture.
     fn input_of(
         &self,
         image: &DynamicImage,
         picture: Option<u64>,
         global: &GlobalAdjustments,
     ) -> Option<(u64, Arc<Rgb>)> {
-        // What the hand rules measure: the full picture the preview is a copy of, when
+        // What is measured: the full picture the preview is a copy of, when
         // it is kept (mods/whites.rs `source_of`), else `image`.
         let full = super::whites::source_of(image, picture);
         let image = full.as_deref().unwrap_or(image);
@@ -1236,7 +1234,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_engine_replaces_the_hand_call_once() {
+    fn the_engine_replaces_the_calls_once() {
         let source = argentum_source(SHADER_SOURCE).unwrap();
         assert!(!source.contains(EXPOSURE_HAND));
         assert_eq!(source.matches("ag_engine_scene_linear(").count(), 2);
@@ -1299,7 +1297,7 @@ pub(crate) mod tests {
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/engine/renders.tsv")
     }
 
-    /// Each case's grid against the recorded one, to the 2e-3 the Classic comparison held
+    /// Each case's grid against the recorded one, to 2e-3
     /// (a backend's rounding is far below it). `AG_ENGINE_RECORD=1` records them again, on
     /// a backend that renders as the reference does.
     fn held_grids(grids: &[(String, Vec<f32>)]) {
@@ -1339,7 +1337,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// What a backend makes of the engine path's masks: a picture with the
+    /// What a backend makes of the engine's masks: a picture with the
     /// edit's own Exposure, Saturation and Vibrance and two masks that carry
     /// theirs, through the engine, the same as the recorded render to within
     /// rounding. (A flat or black picture from one of them is what a compiler
@@ -1483,10 +1481,10 @@ pub(crate) mod tests {
             grids.push((what.to_string(), grid_of(&engine, w, h)));
         }
         let _ = std::fs::remove_file(&fitted_file);
-        let classic = render(&colour_edit);
+        let colour = render(&colour_edit);
         held_grids(&grids);
-        let spread = classic.iter().cloned().fold(0.0f32, f32::max)
-            - classic.iter().cloned().fold(1.0f32, f32::min);
+        let spread = colour.iter().cloned().fold(0.0f32, f32::max)
+            - colour.iter().cloned().fold(1.0f32, f32::min);
         assert!(spread > 0.2, "a picture, not a flat one: {spread}");
     }
 
@@ -1879,7 +1877,7 @@ pub(crate) mod tests {
     /// Colour grading: the photo's block is the engine's own slots, a marked mask's
     /// block its own whole run of them after the additive rows, an unmarked one
     /// (RapidRAW's own grading) nothing; and the shader calls the tool at the two
-    /// places the hand function was called.
+    /// places the old function was called.
     #[test]
     fn a_marked_masks_grading_is_a_block_of_its_own() {
         let grading = |sat: i32| serde_json::json!({ "agLightroom": 1, "blending": 60, "shadows": { "hue": 210, "saturation": sat, "luminance": 5 } });
@@ -2165,7 +2163,7 @@ pub(crate) mod tests {
     }
 
     /// Whites measures once across ticks, only above 0 (a mask above 0 included), keeps
-    /// nothing for an export, and leaves an edit made before the rule to the hand path.
+    /// nothing for an export, and leaves an edit made before the rule to the basic tone.
     #[test]
     fn the_whites_table_is_measured_once_and_only_above_zero() {
         let image = dark_picture();
@@ -2322,7 +2320,7 @@ pub(crate) mod tests {
     }
 
     /// The engine's measuring goes on while every worker of rayon's global pool waits
-    /// on a lock, as the hand rules' does (mods/gpu_side_pool.rs).
+    /// on a lock (mods/gpu_side_pool.rs).
     #[test]
     fn the_engines_measuring_goes_on_while_the_global_pool_waits() {
         let image = dark_picture();
@@ -2334,9 +2332,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// An edit made before the rule has no Blacks for the engine: the hand path keeps it.
+    /// An edit made before the rule has no Blacks for the engine: the basic tone keeps it.
     #[test]
-    fn an_old_looks_blacks_is_left_to_the_hand_path() {
+    fn an_old_looks_blacks_is_left_to_the_basic_tone() {
         let mut all = blacks_adjustments(-60.0, Some(-30.0));
         all.global.ag_local_tone.blacks = 0;
         let measuring = Measuring::default();
@@ -2353,7 +2351,7 @@ pub(crate) mod tests {
 
     /// Black & white: the photo's switch is the tool's one slot, its grid the tool's data
     /// (the same as the app's own `gray_grid` to within the slider's round trip), the
-    /// colour controls the app leaves out stay out, and the hand stage that made the photo
+    /// colour controls the app leaves out stay out, and the old stage that made the photo
     /// grey is gone from the engine's source.
     #[test]
     fn black_and_white_is_one_slot_and_a_grid_from_the_edit() {

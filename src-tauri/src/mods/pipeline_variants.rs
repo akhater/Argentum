@@ -1,6 +1,6 @@
 //! The main pass compiled for what the edit uses (Argentum).
 //!
-//! The engine path's shader holds a call for every tool, each behind a test of its
+//! The engine's shader holds a call for every tool, each behind a test of its
 //! settings; the sites that are not set still cost registers on the GPU, about a fifth of
 //! the pass (sharpen_gpu.rs `what_compiling_out_unused_sites_buys`, in the commit that
 //! added this). A variant is the same shader with only the sites the edit uses

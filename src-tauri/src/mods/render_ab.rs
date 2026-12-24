@@ -294,7 +294,7 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
 
 /// The edit of the newest compat fixture, without masks and patches (their
 /// bitmaps are not rendered here) and without the clipping view the fixture
-/// sets: that view is Classic's own, a threshold on a channel (below 0.002 it
+/// sets: that view is a threshold on a channel (below 0.002 it
 /// paints the pixel blue), so a pixel whose channel sits within a few 1e-8 of
 /// the threshold in one renderer and just under it in the other flips from
 /// its colour to blue: 24 ΔE for a difference of 5e-8 (the grading case's
