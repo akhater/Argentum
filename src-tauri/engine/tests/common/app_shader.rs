@@ -14,9 +14,7 @@
 //! - `ag_test_params`, a list of `vec4<f32>`;
 //! - their `adjustments` uniform, zeroed but for the fields a test sets;
 //! - their `input_texture`, of which their functions read only the size;
-//! - `ag_test_tex` and `ag_test_tex2`, rgba32float textures of the test's own;
-//! - their `ag_local_tone`, the photo's Shadows and Highlights map and curves,
-//!   and its haze after them.
+//! - `ag_test_tex` and `ag_test_tex2`, rgba32float textures of the test's own.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -47,9 +45,6 @@ pub struct Job<'a> {
     pub texture: Option<(u32, u32, &'a [[f32; 4]])>,
     /// `ag_test_tex2`, the same.
     pub texture2: Option<(u32, u32, &'a [[f32; 4]])>,
-    /// Their `ag_local_tone` (`rm_local_tone::LocalTone::gpu_data`, then at
-    /// `rm_local_tone::layout::LEN` `rm_haze::Haze::gpu_data`).
-    pub local_tone: &'a [f32],
     /// Their `ag_camera_look` (`Look::to_gpu`), binding 19.
     pub camera_look: &'a [f32],
 }
@@ -146,7 +141,6 @@ impl AppShader {
                 storage(22, false),
                 texture(23),
                 texture(24),
-                storage(25, true),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -236,12 +230,6 @@ impl AppShader {
         let adjustments = buffer(&adjustments, storage);
         let inputs = buffer(bytemuck::cast_slice(&pad(job.inputs)), storage);
         let params = buffer(bytemuck::cast_slice(&pad(job.params)), storage);
-        // Their Shadows and Highlights map and curves, zeros unless a test hands them.
-        let local_tone = if job.local_tone.is_empty() {
-            buffer(&[0u8; 16], storage)
-        } else {
-            buffer(bytemuck::cast_slice(job.local_tone), storage)
-        };
         let optional = |v: &[f32]| {
             if v.is_empty() {
                 buffer(&[0u8; 16], storage)
@@ -337,10 +325,6 @@ impl AppShader {
                 wgpu::BindGroupEntry {
                     binding: 24,
                     resource: wgpu::BindingResource::TextureView(&test_texture2),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 25,
-                    resource: local_tone.as_entire_binding(),
                 },
             ],
         });

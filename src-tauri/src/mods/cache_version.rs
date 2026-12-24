@@ -111,7 +111,7 @@ use crate::mods::highlight_rule::Rule;
 ///     taken; photos with no edit yet keep them as merged
 ///     (`mods/decode.rs`, `mods/highlight_rule.rs`).
 /// 26. Photos with no sidecar yet take Dehaze by RAWmakase's haze model
-///     (`mods/dehaze.rs`); edits saved before keep RapidRAW's.
+///     (the engine's `rm_dehaze`); edits saved before keep RapidRAW's.
 /// 27. Photos with no sidecar yet keep the hue of a measured colour the camera
 ///     matrix puts outside ProPhoto, pulled toward grey instead of clipped per
 ///     channel (`mods/gamut_hue.rs`, `raw_processing.rs`); edits saved before

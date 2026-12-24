@@ -91,7 +91,7 @@ const MAX_EDGE: usize = 128;
 
 /// What [`Whites::gpu_data`] holds: [`HEADER`] values (1, the photo's white, 0, 0),
 /// then a row of [`SAMPLES`] shares for each of [`ROWS`] Whites positions, 0 to 1 in
-/// eighths, the first all 0. The shader reads it at `AG_WH_AT` in `ag_local_tone`.
+/// eighths, the first all 0. The app's shader no longer reads it.
 pub mod layout {
     pub const HEADER: usize = 4;
     pub const ROWS: usize = 9;

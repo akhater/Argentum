@@ -1,0 +1,1 @@
+- One more graphics-memory buffer the old processing path used for Shadows and Highlights, Dehaze, Blacks and Whites is no longer created. Pictures are unchanged.

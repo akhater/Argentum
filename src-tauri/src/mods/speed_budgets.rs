@@ -31,7 +31,7 @@
 //! with every other row within its budget, each budget 1.5 x the fastest: to be
 //! measured again ten times by the rule above.
 //!
-//! "dehaze first" and "dehaze tick" (Dehaze by RAWmakase's haze model, dehaze.rs:
+//! "dehaze first" and "dehaze tick" (Dehaze by RAWmakase's haze model:
 //! a photo's first render with Dehaze, which measures its haze, and a Dehaze tick
 //! that finds it kept) were measured on 2026-12-07 the same way as the local tone
 //! rows, one run of three rounds, each budget 1.5 x the fastest.

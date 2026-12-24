@@ -6,7 +6,7 @@
 //! measures the photo on one copy of its picture, in the values the shader has at its
 //! local tone anchor (the camera profile and white balance) taken to linear ProPhoto, at
 //! Exposure 0, and hands the shader the shares for the render's Exposure after the
-//! Blacks gains in `ag_local_tone` (`local_tone::WHITES_AT`).
+//! Blacks gains.
 //!
 //! WHAT IT READS
 //!

@@ -163,9 +163,7 @@ fn ag_stage_scene_linear(
 // it applies the gain and hands them Shadows and Highlights at 0. Older
 // edits keep theirs: `on` is 0.
 //
-// The engine's rm_local_tone.rs `LocalTone::log_gain` is its CPU twin, and
-// `gpu_data` lays out `ag_local_tone` (tests/parity_rm_local_tone.rs holds
-// them together).
+// The engine's rm_local_tone.rs holds the rule; the engine's tool computes the gain.
 //
 // from RAWmakase crates/rawmakase-engine/src/develop/gpu/develop.wgsl @
 // 0170c9c9 (v0.12.0, the same as at v0.11.0 9f6a5033, MIT): `local_curve`,
@@ -180,16 +178,12 @@ struct AgLocalTone {
     on: u32,
     drag: u32,               // read by mods/local_tone.rs, not here
     fit_v0_11: u32,          // read by mods/local_tone.rs, not here
-    dehaze: u32,             // 1: Dehaze by the rule (mods/dehaze.rs), its haze at AG_DH_AT
-    blacks: u32,             // 1: negative Blacks by the rule (mods/blacks.rs), its gains at AG_BK_AT
-    whites: u32,             // 1: positive Whites by the rule (mods/whites.rs), its shares at AG_WH_AT
+    dehaze: u32,             // 1: Dehaze by the rule (the engine's rm_dehaze)
+    blacks: u32,             // 1: negative Blacks by the rule (mods/blacks.rs)
+    whites: u32,             // 1: positive Whites by the rule (mods/whites.rs)
     sensor_white: f32,       // read by mods/whites.rs, not here
     mask_tone: u32,          // 1: a mask's Shadows and Highlights through ag_mask_tone
 }
-
-/// The photo's map and curves, as rm_local_tone.rs `layout` lays them out.
-/// Written by gpu_processing.rs when `on` is 1.
-@group(0) @binding(25) var<storage, read> ag_local_tone: array<f32>;
 
 /// Their t_shadows and t_highlights are the slider over SCALES' 120; the rule
 /// takes it over 100.
@@ -252,16 +246,14 @@ fn ag_stage_local_tone(
 }
 
 // ============================================================================
-// Dehaze by RAWmakase's rule (mods/dehaze.rs), in the local tone stage.
+// Dehaze by RAWmakase's rule (the engine's rm_dehaze), in the local tone stage.
 //
 // For edits made since it (highlight_rule::Rule::dehazes_by_rule): one
 // dark-channel haze model for both signs, fitted to Camera Raw 18.7, from the
 // photo's airlight and haze density measured on a 512 px copy. Their
 // apply_dehaze, before the camera profile, gets Dehaze at 0 (`ag_take_dehaze`).
 //
-// The engine's rm_haze.rs `Dehazing::at` is its CPU twin, and `Haze::gpu_data`
-// lays out the haze, at AG_DH_AT in `ag_local_tone` (tests/parity_rm_haze.rs
-// holds them together).
+// The engine's rm_haze.rs holds the model; the engine's tool computes it.
 //
 // from RAWmakase crates/rawmakase-engine/src/develop/gpu/develop.wgsl @
 // 0170c9c9 (v0.12.0, MIT): `haze_omega`, `haze_omega_rendered`,
@@ -270,13 +262,10 @@ fn ag_stage_local_tone(
 // `dehaze_negative` (a42d327a), on linear ProPhoto as theirs.
 // ============================================================================
 
-/// Where the haze starts in `ag_local_tone`: after the most the map and curves
-/// take (rm_local_tone.rs `layout::LEN`), laid out as rm_haze.rs `layout`.
-const AG_DH_AT = 1048996u;
 /// Their t_dehaze is the slider over SCALES' 750; the rule takes it over 100.
 const AG_DH_SLIDER = 7.5;
 /// rm_haze.rs `luminance`: linear ProPhoto's Y, at RAWmakase's haze precision
-/// (7 digits). Dehaze keeps it so it matches their rule (parity_rm_haze). Two
+/// (7 digits). Dehaze keeps it so it matches their rule. Two
 /// more ProPhoto Y weights exist, each at its own source's precision and kept
 /// apart so no pixel moves: AG_PROPHOTO_Y below (histogram) and `luminance` in
 /// engine/src/rm_camera_look/pairs.rs (alignment).
@@ -298,24 +287,17 @@ fn ag_take_dehaze(dehaze: ptr<function, f32>) -> f32 {
 // stage, after Dehaze.
 //
 // For edits made since it (highlight_rule::Rule::blacks_by_rule): a gain per
-// channel in linear ProPhoto, read from the photo's gains (rm_blacks.rs
-// `Blacks::gpu_data`, at AG_BK_AT in `ag_local_tone`): a row of samples over
-// log2 values -16 to 6 for each Blacks from -1 to 0 in eighths. Values at or
+// channel in linear ProPhoto, from the engine's rm_blacks.rs response: a row of samples
+// over log2 values -16 to 6 for each Blacks from -1 to 0 in eighths. Values at or
 // above 1 keep theirs, but for edits made since the white roll rule
 // (Rule::rolls_blacks, `blacks` 2), whose gains read Camera Raw's default white
 // curve and reach on. Their apply_tonal_adjustments gets a negative Blacks at 0
 // (`ag_take_blacks`); a positive one stays theirs.
 //
-// The engine's rm_blacks.rs `Blacks::at` is its CPU twin
-// (tests/parity_rm_blacks.rs holds them together). The response is RAWmakase
-// v0.12.1's tables (dadf8d0b, MIT), `scene_tone/blacks.bin` and
-// `default_black.bin`, laid out per photo on the CPU.
+// The response is RAWmakase v0.12.1's tables (dadf8d0b, MIT), `scene_tone/blacks.bin` and
+// `default_black.bin`, held by the engine's rm_blacks.rs.
 // ============================================================================
 
-/// Where the Blacks gains start in `ag_local_tone`: after the haze's most
-/// (rm_haze.rs `layout::LEN`), laid out as rm_blacks.rs `layout`.
-const AG_BK_AT = 1573292u;
-/// The first gain of the Blacks 0 row, always 1.
 /// Their t_blacks is the slider over SCALES' 40; the rule takes it over 100.
 const AG_BK_SLIDER = 0.4;
 
@@ -337,23 +319,16 @@ fn ag_take_blacks(blacks: ptr<function, f32>) -> f32 {
 //
 // For edits made since it (highlight_rule::Rule::whites_by_rule), on RAW files: a
 // value takes the share of its room to the rendering's white that Camera Raw's
-// Whites takes of its own, read from the photo's shares (rm_whites.rs
-// `Whites::gpu_data`, at AG_WH_AT in `ag_local_tone`): the white, then a row of
+// Whites takes of its own, from the engine's rm_whites.rs response: a row of
 // samples over log2 values -10 to 8 for each Whites from 0 to 1 in eighths,
 // applied DNG RGBTone fashion in linear ProPhoto. Their
 // apply_tonal_adjustments gets a positive Whites at 0 (`ag_take_whites`); a
 // negative one stays theirs.
 //
-// The engine's rm_whites.rs `Whites::at` is its CPU twin
-// (tests/parity_rm_whites.rs holds them together). The response is RAWmakase
-// v0.12.1's tables (dadf8d0b, MIT), `scene_tone/white3.bin` and `white.bin`,
-// laid out per photo on the CPU.
+// The response is RAWmakase v0.12.1's tables (dadf8d0b, MIT), `scene_tone/white3.bin` and
+// `white.bin`, held by the engine's rm_whites.rs.
 // ============================================================================
 
-/// Where the Whites shares start in `ag_local_tone`: after the Blacks gains
-/// (rm_blacks.rs `layout::LEN`), laid out as rm_whites.rs `layout`: 1, the white,
-/// two unused, then the rows from AG_WH_ROWS_AT.
-const AG_WH_AT = 1574885u;
 /// Their t_whites is the slider over SCALES' 40; the rule takes it over 100.
 const AG_WH_SLIDER = 0.4;
 

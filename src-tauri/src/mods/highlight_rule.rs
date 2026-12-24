@@ -31,7 +31,7 @@
 //! are left as they were merged (RapidRAW 3bb441705, `decode.rs`) in every
 //! edit: the float rule, which kept the old judging for edits before it, is
 //! retired, and its mark reads as the rule before it (`RETIRED`). Edits made since the dehaze rule take
-//! Dehaze by RAWmakase's haze model (`dehaze.rs`), where those before take
+//! Dehaze by RAWmakase's haze model (the engine's `rm_dehaze`), where those before take
 //! RapidRAW's. Edits made since the blacks rule take negative Blacks as Camera
 //! Raw's black point that follows the photo's darkest level (`blacks.rs`),
 //! where those before take RapidRAW's. Edits made since the framing rule frame
@@ -149,7 +149,7 @@ pub enum Rule {
     /// skies at Highlights −100 more than Camera Raw. It renders in the
     /// shader, not in the decode.
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies,
-    /// All of the above, and Dehaze by RAWmakase's haze model (`dehaze.rs`,
+    /// All of the above, and Dehaze by RAWmakase's haze model (the engine's `rm_dehaze`,
     /// a42d327a), where those before take RapidRAW's. It renders in the
     /// shader, not in the decode.
     PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze,
@@ -329,7 +329,7 @@ impl Rule {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkies
     }
 
-    /// Dehaze is RAWmakase's haze model (`dehaze.rs`).
+    /// Dehaze is RAWmakase's haze model (the engine's `rm_dehaze`).
     pub fn dehazes_by_rule(self) -> bool {
         self >= Rule::PullShadowsDemosaicProfilesLinearDarkGreenToneLensBaselinesSkiesFloatsDehaze
     }
