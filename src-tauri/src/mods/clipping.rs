@@ -196,8 +196,6 @@ mod gpu {
         lut: Option<Arc<Lut>>,
     ) -> Vec<[f32; 3]> {
         // The app renders through the engine path; the hand path no longer draws Curves.
-        ctx.pipelines
-            .select(crate::mods::engine_params::ProcessingEngine::Argentum);
         let mut js = js.clone();
         js["showClipping"] = json!(view);
         let out = render_with_lut(

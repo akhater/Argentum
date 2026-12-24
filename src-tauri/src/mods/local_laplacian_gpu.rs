@@ -880,7 +880,7 @@ mod tests {
                         roi: None,
                     };
                     // No picture: each map made fresh, none kept between the two.
-                    processor.hand_local_tone(&image, None, &mut request);
+                    processor.prepare_local_tone(&image, None, &mut request);
                     assert_eq!(request.adjustments.global.ag_local_tone.on, 1);
                     let (bytes, ..) = processor
                         .run(&input, &gf, &dehaze, w, h, request, false)

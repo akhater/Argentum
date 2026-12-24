@@ -22,14 +22,11 @@ use std::path::Path;
 use super::local_tone_refit_measure::{labs, percentile};
 use super::render_check::{Photo, device, open};
 use crate::image_processing::GpuContext;
-use crate::mods::engine_params::ProcessingEngine;
 
 /// What one side of the comparison is rendered with.
 pub(super) struct Config {
     pub(super) name: String,
     pub(super) edit: Value,
-    /// Which path the main shader takes.
-    pub(super) engine: ProcessingEngine,
     /// Masks over the whole picture, each fading left to right (or right to
     /// left, if inverted), carrying adjustments of its own.
     pub(super) masks: Vec<MaskSpec>,
@@ -282,7 +279,6 @@ fn render(ctx: &GpuContext, photo: &Photo, image: &DynamicImage, config: &Config
             band.luminance = l / crate::image_processing::HSL_LUMINANCE_SCALE;
         }
     }
-    ctx.pipelines.select(config.engine);
     crate::mods::export_precision::render_high_precision(
         ctx,
         image,
@@ -420,7 +416,6 @@ fn ab_measure() {
     let config = |name: &str, edit: Value| Config {
         name: name.into(),
         edit,
-        engine: ProcessingEngine::Classic,
         masks: Vec::new(),
     };
 
@@ -461,7 +456,7 @@ fn difference_of_a_render_with_itself_is_zero() {
     assert_eq!((d.mean, d.p95, d.max), (0.0, 0.0, 0.0));
 }
 
-/// The engine path (`ProcessingEngine::Argentum`), per photo, at Exposure 0 and several
+/// The engine, per photo, at Exposure 0 and several
 /// slider values, the ends included, and with a mask carrying an Exposure of its own: how
 /// far each case moves the photo from its rest, and that the cases that must move it do.
 /// The synthetic picture's render is held by `engine_params::tests`
@@ -1895,13 +1890,12 @@ fn engine_ab_measure() {
                     edit["agBlackWhite"][*band] = json!(v);
                 }
             }
-            let side = |engine| Config {
+            let side = || Config {
                 name: name.into(),
                 edit: edit.clone(),
-                engine,
                 masks: masks.clone(),
             };
-            let a = render(&ctx, &photo, &image, &side(ProcessingEngine::Argentum));
+            let a = render(&ctx, &photo, &image, &side());
             record_hash(name, i, &a);
             // The cases that move a colour do move it, or "equal" proves nothing.
             if name == "rest" {

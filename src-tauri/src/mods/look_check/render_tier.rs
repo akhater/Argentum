@@ -224,10 +224,6 @@ pub fn device() -> Result<(GpuContext, String), String> {
         display: Arc::new(std::sync::Mutex::new(None)),
         pipelines: Default::default(),
     };
-    // The golden photos hold what the app renders: the engine it runs.
-    context
-        .pipelines
-        .select(crate::mods::engine_params::selected());
     Ok((context, name))
 }
 

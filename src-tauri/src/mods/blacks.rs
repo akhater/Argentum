@@ -1,154 +1,13 @@
-//! Negative Blacks as Camera Raw renders it, for edits made since the blacks rule.
-//!
-//! The engine's `rm_blacks` holds the response: a black point that follows the photo's
-//! darkest level, from RAWmakase's tables measured on Camera Raw 18.7. This module
-//! measures the photo's keys on local tone's copy of the picture (`local_tone::copy_of`),
-//! in the values the shader has at its local tone anchor (the camera profile and white
-//! balance) taken to linear ProPhoto, at Exposure 0, and hands the shader the gains for
-//! the render's Exposure after the haze in `ag_local_tone` (`local_tone::BLACKS_AT`).
-//!
-//! Only Blacks below 0: the shader takes a pixel's Blacks (a mask's added in) from
-//! RapidRAW's curve when it is negative and leaves a positive one to it
-//! (`ag_take_blacks`). Edits made before the rule keep RapidRAW's Blacks at every
-//! value: the photo's mark says which (`highlight_rule::Rule::blacks_by_rule`).
-//!
-//! Edits made since the white roll rule (`Rule::rolls_blacks`) place the input where
-//! Camera Raw's default render puts it, its default white curve included
-//! (`rm_blacks::Blacks::rolled`, with the photo's measures from `whites.rs`): Camera
-//! Raw rolls a bright value off toward white before its Blacks reads it, so on a photo
-//! with its brightest tones near its sensor's white Blacks darkens them more, and
-//! values above 1 take a gain too. Edits made between the two rules keep the default
-//! black alone.
-//!
-//! The keys are measured once per picture, profile and white balance, the last few
-//! kept; an Exposure tick only lays the gains out again (1,593 values).
-
-use std::sync::{Arc, Mutex};
-
-use argentum_engine::colour::{SRGB_TO_PROPHOTO, mul};
-use argentum_engine::rm_blacks::{Blacks, Keys};
-use argentum_engine::rm_whites::DefaultWhite;
-use image::DynamicImage;
-
-use super::local_tone::{Prepared, anchor, copy_of};
-use super::recent::remember;
-use crate::image_processing::AllAdjustments;
-
-/// A copy's keys, by what they were measured from: the copy's key and the anchor's
-/// matrix.
-type KeptKeys = Vec<((u64, u32, u32, u32), [u32; 9], Keys)>;
-/// The gains laid out, by the keys, the Exposure, and the rule with Camera Raw's
-/// default white curve's measures and offset they were laid out for.
-type KeptGains = Vec<(([u32; 2], u32, (u32, [u32; 5])), Arc<Prepared>)>;
-
-static KEYS: Mutex<KeptKeys> = Mutex::new(Vec::new());
-static GAINS: Mutex<KeptGains> = Mutex::new(Vec::new());
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The keys of `image` at the anchor of `adjustments`, at Exposure 0. `picture` names
-/// the picture as the GPU's image cache does; one with none (an export's) is measured
-/// fresh and not kept.
-fn keys(image: &DynamicImage, picture: Option<u64>, adjustments: &AllAdjustments) -> Option<Keys> {
-    let global = &adjustments.global;
-    let rendered = global.is_raw_image == 0;
-    let (width, height) = (image.width(), image.height());
-    if width == 0 || height == 0 {
-        return None;
-    }
-    let key = (picture.unwrap_or(0), width, height, u32::from(rendered));
-    let to_anchor = anchor(global);
-    let setting = to_anchor.to_cols_array().map(f32::to_bits);
-    let kept = picture.is_some();
-    if kept
-        && let Some((_, _, k)) = lock(&KEYS)
-            .iter()
-            .find(|(k, s, _)| *k == key && *s == setting)
-    {
-        return Some(*k);
-    }
-    let copy = copy_of(image, key, kept)?;
-    let scene: Vec<[f32; 3]> = (0..copy.width * copy.height)
-        .map(|i| {
-            let rgb = glam::Vec3::new(copy.rgb[0][i], copy.rgb[1][i], copy.rgb[2][i]);
-            mul(SRGB_TO_PROPHOTO, (to_anchor * rgb).to_array())
-        })
-        .collect();
-    let keys = Keys::of(&scene);
-    if kept {
-        let mut all = lock(&KEYS);
-        remember(&mut all, (copy.key, setting, keys), |(k, s, _)| {
-            *k == copy.key && *s == setting
-        });
-    }
-    Some(keys)
-}
-
-/// The gains a render of `image` with `adjustments` reads, when its
-/// `ag_local_tone.blacks` is on.
-pub fn prepare(
-    image: &DynamicImage,
-    picture: Option<u64>,
-    adjustments: &AllAdjustments,
-) -> Option<Arc<Prepared>> {
-    // Under the GPU turn, the processor and its image cache: all of it, the copy and the
-    // measures too, off rayon's global pool (mods/gpu_side_pool.rs).
-    super::whites::on_side_pool(|| made(image, picture, adjustments))
-}
-
-fn made(
-    image: &DynamicImage,
-    picture: Option<u64>,
-    adjustments: &AllAdjustments,
-) -> Option<Arc<Prepared>> {
-    if adjustments.global.ag_local_tone.blacks == 0 {
-        return None;
-    }
-    let global = &adjustments.global;
-    let keys = keys(image, picture, adjustments)?;
-    let exposure = global.exposure;
-    // Since the white roll rule, Camera Raw's default white curve places the input too.
-    let rolled = if global.ag_local_tone.blacks == 2 {
-        let measures = super::whites::measured(image, picture, adjustments)?;
-        let offset = super::whites::rendering_offset(global);
-        Some((measures, offset))
-    } else {
-        None
-    };
-    let white_bits = rolled.map_or([0; 5], |(m, offset)| {
-        [m.sensor_white, m.max, m.whites_p99, m.whites_p01, offset].map(f32::to_bits)
-    });
-    let id = (
-        [keys.black.to_bits(), keys.dark.to_bits()],
-        exposure.to_bits(),
-        (global.ag_local_tone.blacks, white_bits),
-    );
-    if let Some((_, p)) = lock(&GAINS).iter().find(|(k, _)| *k == id) {
-        return Some(p.clone());
-    }
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let prepared = Arc::new(Prepared {
-        id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-        data: match rolled {
-            Some((measures, offset)) => {
-                let white = DefaultWhite::new(measures, exposure, offset);
-                Blacks::rolled(keys, exposure, offset, &white)
-            }
-            None => Blacks::new(keys, exposure),
-        }
-        .gpu_data()
-        .to_vec(),
-    });
-    let mut all = lock(&GAINS);
-    remember(&mut all, (id, prepared.clone()), |(k, _)| *k == id);
-    Some(prepared)
-}
+//! Tests of negative Blacks as the engine renders it (the engine's `rm_blacks`): which edits take
+//! the response, and how a mask's Blacks adds to the global one.
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    use image::DynamicImage;
+
+    use crate::image_processing::AllAdjustments;
     use crate::mods::highlight_rule::Rule;
     use crate::mods::local_tone::Params;
 
@@ -162,42 +21,8 @@ mod tests {
         )
     }
 
-    /// A dark ground with a few deep shadows, under a sky.
-    fn picture(scale: u32) -> DynamicImage {
-        DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(
-            96 * scale,
-            64 * scale,
-            |x, y| {
-                let (x, y) = (x / scale, y / scale);
-                let v = if y < 20 {
-                    0.6
-                } else if (x / 8 + y / 8) % 5 == 0 {
-                    0.004
-                } else {
-                    0.05 + 0.002 * x as f32
-                };
-                image::Rgb([v, v * 1.02, v * 0.97])
-            },
-        ))
-    }
-
     /// The kept gains are shared by these tests: one at a time.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
-    /// Preparing negative Blacks goes on while every worker of rayon's global pool waits on a
-    /// lock, as batch thumbnails do on the GPU turn: the caller holds the turn, the
-    /// processor and its image cache (mods/gpu_side_pool.rs).
-    #[test]
-    fn prepares_while_the_global_pool_waits() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let image = picture(1);
-        let all = adjustments(serde_json::json!({ "blacks": -60 }));
-        assert!(
-            crate::mods::gpu_side_pool::tests::finishes_while_the_global_pool_waits(move || {
-                assert!(prepare(&image, None, &all).is_some());
-            })
-        );
-    }
 
     #[test]
     fn the_params_take_negative_blacks_only_for_the_rule() {
@@ -229,42 +54,6 @@ mod tests {
         assert_eq!(Params::of(Rule::LATEST, &all.global, &[mask]).blacks, 0);
     }
 
-    /// The keys are measured once per picture and profile; an Exposure tick lays the
-    /// gains out again from the kept keys, and the same Exposure reads the same gains.
-    #[test]
-    fn the_keys_are_kept_and_the_gains_follow_exposure() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let image = picture(1);
-        let id = Some(0x5EED_B1AC);
-        let at = |exposure: f32| {
-            let mut all = adjustments(serde_json::json!({ "blacks": -60 }));
-            all.global.exposure = exposure;
-            all
-        };
-        let rest = prepare(&image, id, &at(0.0)).unwrap();
-        assert_eq!(prepare(&image, id, &at(0.0)).unwrap().id, rest.id);
-        let brighter = prepare(&image, id, &at(1.0)).unwrap();
-        assert_ne!(brighter.id, rest.id);
-        assert_eq!(rest.data.len(), argentum_engine::rm_blacks::layout::LEN);
-        // An edit made before the rule gets none.
-        let mut old = at(0.0);
-        old.global.ag_local_tone.blacks = 0;
-        assert!(prepare(&image, id, &old).is_none());
-    }
-
-    /// The shader reads the gains as the engine lays them out, and takes the slider
-    /// over 100.
-    #[test]
-    fn the_shader_reads_the_gains_where_they_are_laid_out() {
-        use argentum_engine::rm_blacks::layout;
-        let constant = crate::mods::local_tone::wgsl_constant;
-        // Eight rows from -1 to 0.
-        assert_eq!(layout::ROWS, 9);
-        let all = adjustments(serde_json::json!({ "blacks": -50 }));
-        let slider = constant("AG_BK_SLIDER") as f32;
-        assert!((all.global.blacks * slider + 0.5).abs() < 1e-6);
-    }
-
     /// A mask's Blacks adds to the global one, pixel by pixel, and the sum decides:
     /// below 0 the rule's response, above 0 RapidRAW's curve. Global +50 under a mask
     /// at −100 renders as global −50 alone (by the rule), and global +50 under a mask
@@ -276,8 +65,6 @@ mod tests {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         use crate::gpu_processing::RenderRequest;
         let ctx = super::super::render_check::device();
-        ctx.pipelines
-            .select(crate::mods::engine_params::ProcessingEngine::Argentum);
         let (w, h) = (64u32, 8u32);
         let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(w, h, |x, _| {
             let v = 2f32.powf(-11.0 + 11.0 * x as f32 / (w - 1) as f32);
@@ -328,58 +115,5 @@ mod tests {
         assert!(worst(&old_minus, &render(-50.0, None, false)) < 2e-3);
         // And the two rules differ where the sum is negative.
         assert!(worst(&new_minus, &old_minus) > 0.02);
-    }
-
-    /// A photo-like picture: a noisy dark ground with small deep shadows that sit on
-    /// no grid, under a sky.
-    fn noisy_picture(width: u32, height: u32) -> DynamicImage {
-        DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(width, height, |x, y| {
-            let noise = {
-                let h = (x.wrapping_mul(0x9E37_79B1) ^ y.wrapping_mul(0x85EB_CA6B))
-                    .wrapping_mul(0xC2B2_AE35);
-                (h >> 8) as f32 / (1u32 << 24) as f32
-            };
-            let (u, v) = (x as f32 / width as f32, y as f32 / height as f32);
-            let shadow = ((u * 37.3).sin() * (v * 23.7).cos()).powi(8);
-            let ground = if v < 0.3 {
-                0.6
-            } else {
-                0.05 + 0.2 * u - 0.046 * shadow
-            };
-            let value = ground * (0.9 + 0.2 * noise);
-            image::Rgb([value, value * 1.02, value * 0.97])
-        }))
-    }
-
-    /// The most two layouts of gains move a value apart, in stops, over the values
-    /// neither takes to black.
-    fn worst_stops(a: &[f32], b: &[f32]) -> f32 {
-        a.iter()
-            .zip(b)
-            .filter(|(a, b)| a.min(**b) > 1e-3)
-            .map(|(a, b)| (a / b).log2().abs())
-            .fold(0f32, f32::max)
-    }
-
-    /// A thumbnail and the preview are smaller copies of the picture an export
-    /// renders, and each measures its keys on its own picture: a minimum, which
-    /// moves with the size it is taken at. On a picture with a photo's noise and
-    /// detail the gains land within a tenth of a stop of the export's (0.09 EV for
-    /// the thumbnail, 0.06 EV for the preview), as on photos
-    /// (`scene_tone_measure::blacks_and_dehaze_across_sizes` measures those). They
-    /// do not read the same: a picture made larger by repeating its pixels would,
-    /// and would hide a measure that follows the size.
-    #[test]
-    fn thumbnail_preview_and_export_read_close_gains() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let all = adjustments(serde_json::json!({ "blacks": -80 }));
-        let full = noisy_picture(3000, 2000);
-        let gains = |image: &DynamicImage| prepare(image, None, &all).unwrap().data.clone();
-        let export = gains(&full);
-        for (long, within) in [(720, 0.15), (1920, 0.1)] {
-            let small = crate::image_processing::downscale_f32_image(&full, long, long);
-            let worst = worst_stops(&gains(&small), &export);
-            assert!(worst < within, "{long} px: {worst} EV");
-        }
     }
 }

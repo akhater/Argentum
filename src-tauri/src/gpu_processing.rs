@@ -572,8 +572,6 @@ pub fn get_or_init_gpu_context(
         display: Arc::new(std::sync::Mutex::new(display_opt)),
         pipelines: Default::default(),
     };
-    // Argentum: the engine (mods/engine_params.rs).
-    new_context.pipelines.select(crate::mods::engine_params::selected());
     // Argentum: build the preview pipelines now, off this thread, not at the first render.
     new_context.pipelines.warm(&new_context.device);
     *context_lock = Some(new_context.clone());
@@ -797,12 +795,8 @@ pub struct GpuProcessor {
     // Argentum: the judged picture's histogram, counted by a render that counts
     // (mods/judge.rs).
     pub(crate) ag_bins: crate::mods::judge::Bins,
-    // Argentum: the engine's parameters, held by the engine path only (mods/engine_params.rs).
-    ag_engine_params: Option<crate::mods::engine_params::Params>,
-    ag_local_tone_held: std::sync::atomic::AtomicU64,
-    ag_haze_held: std::sync::atomic::AtomicU64,
-    ag_blacks_held: std::sync::atomic::AtomicU64,
-    ag_whites_held: std::sync::atomic::AtomicU64,
+    // Argentum: the engine's parameters (mods/engine_params.rs).
+    ag_engine_params: crate::mods::engine_params::Params,
     // Argentum: set by a test that wants this processor's maps filtered on the CPU
     // (mods/local_laplacian_gpu.rs).
     ag_laplacian_off: std::sync::atomic::AtomicBool,
@@ -1015,12 +1009,6 @@ fn map_and_send_analytics(readback: AnalyticsReadback) {
 const FLARE_MAP_SIZE: u32 = 512;
 
 impl GpuProcessor {
-    /// Which engine path the pipelines this processor was built with take.
-    #[cfg(test)]
-    pub(crate) fn engine(&self) -> crate::mods::engine_params::ProcessingEngine {
-        self.pipelines.engine
-    }
-
     pub fn new(context: GpuContext, max_width: u32, max_height: u32) -> Result<Self, String> {
         Self::new_with_precision(context, max_width, max_height, Precision::Preview)
     }
@@ -1092,9 +1080,7 @@ impl GpuProcessor {
         });
 
         let ag_bins = crate::mods::judge::Bins::new(device);
-        // Argentum: the engine's parameters, only for the engine path (mods/engine_params.rs).
-        let ag_engine_params = (pipelines.engine == crate::mods::engine_params::ProcessingEngine::Argentum)
-            .then(|| crate::mods::engine_params::Params::new(device));
+        let ag_engine_params = crate::mods::engine_params::Params::new(device);
 
         const TILE_SIZE: u32 = 2048;
         const TILE_OVERLAP: u32 = 128;
@@ -1186,10 +1172,6 @@ impl GpuProcessor {
             ag_local_tone_buffer,
             ag_bins,
             ag_engine_params,
-            ag_local_tone_held: std::sync::atomic::AtomicU64::new(0),
-            ag_haze_held: std::sync::atomic::AtomicU64::new(0),
-            ag_blacks_held: std::sync::atomic::AtomicU64::new(0),
-            ag_whites_held: std::sync::atomic::AtomicU64::new(0),
             ag_laplacian_off: std::sync::atomic::AtomicBool::new(false),
             ag_full_pipeline_only: std::sync::atomic::AtomicBool::new(false),
             mask_cache: std::sync::Mutex::new(None),
@@ -1602,14 +1584,6 @@ impl GpuProcessor {
         (ab, c_moments)
     }
 
-    /// Argentum: hands the shader the Shadows and Highlights map and curves of
-    /// `base_image` when `request` takes them by RAWmakase's rule, its haze when
-    /// it takes Dehaze by RAWmakase's model, its Blacks gains when it takes
-    /// negative Blacks by Camera Raw's response, and its Whites gains when it takes
-    /// positive Whites by Camera Raw's response, unless the buffer holds them already;
-    /// without them the render takes RapidRAW's. `picture` names the picture as the
-    /// GPU's image cache does, `None` for one that is not kept (mods/local_tone.rs,
-    /// mods/dehaze.rs, mods/blacks.rs, mods/whites.rs).
     /// Argentum: every later render on the full main pipeline, masks or not, for tests that
     /// compare it with the variant without masks (mods/gpu_pipelines.rs).
     #[cfg(test)]
@@ -1624,81 +1598,30 @@ impl GpuProcessor {
         &self.pipelines
     }
 
-    pub(crate) fn hand_local_tone(
+    /// Argentum: measures `base_image` for the engine's Shadows and Highlights, Dehaze, Blacks and
+    /// Whites when `request` uses one of them, and writes what they read (mods/engine_params.rs);
+    /// a picture they cannot be measured on takes them off. `picture` names the picture as the GPU's
+    /// image cache does, `None` for one that is not kept.
+    pub(crate) fn prepare_local_tone(
         &self,
         base_image: &DynamicImage,
         picture: Option<u64>,
         request: &mut RenderRequest,
     ) {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        let write = |held: &AtomicU64, at: usize, prepared: &crate::mods::local_tone::Prepared| {
-            if held.load(Ordering::Relaxed) != prepared.id {
-                self.context.queue.write_buffer(
-                    &self.ag_local_tone_buffer,
-                    (at * std::mem::size_of::<f32>()) as u64,
-                    bytemuck::cast_slice(&prepared.data),
-                );
-                held.store(prepared.id, Ordering::Relaxed);
-            }
-        };
-        let engine = self.ag_engine_params.as_ref();
         let adjustments = &request.adjustments;
-        if engine.is_none() && adjustments.global.ag_local_tone.on != 0 {
-            let mut gpu = |logs: &[f32], w: usize, h: usize, levels: usize, sym: bool| {
-                self.local_laplacian(logs, w, h, levels, sym)
-            };
-            match crate::mods::local_tone::prepare(base_image, picture, adjustments, Some(&mut gpu)) {
-                Some(tone) => write(&self.ag_local_tone_held, 0, &tone),
-                None => request.adjustments.global.ag_local_tone.on = 0,
-            }
-        }
-        let adjustments = &request.adjustments;
-        if engine.is_none() && adjustments.global.ag_local_tone.dehaze != 0 {
-            match crate::mods::dehaze::prepare(base_image, picture, adjustments) {
-                Some(haze) => write(
-                    &self.ag_haze_held,
-                    crate::mods::local_tone::HAZE_AT,
-                    &haze,
-                ),
-                None => request.adjustments.global.ag_local_tone.dehaze = 0,
-            }
-        }
-        let adjustments = &request.adjustments;
-        // The engine path measures for the engine's Dehaze, Blacks and Whites (mods/engine_params.rs);
-        // the hand rules' haze and gains are not laid out for it.
         let local = adjustments.global.ag_local_tone;
-        if let Some(params) = engine
-            && (local.on != 0 || local.dehaze != 0 || local.blacks != 0 || local.whites != 0)
-            && !params.prepare(base_image, picture, adjustments, Some(&|logs, w, h, levels, sym| {
-                self.local_laplacian(logs, w, h, levels, sym)
-            }))
+        if (local.on != 0 || local.dehaze != 0 || local.blacks != 0 || local.whites != 0)
+            && !self.ag_engine_params.prepare(
+                base_image,
+                picture,
+                adjustments,
+                Some(&|logs, w, h, levels, sym| self.local_laplacian(logs, w, h, levels, sym)),
+            )
         {
             request.adjustments.global.ag_local_tone.on = 0;
             request.adjustments.global.ag_local_tone.dehaze = 0;
             request.adjustments.global.ag_local_tone.blacks = 0;
             request.adjustments.global.ag_local_tone.whites = 0;
-        }
-        let adjustments = &request.adjustments;
-        if engine.is_none() && adjustments.global.ag_local_tone.blacks != 0 {
-            match crate::mods::blacks::prepare(base_image, picture, adjustments) {
-                Some(gains) => write(
-                    &self.ag_blacks_held,
-                    crate::mods::local_tone::BLACKS_AT,
-                    &gains,
-                ),
-                None => request.adjustments.global.ag_local_tone.blacks = 0,
-            }
-        }
-        let adjustments = &request.adjustments;
-        if engine.is_none() && adjustments.global.ag_local_tone.whites != 0 {
-            match crate::mods::whites::prepare(base_image, picture, adjustments) {
-                Some(gains) => write(
-                    &self.ag_whites_held,
-                    crate::mods::local_tone::WHITES_AT,
-                    &gains,
-                ),
-                None => request.adjustments.global.ag_local_tone.whites = 0,
-            }
         }
     }
 
@@ -1790,10 +1713,8 @@ impl GpuProcessor {
         }
         // Argentum: the engine's parameters, read before Lightroom's grading is moved out of
         // the uniforms below: the engine's Colour Grading takes its wheels from them.
-        let ag_live = self.ag_engine_params.as_ref().map(|params| {
-            params.write(queue, &adjustments);
-            crate::mods::engine_params::live_of(&adjustments)
-        });
+        self.ag_engine_params.write(queue, &adjustments);
+        let ag_live = crate::mods::engine_params::live_of(&adjustments);
         // Argentum: Lightroom's grading for the blocks marked so, theirs for the rest.
         let _ = crate::mods::color_grade::move_to_curves(&mut adjustments);
         // Argentum: the Camera Look this render uses, unless the buffer holds it already.
@@ -2205,7 +2126,7 @@ impl GpuProcessor {
                     resource: self.ag_local_tone_buffer.as_entire_binding(),
                 });
                 bind_group_entries.push(self.ag_bins.bind_entry(25 + MAX_MASK_BINDINGS));
-                bind_group_entries.extend(self.ag_engine_params.as_ref().into_iter().flat_map(|p| p.bind_entries()));
+                bind_group_entries.extend(self.ag_engine_params.bind_entries());
 
                 let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("Tile Bind Group"),
@@ -2217,9 +2138,9 @@ impl GpuProcessor {
                     let mut compute_pass = main_encoder.begin_compute_pass(&Default::default());
                     // Argentum: without masks, the variant compiled without them (mods/gpu_pipelines.rs).
                     // Argentum: the variant compiled for what the edit uses, once it is ready (mods/pipeline_variants.rs).
-                    let specialised = ag_live
-                        .filter(|_| !self.ag_full_pipeline_only.load(std::sync::atomic::Ordering::Relaxed))
-                        .and_then(|live| self.pipelines.variant_for(adjustments.mask_count, live));
+                    let specialised = (!self.ag_full_pipeline_only.load(std::sync::atomic::Ordering::Relaxed))
+                        .then(|| self.pipelines.variant_for(adjustments.mask_count, ag_live))
+                        .flatten();
                     compute_pass.set_pipeline(if let Some(variant) = &specialised {
                         variant
                     } else if self.ag_full_pipeline_only.load(std::sync::atomic::Ordering::Relaxed) {
@@ -2528,7 +2449,7 @@ fn process_and_get_dynamic_image_inner(
     let cache = cache_lock.as_ref().unwrap();
     // Argentum: Shadows and Highlights by RAWmakase's rule (mods/local_tone.rs).
     let mut request = request;
-    processor.hand_local_tone(base_image, Some(transform_hash), &mut request);
+    processor.prepare_local_tone(base_image, Some(transform_hash), &mut request);
     let crate::mods::input_stage::Staged { view: staged, request } = crate::mods::input_stage::run(context, state, base_image, transform_hash, caller_id, &cache.texture_view, cache.width, cache.height, request); // Argentum: the input stage, see mods/input_stage.rs; render with the request it hands back
     // Argentum: a render with analytics counts its histogram as it renders (mods/judge.rs).
     let mut request = request;

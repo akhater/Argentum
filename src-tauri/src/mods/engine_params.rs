@@ -1,10 +1,8 @@
-//! The engine's path through the app's main shader, behind one switch
-//! (DEC-46, step 1.2a). Ours.
+//! The engine's tools in the app's main shader (DEC-46). Ours.
 //!
-//! `ProcessingEngine::Classic` is today's shader, untouched: same text, same
-//! bindings. `Argentum` swaps the hand-written global part of Exposure for the
-
-//! Exposure, colour calibration, the HSL panel, Hue, Saturation and Vibrance for now), fed through one more storage binding, `ag_params`.
+//! The main shader holds a place for each tool the engine has taken over (`// ag:<site>`, see
+//! `marker`); the generator swaps each for the tool's call, and the tools' parameters come
+//! through one more storage binding, `ag_params`.
 //! The masks' part is the plan's way (DEC-46, 2.0b): a tool declared
 //! `Masks::Additive` has its packed parameters of every mask added, weighted by
 //! the mask's influence at the pixel, to the global ones, and the anchor runs
@@ -12,12 +10,6 @@
 //! for the slots `argentum_engine::app_slots` marks additive; just before each
 //! anchor's call the shader makes the sum in a pass over the masks of its own
 //! (`mask_sums`), as the shader's own loop does for what it keeps by hand.
-//!
-//! The switch lives in the pipeline cache (`PipelineCache::select`). The app
-//! selects `Argentum`, the engine, whenever it makes a GPU context; there is no
-//! setting for it. Classic stays in the code only as our test reference: the
-//! tests and `render_ab` select it on their own pipelines, and a debug build
-//! reads `AG_ENGINE=classic` (`selected`). A release build never reads it.
 //!
 //! The parameters are the render's resolved values (Exposure in stops, Hue in
 //! degrees, Saturation and Vibrance as the shader takes them), put back on the sliders by
@@ -62,38 +54,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Which path a render takes through the main shader.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ProcessingEngine {
-    /// The app's own hand-written stages: our test reference, until its removal.
-    Classic,
-    /// The engine's tools, where it has taken one over. What the app runs.
-    #[default]
-    Argentum,
-}
-
-impl ProcessingEngine {
-    pub(crate) const COUNT: usize = 2;
-
-    pub(crate) fn slot(self) -> usize {
-        self as usize
-    }
-}
-
 /// The key the removed "RAW engine" setting was stored under, in our preferences
 /// file beside the profile library (mods/ag_settings.rs).
 const RETIRED_KEY: &str = "processingEngine";
-
-/// The engine renders go through: Argentum. A debug build (the tests, a
-/// developer's run) reads `AG_ENGINE=classic` to compare against Classic; a
-/// release build has no such switch.
-pub fn selected() -> ProcessingEngine {
-    #[cfg(debug_assertions)]
-    if std::env::var("AG_ENGINE").is_ok_and(|v| v.eq_ignore_ascii_case("classic")) {
-        return ProcessingEngine::Classic;
-    }
-    ProcessingEngine::Argentum
-}
 
 /// The choice is gone, so a value stored by an earlier release is removed at
 /// startup: nobody stays on Classic by a stored "classic", and a name reused
@@ -1234,7 +1197,7 @@ impl Measuring {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::mods::export_precision::{Precision, SHADER_SOURCE, export_shader_source};
+    use crate::mods::export_precision::{Precision, SHADER_SOURCE};
 
     /// What every measuring tool shares and keeps once: the picture's 512 px copy
     /// (`Context::reduced()`), so a count of what is kept is the tools' own plus this.
@@ -1252,22 +1215,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn classic_is_the_shader_it_always_was() {
-        let preview = Precision::Preview.shader_source(ProcessingEngine::Classic);
-        assert!(matches!(preview, Ok(std::borrow::Cow::Borrowed(s)) if s == SHADER_SOURCE));
-        assert_eq!(
-            Precision::High
-                .shader_source(ProcessingEngine::Classic)
-                .unwrap(),
-            export_shader_source().unwrap()
-        );
-        assert_eq!(ProcessingEngine::default(), ProcessingEngine::Argentum);
-    }
-
-    #[test]
     fn the_engine_variants_compile() {
         for precision in [Precision::Preview, Precision::High] {
-            let source = precision.shader_source(ProcessingEngine::Argentum).unwrap();
+            let source = precision.shader_source().unwrap();
             assert!(source.contains("fn ag_engine_scene_linear("));
             assert!(source.contains("fn ag_engine_color("));
             assert_eq!(source.matches("@binding(27)").count(), 1);
@@ -1300,10 +1250,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_engine_is_argentum_and_a_stored_choice_is_removed() {
-        // No stored value, "classic" or an unknown one: the engine is Argentum, and
-        // only the retired key goes from the file at startup.
-        assert_eq!(selected(), ProcessingEngine::Argentum);
+    fn a_stored_choice_is_removed() {
+        // A stored "classic", "argentum" or an unknown one: only the retired key goes from the file
+        // at startup.
         let dir = std::env::temp_dir().join(format!("ag-engine-setting-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("argentum-processing.json");
@@ -1317,69 +1266,12 @@ pub(crate) mod tests {
             let kept: serde_json::Value =
                 serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
             assert_eq!(kept, serde_json::json!({ "tiffBitDepth": 8 }), "{stored}");
-            assert_eq!(selected(), ProcessingEngine::Argentum);
         }
         // Nothing stored: the file is not touched, or made.
         std::fs::remove_file(&file).unwrap();
         retire_stored_choice(&dir);
         assert!(!file.exists());
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// A render after the switch is made by the new path: the processors and
-    /// the pipelines they take, the export path's too (thumbnails and exports
-    /// build theirs from the same cache), with the same picture either way.
-    #[test]
-    #[ignore = "needs a GPU; run with --ignored"]
-    fn gpu_a_render_after_the_switch_uses_the_new_variant() {
-        let ctx = crate::mods::render_check::device();
-        let image =
-            image::DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(32, 16, |x, y| {
-                image::Rgb([x as f32 / 32.0, y as f32 / 16.0, 0.3])
-            }));
-        let render = || {
-            let all = crate::image_processing::get_all_adjustments_from_json(
-                &serde_json::json!({ "exposure": 1.5 }),
-                true,
-                crate::as_shot::AsShot::reference(),
-                Default::default(),
-                None,
-            );
-            crate::mods::export_precision::render_high_precision(
-                &ctx,
-                &image,
-                crate::gpu_processing::RenderRequest {
-                    adjustments: all,
-                    mask_bitmaps: &[],
-                    lut: None,
-                    roi: None,
-                },
-            )
-            .unwrap()
-            .to_rgb32f()
-            .into_raw()
-        };
-        let engine_of = || {
-            crate::gpu_processing::GpuProcessor::new(ctx.clone(), 32, 16)
-                .unwrap()
-                .engine()
-        };
-        let held = |engine| {
-            ctx.pipelines.select(engine);
-            ctx.pipelines
-                .get(&ctx.device, crate::mods::export_precision::Precision::High)
-                .unwrap()
-                .engine
-        };
-        assert_eq!(engine_of(), ProcessingEngine::Classic);
-        let classic = render();
-        ctx.pipelines.select(ProcessingEngine::Argentum);
-        assert_eq!(engine_of(), ProcessingEngine::Argentum);
-        assert_eq!(held(ProcessingEngine::Argentum), ProcessingEngine::Argentum);
-        assert_eq!(render(), classic, "the same picture through the engine");
-        ctx.pipelines.select(ProcessingEngine::Classic);
-        assert_eq!(engine_of(), ProcessingEngine::Classic);
-        assert_eq!(held(ProcessingEngine::Classic), ProcessingEngine::Classic);
     }
 
     /// The picture as a grid of block means (8 by 4 blocks, three channels): what is recorded
@@ -1530,8 +1422,7 @@ pub(crate) mod tests {
             std::env::temp_dir().join(format!("argentum-fitted-look-{}.bin", std::process::id()));
         std::fs::write(&fitted_file, b"a photo").unwrap();
         let fitted_path = fitted_file.to_string_lossy().to_string();
-        let render = |engine, edit: &serde_json::Value| {
-            ctx.pipelines.select(engine);
+        let render = |edit: &serde_json::Value| {
             let fitted = edit["rawToneRendering"] == crate::mods::camera_look::MODE;
             let all = crate::image_processing::get_all_adjustments_from_json(
                 edit,
@@ -1588,13 +1479,11 @@ pub(crate) mod tests {
                     }),
                 );
             }
-            let engine = render(ProcessingEngine::Argentum, edit);
-            ctx.pipelines.select(ProcessingEngine::Classic);
+            let engine = render(edit);
             grids.push((what.to_string(), grid_of(&engine, w, h)));
         }
         let _ = std::fs::remove_file(&fitted_file);
-        let classic = render(ProcessingEngine::Argentum, &colour_edit);
-        ctx.pipelines.select(ProcessingEngine::Classic);
+        let classic = render(&colour_edit);
         held_grids(&grids);
         let spread = classic.iter().cloned().fold(0.0f32, f32::max)
             - classic.iter().cloned().fold(1.0f32, f32::min);
@@ -1802,7 +1691,6 @@ pub(crate) mod tests {
         let fade = std::sync::Arc::new(image::GrayImage::from_fn(w, h, |x, _| {
             image::Luma([(255 * x / w) as u8])
         }));
-        ctx.pipelines.select(ProcessingEngine::Argentum);
         for (what, edit) in identity_edits() {
             let mut all = crate::image_processing::get_all_adjustments_from_json(
                 &edit,
@@ -1849,7 +1737,6 @@ pub(crate) mod tests {
                 live.count(),
                 started.elapsed().as_secs_f64() * 1000.0
             );
-            ctx.pipelines.select(ProcessingEngine::Classic);
             let worst = full
                 .iter()
                 .zip(&specialised)
@@ -1871,14 +1758,12 @@ pub(crate) mod tests {
                 full == specialised || (software && worst <= 1.2e-7),
                 "{what}: the pass for {live:?} is not the full pass (largest difference {worst:e})"
             );
-            ctx.pipelines.select(ProcessingEngine::Argentum);
             if what == "rest" {
                 assert_eq!(live, Live::NONE, "an empty edit uses no site");
             } else {
                 assert_ne!(live, Live::NONE, "{what} uses a site");
             }
         }
-        ctx.pipelines.select(ProcessingEngine::Classic);
     }
 
     /// What packing the buffer costs a render with the most masks, by hand.
