@@ -1,1 +1,0 @@
-- Photos edited with masks that also use Shadows, Highlights, Dehaze, Whites or Blacks render a little faster: the four tools now share one pass over the masks instead of making one each. The picture is the same, bit for bit.

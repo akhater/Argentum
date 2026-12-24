@@ -1,1 +1,0 @@
-- The old hand-written processing path is gone: the app always edits through the engine. The `AG_ENGINE=classic` debug switch and the hand rules for Shadows and Highlights, Dehaze, Blacks and Whites are removed. Pictures are unchanged.

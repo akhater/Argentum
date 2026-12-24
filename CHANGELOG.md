@@ -4,6 +4,32 @@ Newest first.
 
 **Forked from RapidRAW `1.6.6` @ `52138689`**; later releases are harvested by hand, read up to `v1.7.4`.
 
+## 26.52.2 — 2026-12-24
+
+### Added
+
+- Automatic lens correction knows three more lenses, from Lensfun's lens database of 2026-12-16: the Sigma 85mm F1.4 DG HSM Art (016), the 7Artisans 35mm f/2.0 II and the Pergear 35mm f/1.4; lateral CA and vignetting are now corrected on the Canon EF 28mm f/1.8 USM. No cameras were added. From Lensfun `data/db` @ `3e7ee6fb` (was `0fff48cc`), in `src-tauri/lensfun_db`.
+- **Slider Keys: move a slider from the keyboard.** Turn it on with Shift+K or in Settings > General (it is off until you do, and remembered). Hold a slider's letter (E Exposure, C Contrast, H Highlights, S Shadows, W Whites, B Blacks, T Temp, G Tint, X Structure, L Clarity, D Dehaze, V Vibrance, A Saturation) and press the arrow keys, turn the mouse wheel or drag up and down on the photo: the slider's name and value show over the photo, Shift or Alt moves it by less, and letting go of the letter is one History step. With a mask selected in Masks, the mask's slider moves. Each letter can be changed under Settings > Controls. While it is on, those letters pressed alone no longer run their usual command (D, B, L, A, E, S, X and T keep it with Shift, Ctrl or Cmd held, or with Slider Keys off). Slider Keys is from RAWmakase 0.10.0 (a6c85666) and its drag on the photo from 0.14.0 (pull request 1609: d1a22d0f, 2584529c, a0b28bd3).
+- Settings > General > Theme has a fourth choice, System: the app follows the operating system's light or dark setting, switching as the system does (Light when the system is light, Grey when it is dark). The default stays Grey, and nothing changes for anyone who does not pick it. The splash screen stays dark. After RapidRAW's System theme (`19552958d`, `af5158f6f`).
+
+### Changed
+
+- The new engine is now the only one the app runs: the "RAW engine" choice in Settings > Processing is gone, and so is the old engine. Pictures are unchanged (the two agreed to under 0.01 ΔE on every case measured). Typical edits render 5 to 30% faster at full size; the heaviest edits (a dozen colour and tone tools with masks) can take up to 8% longer, and up to 12% longer for the first moments after a change of tools while the app prepares a faster program for them.
+- Photos edited with masks that also use Shadows, Highlights, Dehaze, Whites or Blacks render a little faster: the four tools now share one pass over the masks instead of making one each. The picture is the same, bit for bit.
+- On Windows, the editor's GPU programs, which take about 14 to 17 seconds to prepare on a DirectX 12 graphics card (a second launch is no faster), are now prepared in the background while the app starts, instead of when the first photo is opened. A photo opened after that wait starts at once; one opened sooner waits only for what is left.
+
+### Removed
+
+- The old engine's colour calibration, HSL, hue, saturation and vibrance and black-and-white code is removed from the main shader, which the new engine's tools had replaced. Pictures are unchanged: the compiled program of every variant is identical.
+- The old engine's curves code is removed from the main shader, which the new engine's curves had replaced. Pictures are unchanged: the compiled program of every variant is identical.
+- The old hand-written processing path is gone: the app always edits through the engine. The `AG_ENGINE=classic` debug switch and the hand rules for Shadows and Highlights, Dehaze, Blacks and Whites are removed. Pictures are unchanged.
+- The old engine's colour grading code is removed from the main shader, which the new engine's grading had replaced. Pictures are unchanged: the compiled program of every variant is identical.
+- One more graphics-memory buffer the old processing path used for Shadows and Highlights, Dehaze, Blacks and Whites is no longer created. Pictures are unchanged.
+- The old engine's Shadows, Highlights, Dehaze, Whites and Blacks code is removed from the main shader, which the new engine's tools had replaced. Pictures are unchanged: the compiled program of every variant is identical.
+- The hand-written places in the main shader that the engine's tools fill are now plain markers, one named after each tool site. Pictures are unchanged: the compiled program of every variant is identical.
+- The old engine's White Balance and Contrast/Highlights/Shadows code is removed from the main shader, which the new engine's tools had replaced. Pictures are unchanged: the compiled program of every variant is identical.
+- Two graphics-memory buffers the old engine's shader read for black-and-white and colour grading are no longer created. Pictures are unchanged.
+
 ## 26.52.1 — 2026-12-21
 
 ### Added

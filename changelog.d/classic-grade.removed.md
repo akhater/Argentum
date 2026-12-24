@@ -1,1 +1,0 @@
-- The old engine's colour grading code is removed from the main shader, which the new engine's grading had replaced. Pictures are unchanged: the compiled program of every variant is identical.

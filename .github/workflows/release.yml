@@ -12,7 +12,8 @@ name: 'Release: Build & Package App'
 #   gh workflow run release.yml -f tag=<version>
 #
 # Run with no tag, it builds them all without a release (each build's files are kept as an
-# artifact for 7 days). Fast checks run on every push in lint.yml, app.yml, engine.yml and
+# artifact for 7 days). Run with hold=true, it builds and checks the draft and stops before
+# publishing, so the installers can be tried first (docs/RELEASING.md step 5). Fast checks run on every push in lint.yml, app.yml, engine.yml and
 # shaders.yml.
 on:
   workflow_dispatch:
@@ -21,6 +22,10 @@ on:
         description: 'Draft release to build, check and publish (e.g. 26.49.4). Empty: build only.'
         required: false
         default: ''
+      hold:
+        description: 'Build and check, but leave the release a draft (publish it later by hand).'
+        type: boolean
+        default: false
 
 # One run per release at a time: a second run on the same draft waits for the first.
 concurrency:
@@ -161,7 +166,7 @@ jobs:
   # public. The target is passed again so the tag can only land on that commit.
   publish:
     needs: [draft, installer-size]
-    if: inputs.tag != ''
+    if: inputs.tag != '' && !inputs.hold
     runs-on: ubuntu-latest
     permissions:
       contents: write

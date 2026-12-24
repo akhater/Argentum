@@ -1,1 +1,0 @@
-- Automatic lens correction knows three more lenses, from Lensfun's lens database of 2026-12-16: the Sigma 85mm F1.4 DG HSM Art (016), the 7Artisans 35mm f/2.0 II and the Pergear 35mm f/1.4; lateral CA and vignetting are now corrected on the Canon EF 28mm f/1.8 USM. No cameras were added. From Lensfun `data/db` @ `3e7ee6fb` (was `0fff48cc`), in `src-tauri/lensfun_db`.
