@@ -1,8 +1,6 @@
-//! The program the engine path compiles, held by a recorded hash. Ours, test-only.
+//! The program the app compiles, held by a recorded hash. Ours, test-only.
 //!
-//! Classic, the hand-written shader, used to be the reference the engine path was
-//! compared with. What the engine path compiles is a program, so the program itself
-//! is what is held now: for each variant the app builds (the two precisions, and the
+//! What the app compiles is a program, so the program itself is what is held: for each variant the app builds (the two precisions, and the
 //! sites compiled in per group, `engine_params::SITE_GROUPS`), the generated shader
 //! is parsed and validated by naga, stripped of everything no entry point reaches,
 //! and hashed as naga's own debug text of what is left (no comments, spacing or source positions). Equal
@@ -235,7 +233,7 @@ fn the_programs_the_engine_path_compiles_are_the_recorded_ones() {
         .collect();
     assert!(
         moved.is_empty(),
-        "the engine path now compiles another program for: {}.\n\
+        "the app now compiles another program for: {}.\n\
          If the change meant it (a picture or a program change, or a naga update that writes the\n\
          same program differently), record again and say why in the pull request:\n\
          AG_ENGINE_RECORD=1 cargo test --lib mods::engine_program::\n\

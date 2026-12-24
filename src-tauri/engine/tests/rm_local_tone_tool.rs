@@ -286,7 +286,7 @@ fn map_at(
 }
 
 /// While a slider is dragged the photo's last map stands in for one at the new
-/// Exposure (what Classic shows), nothing is made or kept; the render that ends
+/// Exposure (what the render showed before), nothing is made or kept; the render that ends
 /// the drag has its own, exactly; and the next drag reads the newest.
 #[test]
 fn a_drag_reads_the_last_map_and_the_render_after_it_its_own() {

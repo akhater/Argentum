@@ -344,7 +344,6 @@ mod gpu {
     #[ignore = "needs a GPU; run with --ignored"]
     fn gpu_the_shader_grades_as_the_engine_does() {
         let ctx = device().expect("no wgpu adapter");
-        // The app renders through the engine path; the hand path no longer draws the grading.
         let wb = WhiteBalance::reference();
         let image = image_of(&colours());
         let plain = render(&ctx, &image, edit(json!({})), wb);
@@ -406,7 +405,6 @@ mod gpu {
     #[ignore = "needs a GPU; run with --ignored"]
     fn gpu_lightroom_s_sepia_reaches_the_mid_greys() {
         let ctx = device().expect("no wgpu adapter");
-        // The app renders through the engine path; the hand path no longer draws the grading.
         let wb = WhiteBalance::reference();
         let image = image_of(&colours());
         let sepia = json!({
@@ -489,7 +487,6 @@ mod sheet {
             .collect();
         std::fs::create_dir_all(&out).unwrap();
         let ctx = device().expect("no wgpu adapter");
-        // The app renders through the engine path; the hand path no longer draws the grading.
         let shipped =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/presets/rawmakase");
         let mut looks: Vec<(String, Value)> = Vec::new();
