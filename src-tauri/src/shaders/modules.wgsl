@@ -224,6 +224,7 @@ fn ag_stage_local_tone(
     var c = color;
     var log_gain = 0.0;
     let size = vec2<f32>(textureDimensions(input_texture));
+    // ag:local-tone-sums
     if (adjustments.global.ag_local_tone.on != 0u) {
         let s = *shadows * AG_LT_SLIDER;
         let h = *highlights * AG_LT_SLIDER;
