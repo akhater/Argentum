@@ -325,7 +325,6 @@
     ".github/ISSUE_TEMPLATE/bug_template.yml",
     ".github/ISSUE_TEMPLATE/config.yml",
     ".github/ISSUE_TEMPLATE/feature_request.yml",
-    "docs/RELEASING.md",
     "src/argentum/AboutPanel.tsx",
     "src/argentum/RenderStatus.tsx",
     "src/argentum/knownIssues.ts",

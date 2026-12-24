@@ -32,6 +32,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.52.2',
+    date: '2026-12-24',
+    notes: [
+      'The new RAW engine is now the only one: typical edits render 5 to 30% faster at full size, and the picture looks the same. The "RAW engine" choice in Settings > Processing is gone.',
+      "New: Slider Keys. Turn it on with Shift+K or in Settings > General, then hold a slider's letter (E for Exposure, C for Contrast...) and use the arrow keys, the mouse wheel or a drag on the photo.",
+      'New: Settings > General > Theme has a System choice that follows the light or dark setting of your computer.',
+      'Automatic lens correction knows three more lenses: the Sigma 85mm F1.4 DG HSM Art, the 7Artisans 35mm f/2.0 II and the Pergear 35mm f/1.4.',
+      'On Windows, opening the first photo no longer waits about 15 seconds on some graphics cards: that preparation now happens while the app starts.',
+    ],
+  },
+  {
     version: '26.52.1',
     date: '2026-12-21',
     notes: [

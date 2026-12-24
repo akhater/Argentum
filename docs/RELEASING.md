@@ -12,44 +12,45 @@ A release is a merge commit on `main`, published in this order.
    never edited after it ships, so this step only ever adds this release's.
 
    a. If step 1 changed the version, the tree's development version never
-      shipped (`gh release view <it>` finds nothing) and its folder is
-      the wrong name. Rename `fixtures/compat/<development version>/` and its
-      snapshot `fixtures/compat/snapshots/<development version>.txt` to the
-      release version with `git mv`, and if `PROCESSING_SINCE` in
-      `src/mods/compat_corpus.rs` names the development version, set it to the
-      release version. (`a_processing_file_may_be_missing_only_before_it_existed`
-      fails until it does.)
+   shipped (`gh release view <it>` finds nothing) and its folder is
+   the wrong name. Rename `fixtures/compat/<development version>/` and its
+   snapshot `fixtures/compat/snapshots/<development version>.txt` to the
+   release version with `git mv`, and if `PROCESSING_SINCE` in
+   `src/mods/compat_corpus.rs` names the development version, set it to the
+   release version. (`a_processing_file_may_be_missing_only_before_it_existed`
+   fails until it does.)
    b. Run the corpus tests as they are, and go on only when they are green:
 
-      ```bash
-      cargo test --lib mods::compat_corpus
-      ```
+   ```bash
+   cargo test --lib mods::compat_corpus
+   ```
 
-      Red here is a regression in how an old release's files load or render:
-      fix it, do not record it.
+   Red here is a regression in how an old release's files load or render:
+   fix it, do not record it.
    c. Write this release's folder and its snapshot. The snapshot switch takes
-      the release's version, so no other snapshot can be rewritten:
+   the release's version, so no other snapshot can be rewritten:
 
-      ```bash
-      cargo test --lib mods::compat_fixture -- --ignored
-      AG_COMPAT_UPDATE=<version> cargo test --lib mods::compat_corpus
-      ```
+   ```bash
+   cargo test --lib mods::compat_fixture -- --ignored
+   AG_COMPAT_UPDATE=<version> cargo test --lib mods::compat_corpus
+   ```
 
    d. `git status` may show only files under
-      `src-tauri/fixtures/compat/<version>/`, `snapshots/<version>.txt` and the
-      renames of (a). Any change to an older folder or snapshot is a regression
-      to investigate, not to commit. Open the new files and check they hold only
-      synthetic values (no path, name or value taken from a real photo or
-      machine).
+   `src-tauri/fixtures/compat/<version>/`, `snapshots/<version>.txt` and the
+   renames of (a). Any change to an older folder or snapshot is a regression
+   to investigate, not to commit. Open the new files and check they hold only
+   synthetic values (no path, name or value taken from a real photo or
+   machine).
    e. Commit them with the release, then run
-      `cargo test --lib mods::compat_corpus -- --include-ignored`: its
-      `the_release_being_cut_has_its_folder` fails, naming what is absent, if the
-      version in `Cargo.toml` lacks a folder, snapshot or processing-settings
-      file.
+   `cargo test --lib mods::compat_corpus -- --include-ignored`: its
+   `the_release_being_cut_has_its_folder` fails, naming what is absent, if the
+   version in `Cargo.toml` lacks a folder, snapshot or processing-settings
+   file.
 
    The release workflow (step 5) runs a check, `node scripts/check-compat-corpus.mjs
-   <tag>`, ahead of every build: a release whose folder or snapshot is missing
+<tag>`, ahead of every build: a release whose folder or snapshot is missing
    builds no installer.
+
 3. **Notes.** First `node scripts/changelog.mjs` folds the entries waiting in
    `changelog.d/` into the section of `CHANGELOG.md` for the version in
    `src-tauri/Cargo.toml` (set by step 1). When that section does not exist yet,
@@ -118,6 +119,7 @@ A release is a merge commit on `main`, published in this order.
    `drafts.local/look/LEDGER.tsv`. If they do not, it blocks the release like a
    speed breach. The first run has no references: bless every case with
    `AG_LOOK_CASES="*"`.
+
 5. **Publish.** Create the release as a draft, then start the release workflow
    with its tag, with no `v` in either:
 
@@ -151,6 +153,17 @@ A release is a merge commit on `main`, published in this order.
    keeps the release a draft: add a line starting `Installer size:` to the
    draft's notes saying why, then re-run the failed jobs.
 
+   To try the installers before anyone else can, add `-f hold=true`: the run builds,
+   launches and size-checks as usual and stops before publishing, and the draft
+   and its files stay visible only to people who can write to the repository.
+   When the run is green and the build is approved, publish that same draft and
+   close its issues:
+
+   ```bash
+   gh release edit <version> --draft=false --target <merge sha>
+   gh workflow run issues.yml -f tag=<version>
+   ```
+
    The draft's `--target` must be the full 40-character merge sha:
    `scripts/release-draft.mjs` refuses a branch or a short sha, and the publish
    step tags that same sha, the commit that was built and checked.
@@ -159,6 +172,7 @@ A release is a merge commit on `main`, published in this order.
    `MACOS_CERTIFICATE` secret, and fail without it. Keep that certificate:
    macOS ties each user's privacy answers to it, so a new one makes every Mac
    ask again once.
+
 6. **Bump.** A "Bump development version to <next>" PR changes the same three
    lines as step 1.
 

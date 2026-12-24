@@ -1,1 +1,0 @@
-- The old engine's White Balance and Contrast/Highlights/Shadows code is removed from the main shader, which the new engine's tools had replaced. Pictures are unchanged: the compiled program of every variant is identical.
