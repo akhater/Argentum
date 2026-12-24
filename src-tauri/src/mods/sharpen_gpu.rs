@@ -2741,7 +2741,7 @@ pub(crate) mod tests {
                 );
 
                 // Theirs with one of the sliders that render by a rule of their own:
-                // Dehaze by RAWmakase's model (dehaze.rs), negative Blacks (blacks.rs)
+                // Dehaze by RAWmakase's model, negative Blacks
                 // and positive Whites (whites.rs) by Camera Raw's response. A tick that
                 // measures the photo from its picture, and a tick of the slider that
                 // finds the measures kept.

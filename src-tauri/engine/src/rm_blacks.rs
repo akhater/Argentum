@@ -84,7 +84,7 @@ const Y_SAMPLES: usize = 129;
 
 /// What [`Blacks::gpu_data`] holds: a row of [`SAMPLES`] gains for each of [`ROWS`]
 /// Blacks positions, −1 to 0 in eighths, the last all 1. The shader reads it at
-/// `AG_BK_AT` in `ag_local_tone`.
+/// The app's shader no longer reads it.
 pub mod layout {
     pub const ROWS: usize = 9;
     /// log2 of the first sample's value, the step between samples and the last's: the

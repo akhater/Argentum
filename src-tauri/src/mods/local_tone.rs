@@ -21,20 +21,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use argentum_engine::rm_local_tone::{Fit, LocalTone, layout};
+use argentum_engine::rm_local_tone::{Fit, LocalTone};
 use image::DynamicImage;
-
-/// What the shader reads in `ag_local_tone`, in `f32`s at most: the map and curves,
-/// then from [`HAZE_AT`] the photo's haze (`mods/dehaze.rs`), then from
-/// [`BLACKS_AT`] its Blacks gains (`mods/blacks.rs`), then from [`WHITES_AT`] its
-/// Whites gains (`mods/whites.rs`).
-pub const GPU_LEN: usize = WHITES_AT + argentum_engine::rm_whites::layout::LEN;
-/// Where the haze starts in `ag_local_tone` (`AG_DH_AT` in modules.wgsl).
-pub const HAZE_AT: usize = layout::LEN;
-/// Where the Blacks gains start in `ag_local_tone` (`AG_BK_AT` in modules.wgsl).
-pub const BLACKS_AT: usize = HAZE_AT + argentum_engine::rm_haze::layout::LEN;
-/// Where the Whites gains start in `ag_local_tone` (`AG_WH_AT` in modules.wgsl).
-pub const WHITES_AT: usize = BLACKS_AT + argentum_engine::rm_blacks::layout::LEN;
 
 /// Whether a render takes Shadows and Highlights by the rule, as `AgLocalTone` in
 /// modules.wgsl lays it out (32 bytes).
@@ -59,17 +47,17 @@ pub struct Params {
     /// refit; 0 for the latest, so a new edit's words are as before ([`Params::fit`]).
     /// Read by [`prepare`]; the shader never reads it.
     pub fit_v0_11: u32,
-    /// 1 when the render takes Dehaze by RAWmakase's haze model (`mods/dehaze.rs`):
-    /// the shader takes it from RapidRAW's and reads the haze at [`HAZE_AT`].
+    /// 1 when the render takes Dehaze by RAWmakase's haze model (the engine's `rm_dehaze`):
+    /// the shader takes it from RapidRAW's and the engine's Dehaze is used.
     pub dehaze: u32,
     /// 1 when the render takes negative Blacks by Camera Raw's response
     /// (`mods/blacks.rs`): the shader takes a pixel's negative Blacks from RapidRAW's
-    /// and reads the gains at [`BLACKS_AT`]; 2 when it also reads its input through
+    /// and the engine's Blacks is used; 2 when it also reads its input through
     /// Camera Raw's default white curve, which gives values at and above 1 a gain too.
     pub blacks: u32,
     /// 1 when the render takes positive Whites by Camera Raw's response
     /// (`mods/whites.rs`): the shader takes a pixel's positive Whites from RapidRAW's
-    /// and reads the gains at [`WHITES_AT`].
+    /// and the engine's Whites is used.
     pub whites: u32,
     /// The sensor's white for a neutral at the anchor, log2 at Exposure 0, which
     /// positive Whites and Camera Raw's default white curve follow (`mods/whites.rs`);

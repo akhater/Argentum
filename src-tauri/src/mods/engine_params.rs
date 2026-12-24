@@ -162,9 +162,9 @@ const CURVES_MASK: &str = "                let mask_curved_srgb = pass_rgb;";
 /// the hand function is renamed, since the tool has a function of its name, and the stage calls
 /// one that draws the same stage from the tools' steps with the look's two halves between them.
 /// Modes 1 and 2 (a curve on each channel) stay as they are.
-const DNG_HAND_HEADER: &str = DNG_HAND_RENAMED;
-const DNG_HAND_CALL: &str =
-    "        return ag_dng_standard_hand(linear, count, mode == 5u, judging);";
+const DNG_INLINE_HEADER: &str = DNG_INLINE_RENAMED;
+const DNG_INLINE_CALL: &str =
+    "        return ag_dng_standard_inline(linear, count, mode == 5u, judging);";
 const DNG_ENGINE_FN: &str = "/// Argentum: the RAW rendering as the engine's tools draw it (ag_dng_standard, rm_camera_look).
 fn ag_dng_standard_engine(linear: vec3<f32>, look: bool, judging: bool) -> vec3<f32> {
     let px = Px(vec2<u32>(0u, 0u), linear, AG_AT_RM_CAMERA_LOOK);
@@ -183,7 +183,7 @@ fn ag_dng_standard_engine(linear: vec3<f32>, look: bool, judging: bool) -> vec3<
 }
 
 ";
-const DNG_HAND_RENAMED: &str = "fn ag_dng_standard_hand(linear: vec3<f32>, count: u32, look: bool, judging: bool) -> vec3<f32> {";
+const DNG_INLINE_RENAMED: &str = "fn ag_dng_standard_inline(linear: vec3<f32>, count: u32, look: bool, judging: bool) -> vec3<f32> {";
 const GRADE_GLOBAL: &str = "        // ag:grade-global";
 const GRADE_MASK: &str = "            // ag:grade-mask";
 
@@ -668,15 +668,15 @@ pub fn argentum_source_for(shader: &str, live: Live) -> Result<String, String> {
         // steps make, with it off the hand one it always called.
         Change {
             site: "rendering",
-            place: DNG_HAND_HEADER.into(),
-            on: format!("{DNG_ENGINE_FN}{DNG_HAND_RENAMED}"),
-            off: DNG_HAND_RENAMED,
+            place: DNG_INLINE_HEADER.into(),
+            on: format!("{DNG_ENGINE_FN}{DNG_INLINE_RENAMED}"),
+            off: DNG_INLINE_RENAMED,
         },
         Change {
             site: "rendering",
-            place: DNG_HAND_CALL.into(),
+            place: DNG_INLINE_CALL.into(),
             on: "        return ag_dng_standard_engine(linear, mode == 5u, judging);".into(),
-            off: DNG_HAND_CALL,
+            off: DNG_INLINE_CALL,
         },
     ];
     for change in &changes {
@@ -2510,7 +2510,7 @@ pub(crate) mod tests {
         assert!(Arc::ptr_eq(&a, &fitted_look_data(number).unwrap()));
         let source = argentum_source(SHADER_SOURCE).unwrap();
         assert!(source.contains("return ag_dng_standard_engine(linear, mode == 5u, judging);"));
-        assert!(source.contains("fn ag_dng_standard_hand("));
+        assert!(source.contains("fn ag_dng_standard_inline("));
         assert!(!source.contains("return ag_dng_standard(linear"));
     }
 

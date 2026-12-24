@@ -786,12 +786,6 @@ pub struct GpuProcessor {
     // written when a render asks for another (mods/camera_look.rs).
     ag_camera_look_buffer: wgpu::Buffer,
     ag_camera_look_held: std::sync::atomic::AtomicU32,
-    // Argentum: the photo's Shadows and Highlights map and curves, and which it
-    // holds (0 none), written when a render needs others (mods/local_tone.rs);
-    // after them the photo's haze, and which (mods/dehaze.rs); after it the
-    // photo's Blacks gains, and which (mods/blacks.rs); after them its Whites
-    // gains, and which (mods/whites.rs).
-    ag_local_tone_buffer: wgpu::Buffer,
     // Argentum: the judged picture's histogram, counted by a render that counts
     // (mods/judge.rs).
     pub(crate) ag_bins: crate::mods::judge::Bins,
@@ -1072,12 +1066,6 @@ impl GpuProcessor {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let ag_local_tone_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Local Tone Buffer"),
-            size: (crate::mods::local_tone::GPU_LEN * std::mem::size_of::<f32>()) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
 
         let ag_bins = crate::mods::judge::Bins::new(device);
         let ag_engine_params = crate::mods::engine_params::Params::new(device);
@@ -1169,7 +1157,6 @@ impl GpuProcessor {
             ag_look_grain,
             ag_camera_look_buffer,
             ag_camera_look_held: std::sync::atomic::AtomicU32::new(0),
-            ag_local_tone_buffer,
             ag_bins,
             ag_engine_params,
             ag_laplacian_off: std::sync::atomic::AtomicBool::new(false),
@@ -1986,7 +1973,7 @@ impl GpuProcessor {
                         let hit = |v: f32| if positive { v > 0.0 } else { v != 0.0 };
                         hit(global) || active_masks.clone().any(|m| hit(pick(m)))
                     };
-                // Dehaze by RAWmakase's model reads no blur (mods/dehaze.rs).
+                // Dehaze by RAWmakase's model reads no blur (the engine's rm_dehaze).
                 let any_neg_dehaze = adjustments.global.ag_local_tone.dehaze == 0
                     && (adjustments.global.dehaze < 0.0
                         || active_masks.clone().any(|m| m.dehaze < 0.0));
@@ -2120,10 +2107,6 @@ impl GpuProcessor {
                 bind_group_entries.push(wgpu::BindGroupEntry {
                     binding: 18 + MAX_MASK_BINDINGS,
                     resource: self.ag_camera_look_buffer.as_entire_binding(),
-                });
-                bind_group_entries.push(wgpu::BindGroupEntry {
-                    binding: 24 + MAX_MASK_BINDINGS,
-                    resource: self.ag_local_tone_buffer.as_entire_binding(),
                 });
                 bind_group_entries.push(self.ag_bins.bind_entry(25 + MAX_MASK_BINDINGS));
                 bind_group_entries.extend(self.ag_engine_params.bind_entries());

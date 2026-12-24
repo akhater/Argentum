@@ -588,19 +588,6 @@ impl GpuPipelines {
             },
             count: None,
         });
-        // Argentum: Shadows and Highlights by RAWmakase's rule, ag_local_tone in
-        // modules.wgsl (mods/local_tone.rs).
-        bind_group_layout_entries.push(wgpu::BindGroupLayoutEntry {
-            binding: 24 + MAX_MASK_BINDINGS,
-            visibility: wgpu::ShaderStages::COMPUTE,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        });
-
         // Argentum: the judged picture's histogram, ag_bins in modules.wgsl (mods/judge.rs).
         bind_group_layout_entries.push(crate::mods::judge::Bins::layout_entry(
             25 + MAX_MASK_BINDINGS,
