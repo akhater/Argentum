@@ -187,11 +187,12 @@ const DNG_INLINE_RENAMED: &str = "fn ag_dng_standard_inline(linear: vec3<f32>, c
 const GRADE_GLOBAL: &str = "        // ag:grade-global";
 const GRADE_MASK: &str = "            // ag:grade-mask";
 
-/// Whose sums a pass makes: every tool at an anchor the anchor calls, or one tool.
+/// Whose sums a pass makes: every tool at an anchor the anchor calls, or the named tools of one
+/// stage that no anchor calls (the local tone stage's four), all in one loop.
 #[derive(Clone, Copy)]
 enum Sums<'a> {
     Anchor(Stage),
-    Tool(&'a str),
+    Tools(&'a [&'a str]),
 }
 
 const WB_ENGINE: &str = "    composite_rgb_linear = rr_white_balance_apply(composite_rgb_linear, t_wb_log_gains, adjustments.global.wb_rgb_to_lms_matrix, adjustments.global.wb_lms_to_rgb_matrix);";
@@ -322,6 +323,11 @@ fn additive(layout: &Layout) -> impl Iterator<Item = (Stage, &'static str, usize
 /// of its own right before each anchor's call did. The price is a lookup per
 /// mask for each anchor that has an additive tool, where a render has masks.
 ///
+/// The local tone stage's four tools (Shadows and Highlights, Dehaze, Whites, Blacks) are no anchor:
+/// their sums are one loop at the top of the stage, ahead of the first of the four calls (the stage
+/// is one function), where each tool had a loop of its own before its call. One lookup per mask
+/// where there were four; the pictures are bit for bit the same.
+///
 /// THE FORM: one loop per anchor, however many slots it holds, and no branch
 /// in it: the weight is `select(0.0, influence, influence > 0.001)` and each
 /// sum is `s = s + row * w`. With an `if (influence > 0.001) { s += ... }`
@@ -336,7 +342,7 @@ fn mask_sums(layout: &Layout, at: Sums, coord: &str) -> String {
     let held: Vec<usize> = additive(layout)
         .filter(|(stage, tool, ..)| match at {
             Sums::Anchor(s) => *stage == s && !SITED.contains(tool),
-            Sums::Tool(id) => *tool == id,
+            Sums::Tools(ids) => ids.contains(tool),
         })
         .map(|(_, _, held, _)| held)
         .collect();
@@ -474,6 +480,9 @@ const EXPOSURE_HAND: &str =
     "var processed_rgb = apply_linear_exposure(locally_contrasted_rgb, t_exposure);";
 const EXPOSURE_AT_REST: &str = "var processed_rgb = locally_contrasted_rgb;";
 
+/// The tools of the local tone stage, whose mask sums one loop makes at the top of the stage.
+const LOCAL_TONE_TOOLS: [&str; 4] = ["rm_local_tone", "rm_blacks", "rm_whites", "rm_dehaze"];
+
 /// The place the shader holds for a site: a comment the generator replaces with the site's call,
 /// or with what stands there when the site is not compiled in.
 fn marker(site: &str) -> String {
@@ -510,9 +519,8 @@ pub fn argentum_source_for(shader: &str, live: Live) -> Result<String, String> {
         )
     };
     let local_tone_on = format!(
-        "{}            {}
+        "            {}
             log_gain = ag_log_gain;",
-        mask_sums(&layout, Sums::Tool("rm_local_tone"), "coord"),
         site_call("rm_local_tone", "coord", "c"),
     );
     let at_of = |tool: &str| {
@@ -556,9 +564,8 @@ pub fn argentum_source_for(shader: &str, live: Live) -> Result<String, String> {
             place: marker("blacks"),
             on: format!(
                 "    if (blacks < 0.0) {{
-{}        {}
+        {}
     }}",
-                mask_sums(&layout, Sums::Tool("rm_blacks"), "coord"),
                 site_call("rm_blacks", "coord", "c"),
             ),
             off: "",
@@ -568,9 +575,8 @@ pub fn argentum_source_for(shader: &str, live: Live) -> Result<String, String> {
             place: marker("whites"),
             on: format!(
                 "    if (whites > 0.0) {{
-{}        {}
+        {}
     }}",
-                mask_sums(&layout, Sums::Tool("rm_whites"), "coord"),
                 site_call("rm_whites", "coord", "c"),
             ),
             off: "",
@@ -580,12 +586,17 @@ pub fn argentum_source_for(shader: &str, live: Live) -> Result<String, String> {
             place: marker("dehaze"),
             on: format!(
                 "    if (dehaze != 0.0) {{
-{}        ag_log_gain = log_gain + exposure - adjustments.global.exposure;
+        ag_log_gain = log_gain + exposure - adjustments.global.exposure;
         {}
     }}",
-                mask_sums(&layout, Sums::Tool("rm_dehaze"), "coord"),
                 site_call("rm_dehaze", "coord", "c"),
             ),
+            off: "",
+        },
+        Change {
+            site: "local_tone",
+            place: marker("local-tone-sums"),
+            on: mask_sums(&layout, Sums::Tools(&LOCAL_TONE_TOOLS), "coord"),
             off: "",
         },
         Change {
