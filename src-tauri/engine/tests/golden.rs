@@ -220,6 +220,19 @@ fn cases() -> Vec<Case> {
             check: |a, _| Some(a.chroma() < 1.5),
         },
         Case {
+            name: "saturation_curve_vivid_minus_100",
+            patch: |_, _| json!({ "dt_saturation_curve": { "vivid_saturation": -100.0 } }),
+            // Only the colours past the pivot move: a few thousandths of a muted photo.
+            moves: "less colourful",
+            check: |a, o| Some(a.chroma() < o.chroma()),
+        },
+        Case {
+            name: "saturation_curve_muted_plus_100",
+            patch: |_, _| json!({ "dt_saturation_curve": { "muted_saturation": 100.0 } }),
+            moves: "more colourful",
+            check: |a, o| Some(a.chroma() > o.chroma() * 1.02),
+        },
+        Case {
             name: "dng_standard_off",
             patch: |_, _| json!({ "ag_dng_standard": { "enabled": false } }),
             moves: "darker mid-tones",

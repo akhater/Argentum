@@ -162,6 +162,7 @@ fn the_interface_is_told_about_it_too() {
             "rr_hsl",
             "rr_hue",
             "rr_presence",
+            "dt_saturation_curve",
             "rm_black_white",
             "rm_color_grade",
             "rr_curves",
