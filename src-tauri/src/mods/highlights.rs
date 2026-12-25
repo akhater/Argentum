@@ -238,6 +238,88 @@ mod tests {
         )
     }
 
+    /// A 512 x 512 mosaic, bright enough to learn a highlight colour from,
+    /// with its first `clipped` photosites at 16383.
+    fn bright_frame(clipped: usize) -> RawImage {
+        use rawler::cfa::CFA;
+        use rawler::rawimage::{BlackLevel, CFAConfig, RawPhotometricInterpretation, WhiteLevel};
+        let cfa = CFA::new("RGGB");
+        let data: Vec<u16> = (0..512 * 512)
+            .map(|i| if i < clipped { 16383 } else { 12000 })
+            .collect();
+        let mut camera = rawler::decoders::Camera::new();
+        camera.cfa = cfa.clone();
+        RawImage::new(
+            camera,
+            rawler::pixarray::PixU16::new_with(data, 512, 512),
+            1,
+            [2.0, 1.0, 1.5, f32::NAN],
+            RawPhotometricInterpretation::Cfa(CFAConfig::new(&cfa, &Default::default())),
+            Some(BlackLevel::new(&[512u32], 1, 1, 1)),
+            Some(WhiteLevel::new(vec![16383])),
+            false,
+        )
+    }
+
+    /// `recover` without its switch, which other tests turn.
+    fn recover_layout(raw: &mut RawImage, ceilings: Option<[f32; 4]>) -> bool {
+        let c = ceilings.expect("ceilings");
+        match raw.cpp {
+            3 => recover_three_colour(raw, [c[0], c[1], c[2]]),
+            _ => recover_mosaic(raw, [c[0], c[1], c[2]]),
+        }
+    }
+
+    /// With nothing clipped, recovery still answers as it did (in charge,
+    /// when the photo has a highlight colour to learn) and the integers stay
+    /// as decoded, on a mosaic and on three colours a pixel.
+    #[test]
+    fn a_photo_with_nothing_clipped_keeps_its_integers_and_its_answer() {
+        let mosaic = bright_frame(0);
+        let mut three = bright_frame(0);
+        (three.cpp, three.width) = (3, 512 / 3);
+        three.data = RawImageData::Integer(vec![12000; three.width * 512 * 3]);
+        for mut raw in [mosaic, three] {
+            let ceilings = ceilings(&raw);
+            let RawImageData::Integer(before) = raw.data.clone() else {
+                panic!("integer data");
+            };
+            assert!(recover_layout(&mut raw, ceilings), "{} a pixel", raw.cpp);
+            let wb = raw.wb_coeffs;
+            settle_blown(&mut raw, wb, true, ceilings);
+            assert!(
+                matches!(&raw.data, RawImageData::Integer(after) if *after == before),
+                "{} a pixel",
+                raw.cpp
+            );
+        }
+    }
+
+    /// And one clipped photosite is enough for recovery to do its work: a
+    /// green at the white, in a block whose red and blue say it was brighter.
+    #[test]
+    fn one_clipped_photosite_is_still_rebuilt() {
+        let mut raw = bright_frame(0);
+        let RawImageData::Integer(data) = &mut raw.data else {
+            panic!("integer data");
+        };
+        // Red and blue at half of green everywhere, so that is the colour
+        // learnt; then one block with its first green clipped.
+        for (i, v) in data.iter_mut().enumerate() {
+            let (row, col) = (i / 512, i % 512);
+            if row % 2 == col % 2 {
+                *v = 6000;
+            }
+        }
+        (data[2], data[3], data[512 + 3]) = (10000, 16383, 10000);
+        let ceilings = ceilings(&raw);
+        assert!(recover_layout(&mut raw, ceilings));
+        let RawImageData::Float(after) = &raw.data else {
+            panic!("the clipped green was not rebuilt");
+        };
+        assert!(after[3] > 16383.0, "green came back as {}", after[3]);
+    }
+
     /// A white level far above what 16-bit data can hold (the file says so)
     /// must not size the histogram: it answers as the largest value would.
     #[test]
@@ -624,6 +706,29 @@ pub fn recover(raw: &mut RawImage, ceilings: Option<[f32; 4]>) -> bool {
     }
 }
 
+/// The lowest of the three colours' ceilings.
+fn lowest(ceiling: [f32; 3]) -> f32 {
+    ceiling.iter().copied().fold(f32::INFINITY, f32::min)
+}
+
+/// Whether any value in `data` is at or above `level`, read without copying.
+///
+/// Below the lowest ceiling nothing is clipped, and neither `recover` nor
+/// `settle_blown` has anything to act on: both move only a value at or above
+/// its own colour's ceiling, or a block holding one. So each asks this first
+/// and leaves a photo with nothing clipped without copying or walking it.
+///
+/// darktable a42d70c8bc: src/iop/hlreconstruct/opposed.c (`anyclipped`): its
+/// inpaint opposed asks the same of every photosite while it builds its
+/// mask, and does no more where the answer is no.
+fn reaches(data: &RawImageData, level: f32) -> bool {
+    use rayon::prelude::*;
+    match data {
+        RawImageData::Integer(v) => v.par_iter().any(|&x| x as f32 >= level),
+        RawImageData::Float(v) => v.par_iter().any(|&x| x >= level),
+    }
+}
+
 /// WHY THE RESULT IS WRITTEN AS FLOAT
 ///
 /// Reconstruction puts values *above* the sensor's ceiling — that is what it is
@@ -653,6 +758,9 @@ fn recover_three_colour(raw: &mut RawImage, ceilings: [f32; 3]) -> bool {
         ceilings,
     );
     let Some(colour) = colour else { return false };
+    if !reaches(&raw.data, lowest(ceilings)) {
+        return true;
+    }
 
     let mut out: Vec<f32> = Vec::with_capacity(pixels.len());
     let mut touched = false;
@@ -704,18 +812,24 @@ fn recover_mosaic(raw: &mut RawImage, ceilings: [f32; 3]) -> bool {
         return false;
     };
 
-    let read_block = |src: &[f32], row: usize, col: usize| -> [f32; 3] {
+    // Reads the integers as they are while the colour is learnt, and the
+    // float copy once there is one: the copy is made only when it is used.
+    fn read_block<T: Copy + Into<f32>>(
+        src: &[T],
+        w: usize,
+        pattern: &[usize],
+        row: usize,
+        col: usize,
+    ) -> [f32; 3] {
         let mut out = [0.0f32; 3];
         for (i, (dr, dc)) in [(0, 0), (0, 1), (1, 0), (1, 1)].into_iter().enumerate() {
-            let v = src[(row + dr) * w + (col + dc)];
+            let v: f32 = src[(row + dr) * w + (col + dc)].into();
             // Two greens: the brighter decides, because a block has lost green
             // as soon as either of them is at the ceiling.
             out[pattern[i]] = out[pattern[i]].max(v);
         }
         out
-    };
-
-    let mut out: Vec<f32> = pixels.iter().map(|&v| v as f32).collect();
+    }
 
     let colour = {
         let mut samples = Vec::new();
@@ -723,7 +837,7 @@ fn recover_mosaic(raw: &mut RawImage, ceilings: [f32; 3]) -> bool {
         while row + 1 < h {
             let mut col = 0;
             while col + 1 < w {
-                samples.push(read_block(&out, row, col));
+                samples.push(read_block(pixels, w, &pattern, row, col));
                 col += 2 * SAMPLE_STRIDE;
             }
             row += 2 * SAMPLE_STRIDE;
@@ -731,13 +845,18 @@ fn recover_mosaic(raw: &mut RawImage, ceilings: [f32; 3]) -> bool {
         highlight_colour(samples.into_iter(), ceilings)
     };
     let Some(colour) = colour else { return false };
+    if !reaches(&raw.data, lowest(ceilings)) {
+        return true;
+    }
+
+    let mut out: Vec<f32> = pixels.iter().map(|&v| v as f32).collect();
 
     let mut touched = false;
     let mut row = 0;
     while row + 1 < h {
         let mut col = 0;
         while col + 1 < w {
-            let before = read_block(&out, row, col);
+            let before = read_block(&out, w, &pattern, row, col);
             if (0..3).any(|c| before[c] >= ceilings[c]) {
                 let after = rebuild(before, ceilings, &colour);
                 if after != before {
@@ -1012,12 +1131,7 @@ fn settle_buffer(
 
     // Most photos have nothing clipped at all. Find that out without copying
     // anything, and leave the decoded integers exactly as they were.
-    let lowest = settle.ceiling.iter().copied().fold(f32::INFINITY, f32::min);
-    let anything_clipped = match &raw.data {
-        RawImageData::Integer(v) => v.par_iter().any(|&x| x as f32 >= lowest),
-        RawImageData::Float(v) => v.par_iter().any(|&x| x >= lowest),
-    };
-    if !anything_clipped || w == 0 || h < block {
+    if !reaches(&raw.data, lowest(settle.ceiling)) || w == 0 || h < block {
         return;
     }
 
@@ -1507,6 +1621,69 @@ mod proof {
             changed, 0,
             "{changed} values moved in a photo with nothing to recover"
         );
+    }
+
+    /// What recovery costs a photo, clipped or not, and what it leaves behind:
+    /// for each RAW of `AG_RAWS` (`;`-separated) the photosites at their
+    /// colour's ceiling, the median time of `recover` over nine runs, and a
+    /// digest of the sensor data after `recover` and `settle_blown`. Run on
+    /// two commits, equal digests say the two leave the same data.
+    #[test]
+    #[ignore = "a measurement on local photos; run by hand"]
+    fn what_recovery_costs_and_leaves() {
+        for path in std::env::var("AG_RAWS").expect("set AG_RAWS").split(';') {
+            let bytes = std::fs::read(path).expect("read");
+            let source = rawler::rawsource::RawSource::new_from_slice(&bytes);
+            let decoder = rawler::get_decoder(&source).expect("decoder");
+            let params = rawler::decoders::RawDecodeParams::default();
+            let mut raw = decoder.raw_image(&source, &params, false).expect("decode");
+            argentum_engine::sraw_levels::fix(&mut raw, &bytes);
+            let c4 = ceilings(&raw).expect("ceilings");
+
+            let mut clipped = [0u64; 3];
+            let colour_of = |i: usize| match raw.cpp {
+                3 => i % 3,
+                _ => raw.camera.cfa.color_at(i / raw.width, i % raw.width).min(2),
+            };
+            for (i, v) in raw.data.as_f32().iter().enumerate() {
+                let c = colour_of(i);
+                clipped[c] += u64::from(*v >= c4[c]);
+            }
+
+            let mut times: Vec<f64> = (0..9)
+                .map(|_| {
+                    let mut copy = raw.clone();
+                    let start = std::time::Instant::now();
+                    std::hint::black_box(recover(&mut copy, Some(c4)));
+                    start.elapsed().as_secs_f64() * 1000.0
+                })
+                .collect();
+            times.sort_by(f64::total_cmp);
+
+            let rebuilt = recover(&mut raw, Some(c4));
+            let wb = raw.wb_coeffs;
+            settle_blown(&mut raw, wb, rebuilt, Some(c4));
+            // FNV-1a over the bits of every value.
+            let digest = raw
+                .data
+                .as_f32()
+                .iter()
+                .fold(0xcbf2_9ce4_8422_2325, |h, v| {
+                    (h ^ u64::from(v.to_bits())).wrapping_mul(0x0100_0000_01b3)
+                });
+            let name = std::path::Path::new(path).file_name().unwrap_or_default();
+            println!(
+                "{name:?}: {} a pixel, {} values, clipped R {} G {} B {}, in charge {rebuilt}, \
+                 float {}, recover {:.1} ms (median of 9), digest {digest:016x}",
+                raw.cpp,
+                raw.data.as_f32().len(),
+                clipped[0],
+                clipped[1],
+                clipped[2],
+                matches!(raw.data, RawImageData::Float(_)),
+                times[4],
+            );
+        }
     }
 }
 
