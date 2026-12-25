@@ -251,6 +251,8 @@ pub mod touch_up;
 #[cfg(test)]
 mod ui_thread;
 pub mod viewer_surface;
+#[cfg(test)]
+mod warp_precision;
 pub mod warped_photo;
 pub mod wb_legacy;
 pub mod whites;
