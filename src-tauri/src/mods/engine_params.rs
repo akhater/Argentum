@@ -1943,6 +1943,18 @@ pub(crate) mod tests {
                     for slot in &mut want[calibration_end..grade_start] {
                         *slot = [0.0; 4];
                     }
+                    // Muted colours and Vivid colours leave it with them: the saturation
+                    // curve's slots, after the others.
+                    let curve = layout()
+                        .slots
+                        .iter()
+                        .find(|s| s.tool == "dt_saturation_curve")
+                        .unwrap()
+                        .slots
+                        .clone();
+                    for slot in &mut want[curve] {
+                        *slot = [0.0; 4];
+                    }
                 }
                 near(&params_of(&all), &want, &format!("{release} {name}"));
             }
