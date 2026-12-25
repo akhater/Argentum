@@ -1,5 +1,6 @@
 /**
- * Muted colours and Vivid colours, the two sliders under Vibrance in Basic. Ours.
+ * Muted colours and Vivid colours, the two sliders of the Colour range group under Vibrance in
+ * Basic. Ours.
  *
  * Both are darktable's saturation curve (src/iop/satcurvergb.c, release-5.8.0), which changes a
  * colour's saturation by how saturated it already is: Muted colours is the curve's dull end,
@@ -15,6 +16,12 @@
 
 export const MUTED_SATURATION = 'mutedSaturation';
 export const VIVID_SATURATION = 'vividSaturation';
+
+/**
+ * The group that holds them in Basic ("Colour range"), folded until opened: its id among the Edit
+ * panel's groups, kept with theirs (`adjustmentLayout.collapsedTools`, AdjustmentSubSection.tsx).
+ */
+export const SATURATION_CURVE_GROUP = 'colourRange';
 
 /** In the order the panel shows them. */
 export const SATURATION_CURVE_KEYS = [MUTED_SATURATION, VIVID_SATURATION] as const;

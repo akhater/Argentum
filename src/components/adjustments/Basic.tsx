@@ -10,7 +10,13 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { useAgTranslation } from '../../argentum/locales';
 import { NO_EFFECT_IN_BLACK_WHITE, TreatmentSwitch, isBlackWhite } from '../../argentum/BlackWhite';
 import { thresholdViewOf } from '../../argentum/thresholdSliders';
-import { MUTED_SATURATION, VIVID_SATURATION, type SaturationCurveKey } from '../../argentum/saturationCurve';
+import {
+  MUTED_SATURATION,
+  SATURATION_CURVE_GROUP,
+  VIVID_SATURATION,
+  type SaturationCurveKey,
+} from '../../argentum/saturationCurve';
+import AdjustmentSubSection from './AdjustmentSubSection';
 
 // Argentum: Muted colours and Vivid colours are ours (argentum/saturationCurve.ts).
 type SliderKeyOfBasic = BasicAdjustment | ColorAdjustment | DetailsAdjustment | SaturationCurveKey;
@@ -192,6 +198,8 @@ export default function BasicAdjustments({
     />
   );
 
+  const noEffect = clsx(!isForMask && isBlackWhite(adjustments) && NO_EFFECT_IN_BLACK_WHITE);
+
   return (
     <div>
       {/* Argentum: Color | B&W, as Lightroom's Treatment (argentum/BlackWhite.tsx). */}
@@ -230,13 +238,20 @@ export default function BasicAdjustments({
           {slider(DetailsAdjustment.Centré, t('adjustments.details.centre'))}
         </div>
       )}
-      <div className={clsx(!isForMask && isBlackWhite(adjustments) && NO_EFFECT_IN_BLACK_WHITE)}>
-        {slider(ColorAdjustment.Vibrance, t('adjustments.color.vibrance'))}
-        {/* Argentum: darktable's saturation curve, its two ends; the photo's only (argentum/saturationCurve.ts). */}
-        {!isForMask && slider(MUTED_SATURATION, ag('mutedColours'))}
-        {!isForMask && slider(VIVID_SATURATION, ag('vividColours'))}
-        {slider(ColorAdjustment.Saturation, t('adjustments.color.saturation'))}
-      </div>
+      <div className={noEffect}>{slider(ColorAdjustment.Vibrance, t('adjustments.color.vibrance'))}</div>
+      {/* Argentum: darktable's saturation curve, its two ends, in a group that starts folded; the photo's only
+          (argentum/saturationCurve.ts). The heading stays live in B&W, the sliders do not. */}
+      {!isForMask && (
+        <div className="mb-2">
+          <AdjustmentSubSection id={SATURATION_CURVE_GROUP} order={0} title={ag('colourRange')} startsCollapsed>
+            <div className={noEffect}>
+              {slider(MUTED_SATURATION, ag('mutedColours'))}
+              {slider(VIVID_SATURATION, ag('vividColours'))}
+            </div>
+          </AdjustmentSubSection>
+        </div>
+      )}
+      <div className={noEffect}>{slider(ColorAdjustment.Saturation, t('adjustments.color.saturation'))}</div>
     </div>
   );
 }
