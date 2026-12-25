@@ -32,12 +32,13 @@ Licensed AGPL-3.0, which Argentum inherits unchanged.
 The source of Argentum's automatic white balance, and the reference it is measured
 against. What has actually been taken:
 
-| What                                                            | darktable source                                                                                                                                                              | Shipping?                                      |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Automatic white balance                                         | `src/iop/channelmixerrgb.c`, `_auto_detect_WB()` @ `98a9ade9`                                                                                                                 | Yes                                            |
-| The unsharp mask in Sharpening                                  | `src/iop/sharpen.c` @ `39df8424` (`mods/sharpen.rs`)                                                                                                                          | Yes                                            |
-| The saturation curve tool in the engine (`dt_saturation_curve`) | `src/iop/satcurvergb.c`, `src/common/colorspaces_inline_conversions.h`, `src/common/darktable_ucs_22_helpers.h` and `src/common/curve_tools.c` @ `f3d05307` (`release-5.8.0`) | In the engine; no control in the interface yet |
-| Raw-level behaviour, such as highlight recovery before demosaic | method from darktable's highlight reconstruction, noted where it applies in `mods/highlights.rs` and the CHANGELOG                                                            | Yes                                            |
+| What                                                                | darktable source                                                                                                                                                              | Shipping? |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Automatic white balance                                             | `src/iop/channelmixerrgb.c`, `_auto_detect_WB()` @ `98a9ade9`                                                                                                                 | Yes       |
+| The unsharp mask in Sharpening                                      | `src/iop/sharpen.c` @ `39df8424` (`mods/sharpen.rs`)                                                                                                                          | Yes       |
+| Opening a photo cropped to the aspect ratio set on its camera       | `src/common/exif.cc` `_camera_aspect_canon()` and `src/iop/crop.c` `reload_defaults()` @ `04fa4679` (`mods/camera_aspect.rs`, `src/argentum/cameraAspect.ts`)                 | Yes       |
+| The Muted colours and Vivid colours sliders (`dt_saturation_curve`) | `src/iop/satcurvergb.c`, `src/common/colorspaces_inline_conversions.h`, `src/common/darktable_ucs_22_helpers.h` and `src/common/curve_tools.c` @ `f3d05307` (`release-5.8.0`) | Yes       |
+| Raw-level behaviour, such as highlight recovery before demosaic     | method from darktable's highlight reconstruction, noted where it applies in `mods/highlights.rs` and the CHANGELOG                                                            | Yes       |
 
 Beyond those, darktable's _behaviour_ is the yardstick — the comparison
 harness in `mods/colour_compare.rs` measures Argentum against darktable renders

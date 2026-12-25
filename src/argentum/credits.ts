@@ -47,8 +47,9 @@ export const CREDITS: CreditGroup[] = [
         what:
           'The reference Argentum is measured against, and the source of its automatic ' +
           'white balance, of the raw-level behaviour its decoder gets right, of the ' +
-          'unsharp mask in Sharpening (its sharpen module), and of the saturation curve ' +
-          'in the engine (its saturation curve module).',
+          'unsharp mask in Sharpening (its sharpen module), of opening a photo cropped ' +
+          'to the aspect ratio set on its camera, and of the Muted colours and Vivid ' +
+          'colours sliders (its saturation curve module).',
       },
     ],
   },

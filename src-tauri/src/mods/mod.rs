@@ -31,6 +31,7 @@ mod build_ort;
 pub mod c_numeric_locale;
 pub mod cache_key;
 pub mod cache_version;
+pub mod camera_aspect;
 pub mod camera_look;
 pub mod canon_crop_mode;
 pub mod canon_old_wb;
@@ -250,6 +251,8 @@ pub mod touch_up;
 #[cfg(test)]
 mod ui_thread;
 pub mod viewer_surface;
+#[cfg(test)]
+mod warp_precision;
 pub mod warped_photo;
 pub mod wb_legacy;
 pub mod whites;

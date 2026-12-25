@@ -48,10 +48,16 @@ pub fn fill(map: &mut HashMap<String, String>, file_bytes: &[u8]) {
 /// in the first few kilobytes.
 const CR3_SCAN: usize = 1 << 20;
 
-/// The crop mode of a Canon file: AspectInfo's first value, from a CR3's maker
-/// note box (`CMT3`, a TIFF of its own, as RAWmakase's `container/cr3.rs`
-/// reads it) or a CR2's or JPEG's MakerNote field.
+/// The crop mode of a Canon file: AspectInfo's first value.
 fn read(file_bytes: &[u8]) -> Option<f32> {
+    crop_mode(*aspect_info(file_bytes)?.first()?)
+}
+
+/// A Canon file's AspectInfo (ratio code, then the cropped image's width,
+/// height, left and top), from a CR3's maker note box (`CMT3`, a TIFF of its
+/// own, as RAWmakase's `container/cr3.rs` reads it) or a CR2's or JPEG's
+/// MakerNote field.
+pub(super) fn aspect_info(file_bytes: &[u8]) -> Option<Vec<u32>> {
     let cr3 = || {
         let head = &file_bytes[..file_bytes.len().min(CR3_SCAN)];
         let at = head.windows(4).position(|w| w == b"CMT3")?;
@@ -60,16 +66,12 @@ fn read(file_bytes: &[u8]) -> Option<f32> {
             .fields()
             .find(|f| f.tag.number() == ASPECT_INFO && f.ifd_num == exif::In::PRIMARY)?;
         match &field.value {
-            exif::Value::Long(v) => v.first().copied(),
+            exif::Value::Long(v) => Some(v.clone()),
             _ => None,
         }
     };
-    let cr2 = || {
-        argentum_engine::canon_makernote::longs(file_bytes, ASPECT_INFO, 1..=16)?
-            .first()
-            .copied()
-    };
-    crop_mode(cr3().or_else(cr2)?)
+    let cr2 = || argentum_engine::canon_makernote::longs(file_bytes, ASPECT_INFO, 1..=16);
+    cr3().or_else(cr2)
 }
 
 #[cfg(test)]

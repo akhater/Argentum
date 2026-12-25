@@ -1,14 +1,15 @@
 // How a new photo opens from My Lenses' "Correct new photos" (argentum/newPhotoDefaults.ts).
 import { describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { corrected, correctsOnOpen, lensOnOpen } from './newPhotoDefaults';
+import { aspectOnOpen, corrected, correctsOnOpen, lensOnOpen } from './newPhotoDefaults';
+import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import type { Found } from './lensBuiltin';
 import type { Adjustments } from '../utils/adjustments';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
-const found = (fresh: boolean): Found => ({ correction: null, defaultOn: false, fresh });
+const found = (fresh: boolean): Found => ({ correction: null, defaultOn: false, fresh, cameraAspect: null });
 const lens = (correctNew?: boolean) => ({ maker: 'Canon', model: 'Canon RF 24-105mm F4L IS USM', correctNew });
 
 describe('whether a photo opens corrected', () => {
@@ -59,5 +60,33 @@ describe('the edit a corrected photo opens with', () => {
 
   it('leaves the camera switch alone for a file without its tables', () => {
     expect(corrected(edit, database, false)).not.toHaveProperty('lensBuiltin');
+  });
+});
+
+describe('a photo shot with the camera set to another aspect ratio', () => {
+  const square: Found = { ...found(true), cameraAspect: [1, 1] };
+  const open = (path: string) => {
+    useEditorStore.setState({
+      selectedImage: { path, width: 5472, height: 3648 } as never,
+      adjustments: { crop: null, aspectRatio: 0, rotation: 0, orientationSteps: 0 } as Adjustments,
+    });
+    return () => useEditorStore.getState().adjustments;
+  };
+
+  it('opens cropped to it when it is a RAW with no saved edit', () => {
+    const edit = open('photo.CR3');
+    aspectOnOpen('photo.CR3', true, square);
+    expect(edit().crop).toEqual({ unit: 'px', x: 912, y: 0, width: 3648, height: 3648 });
+    expect(edit().aspectRatio).toBe(1);
+  });
+
+  it('is left alone with a saved edit, as a JPEG, at the sensor’s shape, or once another photo is open', () => {
+    const edit = open('photo.CR3');
+    aspectOnOpen('photo.CR3', true, { ...square, fresh: false });
+    aspectOnOpen('photo.CR3', false, square);
+    aspectOnOpen('photo.CR3', true, found(true));
+    aspectOnOpen('other.CR3', true, square);
+    expect(edit().crop).toBeNull();
+    expect(edit().aspectRatio).toBe(0);
   });
 });
