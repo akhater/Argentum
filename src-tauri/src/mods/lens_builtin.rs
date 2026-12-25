@@ -202,15 +202,22 @@ pub struct Found {
     /// The photo has no saved edit, so My Lenses' "Correct new photos"
     /// decides how it opens (argentum/newPhotoDefaults.ts).
     pub fresh: bool,
+    /// The aspect ratio the camera was set to, width to height in the
+    /// sensor's orientation, when it is not the sensor's own: the shape a
+    /// photo with no saved edit opens cropped to (argentum/cameraAspect.ts).
+    pub camera_aspect: Option<crate::mods::camera_aspect::Aspect>,
 }
 
 /// The `ag` command `lens_builtin`: the photo's correction, read from its
 /// file, and whether the switch starts on.
 pub fn lens_builtin(path: &str) -> Result<Found, String> {
     let (source, sidecar) = crate::file_management::parse_virtual_path(path);
-    let correction = {
+    let (correction, camera_aspect) = {
         let bytes = crate::file_management::read_file_mapped(&source).map_err(|e| e.to_string())?;
-        argentum_engine::rm_lens_builtin::read(&bytes)
+        (
+            argentum_engine::rm_lens_builtin::read(&bytes),
+            crate::mods::camera_aspect::read(&bytes),
+        )
     };
     let saved = crate::exif_processing::load_sidecar(&sidecar).adjustments;
     let edit = saved
@@ -222,6 +229,7 @@ pub fn lens_builtin(path: &str) -> Result<Found, String> {
         correction,
         default_on,
         fresh: edit.is_none(),
+        camera_aspect,
     })
 }
 

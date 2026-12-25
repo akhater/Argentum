@@ -88,7 +88,13 @@ defaultOn: boolean,
  * The photo has no saved edit, so My Lenses' "Correct new photos"
  * decides how it opens (argentum/newPhotoDefaults.ts).
  */
-fresh: boolean, };
+fresh: boolean, 
+/**
+ * The aspect ratio the camera was set to, width to height in the
+ * sensor's orientation, when it is not the sensor's own: the shape a
+ * photo with no saved edit opens cropped to (argentum/cameraAspect.ts).
+ */
+cameraAspect: [number, number] | null, };
 
 export type BuiltinPreset = { 
 /**

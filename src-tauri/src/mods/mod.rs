@@ -31,6 +31,7 @@ mod build_ort;
 pub mod c_numeric_locale;
 pub mod cache_key;
 pub mod cache_version;
+pub mod camera_aspect;
 pub mod camera_look;
 pub mod canon_crop_mode;
 pub mod canon_old_wb;
