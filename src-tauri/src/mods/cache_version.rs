@@ -130,7 +130,11 @@ use crate::mods::highlight_rule::Rule;
 ///     brings (41 bodies: 8 corrected main matrices, 33 with a second illuminant,
 ///     the Sony ILCE-7M4 among them) and the Canon EOS R6 Mark III's even active area change a few
 ///     pixels and the colour of those bodies (`Cargo.toml`, `engine/src/rawler_develop`).
-pub const PIPELINE: u32 = 31;
+/// 32. A rotated or transformed photo is sampled from the start of each row,
+///     not by adding a step pixel after pixel: the rounding no longer adds up
+///     towards the right edge (`image_processing::warp_image_geometry`,
+///     `mods/warp_precision.rs`).
+pub const PIPELINE: u32 = 32;
 
 /// What covers the thumbnail of a photo with no sidecar, for each rule added
 /// since 26: the `PIPELINE` that draws it again, or `None` and why none is

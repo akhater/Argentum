@@ -886,9 +886,13 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
         .enumerate()
         .for_each(|(y, row_pixel_data)| {
             let y_f = y as f32;
-            let mut current_vec = origin_vec + (step_vec_y * y_f);
+            let row_vec = origin_vec + (step_vec_y * y_f);
 
-            for pixel in row_pixel_data.as_chunks_mut::<3>().0.iter_mut() {
+            for (x, pixel) in row_pixel_data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                // Each pixel from the start of its row: adding the step pixel
+                // after pixel rounds in f32 every time, 2 px by the right edge
+                // of a rotated 45 MP frame (mods/warp_precision.rs).
+                let current_vec = row_vec + (step_vec_x * x as f32);
                 if current_vec.z.abs() > 1e-6 {
                     let inv_z = 1.0 / current_vec.z;
                     let mut src_x = current_vec.x * inv_z;
@@ -982,7 +986,6 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
                         }
                     }
                 }
-                current_vec += step_vec_x;
             }
         });
 
