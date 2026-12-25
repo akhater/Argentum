@@ -19,6 +19,11 @@
  * PER CAMERA: "New photos open with", in My Cameras: the camera profile a
  * RAW photo with no saved edit opens with (mods/profiles.rs). Unset, the
  * built-in matrix, as before. A photo with an edit keeps its own.
+ *
+ * FROM THE CAMERA: a RAW photo with no saved edit, shot with the camera set
+ * to another aspect ratio (1:1, 4:3, 16:9), opens cropped to it
+ * (argentum/cameraAspect.ts). No setting: it is the shape the photo was
+ * framed in, and Crop resets it to the whole image.
  */
 
 import { useEffect } from 'react';
@@ -26,6 +31,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { ag } from './ag';
+import { openedCropped } from './cameraAspect';
 import { ask, type Found } from './lensBuiltin';
 import { stillOpen } from './stillOpen';
 import type { Adjustments } from '../utils/adjustments';
@@ -61,7 +67,17 @@ const handled = new Set<string>();
 
 async function onOpen(path: string, exif: Record<string, string>, isRaw: boolean) {
   const found = await ask(path);
+  aspectOnOpen(path, isRaw, found);
   await Promise.all([lensOnOpen(path, exif, isRaw, found), profileOnOpen(path, exif, isRaw, found)]);
+}
+
+export function aspectOnOpen(path: string, isRaw: boolean, found: Found) {
+  const open = found.fresh && isRaw && found.cameraAspect ? stillOpen(path) : null;
+  const image = useEditorStore.getState().selectedImage;
+  const cropped = open && image && found.cameraAspect && openedCropped(open.adjustments, image, found.cameraAspect);
+  if (open && cropped) {
+    open.setEditor({ adjustments: cropped });
+  }
 }
 
 /** A question that failed counts as "none", and the log says it failed rather than found nothing. */
