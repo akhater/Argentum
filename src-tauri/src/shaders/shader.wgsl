@@ -1453,6 +1453,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     // ag:tone
     // ag:color
+    // ag:saturation-curve
 
     composite_rgb_linear = apply_color_grading(
         composite_rgb_linear,

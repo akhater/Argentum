@@ -1512,8 +1512,12 @@ pub struct GlobalAdjustments {
     pub wb_rgb_to_lms_matrix: GpuMat3,
     pub wb_lms_to_rgb_matrix: GpuMat3,
 
-    _pad_cg1: f32,
-    _pad_cg2: f32,
+    // Argentum: Muted colours and Vivid colours, in slider units, read by the engine's
+    // saturation curve (mods/engine_adapter.rs). No shader reads them: they sit in the
+    // first two of the four spare values the shader's struct holds here (`_pad_cg1`,
+    // `_pad_cg2`), so the struct the shader declares is as it was.
+    pub ag_muted_saturation: f32,
+    pub ag_vivid_saturation: f32,
     _pad_cg3: f32,
     _pad_cg4: f32,
     pub color_grading_shadows: ColorGradeSettings,
@@ -2217,8 +2221,9 @@ pub fn is_image_edited(
 }
 
 // Argentum: which section's eye turns an adjustment off follows the Edit panel
-// (src/argentum/editSections.ts): white balance, saturation, vibrance, clarity,
-// dehaze, structure and centré are in Basic there, so Basic's eye gates them.
+// (src/argentum/editSections.ts): white balance, saturation, vibrance, Muted colours,
+// Vivid colours, clarity, dehaze, structure and centré are in Basic there, so Basic's
+// eye gates them.
 pub(crate) fn is_section_visible(adjustments: &serde_json::Value, section: &str) -> bool {
     adjustments
         .get("sectionVisibility")
@@ -2486,8 +2491,8 @@ fn get_global_adjustments_from_json(
         wb_rgb_to_lms_matrix: mat3_to_gpu_mat3(rgb_to_lms),
         wb_lms_to_rgb_matrix: mat3_to_gpu_mat3(rgb_to_lms.inverse()),
 
-        _pad_cg1: 0.0,
-        _pad_cg2: 0.0,
+        ag_muted_saturation: get_val("basic", "mutedSaturation", 1.0, None),
+        ag_vivid_saturation: get_val("basic", "vividSaturation", 1.0, None),
         _pad_cg3: 0.0,
         _pad_cg4: 0.0,
         color_grading_shadows: if is_visible("color") {

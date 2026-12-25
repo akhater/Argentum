@@ -22,6 +22,7 @@
 
 use argentum_engine::tools::ag_dng_standard::AgDngStandard;
 use argentum_engine::tools::ag_exposure::AgExposure;
+use argentum_engine::tools::dt_saturation_curve::DtSaturationCurve;
 use argentum_engine::tools::rm_black_white::RmBlackWhite;
 use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::tools::rm_camera_look::RmCameraLook;
@@ -94,6 +95,7 @@ fn registry() -> &'static Registry {
             .with::<RrWhiteBalance>()
             .with::<AgDngStandard>()
             .with::<RmCameraLook>()
+            .with::<DtSaturationCurve>()
     });
     &REGISTRY
 }
@@ -115,6 +117,8 @@ const EXPOSURE: Swap = Swap {
 
 /// The tools the shader calls at their own site, not at their anchor: Blacks, Whites,
 /// Dehaze and Local tone in the local tone stage, and Colour Grading in the grading stage (`GRADE_GLOBAL`, `GRADE_MASK`).
+/// The saturation curve (Muted colours and Vivid colours) is called right after the colour
+/// anchor, at a site of its own: an edit that leaves both at 0 compiles none of it.
 const SITED: &[&str] = &[
     "rm_blacks",
     "rm_whites",
@@ -126,6 +130,7 @@ const SITED: &[&str] = &[
     "rr_white_balance",
     "ag_dng_standard",
     "rm_camera_look",
+    "dt_saturation_curve",
 ];
 
 /// Tools whose slots a mask adds to but that no site sums: the shader calls
@@ -396,7 +401,7 @@ fn replaced(shader: &str, old: &str, new: &str) -> Result<String, String> {
 /// hand code was: what the picture's edit uses decides which of them are compiled in. A
 /// site left out is not called, which is what it comes to when its parameters are at rest;
 /// the kernel without it is smaller (fewer registers, the largest cost of the engine).
-pub const SITE_NAMES: [&str; 11] = [
+pub const SITE_NAMES: [&str; 12] = [
     "exposure",
     "color",
     "blacks",
@@ -408,16 +413,18 @@ pub const SITE_NAMES: [&str; 11] = [
     "grade",
     "curves",
     "rendering",
+    "saturation_curve",
 ];
 
 /// The sites that are compiled in together: the first group always, the others when any of
 /// their sites is used. A site not in a group (none now) stands alone; a test holds every
 /// site to one group.
-pub const SITE_GROUPS: [&[&str]; 4] = [
+pub const SITE_GROUPS: [&[&str]; 5] = [
     &["exposure", "tone", "wb"],
     &["blacks", "whites", "dehaze", "local_tone"],
     &["color", "grade", "rendering"],
     &["curves"],
+    &["saturation_curve"],
 ];
 
 /// The set of sites compiled in: one bit per entry of [`SITE_NAMES`].
@@ -557,6 +564,23 @@ pub fn argentum_source_for(shader: &str, live: Live) -> Result<String, String> {
             site: "color",
             place: marker("color"),
             on: anchor(&COLOR),
+            off: "",
+        },
+        Change {
+            site: "saturation_curve",
+            place: marker("saturation-curve"),
+            on: format!(
+                "    {{
+        var c = composite_rgb_linear;
+        {}
+        composite_rgb_linear = c;
+    }}",
+                site_call(
+                    "dt_saturation_curve",
+                    "absolute_coord",
+                    "color_from_texture"
+                ),
+            ),
             off: "",
         },
         Change {
@@ -714,7 +738,7 @@ pub fn argentum_source_for(shader: &str, live: Live) -> Result<String, String> {
 }
 
 /// The tools each site calls.
-const SITE_TOOLS: [(&str, &[&str]); 10] = [
+const SITE_TOOLS: [(&str, &[&str]); 11] = [
     ("exposure", &["ag_exposure"]),
     (
         "color",
@@ -734,6 +758,7 @@ const SITE_TOOLS: [(&str, &[&str]); 10] = [
     ("local_tone", &["rm_local_tone"]),
     ("grade", &["rm_color_grade"]),
     ("curves", &["rr_curves"]),
+    ("saturation_curve", &["dt_saturation_curve"]),
 ];
 
 /// The sites an edit needs compiled in: a site is live when any of its tools has a value
@@ -973,10 +998,14 @@ impl Params {
             .take_for(&Resolved::from(&adjustments.global))
             .unzip();
         let mut data = data.unwrap_or_default();
-        // The data a tool makes from its settings alone (B&W's grid), kept by the tool: the
-        // same settings give the same data, which is sent once.
+        // The data a tool makes from its settings alone (B&W's grid, the saturation curve's
+        // tables), kept by the tool: the same settings give the same data, which is sent once.
         let look = adjustments.global.ag_camera_look.look;
-        if (adjustments.global.ag_black_white.is_on() || look != 0)
+        let curve = (
+            adjustments.global.ag_muted_saturation,
+            adjustments.global.ag_vivid_saturation,
+        ) != (0.0, 0.0);
+        if (adjustments.global.ag_black_white.is_on() || look != 0 || curve)
             && let Ok(own) = app_data(
                 registry(),
                 &edit_of_resolved(&Resolved::from(&adjustments.global)),
@@ -1385,6 +1414,11 @@ pub(crate) mod tests {
                 mask("b", serde_json::json!({ "blacks": 25, "saturation": 60, "vibrance": -50, "hue": 90, "hsl": { "greens": { "hue": 50, "saturation": -50 }, "blues": { "luminance": -40 } } })),
             ],
         });
+        // The same, with Muted colours and Vivid colours: the saturation curve at its own site,
+        // its tables the tool's data.
+        let mut vivid_edit = colour_edit.clone();
+        vivid_edit["mutedSaturation"] = serde_json::json!(60);
+        vivid_edit["vividSaturation"] = serde_json::json!(-80);
         // The same picture and masks, in black & white with a mix: the grid is the tool's data.
         let mut grey_edit = colour_edit.clone();
         grey_edit["agBlackWhite"] = serde_json::json!({ "enabled": true, "reds": 40, "oranges": 30,
@@ -1476,6 +1510,7 @@ pub(crate) mod tests {
             ("a film look", &film_edit),
             ("a fitted look", &fitted_edit),
             ("a fitted look, replaced", &fitted_edit),
+            ("muted and vivid colours", &vivid_edit),
         ] {
             // The fit kept for the file: the next one replaces it.
             if what.starts_with("a fitted look") {
@@ -1494,6 +1529,25 @@ pub(crate) mod tests {
         let _ = std::fs::remove_file(&fitted_file);
         let colour = render(&colour_edit);
         held_grids(&grids);
+        // The two sliders move the picture, and at 0 they are not there: the same bytes as an
+        // edit that has never heard of them.
+        let grid = |name: &str| &grids.iter().find(|(n, _)| n == name).unwrap().1;
+        let moved = grid("colour")
+            .iter()
+            .zip(grid("muted and vivid colours"))
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            moved > 0.01,
+            "Muted and Vivid colours move the picture: {moved}"
+        );
+        let mut at_rest = colour_edit.clone();
+        at_rest["mutedSaturation"] = serde_json::json!(0);
+        at_rest["vividSaturation"] = serde_json::json!(0);
+        assert!(
+            render(&at_rest) == colour,
+            "both sliders at 0 render the bytes of an edit without them"
+        );
         let spread = colour.iter().cloned().fold(0.0f32, f32::max)
             - colour.iter().cloned().fold(1.0f32, f32::min);
         assert!(spread > 0.2, "a picture, not a flat one: {spread}");
@@ -1576,6 +1630,14 @@ pub(crate) mod tests {
                 "hsl": { "reds": { "hue": 30 } }, "colorCalibration": { "redHue": 40 } }),
             ),
             ("grading", serde_json::json!({ "colorGrading": grading })),
+            (
+                "muted and vivid colours",
+                serde_json::json!({ "mutedSaturation": 35, "vividSaturation": -60 }),
+            ),
+            (
+                "vivid colours over the colour controls",
+                serde_json::json!({ "vividSaturation": 80, "saturation": 25, "vibrance": 35, "hue": 40 }),
+            ),
             (
                 "curves",
                 serde_json::json!({ "curves": crate::mods::render_ab::curves_preset(2) }),
@@ -1669,6 +1731,8 @@ pub(crate) mod tests {
                 "light" | "a mask's light" => &["wb"],
                 "colour" | "black & white" => &["color"],
                 "grading" => &["grade"],
+                "muted and vivid colours" => &["saturation_curve"],
+                "vivid colours over the colour controls" => &["color", "saturation_curve"],
                 "curves" => &["curves"],
                 "a mask's dehaze and whites" => &["whites", "dehaze", "tone"],
                 "a mask's curves and grading" => &["grade", "curves"],
@@ -1997,11 +2061,11 @@ pub(crate) mod tests {
             );
         }
         let layout = layout();
-        assert_eq!((layout.global, layout.per_mask), (1195, 13));
+        assert_eq!((layout.global, layout.per_mask), (1196, 13));
         let buffer = packed(&all, &layout, None);
-        assert_eq!(buffer.len(), 1195 + 13 * MAX_MASKS + 97 * MAX_MASKS);
-        near(&buffer[..1195], &params_of(&all), "the global slots");
-        let row = |i: usize| &buffer[1195 + i * 13..1208 + i * 13];
+        assert_eq!(buffer.len(), 1196 + 13 * MAX_MASKS + 97 * MAX_MASKS);
+        near(&buffer[..1196], &params_of(&all), "the global slots");
+        let row = |i: usize| &buffer[1196 + i * 13..1209 + i * 13];
         near(
             row(0),
             &[
@@ -2533,7 +2597,7 @@ pub(crate) mod tests {
         // One pass over the masks before each of the two anchors, and none else.
         for held in 0..13 {
             let sum =
-                format!("ag_s{held} = ag_s{held} + ag_params[1195u + i * 13u + {held}u] * w;");
+                format!("ag_s{held} = ag_s{held} + ag_params[1196u + i * 13u + {held}u] * w;");
             assert_eq!(source.matches(&sum).count(), 1);
             assert_eq!(
                 source

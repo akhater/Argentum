@@ -520,15 +520,16 @@ fn processor_grow() {
 /// draws it (no readback), each tick waited for on the GPU. Then the same
 /// with sharpening on, with Noise Reduction on as well (kept, as Exposure
 /// moves), with Noise Reduction moving (its pass runs every tick), and a plain
-/// edit with none of those. The median of twelve ticks per photo, after two to
-/// warm up.
+/// edit with none of those, and that plain edit with Vivid colours moving (the
+/// saturation curve, whose tables are made again every tick). The median of
+/// twelve ticks per photo, after two to warm up.
 #[test]
 #[ignore = "reads RAW files and needs a GPU; timing, run by hand"]
 fn slider_tick() {
     let ctx = device();
     let lut = film_lut("K-Portra 400.cube");
     // Name, keys on the edit, the slider that moves and its step.
-    let cases: [(&str, Value, &str, f64); 5] = [
+    let cases: [(&str, Value, &str, f64); 6] = [
         ("effects, mask, LUT", json!({}), "exposure", 0.05),
         (
             "same, sharpening on",
@@ -553,6 +554,12 @@ fn slider_tick() {
             json!({ "glowAmount": 0, "halationAmount": 0, "sharpness": 0, "masks": [], "lutPath": null }),
             "exposure",
             0.05,
+        ),
+        (
+            "plain edit, Vivid colours moving",
+            json!({ "glowAmount": 0, "halationAmount": 0, "sharpness": 0, "masks": [], "lutPath": null }),
+            "vividSaturation",
+            -10.0,
         ),
     ];
     let mut medians: Vec<Vec<f32>> = vec![Vec::new(); SIZES.len() * cases.len()];

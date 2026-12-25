@@ -216,7 +216,10 @@ export function sliderKeysTarget(): {
  */
 export function sliderMover(setAdjustments: (change: (prev: Adjustments) => Adjustments) => void) {
   return (slider: SliderKey, amount: number, fine: boolean): HeldSlider => {
-    const { isMask, containerId, wb } = sliderKeysTarget();
+    const target = sliderKeysTarget();
+    // A slider a mask does not have moves the photo's, mask selected or not.
+    const isMask = target.isMask && !slider.photoOnly;
+    const { containerId, wb } = target;
     setAdjustments((prev) =>
       isMask && containerId
         ? withMaskAdjustments(prev, containerId, (cur) => movedSlider(slider, cur, amount, fine, true, wb))

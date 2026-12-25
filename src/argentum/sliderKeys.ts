@@ -18,6 +18,7 @@
  */
 
 import { BasicAdjustment, ColorAdjustment, DetailsAdjustment } from '../utils/adjustments';
+import { MUTED_SATURATION, VIVID_SATURATION, type SaturationCurveKey } from './saturationCurve';
 import {
   MAX_TEMPERATURE,
   MAX_TINT,
@@ -43,6 +44,7 @@ export type SliderTarget =
   | DetailsAdjustment.Structure
   | ColorAdjustment.Vibrance
   | ColorAdjustment.Saturation
+  | SaturationCurveKey
   | 'temperature'
   | 'tint';
 
@@ -66,13 +68,16 @@ export interface SliderKey {
   steps: KeySteps;
   /** The slider runs from -range to range. */
   range: number;
+  /** A slider a mask does not have: with a mask selected, the photo's moves. */
+  photoOnly?: boolean;
 }
 
 /**
- * The thirteen sliders and their letters, the one table of Slider Keys. Where a letter is also
+ * The fifteen sliders and their letters, the one table of Slider Keys. Where a letter is also
  * a command of the app (D, B, L, A, E, S, X, T), the held letter wins while the mode is on and
  * the command keeps the letter with any modifier, as RAWmakase's does.
- * Structure is RAWmakase's Texture, on X.
+ * Structure is RAWmakase's Texture, on X. Muted colours and Vivid colours are ours, on N and J,
+ * two letters no command has.
  */
 export const SLIDER_KEYS: readonly SliderKey[] = [
   key('exposure', 'E', BasicAdjustment.Exposure, 'Exposure', { fine: 0.02, normal: 0.1 }, 5),
@@ -88,6 +93,8 @@ export const SLIDER_KEYS: readonly SliderKey[] = [
   key('dehaze', 'D', DetailsAdjustment.Dehaze, 'Dehaze', PERCENT),
   key('vibrance', 'V', ColorAdjustment.Vibrance, 'Vibrance', PERCENT),
   key('saturation', 'A', ColorAdjustment.Saturation, 'Saturation', PERCENT),
+  { ...key('muted_colours', 'N', MUTED_SATURATION, 'Muted colours', PERCENT), photoOnly: true },
+  { ...key('vivid_colours', 'J', VIVID_SATURATION, 'Vivid colours', PERCENT), photoOnly: true },
 ];
 
 function key(

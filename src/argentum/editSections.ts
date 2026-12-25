@@ -15,6 +15,7 @@
 
 import { ADJUSTMENT_SECTIONS, INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
 import AG_DEFAULT_ADJUSTMENTS from './defaultAdjustments.json';
+import { SATURATION_CURVE_KEYS } from './saturationCurve';
 
 /**
  * Which sections' eyes are open: `sectionVisibility` in an edit, read by the
@@ -62,8 +63,12 @@ export const FUJI_LOOK_PREFIX = 'fujiLook:';
 export const isReadByRenderer = (rendering: string): boolean =>
   ['dngStandard', 'linear', 'cameraLook'].includes(rendering) || rendering.startsWith(FUJI_LOOK_PREFIX);
 
-/** Moved into Basic from Color and Details. `whiteBalanceAuto` is ours (WhiteBalanceMenu.tsx). */
+/**
+ * Moved into Basic from Color and Details. `whiteBalanceAuto` is ours (WhiteBalanceMenu.tsx), and
+ * so are Muted colours and Vivid colours (saturationCurve.ts), which no section of theirs holds.
+ */
 const INTO_BASIC = [
+  ...SATURATION_CURVE_KEYS,
   'temperature',
   'tint',
   'whiteBalance',
