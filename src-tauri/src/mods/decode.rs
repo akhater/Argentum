@@ -81,6 +81,12 @@ pub fn on_raw_decoded_watched(
     // Must be first — it decides what every pixel value means.
     argentum_engine::sraw_levels::fix(raw, file_bytes);
 
+    // RAWmakase's hot-pixel correction: a single stuck photosite takes its
+    // neighbours' colour. After the levels it is judged by, before anything
+    // reads a sample - a hot one would count as clipped below. The engine's
+    // decode does the same, from the same code.
+    argentum_engine::rm_hot_pixels::suppress(raw);
+
     // A DNG's lens shading, as phones record it (GainMap opcodes): the
     // corners' gain, on the samples around their black. After the levels it
     // works around, before anything reads a sample as light - the highlights
