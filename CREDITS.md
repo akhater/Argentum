@@ -140,6 +140,14 @@ ExifTool, the reference for them. No ExifTool code is used.
 
 ---
 
+## Crop
+
+### [RAWmakase](https://github.com/pch/rawmakase)
+
+Turning the photo by dragging outside the crop frame follows RAWmakase
+(`src/app/develop/tools/crop_drag.rs` and `docs/transform.md` @ `d7785929`,
+PR 1756; MIT), in `src/argentum/cropTurn.ts`.
+
 ## RAW rendering
 
 DNG Standard, under Edit > Profile > Rendering, is the default picture of a DNG renderer:

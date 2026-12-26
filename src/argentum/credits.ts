@@ -153,6 +153,16 @@ export const CREDITS: CreditGroup[] = [
     ],
   },
   {
+    heading: 'Crop',
+    entries: [
+      {
+        name: 'RAWmakase',
+        href: 'https://github.com/pch/rawmakase',
+        what: 'Turning the photo by dragging outside the crop frame follows RAWmakase (PR 1756). MIT.',
+      },
+    ],
+  },
+  {
     heading: 'RAW rendering',
     entries: [
       {
