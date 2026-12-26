@@ -36,7 +36,7 @@ const isObject = (value: unknown): value is Node =>
 const keysOf = (node: Node) => Object.keys(node).filter((key) => node[key] !== undefined);
 
 /** Equal as JSON keeps them. */
-const sameValue = (a: unknown, b: unknown): boolean => {
+export const sameValue = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameValue(v, b[i]));
   if (!isObject(a) || !isObject(b)) return false;

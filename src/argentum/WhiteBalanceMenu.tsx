@@ -63,6 +63,7 @@ import { Adjustments } from '../utils/adjustments';
 import { autoChanges, type AutoMarker } from './autoWhiteBalance';
 import {
   resolveWhiteBalance,
+  sameWhiteBalance,
   WhiteBalance,
   withKelvinWhiteBalance,
   withRelativeWhiteBalance,
@@ -111,20 +112,16 @@ const LABELS: Record<Choice, AgKey> = {
 const GAP = 4;
 const MARGIN = 8;
 
-/** The same white balance, give or take what a slider leaves after the decimal point. */
-const same = (a: WhiteBalance, b: WhiteBalance) =>
-  Math.abs(a.temperature - b.temperature) < 0.5 && Math.abs(a.tint - b.tint) < 0.05;
-
 /** Which entry describes the white balance the photo has now. */
 const currentChoice = (asShot: WhiteBalance, adjustments: WithAuto): Choice => {
   const current = resolveWhiteBalance(asShot, adjustments);
-  if (same(current, asShot)) {
+  if (sameWhiteBalance(current, asShot)) {
     return 'asShot';
   }
-  if (adjustments.whiteBalanceAuto && same(current, adjustments.whiteBalanceAuto)) {
+  if (adjustments.whiteBalanceAuto && sameWhiteBalance(current, adjustments.whiteBalanceAuto)) {
     return 'auto';
   }
-  return PRESETS.find((preset) => same(current, preset.whiteBalance))?.id ?? 'custom';
+  return PRESETS.find((preset) => sameWhiteBalance(current, preset.whiteBalance))?.id ?? 'custom';
 };
 
 const withoutAuto = (adjustments: WithAuto): WithAuto => {

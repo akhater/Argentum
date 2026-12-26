@@ -111,6 +111,15 @@ hexagon tables of dcraw's `xtrans_interpolate` (Dave Coffin).
 
 ---
 
+## Sliders
+
+### [RAWmakase](https://github.com/pch/rawmakase)
+
+A slider dragged back to its default catches there by RAWmakase's rule,
+with distances shortened for a shorter slider, in screen pixels, and Shift passes it
+(`src/app/ui/widgets.rs` @ `ef11cc55`, PR 1761; MIT), in
+`src/argentum/sliderDetent.ts`.
+
 ## Focus points
 
 ### [Shoebox](https://github.com/akhater/shoebox)
@@ -158,6 +167,11 @@ rendering, its _Standard_ profile with Lightroom's default sharpening:
   curve applied so hues hold - is the one RAWmakase's Standard profile takes.
 - **The default sharpening** (Sharpen 25 at radius 1) was matched against
   RAWmakase 0.3.3's render of Camera Raw's defaults on 200% crops.
+
+**Hot pixels** are removed by RAWmakase's rule (`hot_pixels.rs` @ `7b23d0861`,
+v0.15.0; MIT): a photosite two stops above all of its 5 x 5 neighbourhood takes
+the median of its own colour, on the mosaic before demosaic, in
+`src-tauri/engine/src/rm_hot_pixels.rs`.
 
 **The presets that come with Argentum** are RAWmakase's (`assets/presets` @
 `7c3c81a`, and `BandW` @ `a8c5d6d7`, v0.4.0; MIT): Color, Creative, B&W, Curve,
@@ -400,6 +414,14 @@ affiliated with or endorsed by Adobe; Adobe, Lightroom and Camera Raw are
 trademarks of Adobe Inc.
 
 ---
+
+## Edit panel
+
+### [RAWmakase](https://github.com/pch/rawmakase)
+
+The dot beside an edited section follows RAWmakase's rule: a section's settings
+and its switch, compared with what that photo starts as
+(`crates/rawmakase-model/src/model/panels.rs` @ `bff2dd263`, PR 1777; MIT).
 
 ## AI masks
 
