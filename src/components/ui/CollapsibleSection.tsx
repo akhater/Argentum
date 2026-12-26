@@ -17,6 +17,8 @@ interface CollapsibleSectionProps {
   onToggle(): void;
   onToggleVisibility?(): void;
   title: string;
+  // Argentum: what the section is set to, in its header while folded (argentum/profileSummary.ts).
+  value?: string;
 }
 
 export default function CollapsibleSection({
@@ -29,6 +31,7 @@ export default function CollapsibleSection({
   onToggle,
   onToggleVisibility = () => {},
   title,
+  value,
 }: CollapsibleSectionProps) {
   const { contentRef, wrapperRef } = useCollapsibleHeight(isOpen);
   const [isHovering, setIsHovering] = useState(false);
@@ -78,6 +81,9 @@ export default function CollapsibleSection({
             </div>
           )}
         </div>
+        {!isOpen && value && (
+          <span className="ml-auto min-w-0 truncate pl-3 pr-2 text-xs text-text-secondary">{value}</span>
+        )}
         <ChevronDown
           className={clsx('shrink-0 text-accent transition-transform duration-300', { 'rotate-180': isOpen })}
           size={20}

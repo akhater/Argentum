@@ -83,8 +83,13 @@ const INTO_BASIC = [
   'centréY',
 ];
 
-/** Profile's key in the panel's open sections; their five have theirs in `ADJUSTMENT_SECTIONS`. */
-export const PROFILE_SECTION = 'profile';
+/**
+ * Profile's key in the panel's open sections; their five have theirs in
+ * `ADJUSTMENT_SECTIONS`. It was 'profile' while the section opened by itself,
+ * which every saved layout remembers as open whether or not anyone chose that;
+ * a new key starts them all folded.
+ */
+export const PROFILE_SECTION = 'profileSection';
 
 /** The Profile section, ahead of the others. It has no eye: none of it can be turned off. */
 export const PROFILE_KEYS = ['cameraProfile', 'rawToneRendering', 'rawToneCurve', 'rawToneCurveMode', 'toneMapper'];
