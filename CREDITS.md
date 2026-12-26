@@ -444,6 +444,15 @@ ONNX files and the code that runs them are RapidRAW 1.6.7's (`face_masking.rs` @
 
 ---
 
+## Edit panel groups
+
+### [RAWmakase](https://github.com/pch/rawmakase)
+
+The Edit panel's groups (Basic, Color, Details, Effects) follow the way RAWmakase
+groups its develop tools (MIT). The code is ours.
+
+---
+
 ## AI enlargement and restoration
 
 ### [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)

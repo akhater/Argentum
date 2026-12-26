@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
   RotateCcw,
   Copy,
@@ -21,6 +21,7 @@ import CollapsibleSection from '../../ui/CollapsibleSection';
 import AdjustmentSectionsSubMenu from './AdjustmentSectionsSubMenu';
 import { Adjustments, INITIAL_ADJUSTMENTS, getVisibleAdjustmentSections } from '../../../utils/adjustments';
 import {
+  EDIT_PAGES,
   EDIT_SECTION_KEYS,
   initialValues,
   PROFILE_KEYS,
@@ -33,6 +34,8 @@ import EditedDot from '../../../argentum/EditedDot';
 import { isSectionEdited, type PhotoStart } from '../../../argentum/editedSections';
 import { useCameraDefaultProfile } from '../../../argentum/useCameraDefaultProfile';
 import { useAgTranslation } from '../../../argentum/locales';
+import EditPageRow from '../../../argentum/EditPageRow';
+import { currentPage, openEditPage, pageOf, pagesShown } from '../../../argentum/editPages';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR } from '../../ui/AppProperties';
 import Text from '../../ui/Text';
@@ -226,6 +229,24 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
     ]);
   };
 
+  // Argentum: one group of sections shows at a time, picked in the row under the tabs. The others stay
+  // mounted and only the Modern look hides them, so the Classic panel is as it was.
+  const askedPage = useUIStore((state) => state.editPage);
+  const listed = [...(selectedImage && !readOnly ? [PROFILE_SECTION] : []), ...visibleSections];
+  // 'profile' in EDIT_PAGES is the Profile section, whatever its fold is kept under.
+  const onPages = listed.map((id: string) => (id === PROFILE_SECTION ? 'profile' : id));
+  const page = currentPage(askedPage, onPages);
+  const pageTitle = (id: (typeof EDIT_PAGES)[number]['id']) =>
+    String(t(`editor.adjustments.sections.${id === 'detail' ? 'details' : id}` as 'editor.adjustments.title'));
+  // A group's name has the dot when any section on it has one.
+  const pageEdited = (id: string) =>
+    listed.some((section: string, at: number) => pageOf(onPages[at]) === id && edited(section));
+  const offPage = (section: string) => (pageOf(section) === page ? undefined : true);
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [page]);
+
   const handleSectionContextMenu = (event: any, sectionName: string) => {
     event.preventDefault();
     event.stopPropagation();
@@ -295,6 +316,14 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
     <div className="flex flex-col h-full" data-ag-adjustments>
       <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
         <Text variant={TextVariants.title}>{t('editor.adjustments.title')}</Text>
+        {(selectedImage || readOnly) && (
+          <EditPageRow
+            label={t('editor.adjustments.title')}
+            pages={pagesShown(onPages).map(({ id }) => ({ id, title: pageTitle(id), edited: pageEdited(id) }))}
+            current={page}
+            onPick={openEditPage}
+          />
+        )}
         <div className="flex items-center gap-1">
           <button
             className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -324,6 +353,8 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
       </div>
 
       <div
+        ref={scroller}
+        data-ag-page={page}
         className={clsx('grow overflow-y-scroll p-3 flex flex-col gap-2', readOnly && 'agm-readonly')}
         inert={!!readOnly}
       >
@@ -351,7 +382,7 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
             const sectionVisibility = adjustments.sectionVisibility || SECTION_EYES_OPEN;
 
             return (
-              <div className="shrink-0 group relative" key={sectionName}>
+              <div className="shrink-0 group relative" key={sectionName} data-ag-off-page={offPage(sectionName)}>
                 <CollapsibleSection
                   isContentVisible={sectionVisibility[sectionName as keyof SectionVisibility]}
                   isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState]}

@@ -89,6 +89,20 @@ export const PROFILE_SECTION = 'profile';
 /** The Profile section, ahead of the others. It has no eye: none of it can be turned off. */
 export const PROFILE_KEYS = ['cameraProfile', 'rawToneRendering', 'rawToneCurve', 'rawToneCurveMode', 'toneMapper'];
 
+/**
+ * The groups of the Edit panel, one shown at a time, in the order their names
+ * sit under the tabs, and the sections on each. 'profile' is the Profile
+ * section (ProfileSection.tsx); the others are theirs.
+ */
+export const EDIT_PAGES = [
+  { id: 'basic', sections: ['profile', 'basic', 'curves'] },
+  { id: 'color', sections: ['color'] },
+  { id: 'detail', sections: ['details'] },
+  { id: 'effects', sections: ['effects'] },
+] as const;
+
+export type EditPage = (typeof EDIT_PAGES)[number]['id'];
+
 /** The manual fringe sliders, in Crop > Lens now (CropPanel.tsx): reset there with the lens. */
 const FRINGE_KEYS = ['chromaticAberrationRedCyan', 'chromaticAberrationBlueYellow'];
 

@@ -211,6 +211,30 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'panels',
   },
   {
+    action: 'edit_page_basic',
+    description: 'ag:editPageKeyBasic',
+    defaultCombo: ['alt', 'Digit1'],
+    section: 'panels',
+  },
+  {
+    action: 'edit_page_color',
+    description: 'ag:editPageKeyColor',
+    defaultCombo: ['alt', 'Digit2'],
+    section: 'panels',
+  },
+  {
+    action: 'edit_page_detail',
+    description: 'ag:editPageKeyDetail',
+    defaultCombo: ['alt', 'Digit3'],
+    section: 'panels',
+  },
+  {
+    action: 'edit_page_effects',
+    description: 'ag:editPageKeyEffects',
+    defaultCombo: ['alt', 'Digit4'],
+    section: 'panels',
+  },
+  {
     action: 'toggle_crop_panel',
     description: 'settings.keybinds.actions.toggle_crop_panel',
     defaultCombo: ['KeyR'],

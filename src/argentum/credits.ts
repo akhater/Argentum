@@ -280,6 +280,16 @@ export const CREDITS: CreditGroup[] = [
     ],
   },
   {
+    heading: 'Edit panel groups',
+    entries: [
+      {
+        name: 'RAWmakase',
+        href: 'https://github.com/pch/rawmakase',
+        what: 'The Edit panel’s groups follow the way RAWmakase groups its develop tools. MIT.',
+      },
+    ],
+  },
+  {
     heading: 'Camera profiles',
     blurb:
       'Argentum reads camera profiles but ships none — the free collections are ' +

@@ -66,7 +66,7 @@ describe('the mode off', () => {
     expect([...commands.values()].some((a) => a.startsWith('slider_key_'))).toBe(false);
     // Every other command is as it was: the same keys, all but the new Shift+K.
     const others = KEYBIND_DEFINITIONS.filter((d) => d.section !== 'sliderKeys' && d.action !== TOGGLE_SLIDER_KEYS);
-    expect(others).toHaveLength(60);
+    expect(others).toHaveLength(64);
   });
 
   it('takes nothing: with the mode off no key is taken and nothing moves', () => {

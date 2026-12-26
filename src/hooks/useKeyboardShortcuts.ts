@@ -30,6 +30,7 @@ import {
 } from '../argentum/zoomScale';
 import { errorReason } from '../utils/errors';
 import { dialogHasKeys } from '../argentum/modalGate';
+import { editPageAction } from '../argentum/editPages';
 
 /** A shortcut that runs nothing of its own: its work is done before the list is read. */
 const NO_COMMAND = { shouldFire: () => false, execute: () => {} };
@@ -309,6 +310,18 @@ export const useKeyboardShortcuts = ({
           e.preventDefault();
           s.ui.setPanel(Panel.Adjustments);
         },
+      },
+      edit_page_basic: {
+        ...editPageAction('basic'),
+      },
+      edit_page_color: {
+        ...editPageAction('color'),
+      },
+      edit_page_detail: {
+        ...editPageAction('detail'),
+      },
+      edit_page_effects: {
+        ...editPageAction('effects'),
       },
       toggle_crop_panel: {
         shouldFire: () => true,
