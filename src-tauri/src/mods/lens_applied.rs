@@ -179,8 +179,8 @@ fn declares(packet: &str) -> bool {
     let own = || descriptions.iter().filter(|d| d.about == subject);
     own()
         .filter_map(|d| d.child.as_deref())
-        .last()
-        .or_else(|| own().filter_map(|d| d.attribute.as_deref()).last())
+        .next_back()
+        .or_else(|| own().filter_map(|d| d.attribute.as_deref()).next_back())
         .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
 }
 
