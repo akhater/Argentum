@@ -22,6 +22,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { fetchRetry } from './fetch-retry.mjs';
 import { githubHeaders, newestChange } from './rawtherapee-profiles.mjs';
 
 export const REPO = 'lensfun/lensfun';
@@ -105,9 +106,7 @@ export function folderDifference(dir, expected, source) {
 
 async function api(path) {
   const url = `https://api.github.com/repos/${REPO}/${path}`;
-  const response = await fetch(url, { headers: githubHeaders(), signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response.json();
+  return fetchRetry(url, { headers: githubHeaders(), as: 'json' });
 }
 
 /** data/db's listing at one commit, and the commit's date (UTC). */
@@ -122,9 +121,7 @@ export async function fetchListing(sha) {
 /** One file of data/db at one commit, checked against the hash the listing gives it. */
 async function fetchFile(sha, file) {
   const url = `https://raw.githubusercontent.com/${REPO}/${sha}/${FOLDER}/${file.name}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const bytes = Buffer.from(await fetchRetry(url, { timeoutMs: 30_000, as: 'bytes' }));
   if (blobHash(bytes) !== file.sha) throw new Error(`${file.name}: what was downloaded is not the file listed`);
   return bytes;
 }

@@ -25,6 +25,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
+import { fetchRetry } from './fetch-retry.mjs';
+
 export const REPO = 'https://github.com/pch/rawmakase';
 export const TABLE = 'src-tauri/src/mods/dng_baseline.tsv';
 
@@ -271,9 +273,7 @@ export function regenerate(tsv, toml, source, olderToml, exceptions = EXCEPTIONS
 /** cameras.toml at one commit. */
 export async function fetchCameras(sha) {
   const url = `https://raw.githubusercontent.com/pch/rawmakase/${sha}/data/cameras.toml`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response.text();
+  return fetchRetry(url);
 }
 
 /** A repository's release tags (vX.Y.Z), oldest first, each with its commit; RAWmakase's by default. */

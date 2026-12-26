@@ -39,6 +39,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { fetchRetry } from './fetch-retry.mjs';
 import { releases } from './rawmakase-cameras.mjs';
 
 const THEIRS = 'crates/rawmakase-engine/src/develop';
@@ -102,9 +103,7 @@ export function regenerate(file, theirs, source) {
 /** One of their files at one commit: text, or for a binary its bytes. */
 export async function fetchSource(file, sha) {
   const url = `https://raw.githubusercontent.com/pch/rawmakase/${sha}/${file.source}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return file.binary ? new Uint8Array(await response.arrayBuffer()) : response.text();
+  return fetchRetry(url, { as: file.binary ? 'bytes' : 'text' });
 }
 
 /** For check:sources: a warning when RAWmakase has released past the rule, else null. */
