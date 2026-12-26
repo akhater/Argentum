@@ -183,6 +183,31 @@ html[data-ag-look='modern'] [data-ag-adjustments] > :first-child {
   justify-content: flex-end;
 }
 
+/* An edited section (argentum/EditedDot.tsx). */
+.ag-edited-dot {
+  display: none;
+}
+
+html[data-ag-look='modern'] .ag-edited-dot {
+  display: block;
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--agm-marker);
+}
+
+/* On a tab it takes no width, so no tab moves. */
+html[data-ag-look='modern'] .agm-tab {
+  position: relative;
+}
+
+html[data-ag-look='modern'] .agm-tab .ag-edited-dot {
+  position: absolute;
+  top: 7px;
+  right: 1px;
+}
+
 html[data-ag-look='modern'] [data-ag-adjustments] > .grow {
   padding: 4px 0;
   gap: 0;

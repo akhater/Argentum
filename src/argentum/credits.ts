@@ -222,6 +222,18 @@ export const CREDITS: CreditGroup[] = [
     ],
   },
   {
+    heading: 'Edit panel',
+    entries: [
+      {
+        name: 'RAWmakase',
+        href: 'https://github.com/pch/rawmakase',
+        what:
+          'The dot beside an edited section follows RAWmakase’s rule: a section’s settings and its switch, ' +
+          'compared with what that photo starts as (PR 1777). MIT.',
+      },
+    ],
+  },
+  {
     heading: 'AI masks',
     entries: [
       {
