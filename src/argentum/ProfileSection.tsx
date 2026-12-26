@@ -68,7 +68,7 @@ export default function ProfileSection({
   }, [isOpen]);
 
   return (
-    <div className="shrink-0 group relative">
+    <div className="shrink-0 group relative" data-ag-section={PROFILE_SECTION}>
       <CollapsibleSection
         canToggleVisibility={false}
         isContentVisible

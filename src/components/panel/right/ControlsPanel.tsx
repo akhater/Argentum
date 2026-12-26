@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef } from 'react';
 import {
   RotateCcw,
   Copy,
@@ -28,6 +28,8 @@ import {
   type SectionVisibility,
 } from '../../../argentum/editSections';
 import ProfileSection, { PROFILE_SECTION } from '../../../argentum/ProfileSection';
+import SectionRow, { scrollToSection } from '../../../argentum/SectionRow';
+import { openedAlone } from '../../../argentum/sectionFolds';
 import { useAgTranslation } from '../../../argentum/locales';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR } from '../../ui/AppProperties';
@@ -158,6 +160,25 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
     });
   };
 
+  // Argentum: Profile and the five sections, as the panel lists them, named in the row under the tabs.
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const showsProfile = !!selectedImage && !readOnly;
+  const namedSections =
+    selectedImage || readOnly
+      ? [
+          ...(showsProfile ? [{ id: PROFILE_SECTION, title: agT('profileSectionTitle') }] : []),
+          ...visibleSections.map((id: string) => ({
+            id,
+            title: String(t(`editor.adjustments.sections.${id}` as 'editor.adjustments.title')),
+          })),
+        ]
+      : [];
+  const openSection = (id: string) => {
+    const listed = namedSections.map((section) => section.id);
+    setCollapsibleState((prev: object) => openedAlone(prev, listed, id));
+    if (scrollerRef.current) scrollToSection(scrollerRef.current, id);
+  };
+
   // Argentum: the section menu's Reset, also the reset button in a section's
   // header in the Modern look.
   const resetSection = (sectionName: string) => {
@@ -280,6 +301,12 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
     <div className="flex flex-col h-full" data-ag-adjustments>
       <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
         <Text variant={TextVariants.title}>{t('editor.adjustments.title')}</Text>
+        <SectionRow
+          label={t('editor.adjustments.title')}
+          sections={namedSections}
+          folds={collapsibleSectionsState}
+          onPick={openSection}
+        />
         <div className="flex items-center gap-1">
           <button
             className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -309,11 +336,12 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
       </div>
 
       <div
+        ref={scrollerRef}
         className={clsx('grow overflow-y-scroll p-3 flex flex-col gap-2', readOnly && 'agm-readonly')}
         inert={!!readOnly}
       >
         {/* Argentum: Profile first, ahead of the sections the Customise menu orders. */}
-        {selectedImage && !readOnly && (
+        {showsProfile && (
           <ProfileSection
             adjustments={adjustments}
             setAdjustments={setAdjustments}
@@ -335,7 +363,7 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
             const sectionVisibility = adjustments.sectionVisibility || SECTION_EYES_OPEN;
 
             return (
-              <div className="shrink-0 group relative" key={sectionName}>
+              <div className="shrink-0 group relative" key={sectionName} data-ag-section={sectionName}>
                 <CollapsibleSection
                   isContentVisible={sectionVisibility[sectionName as keyof SectionVisibility]}
                   isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState]}

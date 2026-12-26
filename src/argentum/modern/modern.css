@@ -183,6 +183,36 @@ html[data-ag-look='modern'] [data-ag-adjustments] > :first-child {
   justify-content: flex-end;
 }
 
+/* The section names, left of those buttons (argentum/SectionRow.tsx). They wrap; none is cut short. */
+.ag-section-row {
+  display: none;
+}
+
+html[data-ag-look='modern'] .ag-section-row {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 2px;
+}
+
+html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-section-name {
+  padding: 3px 5px;
+  border-radius: 3px;
+  color: var(--agm-sec);
+  font-size: calc(12px * var(--agm-text-scale, 1));
+  line-height: 16px;
+}
+
+html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-section-name:hover {
+  color: var(--agm-text);
+}
+
+html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-section-name.agm-on {
+  color: var(--agm-text);
+  background-color: var(--agm-active);
+}
+
 html[data-ag-look='modern'] [data-ag-adjustments] > .grow {
   padding: 4px 0;
   gap: 0;
