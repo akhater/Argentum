@@ -354,6 +354,23 @@ html[data-ag-look='modern'] .group:has(> .relative.w-full.h-5 > input.slider-inp
 }
 
 /*
+ * A slider off its default: its name in the text colour, a solid line from the default to the knob.
+ * Untouched sliders keep their grey (components/ui/Slider.tsx sets the attribute).
+ */
+html[data-ag-look='modern'] [data-ag-editing-tab] [data-ag-changed] > .flex:first-child > .grid > span {
+  color: var(--agm-text);
+}
+
+html[data-ag-look='modern'] [data-ag-editing-tab] [data-ag-changed] > .flex:first-child > .w-14 > span {
+  color: var(--agm-text);
+  font-weight: 600;
+}
+
+html[data-ag-look='modern'] [data-ag-editing-tab] [data-ag-changed] .ag-slider-fill {
+  background-color: var(--agm-marker);
+}
+
+/*
  * Scrollbars: thin, in the line colour. Our lists left of the grid (Snapshots,
  * History) carry agm-scroll instead of their custom-scrollbar: bench/replay.js
  * scrolls the first .custom-scrollbar on the page, which has to be the grid.
