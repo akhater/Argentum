@@ -126,9 +126,7 @@ export const filled = (
 
 /** The edit marked as the file says, or `null` when it needs no mark. */
 export const marked = (adjustments: Adjustments, applied: boolean): Adjustments | null =>
-  applied && !distortionApplied(adjustments)
-    ? ({ ...adjustments, lensDistortionApplied: true } as Adjustments)
-    : null;
+  applied && !distortionApplied(adjustments) ? ({ ...adjustments, lensDistortionApplied: true } as Adjustments) : null;
 
 /** Fills the open photo's edit in, once it is this photo's and when it lacks a key. */
 const fillFor = (path: string, found: Found) => {
