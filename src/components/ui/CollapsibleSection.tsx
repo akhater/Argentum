@@ -11,6 +11,8 @@ interface CollapsibleSectionProps {
   children: ReactNode;
   isContentVisible: boolean;
   isOpen: boolean;
+  // Argentum: beside the title (argentum/EditedDot.tsx).
+  mark?: ReactNode;
   onContextMenu?(event: MouseEvent): void;
   onToggle(): void;
   onToggleVisibility?(): void;
@@ -22,6 +24,7 @@ export default function CollapsibleSection({
   children,
   isContentVisible,
   isOpen,
+  mark,
   onContextMenu,
   onToggle,
   onToggleVisibility = () => {},
@@ -61,6 +64,7 @@ export default function CollapsibleSection({
           <Text variant={TextVariants.title} weight={TextWeights.normal} className="truncate -m-5 p-5">
             {title}
           </Text>
+          {mark}
           {canToggleVisibility && (
             <div className="w-6 h-6 flex items-center justify-center">
               <VisibilityToggle

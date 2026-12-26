@@ -393,6 +393,14 @@ trademarks of Adobe Inc.
 
 ---
 
+## Edit panel
+
+### [RAWmakase](https://github.com/pch/rawmakase)
+
+The dot beside an edited section follows RAWmakase's rule: a section's settings
+and its switch, compared with what that photo starts as
+(`crates/rawmakase-model/src/model/panels.rs` @ `bff2dd263`, PR 1777; MIT).
+
 ## AI masks
 
 ### [RAWmakase](https://github.com/pch/rawmakase)
