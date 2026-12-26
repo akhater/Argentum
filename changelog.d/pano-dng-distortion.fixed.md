@@ -1,1 +1,0 @@
-- A DNG that says its distortion is already corrected, such as a panorama stitched in Lightroom, no longer has the lens profile's distortion applied a second time, including in saved edits; vignetting, colour fringing and the Distortion slider still work (RAWmakase `crates/rawmakase-model/src/dng.rs`, 63ff8c1ca and 6ed882c68).

@@ -1,1 +1,0 @@
-- **Profile starts folded in the Edit panel, and its header says what it is set to** (for example "DNG Standard · Basic"). It is set once per photo, so the sliders under it now show on opening. Open it with a click and it stays open. Everyone sees it folded once, whatever it was before.

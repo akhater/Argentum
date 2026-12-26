@@ -32,6 +32,22 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.52.3',
+    date: '2026-12-26',
+    notes: [
+      'The Edit panel shows one group at a time: Basic, Color, Details or Effects, picked in the row under the tabs (or Alt+1 to 4). A dot marks each group, section and tab you have edited.',
+      'A slider you have changed reads brighter, and a slider dragged back to its default catches there (hold Shift to pass).',
+      'Profile starts folded, with what it is set to in its header, so the sliders show sooner. Click it once and it stays open.',
+      'In Crop, a drag just outside the frame turns the photo.',
+      'Pointing at a preset in Looks says in one line what it would change.',
+      'New in Basic: Muted colours and Vivid colours, two sliders in a folded group called Colour range, under Vibrance.',
+      'Hot pixels (a single bright dot or small coloured cross) are removed from RAWs, with no setting.',
+      'A Canon RAW shot at 1:1, 4:3 or 16:9 opens in that shape; Crop still has the whole frame.',
+      'A straightened or transformed photo no longer drifts slightly towards its right edge. Photos already straightened move by up to two pixels at the far edge.',
+      'A panorama DNG whose distortion is already corrected no longer gets the lens profile applied a second time.',
+    ],
+  },
+  {
     version: '26.52.2',
     date: '2026-12-24',
     notes: [
