@@ -87,7 +87,8 @@ export function useCropTurn(isCropping: boolean, setAdjustments: (update: (prev:
   const end = () => {
     const held = turn.current;
     if (!held) return false;
-    const rotation = Math.round(held.rotation * 10) / 10;
+    // `|| 0`: an angle turned back to nothing is 0, never -0.
+    const rotation = Math.round(held.rotation * 10) / 10 || 0;
     stop();
     if (held.turned) setAdjustments((prev) => ({ ...prev, rotation }));
     return true;
