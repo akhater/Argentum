@@ -35,6 +35,8 @@ impl Source {
         // Canon sRAW: the levels the format has, as the app sets them (sraw_levels.rs), first,
         // since they decide what every sample means.
         crate::sraw_levels::fix(&mut raw, bytes);
+        // Stuck bright photosites, before a gain or anything else reads them.
+        crate::rm_hot_pixels::suppress(&mut raw);
         // A DNG's lens shading (phones), before anything reads a sample.
         crate::dng_gain_map::apply(&mut raw, bytes);
         let mut key = DefaultHasher::new();

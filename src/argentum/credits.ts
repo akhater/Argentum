@@ -198,7 +198,9 @@ export const CREDITS: CreditGroup[] = [
           'refuses a GPU device, the next backend is tried in RAWmakase’s order. A crash is recorded ' +
           'as RAWmakase records it, in a crash log kept for a bug report, named in a message on ' +
           'Windows. ONNX Runtime’s telemetry is switched off as RAWmakase switches it off. A mask’s red ' +
-          'overlay hides while a slider is dragged, and O alone turns it off, as RAWmakase does it. RAWmakase is ' +
+          'overlay hides while a slider is dragged, and O alone turns it off, as RAWmakase does it. Hot ' +
+          'pixels, single photosites stuck bright, are removed from a RAW by RAWmakase’s rule, which ' +
+          'keeps stars and fine detail. RAWmakase is ' +
           'also where the ' +
           'comparison started. MIT.',
       },
