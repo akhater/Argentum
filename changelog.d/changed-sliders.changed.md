@@ -1,1 +1,0 @@
-- **A slider you have changed reads brighter**: its name and value stand out and a solid line runs from the default to the knob. Untouched sliders look as before.

@@ -1,1 +1,0 @@
-- **Pointing at a preset in Looks now says what it would change**, in one line under the list (for example "Highlights -48 · Shadows +34 · +8 more"), beside the preview on the photo. The names are in English.
