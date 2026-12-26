@@ -82,7 +82,8 @@ export default function CollapsibleSection({
           )}
         </div>
         {!isOpen && value && (
-          <span className="ml-auto min-w-0 truncate pl-3 pr-2 text-xs text-text-secondary">{value}</span>
+          // Clear of the reset button laid over the header's right end.
+          <span className="ml-auto min-w-0 truncate pl-3 pr-8 text-xs text-text-secondary">{value}</span>
         )}
         <ChevronDown
           className={clsx('shrink-0 text-accent transition-transform duration-300', { 'rotate-180': isOpen })}
