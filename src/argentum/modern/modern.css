@@ -2061,6 +2061,53 @@ html[data-ag-look='modern'][data-ag-theme='light'] .agm-btn.agm-version-new {
   background: rgba(154, 91, 0, 0.1);
 }
 
+/* The group names, left of those buttons (argentum/EditPageRow.tsx). */
+.ag-page-row {
+  display: none;
+}
+
+html[data-ag-look='modern'] .ag-page-row {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 2px;
+}
+
+html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-page-name {
+  padding: 3px 6px;
+  border-radius: 3px;
+  color: var(--agm-sec);
+  font-size: calc(12px * var(--agm-text-scale, 1));
+  line-height: 16px;
+}
+
+html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-page-name:hover {
+  color: var(--agm-text);
+}
+
+html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-page-name.agm-on {
+  color: var(--agm-text);
+  background-color: var(--agm-active);
+}
+
+/* The dot of an edited group takes no width, so no name moves. */
+html[data-ag-look='modern'] .ag-page-name {
+  position: relative;
+}
+
+html[data-ag-look='modern'] .ag-page-name .ag-edited-dot {
+  position: absolute;
+  top: 1px;
+  right: 0;
+}
+
+/* One group at a time (argentum/editPages.ts). Profile is told by its contents. */
+html[data-ag-look='modern'] [data-ag-off-page],
+html[data-ag-look='modern'] [data-ag-page]:not([data-ag-page='basic']) > :has([data-ag-profile]) {
+  display: none;
+}
+
 /*
  * The Crop tool: smaller corner and side handles, still taken 6 px from their
  * middle as before, and a turning cursor where a drag turns the photo

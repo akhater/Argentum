@@ -1,7 +1,7 @@
 {
   "startupMs": {
-    "libraryMs": 673,
-    "editorMs": 786
+    "libraryMs": 704,
+    "editorMs": 794
   },
   "reachable": [
     "Editor > Filmstrip > 0 [button]",
@@ -756,6 +756,10 @@
     "Settings > Controls > 4 [button]",
     "Settings > Controls > 5 [button]",
     "Settings > Controls > A [button]",
+    "Settings > Controls > Alt + 1 [button]",
+    "Settings > Controls > Alt + 2 [button]",
+    "Settings > Controls > Alt + 3 [button]",
+    "Settings > Controls > Alt + 4 [button]",
     "Settings > Controls > B [button]",
     "Settings > Controls > C [button]",
     "Settings > Controls > Ctrl + + [button]",
@@ -883,6 +887,10 @@
     "Shortcuts > Editor > 5 (rate_5) > no visible change",
     "Shortcuts > Editor > A (toggle_analytics) > calls apply_adjustments",
     "Shortcuts > Editor > A (toggle_analytics) > no visible change",
+    "Shortcuts > Editor > Alt+1 (edit_page_basic) > no visible change",
+    "Shortcuts > Editor > Alt+2 (edit_page_color) > no visible change",
+    "Shortcuts > Editor > Alt+3 (edit_page_detail) > no visible change",
+    "Shortcuts > Editor > Alt+4 (edit_page_effects) > no visible change",
     "Shortcuts > Editor > ArrowDown (zoom_out_step) > calls apply_adjustments",
     "Shortcuts > Editor > ArrowDown (zoom_out_step) > no visible change",
     "Shortcuts > Editor > ArrowLeft (preview_prev) > calls ag:camera_profile_status, ag:history, ag:lens_builtin, ag:snapshots, ag:upgrade_white_balance, apply_adjustments, autodetect_lens, clear_session_caches, load_image, load_metadata",
@@ -986,6 +994,10 @@
     "Shortcuts > Library > 5 (rate_5) > no visible change",
     "Shortcuts > Library > A (toggle_analytics) > calls apply_adjustments",
     "Shortcuts > Library > A (toggle_analytics) > no visible change",
+    "Shortcuts > Library > Alt+1 (edit_page_basic) > no visible change",
+    "Shortcuts > Library > Alt+2 (edit_page_color) > no visible change",
+    "Shortcuts > Library > Alt+3 (edit_page_detail) > no visible change",
+    "Shortcuts > Library > Alt+4 (edit_page_effects) > no visible change",
     "Shortcuts > Library > ArrowDown (zoom_out_step) > calls ag:history, ag:snapshots, ag:upgrade_white_balance, apply_adjustments, is_image_cached, load_image, load_metadata",
     "Shortcuts > Library > ArrowDown (zoom_out_step) > no visible change",
     "Shortcuts > Library > ArrowLeft (preview_prev) > calls ag:history, ag:lens_builtin, ag:snapshots, ag:upgrade_white_balance, apply_adjustments, autodetect_lens, clear_session_caches, load_image, load_metadata",

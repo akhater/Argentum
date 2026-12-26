@@ -1,0 +1,1 @@
+- **The Edit panel shows one group at a time: Basic, Color, Details or Effects**, named in the row under the tabs with a dot on each edited one, so there is no long list to scroll past. Profile, Basic and Curves are together under Basic. The panel stays on the group you left, and Alt+1 to 4 pick one. Lens Correction and Transform stay in Crop. The grouping follows RAWmakase’s.

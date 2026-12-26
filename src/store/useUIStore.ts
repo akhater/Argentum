@@ -8,6 +8,7 @@ import {
 } from '../components/ui/AppProperties';
 import { useEditorStore } from './useEditorStore';
 import { columnOf } from '../argentum/modern/panels';
+import type { EditPage } from '../argentum/editSections';
 
 interface ConfirmModalState {
   confirmText?: string;
@@ -108,6 +109,8 @@ export interface UIState {
 
   activePanel: Panel | null;
   collapsibleSectionsState: CollapsibleSectionsState;
+  /** Argentum: the group of sections the Edit panel shows (argentum/editPages.ts). */
+  editPage: EditPage;
 
   isCreateFolderModalOpen: boolean;
   isRenameFolderModalOpen: boolean;
@@ -152,6 +155,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   isTetheringSupported: false,
 
   activePanel: Panel.Adjustments,
+  editPage: 'basic',
   collapsibleSectionsState: { basic: true, color: false, curves: true, details: false, effects: false },
 
   isCreateFolderModalOpen: false,
