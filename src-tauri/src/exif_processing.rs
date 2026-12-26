@@ -305,7 +305,10 @@ pub fn peek_sidecar(sidecar_path: &Path) -> Option<ImageMetadata> {
         crate::mods::safe_fs::MAX_SIDECAR_BYTES,
     )
     .ok()?;
-    crate::mods::salvage::readable(&content, sidecar_base).map(|(meta, _)| meta)
+    let (mut meta, _): (ImageMetadata, _) =
+        crate::mods::salvage::readable(&content, sidecar_base)?;
+    crate::mods::lens_applied::mark(&mut meta.adjustments, sidecar_path);
+    Some(meta)
 }
 
 /// A photo's sidecar for code that only shows it: an empty edit when there is
@@ -373,6 +376,8 @@ fn read_sidecar(sidecar_path: &Path) -> std::io::Result<(ImageMetadata, bool)> {
             }
         }
     }
+
+    crate::mods::lens_applied::mark(&mut meta.adjustments, sidecar_path);
 
     Ok((meta, healed))
 }

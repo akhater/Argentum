@@ -23,6 +23,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { fetchRetry } from './fetch-retry.mjs';
 import { releases } from './rawmakase-cameras.mjs';
 
 export const SOURCE_PATH = 'crates/rawmakase-engine/src/develop/black_white_chart.bin';
@@ -95,9 +96,7 @@ export function regenerate(tsv, bytes, source) {
 /** The chart at one commit. */
 export async function fetchChart(sha) {
   const url = `https://raw.githubusercontent.com/pch/rawmakase/${sha}/${SOURCE_PATH}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
+  return fetchRetry(url, { as: 'bytes' });
 }
 
 /** For check:sources: a warning when RAWmakase has released past the chart, else null. */

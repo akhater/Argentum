@@ -3874,7 +3874,8 @@ const ImageCanvas = memo(
               }}
               onPointerDownCapture={(e) => {
                 handleCropPointerDown(e);
-                if (e.button !== 0) {
+                // Argentum: a press that turns the photo (useCropTurn.ts) draws no new crop.
+                if (e.button !== 0 || e.defaultPrevented) {
                   e.stopPropagation();
                 }
               }}

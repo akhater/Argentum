@@ -35,6 +35,8 @@ export type { LensCorrection, BuiltinLens as Found } from './ag.generated';
 interface BuiltinEdit {
   lensBuiltin?: boolean;
   lensBuiltinParams?: LensCorrection | null;
+  /** The file's distortion is already corrected (mods/lens_applied.rs). */
+  lensDistortionApplied?: boolean;
 }
 
 const edit = (adjustments: Adjustments) => adjustments as Adjustments & BuiltinEdit;
@@ -55,18 +57,32 @@ export const builtinInUse = (adjustments: Adjustments): LensCorrection | null =>
 export const builtinCorrectsVignetting = (tables: LensCorrection): boolean =>
   tables.vignetting != null && !tables.in_raw?.vignetting;
 
+/** Does the file say its distortion is already corrected? */
+export const distortionApplied = (adjustments: Adjustments): boolean =>
+  edit(adjustments).lensDistortionApplied === true;
+
+/** Does the camera's correction in use, or else the lens profile, bend anything? */
+export const hasDistortion = (adjustments: Adjustments): boolean => {
+  const tables = builtinInUse(adjustments);
+  const applied = distortionApplied(adjustments);
+  // Already corrected: only what the file itself always applies still does.
+  if (tables) return tables.distortion != null && (!applied || (tables.always?.distortion ?? true));
+  const lens = adjustments.lensDistortionParams;
+  return !applied && [lens?.k1, lens?.k2, lens?.k3].some((k) => Math.abs(k || 0) > 1e-6);
+};
+
 /** The edit with the switch set. */
 export const withBuiltin = (adjustments: Adjustments, on: boolean): Adjustments =>
   ({ ...adjustments, lensBuiltin: on }) as Adjustments;
 
 /**
- * The edit's two keys for it, to spread wherever the photo's geometry is
+ * The edit's keys for it, to spread wherever the photo's geometry is
  * copied out of the edit (AI masks, Show Original), so those see the same
  * correction as the preview.
  */
 export const builtinKeys = (adjustments: Adjustments): BuiltinEdit => {
-  const { lensBuiltin, lensBuiltinParams } = edit(adjustments);
-  return { lensBuiltin, lensBuiltinParams };
+  const { lensBuiltin, lensBuiltinParams, lensDistortionApplied } = edit(adjustments);
+  return { lensBuiltin, lensBuiltinParams, lensDistortionApplied };
 };
 
 /** Spread into a reset: the switch goes back to the photo's own default. */
@@ -108,14 +124,24 @@ export const filled = (
   } as Adjustments;
 };
 
-/** Fills the open photo's edit in, once it is this photo's and when it lacks either key. */
-const fillFor = (path: string, found: Found & { correction: LensCorrection }) => {
+/** The edit marked as the file says, or `null` when it needs no mark. */
+export const marked = (adjustments: Adjustments, applied: boolean): Adjustments | null =>
+  applied && !distortionApplied(adjustments) ? ({ ...adjustments, lensDistortionApplied: true } as Adjustments) : null;
+
+/** Fills the open photo's edit in, once it is this photo's and when it lacks a key. */
+const fillFor = (path: string, found: Found) => {
   // The tables last found to need nothing, so most changes compare a reference.
   let checked: unknown = null;
   return () => {
     const { selectedImage, adjustments, setEditor } = useEditorStore.getState();
     // isReady: until then the adjustments may still be the last photo's.
     if (selectedImage?.path !== path || !selectedImage.isReady) return;
+    const mark = marked(adjustments, found.distortionApplied);
+    if (mark) {
+      setEditor({ adjustments: mark });
+      return;
+    }
+    if (!found.correction) return;
     const current = edit(adjustments);
     if (current.lensBuiltin !== undefined && current.lensBuiltinParams === checked) return;
     const next = filled(adjustments, found.correction, found.defaultOn);
@@ -138,8 +164,8 @@ export function useLensBuiltinOnOpen() {
     let unsubscribe = () => {};
     ask(path)
       .then((found) => {
-        if (stopped || !found.correction) return;
-        const fill = fillFor(path, { ...found, correction: found.correction });
+        if (stopped || (!found.correction && !found.distortionApplied)) return;
+        const fill = fillFor(path, found);
         fill();
         unsubscribe = useEditorStore.subscribe(fill);
       })

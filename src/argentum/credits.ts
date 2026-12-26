@@ -120,6 +120,18 @@ export const CREDITS: CreditGroup[] = [
     ],
   },
   {
+    heading: 'Sliders',
+    entries: [
+      {
+        name: 'RAWmakase',
+        href: 'https://github.com/pch/rawmakase',
+        what:
+          'A slider dragged back to its default catches there by RAWmakase’s rule, with shorter distances, and Shift ' +
+          'passes it (PR 1761). MIT.',
+      },
+    ],
+  },
+  {
     heading: 'Focus points',
     entries: [
       {
@@ -137,6 +149,16 @@ export const CREDITS: CreditGroup[] = [
         what:
           'By Phil Harvey. The maker-note formats the focus-points crate reads were researched from ' +
           'ExifTool, the reference for them. No ExifTool code is used.',
+      },
+    ],
+  },
+  {
+    heading: 'Crop',
+    entries: [
+      {
+        name: 'RAWmakase',
+        href: 'https://github.com/pch/rawmakase',
+        what: 'Turning the photo by dragging outside the crop frame follows RAWmakase (PR 1756). MIT.',
       },
     ],
   },
@@ -197,7 +219,8 @@ export const CREDITS: CreditGroup[] = [
           '(Windows Imaging Component, macOS’s ImageIO, or libheif). When a graphics driver ' +
           'refuses a GPU device, the next backend is tried in RAWmakase’s order. A crash is recorded ' +
           'as RAWmakase records it, in a crash log kept for a bug report, named in a message on ' +
-          'Windows. ONNX Runtime’s telemetry is switched off as RAWmakase switches it off. A mask’s red ' +
+          'Windows. A DNG whose file says its distortion is already corrected gets none from a lens ' +
+          'profile, by RAWmakase’s rule. ONNX Runtime’s telemetry is switched off as RAWmakase switches it off. A mask’s red ' +
           'overlay hides while a slider is dragged, and O alone turns it off, as RAWmakase does it. Hot ' +
           'pixels, single photosites stuck bright, are removed from a RAW by RAWmakase’s rule, which ' +
           'keeps stars and fine detail. RAWmakase is ' +

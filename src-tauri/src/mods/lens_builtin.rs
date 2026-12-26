@@ -9,6 +9,7 @@
 //! |---|---|
 //! | `lensBuiltin` | the switch in Crop > Lens Correction; absent until the photo is opened |
 //! | `lensBuiltinParams` | the photo's own tables, as `rm_lens_builtin::LensCorrection` |
+//! | `lensDistortionApplied` | the file's distortion is already corrected (`lens_applied.rs`) |
 //!
 //! `argentum/lensBuiltin.ts` fills both in when a photo opens, from
 //! `lens_builtin` below. While the switch is on, each part (distortion,
@@ -46,7 +47,11 @@ use argentum_engine::rm_lens_builtin::{Amounts, LensCorrection, LensMap, Parts};
 use serde::Serialize;
 
 /// The edit's keys for it, which the preview's geometry caches must see.
-pub const KEYS: [&str; 2] = ["lensBuiltin", "lensBuiltinParams"];
+pub const KEYS: [&str; 3] = [
+    "lensBuiltin",
+    "lensBuiltinParams",
+    crate::mods::lens_applied::KEY,
+];
 
 /// The correction one render applies, and how much of each part.
 #[derive(Clone, Debug)]
@@ -129,6 +134,12 @@ pub fn with_lensfun(
         .get("lensDistortionParams")
         .and_then(|v| v.as_object())
         .cloned();
+    // A file already corrected takes no distortion from a profile, nor from
+    // tables standing in for one (lens_applied.rs).
+    let applied = adjustments[crate::mods::lens_applied::KEY].as_bool() == Some(true);
+    if applied && let Some(p) = lensfun.as_mut() {
+        LENSFUN_PARTS[0].0.iter().for_each(|k| drop(p.remove(*k)));
+    }
     let Some(mut builtin) = Builtin::from_adjustments(adjustments) else {
         return (None, lensfun);
     };
@@ -136,11 +147,14 @@ pub fn with_lensfun(
     let in_raw = builtin.correction.in_raw.unwrap_or_default();
     let auto = adjustments["lensCorrectionMode"].as_str() == Some("auto");
     let c = &builtin.correction;
+    if applied && !always.distortion {
+        builtin.amounts.distortion = 0.;
+    }
     let parts = [
         (
             always.distortion,
             in_raw.distortion,
-            c.distortion.is_some(),
+            c.distortion.is_some() && !applied,
             &mut builtin.amounts.distortion,
         ),
         (
@@ -199,6 +213,8 @@ pub struct Found {
     pub correction: Option<LensCorrection>,
     /// The switch's starting position, for an edit that has none yet.
     pub default_on: bool,
+    /// The file says its distortion is already corrected (lens_applied.rs).
+    pub distortion_applied: bool,
     /// The photo has no saved edit, so My Lenses' "Correct new photos"
     /// decides how it opens (argentum/newPhotoDefaults.ts).
     pub fresh: bool,
@@ -212,11 +228,12 @@ pub struct Found {
 /// file, and whether the switch starts on.
 pub fn lens_builtin(path: &str) -> Result<Found, String> {
     let (source, sidecar) = crate::file_management::parse_virtual_path(path);
-    let (correction, camera_aspect) = {
+    let (correction, camera_aspect, distortion_applied) = {
         let bytes = crate::file_management::read_file_mapped(&source).map_err(|e| e.to_string())?;
         (
             argentum_engine::rm_lens_builtin::read(&bytes),
             crate::mods::camera_aspect::read(&bytes),
+            crate::mods::lens_applied::in_file(&bytes),
         )
     };
     let saved = crate::exif_processing::load_sidecar(&sidecar).adjustments;
@@ -228,6 +245,7 @@ pub fn lens_builtin(path: &str) -> Result<Found, String> {
     Ok(Found {
         correction,
         default_on,
+        distortion_applied,
         fresh: edit.is_none(),
         camera_aspect,
     })
@@ -305,6 +323,60 @@ mod tests {
         text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
             (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
         })
+    }
+
+    /// A file whose distortion is already corrected takes none from a profile
+    /// or a stand-in; vignetting, colour fringing, the manual slider and the
+    /// camera's own always-applied distortion stay (RAWmakase 63ff8c1ca).
+    #[test]
+    fn a_file_already_corrected_takes_no_profile_distortion() {
+        let profile =
+            json!({ "k1": -0.05, "k2": 0.01, "k3": 0.0, "tca_vr": 1.001, "vig_k1": -0.3 });
+        let edit = json!({ "lensDistortionApplied": true, "lensDistortionParams": profile });
+        let (builtin, lensfun) = with_lensfun(&edit, Rule::LATEST);
+        assert!(builtin.is_none());
+        let lensfun = lensfun.unwrap();
+        assert!(["k1", "k2", "k3"].iter().all(|k| !lensfun.contains_key(*k)));
+        assert!(lensfun.contains_key("tca_vr") && lensfun.contains_key("vig_k1"));
+        let params = crate::image_processing::get_geometry_params_from_json(&edit, Rule::LATEST);
+        assert_eq!(params.lens_dist_k1, 0.0);
+        assert!(params.vig_k1 != 0.0);
+        let mut slid = edit.clone();
+        slid["transformDistortion"] = json!(30);
+        assert!(
+            crate::image_processing::get_geometry_params_from_json(&slid, Rule::LATEST).distortion
+                != 0.0
+        );
+
+        let radial = || Radial {
+            knots: vec![0., 1.],
+            values: vec![1., 1.03],
+        };
+        for (owned, amount) in [(true, 1.0), (false, 0.0)] {
+            let tables = LensCorrection {
+                source: "test".into(),
+                distortion: Some(radial()),
+                vignetting: Some(radial()),
+                always: Some(Parts {
+                    distortion: owned,
+                    chromatic: true,
+                    vignetting: true,
+                }),
+                ..Default::default()
+            };
+            let edit = json!({
+                "lensBuiltin": true,
+                "lensBuiltinParams": tables,
+                "lensCorrectionMode": "auto",
+                "lensDistortionApplied": true,
+            });
+            let amounts = with_lensfun(&edit, Rule::LATEST).0.unwrap().amounts;
+            assert_eq!(
+                (amounts.distortion, amounts.vignetting),
+                (amount, 1.0),
+                "{owned}"
+            );
+        }
     }
 
     /// Today's warp and its inverse, pinned on a small gradient, with the
