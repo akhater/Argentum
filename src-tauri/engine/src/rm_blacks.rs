@@ -40,7 +40,7 @@
 //! FROM RAWMAKASE
 //!
 //! RAWmakase v0.12.1 (dadf8d0b, MIT), `crates/rawmakase-engine/src/develop/scene_tone/`:
-//! `blacks.bin` and `default_black.bin` copied byte for byte (`rm_blacks/`; v0.13.1 and v0.14.0
+//! `blacks.bin` and `default_black.bin` copied byte for byte (`rm_blacks/`; v0.13.1, v0.14.0 and v0.15.0
 //! have the same bytes, and their Source lines are in `rm_scene_tone.source`, written and
 //! checked by `scripts/rawmakase-tone-rule.mjs`; a test below pins their FNV-1a 64
 //! hashes), and from `global.rs` their layout constants,
