@@ -39,6 +39,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 
+import { fetchRetry } from './fetch-retry.mjs';
 import { releases } from './rawmakase-cameras.mjs';
 
 export const LIST_PATH = 'crates/rawmakase-model/src/camera_profiles/film_looks.rs';
@@ -401,9 +402,7 @@ export function regenerate(tsv, { list, looks }, source, olderList) {
 
 async function fetchText(sha, path) {
   const url = `https://raw.githubusercontent.com/pch/rawmakase/${sha}/${path.split('/').map(encodeURIComponent).join('/')}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response.text();
+  return fetchRetry(url);
 }
 
 /** film_looks.rs alone, at one commit. */
