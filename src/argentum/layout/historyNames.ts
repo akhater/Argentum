@@ -77,6 +77,8 @@ const formatKey = (k: string) => {
     temperature: 'Temperature',
     tint: 'Tint',
     vibrance: 'Vibrance',
+    mutedSaturation: 'Muted colours',
+    vividSaturation: 'Vivid colours',
     hsl: 'HSL',
     curves: 'Curves',
     crop: 'Crop',

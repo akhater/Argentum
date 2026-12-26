@@ -39,7 +39,15 @@ describe('panels from descriptors', () => {
       [
         'color',
         'sections.color',
-        ['rm_camera_look', 'rr_color_calibration', 'rr_hsl', 'rm_black_white', 'rm_color_grade', 'rr_curves'],
+        [
+          'rm_camera_look',
+          'rr_color_calibration',
+          'rr_hsl',
+          'dt_saturation_curve',
+          'rm_black_white',
+          'rm_color_grade',
+          'rr_curves',
+        ],
       ],
       ['detail', 'sections.detail', ['rt_capture_sharpen']],
     ]);

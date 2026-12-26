@@ -587,6 +587,8 @@ export const useKeyboardShortcuts = ({
       slider_key_dehaze: { ...NO_COMMAND },
       slider_key_vibrance: { ...NO_COMMAND },
       slider_key_saturation: { ...NO_COMMAND },
+      slider_key_muted_colours: { ...NO_COMMAND },
+      slider_key_vivid_colours: { ...NO_COMMAND },
       brush_size_down: {
         shouldFire: (s: any) =>
           s.ui.activeView === 'editor' &&

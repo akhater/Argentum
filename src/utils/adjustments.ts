@@ -3,6 +3,7 @@ import { SubMask, SubMaskMode } from '../components/panel/right/Masks';
 import type { AdjustmentLayout, AppSettings } from '../components/ui/AppProperties';
 import type { WhiteBalance } from './whiteBalance';
 import defaultAdjustments from './defaultAdjustments.json';
+import { SATURATION_CURVE_KEYS } from '../argentum/saturationCurve';
 
 export enum ActiveChannel {
   Blue = 'blue',
@@ -800,7 +801,10 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
       label: 'modals.copyPaste.groups.whiteBalance',
       keys: [ColorAdjustment.Temperature, ColorAdjustment.Tint, ColorAdjustment.WhiteBalance, 'whiteBalanceAuto'],
     },
-    { label: 'modals.copyPaste.groups.presence', keys: [ColorAdjustment.Saturation, ColorAdjustment.Vibrance] },
+    {
+      label: 'modals.copyPaste.groups.presence',
+      keys: [ColorAdjustment.Saturation, ColorAdjustment.Vibrance, ...SATURATION_CURVE_KEYS], // Argentum
+    },
     {
       label: 'modals.copyPaste.groups.hueShift',
       keys: [ColorAdjustment.Hue],

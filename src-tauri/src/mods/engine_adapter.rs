@@ -17,6 +17,7 @@
 use argentum_engine::contract::{EDIT_VERSION, EditDocument, ToolEdit};
 use argentum_engine::tools::ag_dng_standard::AgDngStandard;
 use argentum_engine::tools::ag_exposure::{AgExposure, Settings};
+use argentum_engine::tools::dt_saturation_curve::DtSaturationCurve;
 use argentum_engine::tools::rm_black_white::RmBlackWhite;
 use argentum_engine::tools::rm_blacks::RmBlacks;
 use argentum_engine::tools::rm_camera_look::RmCameraLook;
@@ -76,6 +77,22 @@ pub fn edit_of(adjustments: &Value) -> EditDocument {
                 settings: [
                     ("saturation".to_string(), json!(saturation)),
                     ("vibrance".to_string(), json!(vibrance)),
+                ]
+                .into(),
+            },
+        );
+    }
+    // Muted colours and Vivid colours, under Vibrance in Basic: darktable's saturation
+    // curve, its two ends. The pivot and the brilliance keep the tool's defaults.
+    let (muted, vivid) = (slider("mutedSaturation"), slider("vividSaturation"));
+    if is_section_visible(adjustments, "basic") && (muted != 0.0 || vivid != 0.0) {
+        doc.tools.insert(
+            DtSaturationCurve::ID.to_string(),
+            ToolEdit {
+                v: <argentum_engine::tools::dt_saturation_curve::Settings as argentum_engine::Settings>::VERSION,
+                settings: [
+                    ("muted_saturation".to_string(), json!(muted)),
+                    ("vivid_saturation".to_string(), json!(vivid)),
                 ]
                 .into(),
             },
@@ -373,6 +390,8 @@ pub fn edit_of_resolved(resolved: &Resolved) -> EditDocument {
         "exposure": (resolved.exposure * EXPOSURE_SCALE) as f64,
         "saturation": (resolved.saturation * SATURATION_SCALE) as f64,
         "vibrance": (resolved.vibrance * VIBRANCE_SCALE) as f64,
+        "mutedSaturation": resolved.muted_saturation as f64,
+        "vividSaturation": resolved.vivid_saturation as f64,
         "hue": (resolved.hue * HUE_SCALE) as f64,
         "hsl": resolved.hsl_sliders(),
         "colorCalibration": resolved.calibration_sliders(),
@@ -479,6 +498,9 @@ pub struct Resolved {
     /// Saturation and Vibrance as the shader takes them.
     pub saturation: f32,
     pub vibrance: f32,
+    /// Muted colours and Vivid colours, in slider units. The photo's only: a mask has none.
+    pub muted_saturation: f32,
+    pub vivid_saturation: f32,
     /// Hue in degrees.
     pub hue: f32,
     /// The HSL panel's eight bands, each hue, saturation, luminance, as the
@@ -671,6 +693,8 @@ impl From<&GlobalAdjustments> for Resolved {
             exposure: g.exposure,
             saturation: g.saturation,
             vibrance: g.vibrance,
+            muted_saturation: g.ag_muted_saturation,
+            vivid_saturation: g.ag_vivid_saturation,
             hue: g.hue,
             hsl: hsl_of(&g.hsl),
             calibration: {
@@ -744,6 +768,8 @@ impl From<&MaskAdjustments> for Resolved {
             exposure: m.exposure,
             saturation: m.saturation,
             vibrance: m.vibrance,
+            muted_saturation: 0.0,
+            vivid_saturation: 0.0,
             hue: m.hue,
             hsl: hsl_of(&m.hsl),
             calibration: [0.0; 7],
@@ -882,6 +908,94 @@ mod tests {
         }
         let doc = edit_of(&json!({ "exposure": 0.4, "contrast": 30, "tint": 5 }));
         assert_eq!(doc.tools.keys().collect::<Vec<_>>(), ["ag_exposure"]);
+    }
+
+    /// Muted colours and Vivid colours: the saturation curve's two ends, under Basic's eye,
+    /// with the pivot and the brilliance left to the tool's defaults.
+    #[test]
+    fn muted_and_vivid_colours_are_the_saturation_curve_in_basic() {
+        let doc = edit_of(&json!({ "mutedSaturation": 35, "vividSaturation": -60 }));
+        assert_eq!(
+            doc.tools.keys().collect::<Vec<_>>(),
+            ["dt_saturation_curve"]
+        );
+        let settings = &doc.tools["dt_saturation_curve"].settings;
+        assert_eq!(settings["muted_saturation"], json!(35.0));
+        assert_eq!(settings["vivid_saturation"], json!(-60.0));
+        assert_eq!(settings.len(), 2, "no pivot, no brilliance: {settings:?}");
+        // The engine reads it, and one slider alone is enough.
+        let registry = standard();
+        registry
+            .merge(
+                &edit_of(&json!({ "vividSaturation": -100 })),
+                &EditPatch::default(),
+                &registry.default_edit().unwrap(),
+            )
+            .unwrap();
+        for rest in [
+            json!({ "mutedSaturation": 0, "vividSaturation": 0.0 }),
+            json!({ "vividSaturation": -40, "sectionVisibility": { "basic": false } }),
+        ] {
+            assert!(edit_of(&rest).tools.is_empty(), "{rest}");
+        }
+    }
+
+    /// From the edit's keys to the render's values and back to the tool: an edit saved before
+    /// the sliders has neither key and gets no tool, Basic's eye and B&W leave them out, and a
+    /// mask has none.
+    #[test]
+    fn the_two_sliders_reach_the_render_only_when_set() {
+        let global = |edit: Value| {
+            crate::image_processing::get_all_adjustments_from_json(
+                &edit,
+                true,
+                crate::as_shot::AsShot::reference(),
+                Default::default(),
+                None,
+            )
+            .global
+        };
+        let curve_of = |g: &GlobalAdjustments| {
+            edit_of_resolved(&Resolved::from(g))
+                .tools
+                .get("dt_saturation_curve")
+                .map(|t| {
+                    (
+                        t.settings["muted_saturation"].as_f64().unwrap(),
+                        t.settings["vivid_saturation"].as_f64().unwrap(),
+                    )
+                })
+        };
+        let set = global(json!({ "mutedSaturation": 35, "vividSaturation": -60 }));
+        assert_eq!(curve_of(&set), Some((35.0, -60.0)));
+        for (what, edit) in [
+            (
+                "an edit saved before the sliders",
+                json!({ "exposure": 0.5, "vibrance": 20 }),
+            ),
+            (
+                "both at 0",
+                json!({ "mutedSaturation": 0, "vividSaturation": 0 }),
+            ),
+            (
+                "Basic's eye closed",
+                json!({ "vividSaturation": -60, "sectionVisibility": { "basic": false } }),
+            ),
+            (
+                "black & white",
+                json!({ "vividSaturation": -60, "agBlackWhite": { "enabled": true } }),
+            ),
+        ] {
+            let g = global(edit);
+            assert_eq!(
+                (g.ag_muted_saturation, g.ag_vivid_saturation),
+                (0.0, 0.0),
+                "{what}"
+            );
+            assert_eq!(curve_of(&g), None, "{what}");
+        }
+        let mask = Resolved::from(&MaskAdjustments::default());
+        assert_eq!((mask.muted_saturation, mask.vivid_saturation), (0.0, 0.0));
     }
 
     #[test]

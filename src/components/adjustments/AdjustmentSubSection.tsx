@@ -14,9 +14,40 @@ interface AdjustmentSubSectionProps {
   id: string;
   order: number;
   title: string;
+  // Argentum: a group that starts folded. `collapsedTools` holds the groups moved from where
+  // they start, so for one of these being listed means open; nothing new is stored.
+  startsCollapsed?: boolean;
 }
 
-export default function AdjustmentSubSection({ actions, children, id, order, title }: AdjustmentSubSectionProps) {
+/** Whether the group `id` is folded: listed, for one that starts open; not listed, for one that starts folded. */
+export const isSubSectionCollapsed = (collapsedTools: string[], id: string, startsCollapsed = false): boolean =>
+  collapsedTools.includes(id) !== startsCollapsed;
+
+/**
+ * The list after a click on the group's heading. Opening one folds `siblingTools` (the focus mode's);
+ * the group itself is listed only when the click moved it from where it starts.
+ */
+export function toggledSubSection(
+  collapsedTools: string[],
+  id: string,
+  startsCollapsed = false,
+  siblingTools: string[] = [],
+): string[] {
+  const opening = isSubSectionCollapsed(collapsedTools, id, startsCollapsed);
+  const rest = (opening ? [...new Set([...collapsedTools, ...siblingTools])] : collapsedTools).filter(
+    (tool) => tool !== id,
+  );
+  return opening === startsCollapsed ? [...rest, id] : rest;
+}
+
+export default function AdjustmentSubSection({
+  actions,
+  children,
+  id,
+  order,
+  title,
+  startsCollapsed = false,
+}: AdjustmentSubSectionProps) {
   const { appSettings, handleSettingsChange } = useSettingsStore(
     useShallow((state) => ({
       appSettings: state.appSettings,
@@ -25,7 +56,7 @@ export default function AdjustmentSubSection({ actions, children, id, order, tit
   );
 
   const collapsedTools = appSettings?.adjustmentLayout?.collapsedTools ?? [];
-  const isCollapsed = collapsedTools.includes(id);
+  const isCollapsed = isSubSectionCollapsed(collapsedTools, id, startsCollapsed);
   const { contentRef, wrapperRef } = useCollapsibleHeight(!isCollapsed);
 
   const handleToggle = () => {
@@ -39,9 +70,7 @@ export default function AdjustmentSubSection({ actions, children, id, order, tit
       : [];
     handleSettingsChange(
       withAdjustmentLayout(appSettings, {
-        collapsedTools: isCollapsed
-          ? [...new Set([...collapsedTools, ...siblingTools])].filter((tool) => tool !== id)
-          : [...collapsedTools, id],
+        collapsedTools: toggledSubSection(collapsedTools, id, startsCollapsed, siblingTools),
       }),
     );
   };

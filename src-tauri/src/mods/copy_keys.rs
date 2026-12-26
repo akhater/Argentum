@@ -1,7 +1,8 @@
 //! Our keys in a photo's edit that Copy settings, Paste and presets carry:
 //! `cameraProfile`, `rawToneRendering`, `agSharpen`, `whiteBalanceAuto`,
-//! `agBlackWhite` (B&W), `agLutDeclaredInput` (film_lut.rs) and
-//! `agProviderLook` (provider_look.rs).
+//! `agBlackWhite` (B&W), `mutedSaturation` and `vividSaturation` (Muted colours and
+//! Vivid colours), `agLutDeclaredInput` (film_lut.rs) and `agProviderLook`
+//! (provider_look.rs).
 //!
 //! RapidRAW's paste goes through a saved list of keys
 //! (`copyPasteSettings.includedAdjustments`), seeded and extended at each start
@@ -10,7 +11,8 @@
 //! start. On the interface's side they are in their copy groups
 //! (`ADJUSTMENT_GROUPS` in utils/adjustments.ts): the camera profile, the RAW
 //! rendering and B&W as one group, `agSharpen` with Sharpness,
-//! `whiteBalanceAuto` with White Balance, `agLutDeclaredInput` and
+//! `whiteBalanceAuto` with White Balance, `mutedSaturation` and `vividSaturation`
+//! with Saturation and Vibrance, `agLutDeclaredInput` and
 //! `agProviderLook` with the LUT.
 //!
 //! Auto names the photo it was measured on, and every photo it is pasted onto
@@ -35,6 +37,8 @@ mod tests {
             "rawToneRendering",
             "agSharpen",
             "whiteBalanceAuto",
+            "mutedSaturation",
+            "vividSaturation",
             super::super::black_white::KEY,
             super::super::film_lut::KEY,
             super::super::provider_look::KEY,

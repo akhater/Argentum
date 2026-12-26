@@ -13,11 +13,12 @@
 mod common;
 
 use argentum_engine::tools::{
-    ag_dng_standard::AgDngStandard, ag_exposure::AgExposure, rm_black_white::RmBlackWhite,
-    rm_blacks::RmBlacks, rm_camera_look::RmCameraLook, rm_color_grade::RmColorGrade,
-    rm_dehaze::RmDehaze, rm_local_tone::RmLocalTone, rm_whites::RmWhites,
-    rr_basic_tone::RrBasicTone, rr_color_calibration::RrColorCalibration, rr_curves::RrCurves,
-    rr_hsl::RrHsl, rr_hue::RrHue, rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
+    ag_dng_standard::AgDngStandard, ag_exposure::AgExposure,
+    dt_saturation_curve::DtSaturationCurve, rm_black_white::RmBlackWhite, rm_blacks::RmBlacks,
+    rm_camera_look::RmCameraLook, rm_color_grade::RmColorGrade, rm_dehaze::RmDehaze,
+    rm_local_tone::RmLocalTone, rm_whites::RmWhites, rr_basic_tone::RrBasicTone,
+    rr_color_calibration::RrColorCalibration, rr_curves::RrCurves, rr_hsl::RrHsl, rr_hue::RrHue,
+    rr_presence::RrPresence, rr_white_balance::RrWhiteBalance,
 };
 use argentum_engine::{Context, GpuSlot, Masks, Tool};
 use serde_json::{Value, json};
@@ -150,6 +151,14 @@ fn a_tool_is_additive_exactly_when_its_parameters_are_linear() {
             ),
         ),
         (
+            "dt_saturation_curve",
+            (
+                DtSaturationCurve::PIXEL.unwrap().masks,
+                false,
+                "its curves are tables made from the sliders, not linear in them".to_string(),
+            ),
+        ),
+        (
             "rm_color_grade",
             (
                 RmColorGrade::PIXEL.unwrap().masks,
@@ -240,5 +249,5 @@ fn the_table_covers_the_standard_per_pixel_tools() {
     ] {
         assert!(ids.contains(&id.to_string()), "{id}");
     }
-    assert_eq!(ids.len(), 18, "a new tool: add its row to the table");
+    assert_eq!(ids.len(), 19, "a new tool: add its row to the table");
 }

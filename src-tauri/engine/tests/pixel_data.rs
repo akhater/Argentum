@@ -109,6 +109,7 @@ fn the_apps_source_says_where_each_tools_data_starts() {
             "rm_local_tone",
             "rm_dehaze",
             "rm_camera_look",
+            "dt_saturation_curve",
             "rm_black_white"
         ]
     );

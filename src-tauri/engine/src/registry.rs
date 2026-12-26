@@ -238,6 +238,7 @@ registry! {
     "tools/rr_hsl.rs"             => rr_hsl::RrHsl,
     "tools/rr_hue.rs"             => rr_hue::RrHue,
     "tools/rr_presence.rs"        => rr_presence::RrPresence,
+    "tools/dt_saturation_curve.rs" => dt_saturation_curve::DtSaturationCurve,
     "tools/rm_black_white.rs"     => rm_black_white::RmBlackWhite,
     "tools/rm_color_grade.rs"     => rm_color_grade::RmColorGrade,
     "tools/rr_curves.rs"          => rr_curves::RrCurves,
@@ -271,6 +272,7 @@ mod tests {
                 "rr_hsl",
                 "rr_hue",
                 "rr_presence",
+                "dt_saturation_curve",
                 "rm_black_white",
                 "rm_color_grade",
                 "rr_curves",
@@ -281,13 +283,15 @@ mod tests {
         assert!(stages[1..11].iter().all(|s| *s == Stage::SceneLinear));
         assert_eq!(
             stages[11..],
-            [Stage::Color; 7],
-            "calibration, HSL, hue, presence and B&W run where the app's do, grading after them"
+            [Stage::Color; 8],
+            "calibration, HSL, hue, presence, the saturation curve and B&W run where the app's do, grading after them"
         );
         let orders: Vec<_> = registry.descriptors().iter().map(|d| d.order).collect();
         assert_eq!(
             orders,
-            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+            [
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18
+            ]
         );
     }
 

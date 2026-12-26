@@ -978,11 +978,67 @@
       ]
     },
     {
+      "id": "dt_saturation_curve",
+      "origin": "dt",
+      "label": "tools.dt_saturation_curve.label",
+      "section": "color",
+      "order": 15,
+      "stage": "color",
+      "version": 1,
+      "settings": [
+        {
+          "key": "vivid_saturation",
+          "label": "tools.dt_saturation_curve.vivid_saturation",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "muted_saturation",
+          "label": "tools.dt_saturation_curve.muted_saturation",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "vivid_brilliance",
+          "label": "tools.dt_saturation_curve.vivid_brilliance",
+          "kind": "float",
+          "default": 0.0,
+          "min": -100.0,
+          "max": 100.0,
+          "step": 1.0,
+          "scale": "linear",
+          "advanced": false
+        },
+        {
+          "key": "pivot",
+          "label": "tools.dt_saturation_curve.pivot",
+          "kind": "float",
+          "default": 30.0,
+          "min": 5.0,
+          "max": 95.0,
+          "step": 1.0,
+          "unit": "%",
+          "scale": "linear",
+          "advanced": false
+        }
+      ]
+    },
+    {
       "id": "rm_black_white",
       "origin": "rm",
       "label": "tools.rm_black_white.label",
       "section": "color",
-      "order": 15,
+      "order": 16,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -1088,7 +1144,7 @@
       "origin": "rm",
       "label": "tools.rm_color_grade.label",
       "section": "color",
-      "order": 16,
+      "order": 17,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -1253,7 +1309,7 @@
       "origin": "rr",
       "label": "tools.rr_curves.label",
       "section": "color",
-      "order": 17,
+      "order": 18,
       "stage": "color",
       "version": 1,
       "settings": [
@@ -2731,6 +2787,15 @@
           "recover": true
         }
       },
+      "dt_saturation_curve": {
+        "v": 1,
+        "settings": {
+          "muted_saturation": 0.0,
+          "pivot": 30.0,
+          "vivid_brilliance": 0.0,
+          "vivid_saturation": 0.0
+        }
+      },
       "rm_black_white": {
         "v": 1,
         "settings": {
@@ -3066,6 +3131,15 @@
             "recover": true
           }
         },
+        "dt_saturation_curve": {
+          "v": 1,
+          "settings": {
+            "muted_saturation": 0.0,
+            "pivot": 30.0,
+            "vivid_brilliance": 0.0,
+            "vivid_saturation": 0.0
+          }
+        },
         "rm_black_white": {
           "v": 1,
           "settings": {
@@ -3398,6 +3472,15 @@
               "recover": true
             }
           },
+          "dt_saturation_curve": {
+            "v": 1,
+            "settings": {
+              "muted_saturation": 0.0,
+              "pivot": 30.0,
+              "vivid_brilliance": 0.0,
+              "vivid_saturation": 0.0
+            }
+          },
           "rm_black_white": {
             "v": 1,
             "settings": {
@@ -3724,6 +3807,15 @@
             "v": 1,
             "settings": {
               "recover": true
+            }
+          },
+          "dt_saturation_curve": {
+            "v": 1,
+            "settings": {
+              "muted_saturation": 0.0,
+              "pivot": 30.0,
+              "vivid_brilliance": 0.0,
+              "vivid_saturation": 0.0
             }
           },
           "rm_black_white": {
@@ -4058,6 +4150,15 @@
               "recover": true
             }
           },
+          "dt_saturation_curve": {
+            "v": 1,
+            "settings": {
+              "muted_saturation": 0.0,
+              "pivot": 30.0,
+              "vivid_brilliance": 0.0,
+              "vivid_saturation": 0.0
+            }
+          },
           "rm_black_white": {
             "v": 1,
             "settings": {
@@ -4385,6 +4486,15 @@
             "v": 1,
             "settings": {
               "recover": true
+            }
+          },
+          "dt_saturation_curve": {
+            "v": 1,
+            "settings": {
+              "muted_saturation": 0.0,
+              "pivot": 30.0,
+              "vivid_brilliance": 0.0,
+              "vivid_saturation": 0.0
             }
           },
           "rm_black_white": {
@@ -4783,6 +4893,15 @@
           "v": 1,
           "settings": {
             "recover": true
+          }
+        },
+        "dt_saturation_curve": {
+          "v": 1,
+          "settings": {
+            "muted_saturation": 0.0,
+            "pivot": 30.0,
+            "vivid_brilliance": 0.0,
+            "vivid_saturation": 0.0
           }
         },
         "rm_black_white": {

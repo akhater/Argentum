@@ -428,6 +428,18 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     defaultCombo: ['KeyA'],
     section: 'sliderKeys',
   },
+  {
+    action: 'slider_key_muted_colours',
+    description: 'ag:slider_key_muted_colours',
+    defaultCombo: ['KeyN'],
+    section: 'sliderKeys',
+  },
+  {
+    action: 'slider_key_vivid_colours',
+    description: 'ag:slider_key_vivid_colours',
+    defaultCombo: ['KeyJ'],
+    section: 'sliderKeys',
+  },
 ];
 
 const symMap: Record<string, string> = {

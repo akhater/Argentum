@@ -110,7 +110,7 @@ impl Params {
 }
 
 /// While B&W is on, the colour controls Lightroom greys out leave the render:
-/// the Color Mixer, Saturation, Vibrance and Hue, which would otherwise move
+/// the Color Mixer, Saturation, Vibrance, Muted colours, Vivid colours and Hue, which would otherwise move
 /// colours before the mix reads them. The edit keeps them for when the photo
 /// goes back to Color; masks keep their own.
 pub fn leave_out_colour_controls(global: &mut GlobalAdjustments) {
@@ -119,6 +119,8 @@ pub fn leave_out_colour_controls(global: &mut GlobalAdjustments) {
     }
     global.saturation = 0.0;
     global.vibrance = 0.0;
+    global.ag_muted_saturation = 0.0;
+    global.ag_vivid_saturation = 0.0;
     global.hue = 0.0;
     global.hsl = [HslColor::default(); 8];
 }
@@ -260,6 +262,8 @@ mod tests {
         let mut global = GlobalAdjustments::default();
         global.saturation = 0.3;
         global.vibrance = 0.2;
+        global.ag_muted_saturation = 35.0;
+        global.ag_vivid_saturation = -60.0;
         global.hue = 10.0;
         leave_out_colour_controls(&mut global);
         assert_eq!(
@@ -271,6 +275,10 @@ mod tests {
         assert_eq!(
             (global.saturation, global.vibrance, global.hue),
             (0.0, 0.0, 0.0)
+        );
+        assert_eq!(
+            (global.ag_muted_saturation, global.ag_vivid_saturation),
+            (0.0, 0.0)
         );
         assert!(bytemuck::bytes_of(&global.hsl).iter().all(|&b| b == 0));
     }

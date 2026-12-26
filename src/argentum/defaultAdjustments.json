@@ -13,6 +13,8 @@
     "purples": 0,
     "magentas": 0
   },
+  "mutedSaturation": 0,
+  "vividSaturation": 0,
   "sectionVisibility": {
     "basic": true,
     "curves": true,

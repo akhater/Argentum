@@ -942,7 +942,7 @@ const EDIT_JSON: &str = r##"{
   "temperature": 8, "tint": -4, "toneMapper": "agx",
   "transformDistortion": 6, "transformVertical": -8, "transformHorizontal": 5, "transformRotate": 1.5,
   "transformAspect": 4, "transformScale": 95, "transformXOffset": 3, "transformYOffset": -2,
-  "vibrance": 16,
+  "vibrance": 16, "mutedSaturation": 14, "vividSaturation": -18,
   "vignetteAmount": -25, "vignetteCenterX": 0.45, "vignetteCenterY": 0.55, "vignetteFeather": 65,
   "vignetteMidpoint": 40, "vignetteRoundness": 15,
   "whiteBalance": { "temperature": 4300, "tint": 12 },

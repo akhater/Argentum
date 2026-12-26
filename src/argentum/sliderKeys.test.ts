@@ -28,11 +28,11 @@ const event = (code: string, extra: Partial<KeyboardEvent> = {}) =>
 const bySlider = (name: string) => SLIDER_KEYS.find((k) => k.action === `slider_key_${name}`)!;
 
 describe('the table', () => {
-  it('has thirteen sliders, each with its own letter, action and slider', () => {
-    expect(SLIDER_KEYS).toHaveLength(13);
-    expect(new Set(SLIDER_KEYS.map((k) => k.letter)).size).toBe(13);
-    expect(new Set(SLIDER_KEYS.map((k) => k.action)).size).toBe(13);
-    expect(new Set(SLIDER_KEYS.map((k) => k.target)).size).toBe(13);
+  it('has fifteen sliders, each with its own letter, action and slider', () => {
+    expect(SLIDER_KEYS).toHaveLength(15);
+    expect(new Set(SLIDER_KEYS.map((k) => k.letter)).size).toBe(15);
+    expect(new Set(SLIDER_KEYS.map((k) => k.action)).size).toBe(15);
+    expect(new Set(SLIDER_KEYS.map((k) => k.target)).size).toBe(15);
   });
 
   it('is in the shortcuts list once each, on its letter, in a section of its own', () => {
@@ -42,7 +42,7 @@ describe('the table', () => {
       expect(defs[0].defaultCombo).toEqual([`Key${slider.letter}`]);
       expect(defs[0].section).toBe('sliderKeys');
     }
-    expect(KEYBIND_DEFINITIONS.filter((d) => d.section === 'sliderKeys')).toHaveLength(13);
+    expect(KEYBIND_DEFINITIONS.filter((d) => d.section === 'sliderKeys')).toHaveLength(15);
   });
 
   it('turns on with Shift+K, which no other shortcut has', () => {
@@ -148,10 +148,11 @@ describe('a held letter', () => {
     useEditorStore.setState({ adjustments });
     debouncedSetHistory(adjustments);
   };
+  const LETTERS = { KeyE: 'exposure', KeyC: 'contrast', KeyN: 'muted_colours', KeyJ: 'vivid_colours' };
   const make = () =>
     new SliderKeysInput({
       active: () => true,
-      actionOf: (e) => `slider_key_${{ KeyE: 'exposure', KeyC: 'contrast' }[e.code as 'KeyE' | 'KeyC']}`,
+      actionOf: (e) => `slider_key_${LETTERS[e.code as keyof typeof LETTERS]}`,
       move: sliderMover(setAdjustments),
       setDragging: (on) => useEditorStore.setState({ isSliderDragging: on }),
       show: () => {},
@@ -343,6 +344,26 @@ describe('a held letter', () => {
     const after = current() as unknown as { exposure: number; masks: { adjustments: { exposure: number } }[] };
     expect(after.exposure).toBe(0);
     expect(after.masks[0].adjustments.exposure).toBeCloseTo(0.1);
+    useEditorStore.setState({ activeMaskContainerId: null });
+  });
+
+  it('moves the photo\u2019s Muted colours and Vivid colours with a mask selected: a mask has neither', () => {
+    const mask = { id: 'm1', name: 'Sky', adjustments: { ...INITIAL_ADJUSTMENTS } };
+    useEditorStore.setState({
+      adjustments: { ...INITIAL_ADJUSTMENTS, masks: [mask] } as unknown as Adjustments,
+      activeMaskContainerId: 'm1',
+    });
+    useUIStore.setState({ activePanel: Panel.Masks });
+    const input = make();
+    for (const letter of ['KeyN', 'KeyJ']) {
+      input.keyDown(key(letter));
+      input.keyDown(key('ArrowDown'));
+      input.keyUp(key(letter));
+    }
+    const after = current() as unknown as Record<string, number> & { masks: { adjustments: Record<string, number> }[] };
+    expect([after.mutedSaturation, after.vividSaturation]).toEqual([-5, -5]);
+    expect(after.masks[0].adjustments.mutedSaturation).toBeUndefined();
+    expect(after.masks[0].adjustments.vividSaturation).toBeUndefined();
     useEditorStore.setState({ activeMaskContainerId: null });
   });
 });
