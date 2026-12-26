@@ -8,6 +8,8 @@ import {
   LENSFUN_UNUSED,
   builtinCorrectsVignetting,
   builtinInUse,
+  distortionApplied,
+  hasDistortion as lensHasDistortion,
 } from '../../../argentum/lensBuiltin';
 import { isLensShown, withLensShown } from '../../../argentum/lensEye'; // Argentum: the Lens Correction eye
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -544,7 +546,9 @@ export default function CropPanel() {
     return rotation || 0;
   }, [rotation]);
 
-  const displayRotation = localRotation !== null ? localRotation : fineRotation;
+  // Argentum: a turn-drag on the photo (useCropTurn.ts) moves the number too.
+  const liveRotation = useEditorStore((s) => s.liveRotation);
+  const displayRotation = localRotation ?? liveRotation ?? fineRotation;
 
   const handleFineRotationChange = (e: { target: { value: number | string } }) => {
     const newFineRotation = parseFloat(String(e.target.value));
@@ -719,11 +723,7 @@ export default function CropPanel() {
 
   // Argentum: while the camera's own correction is on, the rows act on it.
   const builtin = builtinInUse(adjustments);
-  const hasDistortion = builtin
-    ? builtin.distortion != null
-    : Math.abs(adjustments.lensDistortionParams?.k1 || 0) > 1e-6 ||
-      Math.abs(adjustments.lensDistortionParams?.k2 || 0) > 1e-6 ||
-      Math.abs(adjustments.lensDistortionParams?.k3 || 0) > 1e-6;
+  const hasDistortion = lensHasDistortion(adjustments); // Argentum: argentum/lensBuiltin.ts
   const hasTca = builtin
     ? builtin.chromatic != null
     : Math.abs((adjustments.lensDistortionParams?.tca_vr || 1) - 1) > 1e-5 ||
@@ -1409,6 +1409,9 @@ export default function CropPanel() {
                         )}
                       >
                         <LensBuiltinSwitch adjustments={adjustments} setAdjustments={setAdjustments} />
+                        {distortionApplied(adjustments) && (
+                          <p className="text-xs text-text-secondary">{agT('lensDistortionApplied')}</p>
+                        )}
                         <div className={clsx('w-full p-1 bg-card-active rounded-md', builtin && LENSFUN_UNUSED)}>
                           <div className="relative flex w-full">
                             <motion.div

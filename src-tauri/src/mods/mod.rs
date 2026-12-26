@@ -136,6 +136,7 @@ pub mod input_stage;
 pub mod jpeg_exif_fit;
 pub mod judge;
 pub mod jxl_export;
+pub mod lens_applied;
 pub mod lens_auto_crop;
 #[cfg(test)]
 mod lens_auto_crop_measure;

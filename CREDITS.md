@@ -111,6 +111,15 @@ hexagon tables of dcraw's `xtrans_interpolate` (Dave Coffin).
 
 ---
 
+## Sliders
+
+### [RAWmakase](https://github.com/pch/rawmakase)
+
+A slider dragged back to its default catches there by RAWmakase's rule,
+with distances shortened for a shorter slider, in screen pixels, and Shift passes it
+(`src/app/ui/widgets.rs` @ `ef11cc55`, PR 1761; MIT), in
+`src/argentum/sliderDetent.ts`.
+
 ## Focus points
 
 ### [Shoebox](https://github.com/akhater/shoebox)
@@ -130,6 +139,14 @@ The maker-note formats the `focus-points` crate reads were researched from
 ExifTool, the reference for them. No ExifTool code is used.
 
 ---
+
+## Crop
+
+### [RAWmakase](https://github.com/pch/rawmakase)
+
+Turning the photo by dragging outside the crop frame follows RAWmakase
+(`src/app/develop/tools/crop_drag.rs` and `docs/transform.md` @ `d7785929`,
+PR 1756; MIT), in `src/argentum/cropTurn.ts`.
 
 ## RAW rendering
 
@@ -227,6 +244,11 @@ Each make's reader in
 RAWmakase's own record of what its decoder reads from the golden photos
 (`tests/corpus/dataset/pixls-decode.json`) is the test the copies are held to
 (`src-tauri/tests/look/rm_lens_baselines.tsv`).
+
+**A DNG already corrected for distortion**, such as a panorama stitched in Lightroom,
+takes no distortion from a lens profile, as RAWmakase reads and applies the flag in the
+file's XMP (`crates/rawmakase-model/src/dng.rs` @ `63ff8c1ca` and `6ed882c68`, v0.15.0;
+MIT), in `src-tauri/src/mods/lens_applied.rs`.
 
 **Which Lensfun lens a photo was taken with** is decided by RAWmakase's matcher
 (`crates/rawmakase-model/src/lens/lensfun/matching.rs` and `names.rs`, from v0.4.12,
@@ -397,6 +419,14 @@ affiliated with or endorsed by Adobe; Adobe, Lightroom and Camera Raw are
 trademarks of Adobe Inc.
 
 ---
+
+## Edit panel
+
+### [RAWmakase](https://github.com/pch/rawmakase)
+
+The dot beside an edited section follows RAWmakase's rule: a section's settings
+and its switch, compared with what that photo starts as
+(`crates/rawmakase-model/src/model/panels.rs` @ `bff2dd263`, PR 1777; MIT).
 
 ## AI masks
 

@@ -18,6 +18,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { fetchRetry } from './fetch-retry.mjs';
+
 export const REPO = 'RawTherapee/RawTherapee';
 export const FOLDER = 'rtdata/dcpprofiles';
 export const ALIASES = 'camera_model_aliases.json';
@@ -83,20 +85,15 @@ export function regenerate(tsv, listing, aliases, sha) {
 /** The folder's listing and its aliases at one commit. */
 export async function fetchSource(sha) {
   const api = `https://api.github.com/repos/${REPO}/contents/${FOLDER}?ref=${sha}&per_page=1000`;
-  const listed = await fetch(api, { headers: githubHeaders(), signal: AbortSignal.timeout(20000) });
-  if (!listed.ok) throw new Error(`${api}: HTTP ${listed.status}`);
+  const listing = await fetchRetry(api, { headers: githubHeaders(), as: 'json' });
   const raw = `https://raw.githubusercontent.com/${REPO}/${sha}/${FOLDER}/${ALIASES}`;
-  const named = await fetch(raw, { signal: AbortSignal.timeout(20000) });
-  if (!named.ok) throw new Error(`${raw}: HTTP ${named.status}`);
-  return { listing: await listed.json(), aliases: await named.json() };
+  return { listing, aliases: await fetchRetry(raw, { as: 'json' }) };
 }
 
 /** The newest commit that changed a repository's folder, on its default branch; RawTherapee's profiles by default. */
 export async function newestChange(repo = REPO, folder = FOLDER) {
   const api = `https://api.github.com/repos/${repo}/commits?path=${folder}&per_page=1`;
-  const response = await fetch(api, { headers: githubHeaders(), signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const [newest] = await response.json();
+  const [newest] = await fetchRetry(api, { headers: githubHeaders(), timeoutMs: 15_000, as: 'json' });
   return newest?.sha ?? null;
 }
 
