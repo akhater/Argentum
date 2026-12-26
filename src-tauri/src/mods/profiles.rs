@@ -449,6 +449,7 @@ mod tests {
     fn a_body_adobe_profiles_under_another_name_takes_that_profile() {
         assert!(matches("Panasonic DC-G99", "Panasonic", "DC-G97"));
         assert!(matches("Panasonic DC-G99", "Panasonic", "DC-G99M2"));
+        assert!(matches("Panasonic DC-S5", "Panasonic", "DC-S5D"));
         assert!(matches(
             "Olympus E-M10 Mark III",
             "OLYMPUS CORPORATION",
@@ -484,7 +485,7 @@ mod tests {
             .filter(|line| !line.starts_with('#') && !line.is_empty())
             .map(|line| line.split('\t').collect::<Vec<_>>())
             .collect::<Vec<_>>();
-        assert_eq!(rows.len(), 8);
+        assert_eq!(rows.len(), 9);
         for row in &rows {
             assert!(
                 row.len() == 5 && ["make", "camera"].contains(&row[0]),

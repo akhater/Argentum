@@ -83,6 +83,9 @@ const INTO_BASIC = [
   'centréY',
 ];
 
+/** Profile's key in the panel's open sections; their five have theirs in `ADJUSTMENT_SECTIONS`. */
+export const PROFILE_SECTION = 'profile';
+
 /** The Profile section, ahead of the others. It has no eye: none of it can be turned off. */
 export const PROFILE_KEYS = ['cameraProfile', 'rawToneRendering', 'rawToneCurve', 'rawToneCurveMode', 'toneMapper'];
 

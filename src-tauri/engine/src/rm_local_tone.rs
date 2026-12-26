@@ -34,7 +34,9 @@
 //! at v0.13.1 (0552795c): only for speed (an optional GPU Laplacian, the floor's
 //! texture computed once, the scene stage built once), every value kept. Again at v0.14.0
 //! (4f668128): none of these files changed, and `gpu/develop.wgsl`'s `local_gain` is the
-//! same; only its rendered-file path and a Rec2020 output are new.
+//! same; only its rendered-file path and a Rec2020 output are new. Again at v0.15.0
+//! (b77a5e37): `local_tone.rs` and `local_gain` changed only for their Highlight Priority
+//! vignette, which this app does not copy; every value is kept without it.
 //!
 //! WHAT CHANGED IN THE COPY
 //!
