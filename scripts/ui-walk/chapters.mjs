@@ -16,6 +16,8 @@ export const EDITOR_READY = { selector: '[data-bench-id="editor-first-frame"]', 
 
 const TAB_STRIP = '.agm-right .agm-tabs [role="tab"]';
 const TAB_BODY = '.agm-right .agm-tab-body';
+/** The Edit tab's groups, shown one at a time (argentum/EditPageRow.tsx). */
+const PAGE_ROW = '.agm-right .ag-page-row';
 /** Words on the buttons that close a dialog without doing anything. */
 const CLOSE_WORDS = /^(cancel|close|no|not now|done|ok|icon x)$/i;
 /** Menu items never pressed: they leave the app (the window's own close is a stub call, but a reload loops). */
@@ -141,6 +143,12 @@ async function walkRightPanel(w, path) {
     await w.record(tabPath, { scope: TAB_BODY });
     const called = calledBetween(callsBefore, await w.evaluate('({ ...window.__uiWalk.calls })'));
     if (called.length > 0) w.note(`${tabPath} > calls ${called.join(', ')}`);
+    // Each group under the tab's own path: a control reads the same whichever group holds it.
+    const groups = (await w.look(PAGE_ROW)).map((group) => group.label);
+    for (const label of [...groups.slice(1), ...groups.slice(0, 1)]) {
+      await w.click(byLabel(await w.look(PAGE_ROW), label), `${tabPath} > ${label}`);
+      await w.record(tabPath, { scope: TAB_BODY });
+    }
     const inner = (await w.look(`${TAB_BODY} [role="tab"]`)).map((tab) => tab.label);
     for (const label of inner) {
       await w.click(byLabel(await w.look(TAB_BODY), label, 'tab'), `${tabPath} > ${label}`);
