@@ -34,6 +34,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import { fetchRetry } from './fetch-retry.mjs';
 import { releases } from './rawmakase-cameras.mjs';
 import { tableWarning } from './rawmakase-cameras.mjs';
 import { chartWarning } from './rawmakase-gray-chart.mjs';
@@ -192,9 +193,7 @@ export function pinnedRawler(cargoToml) {
 
 /** Shoebox's Cargo.toml on its main branch. */
 async function fetchShoeboxCargo() {
-  const response = await fetch(SHOEBOX_CARGO, { signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.text();
+  return fetchRetry(SHOEBOX_CARGO);
 }
 
 /** A warning when Shoebox pins a different rawler commit from ours, else null. */

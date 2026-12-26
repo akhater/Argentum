@@ -28,6 +28,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useUIStore } from '../../store/useUIStore';
 import HistogramSection from '../layout/HistogramSection';
+import EditedTabDot from '../EditedTabDot';
 import { useAgTranslation } from '../locales';
 import { INFO_TAB, RIGHT_TABS, type RightTab } from './panels';
 import LooksPanel from '../looks/LooksPanel';
@@ -110,6 +111,7 @@ export default function RightPanel({ width, renderPanel, onOpenPhoto, onResize, 
             data-tooltip={`${t(entry.label)} (${entry.key})`}
           >
             {t(entry.label)}
+            {editing && <EditedTabDot panel={entry.panel} />}
           </button>
         ))}
       </div>

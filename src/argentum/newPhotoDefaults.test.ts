@@ -9,7 +9,13 @@ import type { Adjustments } from '../utils/adjustments';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
-const found = (fresh: boolean): Found => ({ correction: null, defaultOn: false, fresh, cameraAspect: null });
+const found = (fresh: boolean): Found => ({
+  correction: null,
+  defaultOn: false,
+  distortionApplied: false,
+  fresh,
+  cameraAspect: null,
+});
 const lens = (correctNew?: boolean) => ({ maker: 'Canon', model: 'Canon RF 24-105mm F4L IS USM', correctNew });
 
 describe('whether a photo opens corrected', () => {

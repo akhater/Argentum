@@ -20,6 +20,7 @@ import {
 } from '../../utils/cropUtils';
 import ImageCanvas from './editor/ImageCanvas';
 import { overlayAdjustments, overlayMaskDef } from '../../argentum/overlayRequest';
+import { useCropTurn } from '../../argentum/useCropTurn';
 import { Mask, SubMask } from './right/Masks';
 import { Panel, TransformState, Invokes } from '../ui/AppProperties';
 import { cancelCanvasTool, useEditorStore } from '../../store/useEditorStore';
@@ -812,10 +813,14 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
     setAdjustments,
   ]);
 
+  // Argentum: a drag outside the crop frame turns the photo (argentum/useCropTurn.ts).
+  const cropTurn = useCropTurn(isCropping, setAdjustments);
+
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       wasPanningDisabledOnDown.current = isPanningDisabled;
       suppressContextMenuRef.current = false;
+      if (e.defaultPrevented) return; // a turn-drag, taken by the frame around this area
 
       const isCropHandle = isCropping && e.button === 0 && !!(e.target as HTMLElement).closest('[data-ord]');
       cropResizeStartRef.current = isCropHandle ? lastValidCropRef.current : null;
@@ -2242,6 +2247,11 @@ export default function Editor({ onContextMenu, transformWrapperRef }: EditorPro
         !isInstantTransition && 'transition-all duration-300 ease-in-out',
         isFullScreen ? 'rounded-none p-0 gap-0' : 'agm-photo-frame',
       )}
+      // Argentum: here rather than on the image area, so the margin around the photo turns it too.
+      onPointerDownCapture={cropTurn.start}
+      onPointerMove={cropTurn.move}
+      onPointerUp={cropTurn.end}
+      onPointerCancel={cropTurn.end}
     >
       {hasRenderedAnyPreview && <div className="hidden" data-bench-id="editor-first-frame" />}
       <div

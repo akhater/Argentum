@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { GLOBAL_KEYS } from './AppProperties';
 import { TYPED_VALUE_KEYS, claimKey } from '../../argentum/keyOwner';
 import { watchTruncation } from '../../argentum/truncatedLabel';
+import { moveDrag, startDrag, type DetentDrag } from '../../argentum/sliderDetent';
 import { CLIPPING_VIEW_ATTR, type ThresholdView } from '../../argentum/thresholdSliders';
 import { useAgTranslation } from '../../argentum/locales';
 
@@ -98,6 +99,8 @@ const Slider = ({
   const lastUpTime = useRef(0);
   const lastPointerXRef = useRef<number>(0);
   const accumulatedValueRef = useRef<number>(0);
+  // Argentum: the catch at the default, for the drag in hand (argentum/sliderDetent.ts).
+  const detentRef = useRef<DetentDrag | null>(null);
   const pendingTouchRef = useRef<{
     startX: number;
     startY: number;
@@ -140,6 +143,8 @@ const Slider = ({
     [min, max, step, decimalPlaces],
   );
 
+  const defaultRef = useRef(defaultValue);
+  defaultRef.current = defaultValue;
   const onChangeRef = useRef(onChange);
   const snapToStepRef = useRef(snapToStep);
   const rangeRef = useRef({ min: minPosition, max: maxPosition });
@@ -264,16 +269,21 @@ const Slider = ({
       const deltaValue = (deltaX / sliderWidth) * (curMax - curMin) * multiplier;
 
       const prevAccumulated = accumulatedValueRef.current;
-      accumulatedValueRef.current = Math.max(curMin, Math.min(curMax, prevAccumulated + deltaValue));
+      const clamped = Math.max(curMin, Math.min(curMax, prevAccumulated + deltaValue));
+      const actualDeltaValue = clamped - prevAccumulated;
+      const held = detentRef.current && moveDrag(detentRef.current, prevAccumulated, actualDeltaValue, shiftKey);
+      detentRef.current = held?.drag ?? null;
+      accumulatedValueRef.current = held?.raw ?? clamped;
 
-      const actualDeltaValue = accumulatedValueRef.current - prevAccumulated;
       if (deltaValue !== 0) {
         lastPointerXRef.current += deltaX * (actualDeltaValue / deltaValue);
       } else {
         lastPointerXRef.current = clientX;
       }
 
-      const snappedValue = snapToStepRef.current(scaleRef.current.fromPosition(accumulatedValueRef.current));
+      const snappedValue = held?.caught
+        ? defaultRef.current
+        : snapToStepRef.current(scaleRef.current.fromPosition(held?.shown ?? accumulatedValueRef.current));
 
       setDisplayValue(snappedValue);
       setInputValue(String(snappedValue));
@@ -409,6 +419,7 @@ const Slider = ({
 
     accumulatedValueRef.current = rawPosition;
     lastPointerXRef.current = e.clientX;
+    detentRef.current = startDrag(rawPosition, scale.toPosition(defaultValue), minPosition, maxPosition, rect.width);
 
     setIsDragging(true);
     setDisplayValue(snappedValue);
@@ -474,6 +485,7 @@ const Slider = ({
 
     accumulatedValueRef.current = rawPosition;
     lastPointerXRef.current = touch.clientX;
+    detentRef.current = startDrag(rawPosition, scale.toPosition(defaultValue), minPosition, maxPosition, rect.width);
     pendingTouchRef.current = null;
 
     if (e.cancelable) {

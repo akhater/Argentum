@@ -20,6 +20,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { fetchRetry } from './fetch-retry.mjs';
 import { releases } from './rawmakase-cameras.mjs';
 
 export const SOURCE_PATH = 'tests/corpus/dataset/pixls-decode.json';
@@ -165,9 +166,7 @@ export function regenerate(tsv, baselines, photos, source, leftOut = LEFT_OUT) {
 /** RAWmakase's record at one commit. */
 export async function fetchBaselines(sha) {
   const url = `https://raw.githubusercontent.com/pch/rawmakase/${sha}/${SOURCE_PATH}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response.json();
+  return fetchRetry(url, { timeoutMs: 60_000, as: 'json' });
 }
 
 /** For check:sources: a warning when RAWmakase has released past the table, else null. */

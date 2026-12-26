@@ -24,10 +24,14 @@ import {
   EDIT_SECTION_KEYS,
   initialValues,
   PROFILE_KEYS,
+  PROFILE_SECTION,
   SECTION_EYES_OPEN,
   type SectionVisibility,
 } from '../../../argentum/editSections';
-import ProfileSection, { PROFILE_SECTION } from '../../../argentum/ProfileSection';
+import ProfileSection from '../../../argentum/ProfileSection';
+import EditedDot from '../../../argentum/EditedDot';
+import { isSectionEdited, type PhotoStart } from '../../../argentum/editedSections';
+import { useCameraDefaultProfile } from '../../../argentum/useCameraDefaultProfile';
 import { useAgTranslation } from '../../../argentum/locales';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR } from '../../ui/AppProperties';
@@ -157,6 +161,17 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
       return { ...prev, [section]: !prev[section] };
     });
   };
+
+  // Argentum: a section that differs from how the photo starts has a dot beside its heading.
+  // In the grid nothing is open, so nothing is known of the photo beyond its edit.
+  const open = readOnly ? null : selectedImage;
+  const isRaw = open?.isRaw === true;
+  const photoStart: PhotoStart = {
+    isRaw,
+    asShot: open?.asShotWhiteBalance,
+    cameraProfile: useCameraDefaultProfile(open?.exif?.Model, isRaw),
+  };
+  const edited = (id: string) => isSectionEdited(adjustments, id, photoStart);
 
   // Argentum: the section menu's Reset, also the reset button in a section's
   // header in the Modern look.
@@ -319,6 +334,7 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
             setAdjustments={setAdjustments}
             tonemapperOverride={!!appSettings?.tonemapperOverrideEnabled}
             onToggle={() => handleToggleSection(PROFILE_SECTION)}
+            edited={edited(PROFILE_SECTION)}
           />
         )}
         {selectedImage || readOnly ? (
@@ -343,6 +359,7 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
                   onToggle={() => handleToggleSection(sectionName)}
                   onToggleVisibility={() => handleToggleVisibility(sectionName)}
                   title={title}
+                  mark={edited(sectionName) && <EditedDot />}
                 >
                   <SectionComponent
                     adjustments={adjustments}
