@@ -133,6 +133,10 @@ await test('a later release that moves an offset stops the script', () => {
   assert.doesNotThrow(() => checkRule(table('0'), table('0.2'), RULE_RELEASE));
   assert.doesNotThrow(() => checkRule(table('0'), table('0'), 'v99.0.0'));
   assert.throws(() => checkRule(table('0'), table('0.2'), 'v99.0.0'), /add the next rule/);
+  // A body gaining an alias moves nothing; a name losing its row does.
+  const aliased = table('0').replace('ILCE-7M3\t0', 'ILCE-7M3|A7M3\t0');
+  assert.doesNotThrow(() => checkRule(table('0'), aliased, 'v99.0.0'));
+  assert.throws(() => checkRule(aliased, table('0'), 'v99.0.0'), /add the next rule/);
 });
 
 await test(`${TABLE} is what the script makes from the RAWmakase commits it names`, async () => {

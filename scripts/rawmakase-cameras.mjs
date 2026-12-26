@@ -213,11 +213,15 @@ export function beforeRows(cameras, older, exceptions = EXCEPTIONS, fixes = LOWE
  */
 export function checkRule(committed, made, tag) {
   if (tag === RULE_RELEASE) return;
+  // One entry per name a body goes by, so a body gaining an alias moves nothing.
   const offsets = (tsv) =>
     tsv
       .split('\n')
       .filter((l) => l !== '' && !l.startsWith('#') && !l.startsWith('before\t'))
-      .map((l) => l.split('\t').slice(0, 3).join('\t'));
+      .flatMap((l) => {
+        const [make, names, ev] = l.split('\t');
+        return names.split('|').map((name) => [make, name, ev].join('\t'));
+      });
   const now = new Set(offsets(made));
   const moved = offsets(committed).filter((row) => !now.has(row));
   if (moved.length > 0) {
