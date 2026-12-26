@@ -1,6 +1,13 @@
 // How an open photo's edit gets the camera's lens tables (filled in argentum/lensBuiltin.ts).
 import { describe, expect, it } from 'vitest';
-import { builtinCorrectsVignetting, filled, type LensCorrection } from './lensBuiltin';
+import {
+  builtinCorrectsVignetting,
+  builtinKeys,
+  filled,
+  hasDistortion,
+  marked,
+  type LensCorrection,
+} from './lensBuiltin';
 import type { Adjustments } from '../utils/adjustments';
 
 const tables = (corner: number): LensCorrection => ({
@@ -55,5 +62,27 @@ describe('the camera tables an edit gets', () => {
       lensBuiltin: true,
       lensBuiltinParams: tables(1.5),
     });
+  });
+});
+
+describe('a file whose distortion is already corrected', () => {
+  const lens = { lensDistortionParams: { k1: -0.05, k2: 0, k3: 0 } };
+  const bent = { ...tables(1.5), distortion: { knots: [0, 1], values: [1, 1.03] } };
+
+  it('is marked once, and the mark goes wherever the lens keys are copied', () => {
+    expect(marked(asEdit({}), false)).toBeNull();
+    const next = marked(asEdit({}), true)!;
+    expect(next).toMatchObject({ lensDistortionApplied: true });
+    expect(marked(next, true)).toBeNull();
+    expect(builtinKeys(next).lensDistortionApplied).toBe(true);
+  });
+
+  it('takes no distortion from a profile or from tables standing in for one', () => {
+    expect(hasDistortion(asEdit(lens))).toBe(true);
+    expect(hasDistortion(asEdit({ ...lens, lensDistortionApplied: true }))).toBe(false);
+    const standsIn = { ...bent, always: { distortion: false, chromatic: true, vignetting: true } };
+    const on = { lensBuiltin: true, lensDistortionApplied: true };
+    expect(hasDistortion(asEdit({ ...on, lensBuiltinParams: standsIn }))).toBe(false);
+    expect(hasDistortion(asEdit({ ...on, lensBuiltinParams: bent }))).toBe(true);
   });
 });

@@ -237,6 +237,11 @@ RAWmakase's own record of what its decoder reads from the golden photos
 (`tests/corpus/dataset/pixls-decode.json`) is the test the copies are held to
 (`src-tauri/tests/look/rm_lens_baselines.tsv`).
 
+**A DNG already corrected for distortion**, such as a panorama stitched in Lightroom,
+takes no distortion from a lens profile, as RAWmakase reads and applies the flag in the
+file's XMP (`crates/rawmakase-model/src/dng.rs` @ `63ff8c1ca` and `6ed882c68`, v0.15.0;
+MIT), in `src-tauri/src/mods/lens_applied.rs`.
+
 **Which Lensfun lens a photo was taken with** is decided by RAWmakase's matcher
 (`crates/rawmakase-model/src/lens/lensfun/matching.rs` and `names.rs`, from v0.4.12,
 `704ab207`, and v0.7.1, `26267b16`), in `src-tauri/src/mods/lens_match.rs` and

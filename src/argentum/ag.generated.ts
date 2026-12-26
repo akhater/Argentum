@@ -85,6 +85,10 @@ correction: LensCorrection | null,
  */
 defaultOn: boolean, 
 /**
+ * The file says its distortion is already corrected (lens_applied.rs).
+ */
+distortionApplied: boolean, 
+/**
  * The photo has no saved edit, so My Lenses' "Correct new photos"
  * decides how it opens (argentum/newPhotoDefaults.ts).
  */
