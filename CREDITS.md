@@ -115,8 +115,8 @@ hexagon tables of dcraw's `xtrans_interpolate` (Dave Coffin).
 
 ### [RAWmakase](https://github.com/pch/rawmakase)
 
-A slider dragged back to its default catches there by RAWmakase's rule and
-distances, in screen pixels, and Shift passes it
+A slider dragged back to its default catches there by RAWmakase's rule,
+with distances shortened for a shorter slider, in screen pixels, and Shift passes it
 (`src/app/ui/widgets.rs` @ `ef11cc55`, PR 1761; MIT), in
 `src/argentum/sliderDetent.ts`.
 

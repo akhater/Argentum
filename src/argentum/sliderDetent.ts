@@ -3,20 +3,22 @@
  * there; Shift passes it.
  *
  * RAWmakase PR 1761, src/app/ui/widgets.rs (`DragDetent`, `detent_position` and
- * the drag in `slider_styled`), commit ef11cc55, MIT: the same rule and the
- * same distances. Every distance is in screen pixels along the track, never in
- * the slider's own units. Theirs also snaps a plain click beside the default;
- * a click here still lands where it is.
+ * the drag in `slider_styled`), commit ef11cc55, MIT: the same rule, with
+ * shorter distances. Theirs (arm 6, catch 4.5, escape 6, back in step by 18)
+ * suit a track twice as long as ours; on ours they would swallow a third of a
+ * stop of Exposure. Every distance is in screen pixels along the track, never
+ * in the slider's own units. Theirs also snaps a plain click beside the
+ * default; a click here still lands where it is.
  */
 
 /** How far from the default a drag must have been before coming back catches. */
-export const ARM_PX = 6;
+export const ARM_PX = 5;
 /** A drag coming back this close to the default catches. */
-export const CATCH_PX = 4.5;
+export const CATCH_PX = 3;
 /** A caught knob lets go past this. */
-export const ESCAPE_PX = 6;
+export const ESCAPE_PX = 4;
 /** Where a released knob is back under the pointer, so it neither jumps nor lags. */
-export const SYNC_PX = 18;
+export const SYNC_PX = 12;
 
 export interface Detent {
   state: 'free' | 'caught' | 'catchingUp';

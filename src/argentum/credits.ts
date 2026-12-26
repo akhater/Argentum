@@ -126,7 +126,7 @@ export const CREDITS: CreditGroup[] = [
         name: 'RAWmakase',
         href: 'https://github.com/pch/rawmakase',
         what:
-          'A slider dragged back to its default catches there by RAWmakase’s rule and distances, and Shift ' +
+          'A slider dragged back to its default catches there by RAWmakase’s rule, with shorter distances, and Shift ' +
           'passes it (PR 1761). MIT.',
       },
     ],
