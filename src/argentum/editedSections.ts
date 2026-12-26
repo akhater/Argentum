@@ -9,7 +9,7 @@
  * and paste already go by (editSections.ts), never a list of their own.
  */
 
-import type { Adjustments } from '../utils/adjustments';
+import { ADJUSTMENT_GROUPS, type Adjustments } from '../utils/adjustments';
 import { sameWhiteBalance, type WhiteBalance } from '../utils/whiteBalance';
 import { EDIT_SECTION_KEYS, initialValues, PROFILE_KEYS, PROFILE_SECTION } from './editSections';
 import { sameValue } from './history/historyRecord';
@@ -22,7 +22,26 @@ export interface PhotoStart {
   asShot?: WhiteBalance;
   /** The profile new photos from this camera open with (My Cameras). */
   cameraProfile?: string | null;
+  /** The image's size in pixels: a crop of all of it is no crop. */
+  size?: { width: number; height: number };
+  /** The crop a new photo opens with when the camera was set to another shape (cameraAspect.ts). */
+  cameraCrop?: Adjustments['crop'];
 }
+
+/** Whether two crops show the same frame, to the pixel. */
+function sameFrame(a: NonNullable<Adjustments['crop']>, b: { x: number; y: number; width: number; height: number }) {
+  return (['x', 'y', 'width', 'height'] as const).every((side) => Math.abs(a[side] - b[side]) < 1);
+}
+
+/** Whether a key is not where reset puts it. A key the edit does not hold is at its start. */
+function movedFromReset(key: string, adjustments: Adjustments): boolean {
+  const now = (adjustments as unknown as Record<string, unknown>)[key];
+  return now !== undefined && !sameValue(now, (initialValues([key]) as Record<string, unknown>)[key]);
+}
+
+/** Auto lens correction finds and names the lens itself. */
+const foundByTheApp = (key: 'lensCorrectionMode' | 'lensMaker' | 'lensModel') => (adjustments: Adjustments) =>
+  adjustments.lensCorrectionMode !== 'auto' && movedFromReset(key, adjustments);
 
 /** Keys the app fills in by itself: a curve it fitted, a note of what Auto measured. */
 const FILLED_IN_BY_THE_APP = ['rawToneCurve', 'rawToneCurveMode', 'whiteBalanceAuto'];
@@ -33,6 +52,14 @@ const CHANGED_FOR_THIS_PHOTO: Record<string, (adjustments: Adjustments, photo: P
   whiteBalance: ({ whiteBalance }, { asShot }) => !!whiteBalance && !(asShot && sameWhiteBalance(whiteBalance, asShot)),
   // The camera's default, or none: a photo edited before the default was set has none.
   cameraProfile: ({ cameraProfile }, photo) => !!cameraProfile && cameraProfile !== photo.cameraProfile,
+  // Opening the Crop tool writes the whole image; a new photo may open at the camera's shape.
+  crop: ({ crop }, { size, cameraCrop }) =>
+    !!crop && !(size && sameFrame(crop, { x: 0, y: 0, ...size })) && !(cameraCrop && sameFrame(crop, cameraCrop)),
+  // The lock on the frame's shape: what it does to the photo is in the crop.
+  aspectRatio: () => false,
+  lensCorrectionMode: foundByTheApp('lensCorrectionMode'),
+  lensMaker: foundByTheApp('lensMaker'),
+  lensModel: foundByTheApp('lensModel'),
   // Stored settings only fill over the photo's own sharpening defaults.
   agSharpen: (adjustments, { isRaw }) =>
     !sameValue(readSharpen(adjustments, isRaw), sharpenDefaults(adjustments as { rawToneRendering?: string }, isRaw)),
@@ -42,10 +69,7 @@ const SECTION_KEYS: Record<string, string[]> = { ...EDIT_SECTION_KEYS, [PROFILE_
 
 function isChanged(key: string, adjustments: Adjustments, photo: PhotoStart): boolean {
   const own = CHANGED_FOR_THIS_PHOTO[key];
-  if (own) return own(adjustments, photo);
-  const now = (adjustments as unknown as Record<string, unknown>)[key];
-  // A key the edit does not hold is at its start.
-  return now !== undefined && !sameValue(now, (initialValues([key]) as Record<string, unknown>)[key]);
+  return own ? own(adjustments, photo) : movedFromReset(key, adjustments);
 }
 
 export function isSectionEdited(adjustments: Adjustments, section: string, photo: PhotoStart): boolean {
@@ -53,4 +77,16 @@ export function isSectionEdited(adjustments: Adjustments, section: string, photo
   return (SECTION_KEYS[section] ?? []).some(
     (key) => !FILLED_IN_BY_THE_APP.includes(key) && isChanged(key, adjustments, photo),
   );
+}
+
+/** The tabs that hold their own part of the edit, by the groups copy and paste list it in. */
+const TAB_KEYS = {
+  crop: ADJUSTMENT_GROUPS.geometry.flatMap((group) => group.keys),
+  masks: ADJUSTMENT_GROUPS.masks.flatMap((group) => group.keys),
+};
+
+export type EditedTab = keyof typeof TAB_KEYS;
+
+export function isTabEdited(adjustments: Adjustments, tab: EditedTab, photo: PhotoStart): boolean {
+  return TAB_KEYS[tab].some((key) => isChanged(key, adjustments, photo));
 }

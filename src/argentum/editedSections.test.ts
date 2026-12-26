@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
 import { AG_DEFAULT_ADJUSTMENTS, EDIT_SECTION_KEYS, initialValues, PROFILE_SECTION } from './editSections';
-import { isSectionEdited, type PhotoStart } from './editedSections';
+import { isSectionEdited, isTabEdited, type PhotoStart } from './editedSections';
 import { DNG_STANDARD_SHARPEN, SHARPEN_DEFAULTS } from './sharpenSettings';
 
 const SECTIONS = [...Object.keys(EDIT_SECTION_KEYS), PROFILE_SECTION];
@@ -60,5 +60,30 @@ describe('which sections are edited', () => {
     expect(editedIn({ agSharpen: { ...SHARPEN_DEFAULTS, ...DNG_STANDARD_SHARPEN } })).toEqual([]);
     expect(editedIn({ agSharpen: { captureAmount: SHARPEN_DEFAULTS.captureAmount } })).toEqual([]);
     expect(editedIn({ agSharpen: { amount: 60 } })).toEqual(['details']);
+  });
+});
+
+describe('the dot on the Crop and Masks tabs', () => {
+  const photo = {
+    isRaw: true,
+    size: { width: 6000, height: 4000 },
+    cameraCrop: { unit: 'px' as const, x: 1000, y: 0, width: 4000, height: 4000 },
+  };
+  const tab = (name: 'crop' | 'masks', changes: object) =>
+    isTabEdited({ ...initialValues([]), ...changes } as never, name, photo);
+
+  it('has none on an untouched photo, whatever the app filled in', () => {
+    expect(tab('crop', {})).toBe(false);
+    expect(tab('crop', { crop: photo.cameraCrop, aspectRatio: 1 })).toBe(false);
+    expect(tab('crop', { crop: { unit: 'px', x: 0, y: 0, width: 6000, height: 4000 }, aspectRatio: 1.5 })).toBe(false);
+    expect(tab('crop', { lensCorrectionMode: 'auto', lensMaker: 'Sigma', lensModel: '35mm' })).toBe(false);
+    expect(tab('masks', { masks: [] })).toBe(false);
+  });
+
+  it('lights for a crop, a turn, a lens chosen by hand and a mask', () => {
+    expect(tab('crop', { crop: { unit: 'px', x: 10, y: 0, width: 3000, height: 2000 } })).toBe(true);
+    expect(tab('crop', { rotation: 1.5 })).toBe(true);
+    expect(tab('crop', { lensCorrectionMode: 'manual', lensMaker: 'Sigma' })).toBe(true);
+    expect(tab('masks', { masks: [{ id: 'a' }] })).toBe(true);
   });
 });
