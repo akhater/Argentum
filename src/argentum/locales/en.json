@@ -50,6 +50,7 @@
   "profileFind": "Find one…",
   "profileNotPublished": "None published for this camera.",
   "profileSectionTitle": "Profile",
+  "sectionEdited": "Edited",
   "profileSectionReset": "Reset the profile",
   "rawToneLabel": "Rendering",
   "rawToneHelp": "Choose the RAW tone rendering; your curves remain after it",

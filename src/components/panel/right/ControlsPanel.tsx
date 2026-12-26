@@ -24,10 +24,14 @@ import {
   EDIT_SECTION_KEYS,
   initialValues,
   PROFILE_KEYS,
+  PROFILE_SECTION,
   SECTION_EYES_OPEN,
   type SectionVisibility,
 } from '../../../argentum/editSections';
-import ProfileSection, { PROFILE_SECTION } from '../../../argentum/ProfileSection';
+import ProfileSection from '../../../argentum/ProfileSection';
+import EditedDot from '../../../argentum/EditedDot';
+import { isSectionEdited, type PhotoStart } from '../../../argentum/editedSections';
+import { useCameraDefaultProfile } from '../../../argentum/useCameraDefaultProfile';
 import SectionRow, { scrollToSection } from '../../../argentum/SectionRow';
 import { openedAlone } from '../../../argentum/sectionFolds';
 import { useAgTranslation } from '../../../argentum/locales';
@@ -163,12 +167,24 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
   // Argentum: Profile and the five sections, as the panel lists them, named in the row under the tabs.
   const scrollerRef = useRef<HTMLDivElement>(null);
   const showsProfile = !!selectedImage && !readOnly;
+  // In the grid nothing is open, so nothing is known of the photo beyond its edit.
+  const open = readOnly ? null : selectedImage;
+  const isRaw = open?.isRaw === true;
+  const photoStart: PhotoStart = {
+    isRaw,
+    asShot: open?.asShotWhiteBalance,
+    cameraProfile: useCameraDefaultProfile(open?.exif?.Model, isRaw),
+  };
+  const edited = (id: string) => isSectionEdited(adjustments, id, photoStart);
   const namedSections =
     selectedImage || readOnly
       ? [
-          ...(showsProfile ? [{ id: PROFILE_SECTION, title: agT('profileSectionTitle') }] : []),
+          ...(showsProfile
+            ? [{ id: PROFILE_SECTION, title: agT('profileSectionTitle'), edited: edited(PROFILE_SECTION) }]
+            : []),
           ...visibleSections.map((id: string) => ({
             id,
+            edited: edited(id),
             title: String(t(`editor.adjustments.sections.${id}` as 'editor.adjustments.title')),
           })),
         ]
@@ -347,6 +363,7 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
             setAdjustments={setAdjustments}
             tonemapperOverride={!!appSettings?.tonemapperOverrideEnabled}
             onToggle={() => handleToggleSection(PROFILE_SECTION)}
+            edited={edited(PROFILE_SECTION)}
           />
         )}
         {selectedImage || readOnly ? (
@@ -371,6 +388,7 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
                   onToggle={() => handleToggleSection(sectionName)}
                   onToggleVisibility={() => handleToggleVisibility(sectionName)}
                   title={title}
+                  mark={edited(sectionName) && <EditedDot />}
                 >
                   <SectionComponent
                     adjustments={adjustments}

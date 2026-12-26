@@ -31,6 +31,10 @@ export const kelvinSliderScale = {
 export const getWhiteBalanceMode = (settings: AppSettings | null | undefined): WhiteBalanceMode =>
   settings?.whiteBalanceMode ?? WhiteBalanceMode.Relative;
 
+/** One white balance, to the step the panel shows. */
+export const sameWhiteBalance = (a: WhiteBalance, b: WhiteBalance) =>
+  Math.abs(a.temperature - b.temperature) < 0.5 && Math.abs(a.tint - b.tint) < 0.05;
+
 export const resolveWhiteBalance = (asShot: WhiteBalance, adjustments: WhiteBalanceAdjustments): WhiteBalance => {
   const base = adjustments.whiteBalance ?? asShot;
   const temperature = adjustments.temperature || 0;

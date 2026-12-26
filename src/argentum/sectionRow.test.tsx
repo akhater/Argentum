@@ -53,3 +53,21 @@ describe('the section row', () => {
     expect(onPick).toHaveBeenCalledWith('color');
   });
 });
+
+describe('the dot in the row', () => {
+  it('marks only the edited section', () => {
+    const html = renderToStaticMarkup(
+      <SectionRow
+        label="Adjustments"
+        sections={[
+          { id: 'basic', title: 'Basic', edited: true },
+          { id: 'color', title: 'Color', edited: false },
+        ]}
+        folds={FOLDS}
+        onPick={() => {}}
+      />,
+    );
+    expect(html.match(/ag-edited-dot/g)).toHaveLength(1);
+    expect(html.indexOf('ag-edited-dot')).toBeLessThan(html.indexOf('Color'));
+  });
+});

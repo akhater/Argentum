@@ -8,11 +8,13 @@
  */
 
 import clsx from 'clsx';
+import EditedDot from './EditedDot';
 import { isEditSectionOpen } from './sectionFolds';
 
 export interface NamedSection {
   id: string;
   title: string;
+  edited?: boolean;
 }
 
 interface SectionRowProps {
@@ -26,7 +28,7 @@ interface SectionRowProps {
 export default function SectionRow({ label, sections, folds, onPick }: SectionRowProps) {
   return (
     <nav className="ag-section-row" aria-label={label}>
-      {sections.map(({ id, title }) => {
+      {sections.map(({ id, title, edited }) => {
         const open = isEditSectionOpen(folds, id);
         return (
           <button
@@ -37,6 +39,7 @@ export default function SectionRow({ label, sections, folds, onPick }: SectionRo
             onClick={() => onPick(id)}
           >
             {title}
+            {edited && <EditedDot />}
           </button>
         );
       })}

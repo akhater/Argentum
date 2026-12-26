@@ -213,6 +213,30 @@ html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-section-nam
   background-color: var(--agm-active);
 }
 
+/* An edited section (argentum/EditedDot.tsx). In the row it takes no width, so no name moves. */
+.ag-edited-dot {
+  display: none;
+}
+
+html[data-ag-look='modern'] .ag-edited-dot {
+  display: block;
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--agm-marker);
+}
+
+.ag-section-name {
+  position: relative;
+}
+
+.ag-section-name .ag-edited-dot {
+  position: absolute;
+  top: 1px;
+  right: 0;
+}
+
 html[data-ag-look='modern'] [data-ag-adjustments] > .grow {
   padding: 4px 0;
   gap: 0;

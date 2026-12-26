@@ -24,14 +24,12 @@ import type { Adjustments } from '../utils/adjustments';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import CameraProfile from './CameraProfile';
+import EditedDot from './EditedDot';
 import HighlightRecovery from './HighlightRecovery';
 import RawDecoder from './RawDecoder';
 import RawToneRendering from './RawToneRendering';
-import { initialValues, PROFILE_KEYS, rawToneRenderingOf } from './editSections';
+import { initialValues, PROFILE_KEYS, PROFILE_SECTION, rawToneRenderingOf } from './editSections';
 import { useAgTranslation } from './locales';
-
-/** Its key in their open sections. */
-export const PROFILE_SECTION = 'profile';
 
 interface ProfileSectionProps {
   adjustments: Adjustments;
@@ -39,6 +37,7 @@ interface ProfileSectionProps {
   /** Their tone mapper override (Settings > Processing) fixes the tone mapper for every photo. */
   tonemapperOverride: boolean;
   onToggle(): void;
+  edited: boolean;
 }
 
 export default function ProfileSection({
@@ -46,6 +45,7 @@ export default function ProfileSection({
   setAdjustments,
   tonemapperOverride,
   onToggle,
+  edited,
 }: ProfileSectionProps) {
   const t = useAgTranslation();
   // Their state names their five sections; this one is kept beside them.
@@ -75,6 +75,7 @@ export default function ProfileSection({
         isOpen={isOpen !== false}
         onToggle={onToggle}
         title={t('profileSectionTitle')}
+        mark={edited && <EditedDot />}
       >
         <div className="flex flex-col gap-2" data-ag-profile>
           <RawDecoder />
