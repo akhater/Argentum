@@ -595,8 +595,12 @@ const Slider = ({
 
   const numericValue = isNaN(Number(value)) ? 0 : Number(value);
 
+  // Argentum: a slider off its default reads brighter (modern/modern.css).
+  const isChanged = !disabled && Math.abs(numericValue - defaultValue) > 1e-9;
+
   return (
     <div
+      data-ag-changed={isChanged || undefined}
       className={`mb-2 group ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       ref={containerRef}
       {...{ [CLIPPING_VIEW_ATTR]: clippingView }}
@@ -668,7 +672,7 @@ const Slider = ({
           }`}
         />
         <div
-          className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full pointer-events-none bg-accent/25"
+          className="ag-slider-fill absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full pointer-events-none bg-accent/25"
           style={{
             left: `${Math.min(fillPercentage, originPercentage)}%`,
             width: `${Math.abs(fillPercentage - originPercentage)}%`,

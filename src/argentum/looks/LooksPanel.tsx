@@ -91,6 +91,7 @@ import {
 } from './cameraLooks';
 import { CameraLookNote } from '../RawToneRendering';
 import { presetAt } from './presetAmount';
+import { captionOf, presetChanges } from './presetCaption';
 import { lookOf, lookOnto, PROVIDER_LOOK_PATH, providerLookOff } from './providerLook';
 import ProviderLooks, { OnPhotoLook } from './ProviderLooks';
 import { regularLooksAreOff, restoreLook, restoreLooks, useProviderLooks } from './providerLooksStore';
@@ -259,6 +260,8 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
   /** The look the arrows are on, in the list. */
   const [cursor, setCursor] = useState<string | null>(null);
   const hover = useRef<number | undefined>(undefined);
+  /** What the preset shown on the photo would change, for the line under the list (presetCaption.ts). */
+  const [caption, setCaption] = useState('');
   const { suggested, lutWentOn, lutCameOff, setLearning, forget } = useSuggested(photo?.path ?? null, !!photo?.isReady);
   /** What the hint says for a moment after a pick, in place of the usual hint. */
   const [note, setNote] = useState<string | null>(null);
@@ -427,6 +430,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
   /** Back to the photo as it is: the pointer has left the list, or a look was clicked. */
   const stopPreview = () => {
     window.clearTimeout(hover.current);
+    setCaption('');
     setEditor({ previewOverride: null });
   };
 
@@ -443,6 +447,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
     window.clearTimeout(hover.current);
     hover.current = previewLater(() => {
       const now = useEditorStore.getState().adjustments;
+      setCaption('');
       if (look.rendering) {
         setEditor({ previewOverride: { ...now, ...cameraLookOnto(now, look.rendering) } });
       } else if (look.lut) {
@@ -456,7 +461,9 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         });
       } else if (look.preset) {
         const preset = withoutOutlines(look.preset, asksOf(look.preset.masks));
-        setEditor({ previewOverride: { ...now, ...presetAt(now, lookOnto(now, preset), 100) } });
+        const change = presetAt(now, lookOnto(now, preset), 100);
+        setCaption(captionOf(presetChanges(now, change), t('looksMoreChanges')));
+        setEditor({ previewOverride: { ...now, ...change } });
       }
     }, PREVIEW_AFTER_MS);
   };
@@ -1420,6 +1427,12 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
           ))
         )}
       </div>
+      {/* Always there while a photo is open, so the list keeps its height. */}
+      {photo && (
+        <div className="agm-looks-caption" data-tooltip={caption || undefined}>
+          {caption}
+        </div>
+      )}
       <ConfigurePresetModal
         isOpen={modal?.kind === 'save' || modal?.kind === 'configure'}
         initialPreset={modal?.kind === 'configure' ? modal.preset : null}

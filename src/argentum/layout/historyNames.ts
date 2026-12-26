@@ -14,7 +14,7 @@
 import { useMemo } from 'react';
 import type { Adjustments } from '../../utils/adjustments';
 
-const formatKey = (k: string) => {
+export const formatKey = (k: string) => {
   const special: Record<string, string> = {
     aiPatches: 'AI Patches',
     aspectRatio: 'Aspect Ratio',

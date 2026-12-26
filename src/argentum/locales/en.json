@@ -430,6 +430,7 @@
   "looksSuggestForgetYes": "Forget",
   "looksSuggestRight": "Your pick was a suggestion {right} times out of {of}",
   "looksSuggestAbout": "Learns from the LUT you put on each photo, by its light and colours. Kept on this computer.",
+  "looksMoreChanges": "+{count} more",
   "detailDenoise": "Denoise…",
   "cropManualFringe": "Manual fringe",
   "settingsKelvin": "White balance in Kelvin",

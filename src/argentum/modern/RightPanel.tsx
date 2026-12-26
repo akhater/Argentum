@@ -115,7 +115,8 @@ export default function RightPanel({ width, renderPanel, onOpenPhoto, onResize, 
           </button>
         ))}
       </div>
-      <div className="agm-tab-body">
+      {/* The tabs whose sliders edit the photo: a changed one reads brighter there. */}
+      <div className="agm-tab-body" data-ag-editing-tab={tab.panel !== Panel.Export || undefined}>
         <div className="agm-tab-scroll custom-scrollbar">
           <TabBody tab={tab.panel} editing={editing} renderPanel={renderPanel} />
         </div>
