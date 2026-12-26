@@ -42,6 +42,7 @@
   "lensBuiltin": "Camera's built-in correction",
   "lensBuiltinFrom": "read from this photo",
   "lensBuiltinUnused": "Not used while the camera's correction is on",
+  "lensDistortionApplied": "Distortion is already corrected in this file.",
   "gearRemoveLens": "Remove this lens",
   "gearFind": "Find one",
   "gearLooking": "Looking…",
