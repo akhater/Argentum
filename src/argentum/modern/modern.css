@@ -2001,3 +2001,28 @@ html[data-ag-look='modern'][data-ag-theme='light'] .agm-btn.agm-version-new {
   color: #9a5b00;
   background: rgba(154, 91, 0, 0.1);
 }
+
+/*
+ * The Crop tool: smaller corner and side handles, still taken 6 px from their
+ * middle as before, and a turning cursor where a drag turns the photo
+ * (argentum/cropTurn.ts). Touch keeps the library's large handles.
+ */
+@media (pointer: fine) {
+  html[data-ag-look='modern'] .ReactCrop {
+    --rc-drag-handle-size: 8px;
+  }
+
+  html[data-ag-look='modern'] .ReactCrop__drag-handle::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+  }
+}
+
+[data-ag-turn],
+[data-ag-turn] * {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 15C5 8 8 5 15 5M12 2l3 3-3 3M2 12l3 3 3-3' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M5 15C5 8 8 5 15 5M12 2l3 3-3 3M2 12l3 3 3-3' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E")
+      11 11,
+    grab !important;
+}

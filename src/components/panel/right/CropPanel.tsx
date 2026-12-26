@@ -544,7 +544,9 @@ export default function CropPanel() {
     return rotation || 0;
   }, [rotation]);
 
-  const displayRotation = localRotation !== null ? localRotation : fineRotation;
+  // Argentum: a turn-drag on the photo (useCropTurn.ts) moves the number too.
+  const liveRotation = useEditorStore((s) => s.liveRotation);
+  const displayRotation = localRotation ?? liveRotation ?? fineRotation;
 
   const handleFineRotationChange = (e: { target: { value: number | string } }) => {
     const newFineRotation = parseFloat(String(e.target.value));
