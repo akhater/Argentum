@@ -1446,6 +1446,23 @@ html[data-ag-look='modern'] .agm-left .lucide-star {
   padding: 2px 0 12px;
 }
 
+/* Under the list: what the preset pointed at would change (argentum/looks/presetCaption.ts). */
+.agm-looks-caption {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  height: 30px;
+  margin-top: auto;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 30px;
+  color: var(--agm-sec);
+  background: var(--agm-side);
+  border-top: 1px solid var(--agm-line);
+}
+
 /* The lists take the arrows (listKeys.ts): the look they are on is outlined while it has focus. */
 .agm-looks-list:focus,
 .agm-provider-list:focus {
