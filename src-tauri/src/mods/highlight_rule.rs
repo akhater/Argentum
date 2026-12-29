@@ -440,6 +440,17 @@ pub fn thumbnail_key(photo: &str) -> std::io::Result<String> {
     })
 }
 
+/// What a rendered thumbnail's state holds of the rule of `photo`:
+/// `thumbnail_key`, and for an edit the rule it is kept by. Two copies of one
+/// photo share a thumbnail when they show the same, so one kept by an older
+/// rule must not be taken for the other.
+pub fn thumbnail_state(photo: &str) -> std::io::Result<String> {
+    Ok(match photo_reading(photo)? {
+        Reading::Edited(rule) => format!("edit:{rule:?}"),
+        Reading::New | Reading::Unedited(_) => thumbnail_key(photo)?,
+    })
+}
+
 /// What the photo at `photo` (a file, or a virtual copy's path) says for its
 /// renders: its own sidecar, with its virtual copies' (`with_copies`), each
 /// read once for as long as it stays as it is.

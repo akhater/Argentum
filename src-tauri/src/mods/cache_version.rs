@@ -2,7 +2,7 @@
 //!
 //! THE PROBLEM
 //!
-//! Thumbnails are cached to disk under a hash of the photo's path, its
+//! Thumbnails are cached to disk under a hash of the photo's name, size,
 //! modification time and the adjustments applied to it — see
 //! `compute_thumbnail_cache_keys` in `file_management.rs`. Nothing in that hash
 //! describes *how the photo was decoded*.

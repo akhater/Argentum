@@ -50,6 +50,9 @@ pub fn init(app: &AppHandle, headless: bool) {
         // a headless export: the app may be open beside it, using them.
         if !headless {
             super::lut_provider::clear_leftovers(&cache);
+            super::thumbnail_upkeep::prune_after_start(
+                cache.join(crate::file_management::THUMBNAIL_DIR),
+            );
         }
     }
 

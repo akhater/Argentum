@@ -1,6 +1,6 @@
 //! The render settings a cached thumbnail depends on.
 //!
-//! Thumbnails are cached under a hash of the photo's path, its modification
+//! Thumbnails are cached under a hash of the photo's name, size, modification
 //! time and its edit (`compute_thumbnail_cache_keys` in `file_management.rs`).
 //! Two settings change how a thumbnail renders without touching any of those:
 //! the tone-mapper override and "always decode RAW thumbnails". Changing either
@@ -9,7 +9,8 @@
 //! RapidRAW 49beb4314 adds both to the hash. Here they are added only when one
 //! is not at its default, so a library that never changed them keeps its cache
 //! (no thumbnail regenerates for it), and switching a setting back returns to
-//! the thumbnails made with it off.
+//! the thumbnails made with it off, but for a photo whose edit was saved since
+//! (`thumbnail_upkeep::drop_older_states`).
 
 use crate::app_settings::AppSettings;
 use crate::image_processing::resolve_tonemapper_override;
