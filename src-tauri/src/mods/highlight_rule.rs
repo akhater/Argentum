@@ -425,7 +425,7 @@ pub fn kept_rule_for(photo: &str) -> std::io::Result<Rule> {
 }
 
 /// What a thumbnail's cache key carries of the rule of `photo`
-/// (`file_management::compute_thumbnail_cache_hash`): the latest rule's mark
+/// (`file_management::compute_thumbnail_cache_keys`): the latest rule's mark
 /// when its own sidecar holds no edit and no virtual copy keeps its mark
 /// (`with_copies`), nothing otherwise. Such a photo's rule
 /// moves with each release's latest while its sidecar's bytes stay, so its

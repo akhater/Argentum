@@ -1,7 +1,7 @@
 //! The render settings a cached thumbnail depends on.
 //!
 //! Thumbnails are cached under a hash of the photo's path, its modification
-//! time and its edit (`compute_thumbnail_cache_hash` in `file_management.rs`).
+//! time and its edit (`compute_thumbnail_cache_keys` in `file_management.rs`).
 //! Two settings change how a thumbnail renders without touching any of those:
 //! the tone-mapper override and "always decode RAW thumbnails". Changing either
 //! kept serving the thumbnails made before.
@@ -18,7 +18,7 @@ use crate::image_processing::resolve_tonemapper_override;
 /// path); empty with both settings at their defaults. Whether it is a RAW is
 /// the file's, as the render decides it: a virtual copy's path ends in its id,
 /// not the file's extension.
-// RapidRAW 49beb4314: src-tauri/src/file_management.rs `compute_thumbnail_cache_hash` (render_key)
+// RapidRAW 49beb4314: src-tauri/src/file_management.rs `compute_thumbnail_cache_keys` (render_key)
 pub fn thumbnail_render_key(settings: &AppSettings, photo: &str) -> String {
     let (source, _) = crate::file_management::split_virtual_path(photo);
     let is_raw = crate::formats::is_raw_file(source);

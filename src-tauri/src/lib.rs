@@ -402,10 +402,7 @@ fn cancel_thumbnail_generation(
         .thumbnail_cancellation_token
         .store(true, Ordering::SeqCst);
 
-    let mut tracker = state.thumbnail_progress.lock().unwrap();
-    tracker.total = 0;
-    tracker.completed = 0;
-    drop(tracker);
+    *state.thumbnail_progress.lock().unwrap() = ThumbnailProgressTracker::default();
 
     let _ = app_handle.emit(
         "thumbnail-progress",
@@ -2412,7 +2409,7 @@ fn run_app() {
             initial_file_path: Mutex::new(None),
             pending_edit_session: Mutex::new(None),
             thumbnail_cancellation_token: Arc::new(AtomicBool::new(false)),
-            thumbnail_progress: Mutex::new(ThumbnailProgressTracker { total: 0, completed: 0 }),
+            thumbnail_progress: Mutex::new(ThumbnailProgressTracker::default()),
             preview_worker_tx: Mutex::new(None),
             analytics_worker_tx: Mutex::new(None),
             mask_cache: Mutex::new(crate::mods::mask_cache::MaskCache::default()),

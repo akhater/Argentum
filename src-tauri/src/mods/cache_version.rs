@@ -4,7 +4,7 @@
 //!
 //! Thumbnails are cached to disk under a hash of the photo's path, its
 //! modification time and the adjustments applied to it — see
-//! `compute_thumbnail_cache_hash` in `file_management.rs`. Nothing in that hash
+//! `compute_thumbnail_cache_keys` in `file_management.rs`. Nothing in that hash
 //! describes *how the photo was decoded*.
 //!
 //! That is fine for RapidRAW, whose decode never changes. It is wrong for us:
@@ -34,14 +34,17 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::mods::thumbnail_files::is_rendered_thumbnail;
+
 #[cfg(test)]
 use crate::mods::highlight_rule::Rule;
 
 /// Bump this whenever a change in `mods/` alters how a photo renders.
 ///
 /// Not the app version: this tracks the *pixels*, and most releases do not
-/// change them. A new number means every cached thumbnail is regenerated once,
-/// on the next start.
+/// change them. A new number means every cached thumbnail we rendered is made
+/// again once, when its folder is next opened. An unedited RAW that shows its
+/// camera's JPEG keeps its thumbnail.
 ///
 /// 1. sRAW black and white levels (`mods/sraw_levels.rs`), and the removal of
 ///    the D50/D65 matrix correction that had been compensating for them.
@@ -184,7 +187,7 @@ const RULE_COVERAGE: &[(Rule, Option<u32>, &str)] = &[
 /// Name of the stamp left beside the thumbnails recording what made them.
 const STAMP: &str = "argentum-pipeline";
 
-/// Clear the thumbnail cache if it was written by a different decode.
+/// Clear the rendered thumbnails if they were made by a different decode.
 ///
 /// Takes the app cache directory, which is where `get_thumb_cache_dir`
 /// puts `thumbnails/`. Silent and best-effort: a cache that cannot be read or
@@ -221,22 +224,23 @@ fn remove_cached_images(thumbnails: &Path) -> usize {
     let mut removed = 0;
     for entry in entries.flatten() {
         let path: PathBuf = entry.path();
-        if is_cached_thumbnail(&path) && std::fs::remove_file(&path).is_ok() {
+        if is_cached_render(&path) && std::fs::remove_file(&path).is_ok() {
             removed += 1;
         }
     }
     removed
 }
 
-/// A file this cache wrote: `<hash>_small.jpg` or `<hash>_medium.jpg`.
-fn is_cached_thumbnail(path: &Path) -> bool {
+/// A thumbnail we rendered. The camera's own JPEG of an unedited RAW stays:
+/// no code of ours changes it (`mods/thumbnail_files.rs`).
+fn is_cached_render(path: &Path) -> bool {
     if !path.is_file() {
         return false;
     }
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
         return false;
     };
-    name.ends_with("_small.jpg") || name.ends_with("_medium.jpg")
+    is_rendered_thumbnail(name)
 }
 
 #[cfg(test)]
@@ -311,6 +315,31 @@ mod tests {
         clear_thumbnails_if_pipeline_changed(&dir);
 
         assert!(!dir.join("thumbnails/abc_medium.jpg").exists());
+    }
+
+    /// The camera's own JPEG is the same picture whatever we render, so it
+    /// outlives the change that redraws ours.
+    #[test]
+    fn a_camera_preview_outlives_a_pipeline_change() {
+        use crate::mods::thumbnail_files::{Source, ThumbnailFiles};
+        let dir = scratch("camera");
+        std::fs::write(dir.join(STAMP), "0").expect("stamp");
+        let thumbs = dir.join("thumbnails");
+        let camera = ThumbnailFiles::new(&thumbs, "abc", Source::Camera);
+        let rendered = ThumbnailFiles::new(&thumbs, "def", Source::Rendered);
+        for file in [
+            &camera.small,
+            &camera.medium,
+            &rendered.small,
+            &rendered.medium,
+        ] {
+            std::fs::write(file, b"x").expect("write");
+        }
+
+        clear_thumbnails_if_pipeline_changed(&dir);
+
+        assert!(camera.exist());
+        assert!(!rendered.small.exists() && !rendered.medium.exists());
     }
 
     /// Nothing but thumbnails is touched, whatever else lives in there.

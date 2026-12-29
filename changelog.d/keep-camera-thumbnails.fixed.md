@@ -1,0 +1,2 @@
+- An update that changes how photos render no longer deletes every cached thumbnail. Unedited RAW photos that show their camera's built-in JPEG keep their thumbnails, as those would come out the same; only the thumbnails Argentum renders itself are made again. Thumbnails cached before this version cannot be told apart, so the next such update still makes them again once (`src-tauri/src/mods/thumbnail_files.rs`).
+- The "thumbnails ready" count above the filmstrip shows only while thumbnails are being made, not when a folder's thumbnails are read from the cache.

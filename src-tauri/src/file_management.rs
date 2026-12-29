@@ -49,6 +49,7 @@ use crate::mods::file_ops::{self, Destinations};
 use crate::mods::folder_walk::{self, Look, System, THIS_SYSTEM};
 use crate::mods::recycle::{self, DeleteOutcome};
 use crate::mods::safe_fs;
+use crate::mods::thumbnail_files::{Source, ThumbnailKeys};
 use crate::mods::worker_thread::on_worker_thread;
 use crate::preset_converter;
 use crate::tagging::COLOR_TAG_PREFIX;
@@ -60,11 +61,11 @@ fn emit_thumbnail_cache_setup_error(app_handle: &AppHandle, path: &str, reason: 
     );
 }
 
-fn compute_thumbnail_cache_hash(
+fn compute_thumbnail_cache_keys(
     path_str: &str,
     adjustments_bytes: &[u8],
     settings: &AppSettings,
-) -> Option<String> {
+) -> Option<ThumbnailKeys> {
     let (source_path, _) = parse_virtual_path(path_str);
     // RapidRAW 49beb4314: src-tauri/src/file_management.rs (render settings in the key)
     let render_key =
@@ -85,8 +86,12 @@ fn compute_thumbnail_cache_hash(
     hasher.update(render_key.as_bytes());
     // Argentum: the rule of a photo whose sidecar holds no edit (mods/highlight_rule.rs).
     let rule_key = crate::mods::highlight_rule::thumbnail_key(path_str).ok()?;
+    let camera = hasher.finalize().to_hex().to_string();
     hasher.update(rule_key.as_bytes());
-    Some(hasher.finalize().to_hex().to_string())
+    Some(ThumbnailKeys {
+        camera,
+        rendered: hasher.finalize().to_hex().to_string(),
+    })
 }
 
 pub(crate) struct ImageFileMetadata {
@@ -1206,7 +1211,7 @@ pub fn generate_thumbnail_data(
     gpu_context: Option<&GpuContext>,
     preloaded_image: Option<&DynamicImage>,
     app_handle: &AppHandle,
-) -> anyhow::Result<DynamicImage> {
+) -> anyhow::Result<(DynamicImage, Source)> {
     let (source_path, sidecar_path) = parse_virtual_path(path_str);
     let source_path_str = source_path.to_string_lossy().to_string();
     let is_raw = is_raw_file(&source_path_str);
@@ -1234,7 +1239,7 @@ pub fn generate_thumbnail_data(
     if is_raw && adjustments.is_null() && preloaded_image.is_none() && !always_decode_raw {
         let target_res = settings.medium_thumbnail_resolution.unwrap_or(1280);
         if let Some(preview) = try_load_embedded_raw_preview(&source_path, target_res) {
-            return Ok(preview);
+            return Ok((preview, Source::Camera));
         }
     }
 
@@ -1463,9 +1468,9 @@ pub fn generate_thumbnail_data(
             )
         });
         if let Ok(processed_image) = rendered {
-            return Ok(processed_image);
+            return Ok((processed_image, Source::Rendered));
         } else {
-            return Ok(cropped_preview.into_owned());
+            return Ok((cropped_preview.into_owned(), Source::Rendered));
         }
     }
 
@@ -1511,7 +1516,8 @@ pub fn generate_thumbnail_data(
     }
 
     let fallback_orientation_steps = adjustments["orientationSteps"].as_u64().unwrap_or(0) as u8;
-    Ok(apply_coarse_rotation(Cow::Owned(final_image), fallback_orientation_steps).into_owned())
+    let upright = apply_coarse_rotation(Cow::Owned(final_image), fallback_orientation_steps);
+    Ok((upright.into_owned(), Source::Rendered))
 }
 
 fn encode_thumbnail(image: &DynamicImage, target_width: u32) -> Result<Vec<u8>> {
@@ -1553,15 +1559,12 @@ fn generate_single_thumbnail_and_cache(
         (0, EditStatus::default(), Vec::new())
     };
 
-    let cache_hash = compute_thumbnail_cache_hash(path_str, &adjustments_bytes, settings)?;
+    let keys = compute_thumbnail_cache_keys(path_str, &adjustments_bytes, settings)?;
 
-    let small_path = thumb_cache_dir.join(format!("{}_small.jpg", cache_hash));
-    let medium_path = thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash));
-
-    if !force_regenerate && small_path.exists() && medium_path.exists() {
+    if !force_regenerate && let Some(files) = keys.cached(thumb_cache_dir) {
         return Some((
-            small_path.to_string_lossy().into_owned(),
-            medium_path.to_string_lossy().into_owned(),
+            files.small.to_string_lossy().into_owned(),
+            files.medium.to_string_lossy().into_owned(),
             rating,
             edit,
         ));
@@ -1571,21 +1574,25 @@ fn generate_single_thumbnail_and_cache(
         return None;
     }
 
+    show_thumbnail_progress(app_handle);
+
     let target_width_small = settings.small_thumbnail_resolution.unwrap_or(480);
     let target_width_medium = settings.medium_thumbnail_resolution.unwrap_or(1280);
 
-    if let Ok(thumb_image) =
+    if let Ok((thumb_image, source)) =
         generate_thumbnail_data(path_str, gpu_context, preloaded_image, app_handle)
         && let (Ok(small_data), Ok(medium_data)) = (
             encode_thumbnail(&thumb_image, target_width_small),
             encode_thumbnail(&thumb_image, target_width_medium),
         )
     {
-        let _ = fs::write(&small_path, &small_data);
-        let _ = fs::write(&medium_path, &medium_data);
+        let files = keys.files(thumb_cache_dir, source);
+        let _ = fs::write(&files.small, &small_data);
+        let _ = fs::write(&files.medium, &medium_data);
+        keys.other_files(thumb_cache_dir, source).remove();
         return Some((
-            small_path.to_string_lossy().into_owned(),
-            medium_path.to_string_lossy().into_owned(),
+            files.small.to_string_lossy().into_owned(),
+            files.medium.to_string_lossy().into_owned(),
             rating,
             edit,
         ));
@@ -1698,10 +1705,7 @@ pub fn update_thumbnail_queue(
 
     if paths.is_empty() {
         queue.clear();
-        let mut tracker = state.thumbnail_progress.lock_or_recover();
-        tracker.total = 0;
-        tracker.completed = 0;
-        drop(tracker);
+        *state.thumbnail_progress.lock_or_recover() = Default::default();
 
         let _ = app_handle.emit(
             "thumbnail-progress",
@@ -1744,8 +1748,7 @@ pub fn update_thumbnail_queue(
     let mut tracker = state.thumbnail_progress.lock_or_recover();
     tracker.total = tracker.completed + queue_len;
 
-    let current = tracker.completed;
-    let total = tracker.total;
+    let (current, total) = tracker.shown();
     drop(tracker);
 
     let _ = app_handle.emit(
@@ -1760,10 +1763,26 @@ pub fn update_thumbnail_queue(
 pub fn add_to_thumbnail_queue(state: &AppState, count: usize, app_handle: &AppHandle) {
     let mut tracker = state.thumbnail_progress.lock_or_recover();
     tracker.total += count;
-    let current = tracker.completed;
-    let total = tracker.total;
+    let (current, total) = tracker.shown();
     drop(tracker);
 
+    let _ = app_handle.emit(
+        "thumbnail-progress",
+        serde_json::json!({ "current": current, "total": total }),
+    );
+}
+
+/// A thumbnail of this batch is being made, not read from the cache: the
+/// interface shows the count from here on.
+fn show_thumbnail_progress(app_handle: &AppHandle) {
+    let state = app_handle.state::<AppState>();
+    let mut tracker = state.thumbnail_progress.lock_or_recover();
+    if tracker.making || tracker.total == 0 {
+        return;
+    }
+    tracker.making = true;
+    let (current, total) = tracker.shown();
+    drop(tracker);
     let _ = app_handle.emit(
         "thumbnail-progress",
         serde_json::json!({ "current": current, "total": total }),
@@ -1773,12 +1792,9 @@ pub fn add_to_thumbnail_queue(state: &AppState, count: usize, app_handle: &AppHa
 pub fn increment_thumbnail_progress(state: &AppState, app_handle: &AppHandle) {
     let mut tracker = state.thumbnail_progress.lock_or_recover();
     tracker.completed += 1;
-    let current = tracker.completed;
-    let total = tracker.total;
 
-    if current >= total {
-        tracker.total = 0;
-        tracker.completed = 0;
+    if tracker.completed >= tracker.total {
+        *tracker = Default::default();
         drop(tracker);
 
         let _ = app_handle.emit(
@@ -1787,6 +1803,7 @@ pub fn increment_thumbnail_progress(state: &AppState, app_handle: &AppHandle) {
         );
         let _ = app_handle.emit("thumbnail-generation-complete", true);
     } else {
+        let (current, total) = tracker.shown();
         drop(tracker);
         let _ = app_handle.emit(
             "thumbnail-progress",
