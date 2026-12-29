@@ -167,9 +167,24 @@ pub struct AnalyticsConfig {
     pub sender: Sender<AnalyticsJob>,
 }
 
+#[derive(Default)]
 pub struct ThumbnailProgressTracker {
     pub total: usize,
     pub completed: usize,
+    /// Whether any of this batch had to be made; the rest came from the cache.
+    pub making: bool,
+}
+
+impl ThumbnailProgressTracker {
+    /// What the interface shows, as (current, total): nothing while every
+    /// thumbnail so far was already cached.
+    pub fn shown(&self) -> (usize, usize) {
+        if self.making {
+            (self.completed, self.total)
+        } else {
+            (0, 0)
+        }
+    }
 }
 
 pub struct ThumbnailManager {
@@ -261,4 +276,21 @@ pub struct AppState {
     pub disks_cache: Mutex<Option<Disks>>,
     pub disks_cache_refreshing: AtomicBool,
     pub camera_session: Mutex<CameraSession>,
+}
+
+#[cfg(test)]
+mod thumbnail_progress_tests {
+    use super::ThumbnailProgressTracker;
+
+    #[test]
+    fn a_batch_read_from_the_cache_shows_no_count() {
+        let mut tracker = ThumbnailProgressTracker {
+            total: 40,
+            completed: 12,
+            making: false,
+        };
+        assert_eq!(tracker.shown(), (0, 0));
+        tracker.making = true;
+        assert_eq!(tracker.shown(), (12, 40));
+    }
 }
