@@ -32,6 +32,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '26.53.1',
+    date: '2026-12-29',
+    notes: [
+      "An update that changes how photos look no longer makes every thumbnail again. Unedited RAWs that show the camera's own JPEG keep theirs.",
+      'The "thumbnails ready" count shows only while thumbnails are being made, not each time you open a folder.',
+    ],
+  },
+  {
     version: '26.52.3',
     date: '2026-12-26',
     notes: [
