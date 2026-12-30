@@ -546,7 +546,11 @@
         "transform": "透视和梯形校正"
       },
       "autoStraightenFailed": "自动拉直失败：{{error}}",
-      "autoStraightenNoLines": "未找到可用于拉直的直线"
+      "autoStraightenNoLines": "未找到可用于拉直的直线",
+      "groups": {
+        "crop": "裁剪",
+        "optics": "光学"
+      }
     },
     "externalEdit": {
       "done": "完成",

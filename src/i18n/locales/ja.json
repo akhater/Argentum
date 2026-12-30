@@ -546,7 +546,11 @@
         "transform": "遠近歪みとあおり補正"
       },
       "autoStraightenFailed": "自動角度補正に失敗しました: {{error}}",
-      "autoStraightenNoLines": "補正に使える直線が見つかりません"
+      "autoStraightenNoLines": "補正に使える直線が見つかりません",
+      "groups": {
+        "crop": "切り抜き",
+        "optics": "光学"
+      }
     },
     "externalEdit": {
       "done": "完了",

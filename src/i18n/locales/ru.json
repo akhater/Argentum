@@ -584,7 +584,11 @@
         "transform": "Коррекция перспективы и искажений"
       },
       "autoStraightenFailed": "Не удалось выровнять автоматически: {{error}}",
-      "autoStraightenNoLines": "Не найдено прямых линий для выравнивания"
+      "autoStraightenNoLines": "Не найдено прямых линий для выравнивания",
+      "groups": {
+        "crop": "Обрезка",
+        "optics": "Оптика"
+      }
     },
     "externalEdit": {
       "done": "Готово",

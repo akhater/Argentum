@@ -566,7 +566,11 @@
         "transform": "Corrección de perspectiva y distorsión trapezoidal"
       },
       "autoStraightenFailed": "Error al enderezar automáticamente: {{error}}",
-      "autoStraightenNoLines": "No se encontraron líneas rectas para enderezar"
+      "autoStraightenNoLines": "No se encontraron líneas rectas para enderezar",
+      "groups": {
+        "crop": "Recorte",
+        "optics": "Óptica"
+      }
     },
     "externalEdit": {
       "done": "Listo",

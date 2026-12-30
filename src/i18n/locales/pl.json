@@ -584,7 +584,11 @@
         "transform": "Korekcja perspektywy i keystone"
       },
       "autoStraightenFailed": "Automatyczne prostowanie nie powiodło się: {{error}}",
-      "autoStraightenNoLines": "Nie znaleziono prostych linii do wyprostowania"
+      "autoStraightenNoLines": "Nie znaleziono prostych linii do wyprostowania",
+      "groups": {
+        "crop": "Kadrowanie",
+        "optics": "Optyka"
+      }
     },
     "externalEdit": {
       "done": "Gotowe",

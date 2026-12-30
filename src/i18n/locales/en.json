@@ -549,7 +549,11 @@
         "transform": "Perspective and keystone correction"
       },
       "autoStraightenFailed": "Auto straighten failed: {{error}}",
-      "autoStraightenNoLines": "No straight lines found to level from"
+      "autoStraightenNoLines": "No straight lines found to level from",
+      "groups": {
+        "crop": "Crop",
+        "optics": "Optics"
+      }
     },
     "externalEdit": {
       "done": "Done",

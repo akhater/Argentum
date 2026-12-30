@@ -46,6 +46,12 @@ import { CustomAspectRatio, Invokes, Orientation } from '../../ui/AppProperties'
 import { motion, AnimatePresence } from 'framer-motion';
 import Text from '../../ui/Text';
 import FoldingPane from '../../../argentum/FoldingPane'; // Argentum: the panes fold by their headings
+// Argentum: the Crop and Optics groups.
+import EditPageRow from '../../../argentum/EditPageRow';
+import { usePhotoStart } from '../../../argentum/EditedTabDot';
+import { GEOMETRY_PAGES } from '../../../argentum/editSections';
+import { isGeometryPageEdited } from '../../../argentum/editedSections';
+import { openGeometryPage } from '../../../argentum/geometryPages';
 import { useAgTranslation } from '../../../argentum/locales';
 import Slider from '../../ui/Slider';
 import Switch from '../../ui/Switch';
@@ -66,6 +72,7 @@ import { Crop } from 'react-image-crop';
 import { useShallow } from 'zustand/react/shallow';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { useSettingsStore } from '../../../store/useSettingsStore';
+import { useUIStore } from '../../../store/useUIStore';
 
 const BASE_RATIO = 1.618;
 const RATIO_TOLERANCE = 0.01;
@@ -144,6 +151,8 @@ export default function CropPanel() {
   // Argentum: these panes fold by their headings (FoldingPane), so the card
   // inside each no longer folds a second time.
   const agT = useAgTranslation();
+  const page = useUIStore((state) => state.geometryPage);
+  const photoStart = usePhotoStart(true);
   const isTransformExpanded = true;
   const isLensExpanded = true;
 
@@ -843,8 +852,22 @@ export default function CropPanel() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
-        <Text variant={TextVariants.title}>{t('editor.crop.title')}</Text>
+      {/* Argentum: the Crop and Optics names in place of a title, as on the Edit tab. */}
+      <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface" data-ag-page-head>
+        {selectedImage ? (
+          <EditPageRow
+            label={t('editor.crop.title')}
+            pages={GEOMETRY_PAGES.map(({ id }) => ({
+              id,
+              title: t(`editor.crop.groups.${id}`),
+              edited: !!photoStart && isGeometryPageEdited(adjustments, id, photoStart),
+            }))}
+            current={page}
+            onPick={openGeometryPage}
+          />
+        ) : (
+          <span />
+        )}
         <button
           className="p-2 rounded-full hover:bg-surface transition-colors"
           onClick={handleReset}

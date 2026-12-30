@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
 import { AG_DEFAULT_ADJUSTMENTS, EDIT_SECTION_KEYS, initialValues, PROFILE_SECTION } from './editSections';
-import { isSectionEdited, isTabEdited, type PhotoStart } from './editedSections';
+import { isSectionEdited, isGeometryPageEdited, isTabEdited, type PhotoStart } from './editedSections';
 import { DNG_STANDARD_SHARPEN, SHARPEN_DEFAULTS } from './sharpenSettings';
 
 const SECTIONS = [...Object.keys(EDIT_SECTION_KEYS), PROFILE_SECTION];
@@ -85,5 +85,17 @@ describe('the dot on the Crop and Masks tabs', () => {
     expect(tab('crop', { rotation: 1.5 })).toBe(true);
     expect(tab('crop', { lensCorrectionMode: 'manual', lensMaker: 'Sigma' })).toBe(true);
     expect(tab('masks', { masks: [{ id: 'a' }] })).toBe(true);
+  });
+
+  it('puts the dot on the Geometry group that holds the change', () => {
+    const groups = (changes: object) =>
+      (['crop', 'optics'] as const).filter((page) =>
+        isGeometryPageEdited({ ...initialValues([]), ...changes } as never, page, photo),
+      );
+    expect(groups({})).toEqual([]);
+    expect(groups({ rotation: 1.5 })).toEqual(['crop']);
+    expect(groups({ lensCorrectionMode: 'manual', lensMaker: 'Sigma' })).toEqual(['optics']);
+    expect(groups({ sectionVisibility: { lens: false } })).toEqual(['optics']);
+    expect(tab('crop', { sectionVisibility: { lens: false } })).toBe(true);
   });
 });

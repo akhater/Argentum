@@ -11,8 +11,9 @@
 
 import { ADJUSTMENT_GROUPS, type Adjustments } from '../utils/adjustments';
 import { sameWhiteBalance, type WhiteBalance } from '../utils/whiteBalance';
-import { EDIT_SECTION_KEYS, initialValues, PROFILE_KEYS, PROFILE_SECTION } from './editSections';
+import { EDIT_SECTION_KEYS, initialValues, PROFILE_KEYS, PROFILE_SECTION, type GeometryPage } from './editSections';
 import { sameValue } from './history/historyRecord';
+import { isLensShown } from './lensEye';
 import { readSharpen, sharpenDefaults } from './sharpenSettings';
 
 /** What of the photo itself its starting values depend on. */
@@ -79,14 +80,25 @@ export function isSectionEdited(adjustments: Adjustments, section: string, photo
   );
 }
 
-/** The tabs that hold their own part of the edit, by the groups copy and paste list it in. */
-const TAB_KEYS = {
-  crop: ADJUSTMENT_GROUPS.geometry.flatMap((group) => group.keys),
-  masks: ADJUSTMENT_GROUPS.masks.flatMap((group) => group.keys),
-};
+const LENS_GROUP = 'modals.copyPaste.groups.lensCorrection';
+const geometryKeys = (lens: boolean) =>
+  ADJUSTMENT_GROUPS.geometry.filter((group) => (group.label === LENS_GROUP) === lens).flatMap((group) => group.keys);
 
-export type EditedTab = keyof typeof TAB_KEYS;
+/** The Geometry tab's groups, by the groups copy and paste list them in. */
+const GEOMETRY_KEYS: Record<GeometryPage, string[]> = { crop: geometryKeys(false), optics: geometryKeys(true) };
+
+export function isGeometryPageEdited(adjustments: Adjustments, page: GeometryPage, photo: PhotoStart): boolean {
+  // Optics also has the Lens Correction eye, which counts as a section's does.
+  if (page === 'optics' && !isLensShown(adjustments)) return true;
+  return GEOMETRY_KEYS[page].some((key) => isChanged(key, adjustments, photo));
+}
+
+/** The tabs that hold their own part of the edit. */
+export type EditedTab = 'crop' | 'masks';
 
 export function isTabEdited(adjustments: Adjustments, tab: EditedTab, photo: PhotoStart): boolean {
-  return TAB_KEYS[tab].some((key) => isChanged(key, adjustments, photo));
+  if (tab === 'crop') {
+    return (['crop', 'optics'] as const).some((page) => isGeometryPageEdited(adjustments, page, photo));
+  }
+  return ADJUSTMENT_GROUPS.masks.some((group) => group.keys.some((key) => isChanged(key, adjustments, photo)));
 }

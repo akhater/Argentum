@@ -549,7 +549,11 @@
         "transform": "Correcció de perspectiva i trapezi"
       },
       "autoStraightenFailed": "No s'ha pogut redreçar automàticament: {{error}}",
-      "autoStraightenNoLines": "No s'han trobat línies rectes per redreçar"
+      "autoStraightenNoLines": "No s'han trobat línies rectes per redreçar",
+      "groups": {
+        "crop": "Retall",
+        "optics": "Òptica"
+      }
     },
     "externalEdit": {
       "done": "Fet",
