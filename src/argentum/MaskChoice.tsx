@@ -27,7 +27,7 @@ export default function MaskChoice({ row }: { row: AreaItem }) {
     if (!made) return;
     setCopied(made.id === row.id ? null : made.id);
     // The built-in fill runs when chosen; a connected AI service waits for the button.
-    if (to === 'remove' && made.drawn && !(connector && connected)) handleGenerativeReplace(made.id, '', true);
+    if (to === 'remove' && made.drawn && !(connector && connected)) handleGenerativeReplace(made.id, '', true, true);
   };
 
   const button = (to: 'adjust' | 'remove', label: string, on: boolean, available: boolean) => (

@@ -44,3 +44,28 @@ useUIStore.subscribe((state) => {
 });
 
 export const localPanel = (): Panel => last;
+
+/**
+ * Undo, Redo or a delete can move the selected row between `masks` and
+ * `aiPatches`; the selection goes with it, so the Masks list stays shown.
+ */
+useEditorStore.subscribe((state, prev) => {
+  if (state.adjustments === prev.adjustments) return;
+  const panel = useUIStore.getState().activePanel;
+  const removal = panel === Panel.Ai;
+  const id = removal ? state.activeAiPatchContainerId : state.activeMaskContainerId;
+  if ((!removal && panel !== Panel.Masks) || !id) return;
+  const inMasks = (edit: typeof state.adjustments) => !!edit.masks?.some((mask) => mask.id === id);
+  const asRemoval = (edit: typeof state.adjustments) =>
+    !!edit.aiPatches?.some((patch) => patch.id === id && !isBrushPatch(patch));
+  if (removal ? !asRemoval(prev.adjustments) || asRemoval(state.adjustments) : !inMasks(prev.adjustments)) return;
+  if (inMasks(state.adjustments) && removal) {
+    state.setEditor({ activeMaskContainerId: id, activeAiPatchContainerId: null, activeAiSubMaskId: null });
+  } else if (!inMasks(state.adjustments) && asRemoval(state.adjustments)) {
+    state.setEditor({ activeAiPatchContainerId: id, activeMaskContainerId: null, activeMaskId: null });
+    useUIStore.getState().setPanel(Panel.Ai);
+    return;
+  } else if (!removal) return;
+  else state.setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
+  useUIStore.getState().setPanel(Panel.Masks);
+});
