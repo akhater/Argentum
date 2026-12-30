@@ -51,7 +51,6 @@ import EditPageRow from '../../../argentum/EditPageRow';
 import { usePhotoStart } from '../../../argentum/EditedTabDot';
 import { GEOMETRY_PAGES } from '../../../argentum/editSections';
 import { isGeometryPageEdited } from '../../../argentum/editedSections';
-import { openGeometryPage } from '../../../argentum/geometryPages';
 import { useAgTranslation } from '../../../argentum/locales';
 import Slider from '../../ui/Slider';
 import Switch from '../../ui/Switch';
@@ -863,18 +862,26 @@ export default function CropPanel() {
               edited: !!photoStart && isGeometryPageEdited(adjustments, id, photoStart),
             }))}
             current={page}
-            onPick={openGeometryPage}
+            onPick={(geometryPage) => useUIStore.setState({ geometryPage })}
           />
         ) : (
           <span />
         )}
-        <button
-          className="p-2 rounded-full hover:bg-surface transition-colors"
-          onClick={handleReset}
-          data-tooltip={t('editor.crop.resetTooltip')}
-        >
-          <RotateCcw size={18} />
-        </button>
+        <div className="flex items-center gap-1">
+          {selectedImage && page === 'optics' && (
+            <VisibilityToggle
+              isVisible={isLensShown(adjustments)}
+              onToggle={() => setAdjustments((prev: Adjustments) => withLensShown(prev, !isLensShown(prev)))}
+            />
+          )}
+          <button
+            className="p-2 rounded-full hover:bg-surface transition-colors"
+            onClick={handleReset}
+            data-tooltip={t('editor.crop.resetTooltip')}
+          >
+            <RotateCcw size={18} />
+          </button>
+        </div>
       </div>
 
       <div className="grow overflow-y-auto p-3 space-y-6 custom-scrollbar">
@@ -1405,16 +1412,7 @@ export default function CropPanel() {
               </div>
             </FoldingPane>
 
-            <FoldingPane
-              id="crop.lens"
-              title={t('modals.lensCorrection.title')}
-              actions={
-                <VisibilityToggle
-                  isVisible={isLensShown(adjustments)}
-                  onToggle={() => setAdjustments((prev: Adjustments) => withLensShown(prev, !isLensShown(prev)))}
-                />
-              }
-            >
+            <FoldingPane id="crop.lens" title={t('modals.lensCorrection.title')}>
               <div className="bg-surface rounded-xl overflow-hidden mb-6" onContextMenu={handleLensContextMenu}>
                 <AnimatePresence initial={false}>
                   {isLensExpanded && (
