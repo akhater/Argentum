@@ -319,7 +319,8 @@ export const CHAPTERS = [
     ready: EDITOR_READY,
     async walk(w) {
       const path = 'Editor > Mask';
-      const pick = async (scope, label, kind) => w.click(byLabel(await w.look(scope), label, kind), `${path} > ${label}`);
+      const pick = async (scope, label, kind) =>
+        w.click(byLabel(await w.look(scope), label, kind), `${path} > ${label}`);
       await pick(TAB_STRIP, 'Local', 'tab');
       await pick(TAB_BODY, 'Radial');
       await w.record(`${path} > Adjust`, { scope: TAB_BODY });
