@@ -224,7 +224,14 @@ html[data-ag-look='modern'] [data-ag-adjustments] :is(.text-sm, .text-base) {
   line-height: 16px;
 }
 
-/* The head's own buttons (Auto adjust, Reset all) at a section header's size. */
+/*
+ * The head's own buttons at a section header's size, close enough together that the four Edit names
+ * and a lone section's eye stay on one line at the panel's narrowest.
+ */
+html[data-ag-look='modern'] [data-ag-page-head] div {
+  gap: 0;
+}
+
 html[data-ag-look='modern'] [data-ag-page-head] button {
   padding: 4px;
   border-radius: 3px;
@@ -251,7 +258,8 @@ html[data-ag-look='modern'] [data-ag-adjustments] :is([data-ag-profile], [data-a
  *       svg                                              the chevron
  *     div.overflow-hidden > div.px-4.pb-4                the contents
  */
-html[data-ag-look='modern'] .bg-surface.rounded-lg.overflow-hidden.shrink-0:has(> .w-full.px-4.py-3) {
+html[data-ag-look='modern'] .bg-surface.rounded-lg.overflow-hidden.shrink-0:has(> .w-full.px-4.py-3),
+html[data-ag-look='modern'] .bg-surface.rounded-lg.overflow-hidden.shrink-0[data-ag-headless] {
   background-color: transparent;
   border-radius: 0;
   border-bottom: 1px solid var(--agm-line);
@@ -2081,7 +2089,7 @@ html[data-ag-look='modern'] .ag-page-row {
 }
 
 html[data-ag-look='modern'] [data-ag-page-head] .ag-page-name {
-  padding: 3px 6px;
+  padding: 3px 4px;
   border-radius: 3px;
   color: var(--agm-sec);
   font-size: calc(12px * var(--agm-text-scale, 1));
@@ -2108,7 +2116,7 @@ html[data-ag-look='modern'] .ag-page-name .ag-edited-dot {
   right: 0;
 }
 
-/* One group at a time (argentum/editPages.ts, geometryPages.ts). Profile is told by its contents. */
+/* One group at a time (argentum/editPages.ts, FoldingPane.tsx). Profile is told by its contents. */
 html[data-ag-look='modern'] [data-ag-off-page],
 html[data-ag-look='modern'] [data-ag-page]:not([data-ag-page='basic']) > :has([data-ag-profile]) {
   display: none;

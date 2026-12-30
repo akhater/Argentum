@@ -1,0 +1,1 @@
+- A group with one section (Color, Details, Effects, Optics) no longer repeats its name in a header: its eye sits on the names row, and its reset is in the "..." menu (Edit) and the right-click menu on the section.

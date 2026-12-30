@@ -9,6 +9,8 @@
  * pane. Which panes are folded is kept with the layout (editorLayout.ts
  * panels.folded), by an id such as "crop.rotation". A pane of a Geometry
  * group not shown (editSections.ts GEOMETRY_PAGES) stays mounted, hidden.
+ * A pane alone in its group has no heading: the names row names it and holds
+ * its eye.
  */
 
 import type { ReactNode } from 'react';
@@ -28,7 +30,8 @@ interface FoldingPaneProps {
 }
 
 export default function FoldingPane({ id, title, actions, children }: FoldingPaneProps) {
-  const folded = useEditorLayout((s) => s.panels.folded.includes(id));
+  const lone = GEOMETRY_PAGES.some((page) => page.sections.length === 1 && page.sections[0] === id);
+  const folded = useEditorLayout((s) => !lone && s.panels.folded.includes(id));
   const changePanels = useEditorLayout((s) => s.changePanels);
   const offPage = useUIStore((s) =>
     GEOMETRY_PAGES.some((page) => page.id !== s.geometryPage && (page.sections as readonly string[]).includes(id)),
@@ -41,20 +44,22 @@ export default function FoldingPane({ id, title, actions, children }: FoldingPan
 
   return (
     <div className="space-y-4" data-ag-off-page={offPage || undefined}>
-      <Text
-        variant={TextVariants.heading}
-        className="mb-2 flex items-center gap-1.5 cursor-pointer select-none"
-        onClick={toggle}
-        aria-expanded={!folded}
-      >
-        {folded ? <ChevronRight size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
-        <span className="flex-1 min-w-0">{title}</span>
-        {actions && (
-          <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-            {actions}
-          </span>
-        )}
-      </Text>
+      {!lone && (
+        <Text
+          variant={TextVariants.heading}
+          className="mb-2 flex items-center gap-1.5 cursor-pointer select-none"
+          onClick={toggle}
+          aria-expanded={!folded}
+        >
+          {folded ? <ChevronRight size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
+          <span className="flex-1 min-w-0">{title}</span>
+          {actions && (
+            <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+              {actions}
+            </span>
+          )}
+        </Text>
+      )}
       {!folded && children}
     </div>
   );

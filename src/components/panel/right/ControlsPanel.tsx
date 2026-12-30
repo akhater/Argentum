@@ -35,6 +35,7 @@ import { isSectionEdited, type PhotoStart } from '../../../argentum/editedSectio
 import { useCameraDefaultProfile } from '../../../argentum/useCameraDefaultProfile';
 import { useAgTranslation } from '../../../argentum/locales';
 import EditPageRow from '../../../argentum/EditPageRow';
+import VisibilityToggle from '../../ui/VisibilityToggle';
 import { currentPage, openEditPage, pageOf, pagesShown } from '../../../argentum/editPages';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR } from '../../ui/AppProperties';
@@ -221,6 +222,18 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
           handleSettingsChange({ ...appSettings, copyPasteSettings: { ...sync, autoSync: !sync.autoSync } }),
       },
       { type: OPTION_SEPARATOR },
+      // A section alone in its group has no header to hold its reset.
+      ...(loneControls
+        ? [
+            {
+              label: t('editor.adjustments.actions.resetSectionSettings', {
+                section: t(`editor.adjustments.sections.${loneControls}` as 'editor.adjustments.title'),
+              }),
+              icon: RotateCcw,
+              onClick: () => resetSection(loneControls),
+            },
+          ]
+        : []),
       {
         label: t('editor.adjustments.actions.customizePanels'),
         icon: LayoutList,
@@ -241,6 +254,16 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
   // A group's name has the dot when any section on it has one.
   const pageEdited = (id: string) =>
     listed.some((section: string, at: number) => pageOf(onPages[at]) === id && edited(section));
+  // A group of one section has no header for it: the row names it, and its eye and reset sit there.
+  const onPage = EDIT_PAGES.find((entry) => entry.id === page)!.sections;
+  const lone: string | null = onPage.length === 1 ? onPage[0] : null;
+  const loneControls = lone && selectedImage && !readOnly && visibleSections.includes(lone) ? lone : null;
+  // Its fold opens with it: the handles on the photo follow that (effects/onPhoto.tsx).
+  const loneFolded = !!loneControls && !collapsibleSectionsState[loneControls as keyof typeof collapsibleSectionsState];
+  useEffect(() => {
+    if (loneFolded)
+      setCollapsibleState((prev: typeof collapsibleSectionsState) => ({ ...prev, [loneControls!]: true }));
+  }, [loneFolded, loneControls, setCollapsibleState]);
   const offPage = (section: string) => (pageOf(section) === page ? undefined : true);
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -325,6 +348,12 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
           />
         )}
         <div className="flex items-center gap-1">
+          {loneControls && (
+            <VisibilityToggle
+              isVisible={(adjustments.sectionVisibility || SECTION_EYES_OPEN)[loneControls as keyof SectionVisibility]}
+              onToggle={() => handleToggleVisibility(loneControls)}
+            />
+          )}
           <button
             className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             disabled={!selectedImage}
@@ -385,7 +414,11 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
               <div className="shrink-0 group relative" key={sectionName} data-ag-off-page={offPage(sectionName)}>
                 <CollapsibleSection
                   isContentVisible={sectionVisibility[sectionName as keyof SectionVisibility]}
-                  isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState]}
+                  headless={sectionName === lone}
+                  isOpen={
+                    sectionName === lone ||
+                    collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState]
+                  }
                   onContextMenu={(e: any) => handleSectionContextMenu(e, sectionName)}
                   onToggle={() => handleToggleSection(sectionName)}
                   onToggleVisibility={() => handleToggleVisibility(sectionName)}
@@ -407,14 +440,16 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
                   />
                 </CollapsibleSection>
                 {/* Argentum: over the header's right end, shown only in the Modern look (modernLook.css). */}
-                <button
-                  className="ag-section-reset"
-                  onClick={() => resetSection(sectionName)}
-                  data-tooltip={t('editor.adjustments.actions.resetSectionSettings', { section: title })}
-                  aria-label={t('editor.adjustments.actions.resetSectionSettings', { section: title })}
-                >
-                  <RotateCcw size={13} />
-                </button>
+                {sectionName !== lone && (
+                  <button
+                    className="ag-section-reset"
+                    onClick={() => resetSection(sectionName)}
+                    data-tooltip={t('editor.adjustments.actions.resetSectionSettings', { section: title })}
+                    aria-label={t('editor.adjustments.actions.resetSectionSettings', { section: title })}
+                  >
+                    <RotateCcw size={13} />
+                  </button>
+                )}
               </div>
             );
           })
