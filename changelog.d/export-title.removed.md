@@ -1,0 +1,1 @@
+- The Export tab no longer repeats its name in a heading of its own.
