@@ -31,6 +31,7 @@ import {
 import { errorReason } from '../utils/errors';
 import { dialogHasKeys } from '../argentum/modalGate';
 import { editPageAction } from '../argentum/editPages';
+import { openGroup } from '../argentum/modern/localGroups';
 
 /** A shortcut that runs nothing of its own: its work is done before the list is read. */
 const NO_COMMAND = { shouldFire: () => false, execute: () => {} };
@@ -339,9 +340,9 @@ export const useKeyboardShortcuts = ({
       },
       toggle_ai: {
         shouldFire: () => true,
-        execute: (e: any, s: any) => {
+        execute: (e: any) => {
           e.preventDefault();
-          s.ui.setPanel(Panel.Ai);
+          openGroup(Panel.Ai); // Argentum: the Local tab's Retouch group
         },
       },
       toggle_presets: {

@@ -1,0 +1,1 @@
+- Remove is now a choice on a mask: pick the area under Masks, then Adjust or Remove. Every mask keeps its parts under both, and switching an adjusted mask to Remove works on a copy. Retouch holds the five brushes: Quick Eraser, Heal, Clone, Liquify and Retouch. Earlier edits are unchanged and their removals show under Masks.

@@ -80,6 +80,7 @@ import ImageProcessingManager from './components/managers/ImageProcessingManager
 import ImageLoaderManager from './components/managers/ImageLoaderManager';
 import { errorReason } from './utils/errors';
 import { queuedEdit, savesWritten } from './argentum/pendingSave';
+import { tabOf } from './argentum/modern/panels';
 
 const imageDragModifier: Modifier = ({ active, activatorEvent, activeNodeRect, transform }) => {
   if (active?.data?.current?.type === 'library-image' && activatorEvent && activeNodeRect) {
@@ -367,7 +368,7 @@ function App() {
       activeMaskId: null,
       activeAiSubMaskId: null,
     });
-  }, [activePanel, activeView, setEditor]);
+  }, [tabOf(activePanel), activeView, setEditor]);
 
   useEffect(() => {
     const unlisten = listen(AG_EVENTS.AI_CONNECTOR_STATUS_UPDATE, (event: any) => {

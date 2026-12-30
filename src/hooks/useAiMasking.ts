@@ -12,6 +12,7 @@ import { applyToPhoto } from '../argentum/lateEdit';
 import { stillOpen } from '../argentum/stillOpen';
 import { unlessRunning } from '../argentum/singleRun';
 import { errorReason } from '../utils/errors';
+import { isBrushPatch } from '../argentum/removals';
 
 const getTransformAdjustments = (adj: Adjustments) => ({
   transformDistortion: adj.transformDistortion,
@@ -176,12 +177,21 @@ export function useAiMasking() {
                   ...p,
                   patchData: newPatchData,
                   isLoading: false,
-                  name: useFastInpaint ? 'Inpaint' : prompt && prompt.trim() ? prompt.trim() : p.name,
+                  // Argentum: a mask with Remove keeps its own name under the built-in fill.
+                  name: useFastInpaint
+                    ? isBrushPatch(p)
+                      ? 'Inpaint'
+                      : p.name
+                    : prompt && prompt.trim()
+                      ? prompt.trim()
+                      : p.name,
                 }
               : p,
           ),
         }));
-        if (stillOpen(path)) setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
+        // Argentum: a removal stays selected in the Masks list.
+        if (stillOpen(path) && isBrushPatch(patch))
+          setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
       } catch (err: any) {
         if (!String(err).includes('cancelled')) {
           toast.error(`AI Replace Failed: ${errorReason(err)}`);

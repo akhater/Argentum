@@ -30,7 +30,7 @@ import { useUIStore } from '../../store/useUIStore';
 import HistogramSection from '../layout/HistogramSection';
 import EditedTabDot from '../EditedTabDot';
 import { useAgTranslation } from '../locales';
-import { localPanel } from './localGroups';
+import { localPanel, useLocalGroup } from './localGroups';
 import { INFO_TAB, RIGHT_TABS, tabOf, type RightTab } from './panels';
 import LooksPanel from '../looks/LooksPanel';
 import { useGridAdjustments } from './gridAdjustments';
@@ -73,6 +73,7 @@ export default function RightPanel({ width, renderPanel, onOpenPhoto, onResize, 
   // In the grid, the selected photo's, as the library read it.
   const libraryExif = useLibraryStore((s) => s.imageList.find((image) => image.path === s.libraryActivePath)?.exif);
   const editing = activeView === 'editor' && !!selected;
+  const group = useLocalGroup();
   const tab =
     activePanel === INFO_TAB.panel
       ? INFO_TAB
@@ -119,11 +120,7 @@ export default function RightPanel({ width, renderPanel, onOpenPhoto, onResize, 
       {/* The tabs whose sliders edit the photo: a changed one reads brighter there. */}
       <div className="agm-tab-body" data-ag-editing-tab={tab.panel !== Panel.Export || undefined}>
         <div className="agm-tab-scroll custom-scrollbar">
-          <TabBody
-            tab={tab.panel === Panel.Masks ? (activePanel ?? tab.panel) : tab.panel}
-            editing={editing}
-            renderPanel={renderPanel}
-          />
+          <TabBody tab={tab.panel === Panel.Masks ? group : tab.panel} editing={editing} renderPanel={renderPanel} />
         </div>
       </div>
     </div>
