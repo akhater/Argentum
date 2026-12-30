@@ -72,6 +72,7 @@ import { useEditorActions } from '../../../hooks/useEditorActions';
 import { useAiMasking } from '../../../hooks/useAiMasking';
 import { aiPanelEscapeStep } from '../../../argentum/aiPanelEscape';
 import { isStandaloneMask } from '../../../argentum/brushTools';
+import LocalGroups from '../../../argentum/LocalGroups';
 
 export const isStandaloneContainer = (container?: AiPatch | null): boolean =>
   Boolean(container?.subMasks?.length === 1 && isStandaloneMask(container.subMasks[0].type));
@@ -1045,8 +1046,9 @@ export default function AIPanel() {
       collisionDetection={pointerWithin}
     >
       <div className="flex flex-col h-full select-none overflow-hidden" onContextMenu={handlePanelContextMenu}>
-        <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
-          <Text variant={TextVariants.title}>{t('editor.ai.inpaintingTitle')}</Text>
+        <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface" data-ag-page-head>
+          {/* Argentum: the Local tab's group names in place of a title. */}
+          <LocalGroups />
           <button
             className="p-2 rounded-full hover:bg-surface transition-colors"
             onClick={handleResetAllAiEdits}

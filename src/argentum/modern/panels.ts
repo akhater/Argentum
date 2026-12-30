@@ -22,10 +22,13 @@ export const RIGHT_TABS: readonly RightTab[] = [
   { panel: Panel.Adjustments, label: 'mwTabEdit', key: 'D' },
   { panel: Panel.Crop, label: 'mwTabCrop', key: 'R', needsPhoto: true },
   { panel: Panel.Presets, label: 'mwTabLooks', key: 'P' },
-  { panel: Panel.Masks, label: 'mwTabMasks', key: 'M', needsPhoto: true },
-  { panel: Panel.Ai, label: 'mwTabRetouch', key: 'K', needsPhoto: true },
+  // Masks and Retouch, as two groups (LocalGroups.tsx); K opens it on Retouch.
+  { panel: Panel.Masks, label: 'mwTabLocal', key: 'M', needsPhoto: true },
   { panel: Panel.Export, label: 'mwTabExport', key: 'E' },
 ];
+
+/** The tab `panel` shows on: Retouch is a group of the Local tab. */
+export const tabOf = (panel: Panel | null): Panel | null => (panel === Panel.Ai ? Panel.Masks : panel);
 
 /** The Info line's tab: today's metadata panel, shown at the right panel's full height. */
 export const INFO_TAB: RightTab = { panel: Panel.Metadata, label: 'mwInfo', key: 'I' };
