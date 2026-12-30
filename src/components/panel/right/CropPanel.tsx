@@ -1022,7 +1022,7 @@ export default function CropPanel() {
             </FoldingPane>
 
             <FoldingPane id="crop.rotation" title={t('editor.crop.rotationHeading')}>
-              <div className="bg-surface px-4 pt-3 pb-4 rounded-lg">
+              <div className="bg-surface px-4 pt-3 pb-4 rounded-lg" data-ag-rotation>
                 <Slider
                   label={
                     <div className="flex items-center gap-2">

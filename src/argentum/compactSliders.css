@@ -89,6 +89,11 @@ html[data-ag-sliders='compact']
   text-overflow: ellipsis;
 }
 
+/* Geometry > Rotation has three buttons for a name: they keep their size, and the bar gives up the width. */
+html[data-ag-sliders='compact'] [data-ag-rotation] .group:has(> .relative.w-full.h-5 > input.slider-input) {
+  grid-template-columns: auto minmax(0, 1fr) 2.75rem;
+}
+
 /* The value. */
 html[data-ag-sliders='compact']
   .group:has(> .relative.w-full.h-5 > input.slider-input):not(
