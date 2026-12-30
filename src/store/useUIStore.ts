@@ -8,7 +8,7 @@ import {
 } from '../components/ui/AppProperties';
 import { useEditorStore } from './useEditorStore';
 import { columnOf } from '../argentum/modern/panels';
-import type { EditPage } from '../argentum/editSections';
+import type { EditPage, GeometryPage } from '../argentum/editSections';
 
 interface ConfirmModalState {
   confirmText?: string;
@@ -111,6 +111,8 @@ export interface UIState {
   collapsibleSectionsState: CollapsibleSectionsState;
   /** Argentum: the group of sections the Edit panel shows (argentum/editPages.ts). */
   editPage: EditPage;
+  /** Argentum: the group the Geometry tab shows (argentum/geometryPages.ts). */
+  geometryPage: GeometryPage;
 
   isCreateFolderModalOpen: boolean;
   isRenameFolderModalOpen: boolean;
@@ -156,6 +158,7 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   activePanel: Panel.Adjustments,
   editPage: 'basic',
+  geometryPage: 'crop',
   collapsibleSectionsState: { basic: true, color: false, curves: true, details: false, effects: false },
 
   isCreateFolderModalOpen: false,

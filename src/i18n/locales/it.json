@@ -568,7 +568,11 @@
         "transform": "Correzione prospettiva e distorsione trapezoidale"
       },
       "autoStraightenFailed": "Raddrizzamento automatico non riuscito: {{error}}",
-      "autoStraightenNoLines": "Nessuna linea retta trovata per raddrizzare"
+      "autoStraightenNoLines": "Nessuna linea retta trovata per raddrizzare",
+      "groups": {
+        "crop": "Ritaglio",
+        "optics": "Ottica"
+      }
     },
     "externalEdit": {
       "done": "Fatto",

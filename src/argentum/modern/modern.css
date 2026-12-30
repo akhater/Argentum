@@ -174,13 +174,19 @@ html[data-ag-look='modern'] .p-3.flex.items-center.shrink-0.border-b.border-surf
   border-color: var(--agm-line);
 }
 
-/* Adjustments: the tab already names it; its buttons stay, at the right. */
-html[data-ag-look='modern'] [data-ag-adjustments] > :first-child > h2 {
-  display: none;
+/*
+ * The head of a tab with groups (Edit, Geometry): the tab already names it, so
+ * the group names and the panel's buttons, at the right.
+ */
+html[data-ag-look='modern'] [data-ag-page-head] {
+  justify-content: flex-end;
+  min-height: 36px;
+  padding: 4px 6px 4px 12px;
+  border-color: var(--agm-line);
 }
 
-html[data-ag-look='modern'] [data-ag-adjustments] > :first-child {
-  justify-content: flex-end;
+html[data-ag-look='modern'] [data-ag-page-head] > h2 {
+  display: none;
 }
 
 /* An edited section (argentum/EditedDot.tsx). */
@@ -218,13 +224,13 @@ html[data-ag-look='modern'] [data-ag-adjustments] :is(.text-sm, .text-base) {
   line-height: 16px;
 }
 
-/* The panel's own buttons (Auto adjust, Reset all) at a section header's size. */
-html[data-ag-look='modern'] [data-ag-adjustments] > :first-child button {
+/* The head's own buttons (Auto adjust, Reset all) at a section header's size. */
+html[data-ag-look='modern'] [data-ag-page-head] button {
   padding: 4px;
   border-radius: 3px;
 }
 
-html[data-ag-look='modern'] [data-ag-adjustments] > :first-child button svg {
+html[data-ag-look='modern'] [data-ag-page-head] button svg {
   width: 14px;
   height: 14px;
 }
@@ -2074,7 +2080,7 @@ html[data-ag-look='modern'] .ag-page-row {
   gap: 2px;
 }
 
-html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-page-name {
+html[data-ag-look='modern'] [data-ag-page-head] .ag-page-name {
   padding: 3px 6px;
   border-radius: 3px;
   color: var(--agm-sec);
@@ -2082,11 +2088,11 @@ html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-page-name {
   line-height: 16px;
 }
 
-html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-page-name:hover {
+html[data-ag-look='modern'] [data-ag-page-head] .ag-page-name:hover {
   color: var(--agm-text);
 }
 
-html[data-ag-look='modern'] [data-ag-adjustments] > :first-child .ag-page-name.agm-on {
+html[data-ag-look='modern'] [data-ag-page-head] .ag-page-name.agm-on {
   color: var(--agm-text);
   background-color: var(--agm-active);
 }
@@ -2102,7 +2108,7 @@ html[data-ag-look='modern'] .ag-page-name .ag-edited-dot {
   right: 0;
 }
 
-/* One group at a time (argentum/editPages.ts). Profile is told by its contents. */
+/* One group at a time (argentum/editPages.ts, geometryPages.ts). Profile is told by its contents. */
 html[data-ag-look='modern'] [data-ag-off-page],
 html[data-ag-look='modern'] [data-ag-page]:not([data-ag-page='basic']) > :has([data-ag-profile]) {
   display: none;

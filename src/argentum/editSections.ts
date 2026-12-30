@@ -108,6 +108,14 @@ export const EDIT_PAGES = [
 
 export type EditPage = (typeof EDIT_PAGES)[number]['id'];
 
+/** The Geometry tab's groups, shown the same way; the sections are its panes (FoldingPane ids). */
+export const GEOMETRY_PAGES = [
+  { id: 'crop', sections: ['crop.aspect', 'crop.rotation', 'crop.orientation', 'crop.transform'] },
+  { id: 'optics', sections: ['crop.lens'] },
+] as const;
+
+export type GeometryPage = (typeof GEOMETRY_PAGES)[number]['id'];
+
 /** The manual fringe sliders, in Crop > Lens now (CropPanel.tsx): reset there with the lens. */
 const FRINGE_KEYS = ['chromaticAberrationRedCyan', 'chromaticAberrationBlueYellow'];
 

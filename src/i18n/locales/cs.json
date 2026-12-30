@@ -549,7 +549,11 @@
         "transform": "Korekce perspektivy a lichoběžníkového zkreslení"
       },
       "autoStraightenFailed": "Automatické vyrovnání selhalo: {{error}}",
-      "autoStraightenNoLines": "Nenalezeny žádné rovné čáry k vyrovnání"
+      "autoStraightenNoLines": "Nenalezeny žádné rovné čáry k vyrovnání",
+      "groups": {
+        "crop": "Oříznutí",
+        "optics": "Optika"
+      }
     },
     "externalEdit": {
       "done": "Hotovo",

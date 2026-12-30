@@ -566,7 +566,11 @@
         "transform": "Correction de perspective et de trapèze"
       },
       "autoStraightenFailed": "Échec du redressement automatique : {{error}}",
-      "autoStraightenNoLines": "Aucune ligne droite trouvée pour redresser"
+      "autoStraightenNoLines": "Aucune ligne droite trouvée pour redresser",
+      "groups": {
+        "crop": "Recadrage",
+        "optics": "Optique"
+      }
     },
     "externalEdit": {
       "done": "Terminé",

@@ -548,7 +548,11 @@
         "transform": "Perspektiv- und Trapezkorrektur"
       },
       "autoStraightenFailed": "Automatisches Ausrichten fehlgeschlagen: {{error}}",
-      "autoStraightenNoLines": "Keine geraden Linien zum Ausrichten gefunden"
+      "autoStraightenNoLines": "Keine geraden Linien zum Ausrichten gefunden",
+      "groups": {
+        "crop": "Zuschnitt",
+        "optics": "Optik"
+      }
     },
     "externalEdit": {
       "done": "Fertig",

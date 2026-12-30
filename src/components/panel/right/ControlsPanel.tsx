@@ -314,7 +314,7 @@ export default function Controls({ readOnly }: { readOnly?: ReadOnlyAdjustments 
   return (
     // Argentum: data-ag-adjustments is what the Modern look (modern/modern.css) restyles.
     <div className="flex flex-col h-full" data-ag-adjustments>
-      <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
+      <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface" data-ag-page-head>
         <Text variant={TextVariants.title}>{t('editor.adjustments.title')}</Text>
         {(selectedImage || readOnly) && (
           <EditPageRow

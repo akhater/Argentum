@@ -542,7 +542,11 @@
         "transform": "Perspectief en keystonecorrectie"
       },
       "autoStraightenFailed": "Automatisch rechtzetten mislukt: {{error}}",
-      "autoStraightenNoLines": "Geen rechte lijnen gevonden om recht te zetten"
+      "autoStraightenNoLines": "Geen rechte lijnen gevonden om recht te zetten",
+      "groups": {
+        "crop": "Uitsnede",
+        "optics": "Optiek"
+      }
     },
     "externalEdit": {
       "done": "Gereed",

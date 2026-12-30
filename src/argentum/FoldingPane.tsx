@@ -7,13 +7,16 @@
  * shared Text (heading variant) with a chevron in front; what was beside it, such as
  * the overlay and orientation buttons, stays beside it and does not fold the
  * pane. Which panes are folded is kept with the layout (editorLayout.ts
- * panels.folded), by an id such as "crop.rotation".
+ * panels.folded), by an id such as "crop.rotation". A pane of a Geometry
+ * group not shown (editSections.ts GEOMETRY_PAGES) stays mounted, hidden.
  */
 
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import Text from '../components/ui/Text';
 import { TextVariants } from '../types/typography';
+import { useUIStore } from '../store/useUIStore';
+import { GEOMETRY_PAGES } from './editSections';
 import { useEditorLayout } from './layout/editorLayout';
 
 interface FoldingPaneProps {
@@ -27,6 +30,9 @@ interface FoldingPaneProps {
 export default function FoldingPane({ id, title, actions, children }: FoldingPaneProps) {
   const folded = useEditorLayout((s) => s.panels.folded.includes(id));
   const changePanels = useEditorLayout((s) => s.changePanels);
+  const offPage = useUIStore((s) =>
+    GEOMETRY_PAGES.some((page) => page.id !== s.geometryPage && (page.sections as readonly string[]).includes(id)),
+  );
 
   const toggle = () => {
     const was = useEditorLayout.getState().panels.folded;
@@ -34,7 +40,7 @@ export default function FoldingPane({ id, title, actions, children }: FoldingPan
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-ag-off-page={offPage || undefined}>
       <Text
         variant={TextVariants.heading}
         className="mb-2 flex items-center gap-1.5 cursor-pointer select-none"

@@ -1,0 +1,1 @@
+- The Geometry tab has two groups, Crop and Optics, named in a row under the tabs like the Edit tab, with a dot on an edited group; its "Crop & Transform" heading is gone.

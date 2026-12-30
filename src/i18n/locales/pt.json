@@ -566,7 +566,11 @@
         "transform": "Correção de perspectiva e keystone"
       },
       "autoStraightenFailed": "Falha ao endireitar automaticamente: {{error}}",
-      "autoStraightenNoLines": "Nenhuma linha reta encontrada para endireitar"
+      "autoStraightenNoLines": "Nenhuma linha reta encontrada para endireitar",
+      "groups": {
+        "crop": "Corte",
+        "optics": "Óptica"
+      }
     },
     "externalEdit": {
       "done": "Concluído",

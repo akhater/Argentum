@@ -5,7 +5,7 @@ import { Panel } from '../components/ui/AppProperties';
 import { useEditorStore } from '../store/useEditorStore';
 import { cameraAspectCrop } from './cameraAspect';
 import EditedDot from './EditedDot';
-import { isTabEdited, type EditedTab } from './editedSections';
+import { isTabEdited, type EditedTab, type PhotoStart } from './editedSections';
 import { ask, type Found } from './lensBuiltin';
 
 const TABS: Partial<Record<Panel, EditedTab>> = { [Panel.Crop]: 'crop', [Panel.Masks]: 'masks' };
@@ -23,14 +23,21 @@ function useCameraAspect(path: string | undefined, isRaw: boolean): Found['camer
   return answer && answer.path === path ? answer.aspect : null;
 }
 
-export default function EditedTabDot({ panel }: { panel: Panel }) {
-  const tab = TABS[panel];
+/** What the open photo starts as, for the dots; `framed` asks for the camera's shape too. */
+export function usePhotoStart(framed: boolean): PhotoStart | null {
   const image = useEditorStore((s) => s.selectedImage);
-  const adjustments = useEditorStore((s) => s.adjustments);
   const isRaw = image?.isRaw === true;
-  const aspect = useCameraAspect(tab === 'crop' ? image?.path : undefined, isRaw);
-  if (!tab || !image) return null;
+  const aspect = useCameraAspect(framed ? image?.path : undefined, isRaw);
+  if (!image) return null;
   const size = { width: image.width, height: image.height };
   const cameraCrop = aspect ? cameraAspectCrop(size.width, size.height, aspect)?.crop : null;
-  return isTabEdited(adjustments, tab, { isRaw, size, cameraCrop }) ? <EditedDot /> : null;
+  return { isRaw, size, cameraCrop };
+}
+
+export default function EditedTabDot({ panel }: { panel: Panel }) {
+  const tab = TABS[panel];
+  const adjustments = useEditorStore((s) => s.adjustments);
+  const photo = usePhotoStart(tab === 'crop');
+  if (!tab || !photo) return null;
+  return isTabEdited(adjustments, tab, photo) ? <EditedDot /> : null;
 }
