@@ -221,7 +221,8 @@ export function geometryOf(adjustments: Adjustments) {
 }
 
 function findSubMask(adjustments: Adjustments, id: string): SubMask | undefined {
-  return adjustments.masks?.flatMap((c) => c.subMasks).find((sm: SubMask) => sm.id === id);
+  const containers = [...(adjustments.masks ?? []), ...(adjustments.aiPatches ?? [])];
+  return containers.flatMap((c) => c.subMasks).find((sm: SubMask) => sm.id === id);
 }
 
 /** The latest Object request per sub-mask: an answer to an older click is dropped. */
@@ -388,15 +389,17 @@ export function useSelectionMasks() {
       // A result for the photo `path` goes to that photo, which may no longer be the open one.
       (path
         ? (update: (prev: Adjustments) => Adjustments) => applyToPhoto(path, update, setAdjustments)
-        : setAdjustments)((prev: Adjustments) => ({
-        ...prev,
-        masks: prev.masks.map((c) => ({
-          ...c,
-          subMasks: c.subMasks.map((sm: SubMask) =>
-            sm.id === subMaskId ? { ...sm, parameters: { ...sm.parameters, ...parameters } } : sm,
-          ),
-        })),
-      })),
+        : setAdjustments)((prev: Adjustments) => {
+        // In a mask or in a removal: the sub-mask's id says which.
+        const set = <T extends { subMasks: SubMask[] }>(containers: T[] = []) =>
+          containers.map((c) => ({
+            ...c,
+            subMasks: c.subMasks.map((sm: SubMask) =>
+              sm.id === subMaskId ? { ...sm, parameters: { ...sm.parameters, ...parameters } } : sm,
+            ),
+          }));
+        return { ...prev, masks: set(prev.masks), aiPatches: set(prev.aiPatches) };
+      }),
     [setAdjustments],
   );
 
@@ -405,12 +408,13 @@ export function useSelectionMasks() {
     (subMaskId: string, path?: string) =>
       (path
         ? (update: (prev: Adjustments) => Adjustments) => applyToPhoto(path, update, setAdjustments)
-        : setAdjustments)((prev: Adjustments) => ({
-        ...prev,
-        masks: prev.masks
-          .map((c) => ({ ...c, subMasks: c.subMasks.filter((sm: SubMask) => sm.id !== subMaskId) }))
-          .filter((c) => c.subMasks.length > 0),
-      })),
+        : setAdjustments)((prev: Adjustments) => {
+        const without = <T extends { subMasks: SubMask[] }>(containers: T[] = []) =>
+          containers
+            .map((c) => ({ ...c, subMasks: c.subMasks.filter((sm: SubMask) => sm.id !== subMaskId) }))
+            .filter((c) => c.subMasks.length > 0);
+        return { ...prev, masks: without(prev.masks), aiPatches: without(prev.aiPatches) };
+      }),
     [setAdjustments],
   );
 

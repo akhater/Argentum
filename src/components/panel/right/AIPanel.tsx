@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,7 +14,6 @@ import {
   pointerWithin,
 } from '@dnd-kit/core';
 import {
-  Ban,
   Circle,
   ClipboardPaste,
   Copy,
@@ -28,18 +27,14 @@ import {
   RotateCcw,
   Trash2,
   Wand2,
-  Send,
   FolderOpen,
   FolderIcon,
   SquaresIntersect,
-  X,
 } from 'lucide-react';
 
 import CollapsibleSection from '../../ui/CollapsibleSection';
 import Switch from '../../ui/Switch';
 import Slider from '../../ui/Slider';
-import Input from '../../ui/Input';
-import Button from '../../ui/Button';
 import Dropdown from '../../ui/Dropdown';
 
 import { useContextMenu } from '../../../context/ContextMenuContext';
@@ -73,6 +68,8 @@ import { useAiMasking } from '../../../hooks/useAiMasking';
 import { aiPanelEscapeStep } from '../../../argentum/aiPanelEscape';
 import { isStandaloneMask } from '../../../argentum/brushTools';
 import LocalGroups from '../../../argentum/LocalGroups';
+import { isBrushPatch } from '../../../argentum/removals';
+import RemoveControls from '../../../argentum/RemoveControls';
 
 export const isStandaloneContainer = (container?: AiPatch | null): boolean =>
   Boolean(container?.subMasks?.length === 1 && isStandaloneMask(container.subMasks[0].type));
@@ -190,71 +187,6 @@ const BrushTools = ({ settings, onSettingsChange }: { settings: any; onSettingsC
   );
 };
 
-interface ConnectionStatusProps {
-  aiProvider: string;
-  isAIConnectorConnected: boolean;
-}
-
-const ConnectionStatus = ({ aiProvider, isAIConnectorConnected }: ConnectionStatusProps) => {
-  const { t } = useTranslation();
-  const [isHovered, setIsHovered] = useState(false);
-
-  let statusColor = 'bg-green-500';
-  let statusText = t('editor.ai.connection.ready');
-  let titleText = t('editor.ai.connection.backendLabel');
-  let hoverContent: React.ReactNode = null;
-
-  if (aiProvider === 'ai-connector') {
-    titleText = t('editor.ai.connection.connectorLabel');
-    if (isAIConnectorConnected) {
-      statusColor = 'bg-green-500';
-      statusText = t('editor.ai.connection.ready');
-      hoverContent = <Text variant={TextVariants.small}>{t('editor.ai.connection.connectorConnectedDesc')}</Text>;
-    } else {
-      statusColor = 'bg-red-500';
-      statusText = t('editor.ai.connection.notDetected');
-      hoverContent = <Text variant={TextVariants.small}>{t('editor.ai.connection.connectorDisconnectedDesc')}</Text>;
-    }
-  } else {
-    titleText = t('editor.ai.connection.builtinLabel');
-    statusColor = 'bg-green-500';
-    statusText = t('editor.ai.connection.ready');
-    hoverContent = <Text variant={TextVariants.small}>{t('editor.ai.connection.builtinDesc')}</Text>;
-  }
-
-  return (
-    <div
-      className="bg-surface rounded-lg"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-    >
-      <div className={`flex items-center gap-2 px-4 ${hoverContent ? 'pt-2' : 'py-2'}`}>
-        <div className={`w-2.5 h-2.5 rounded-full ${statusColor}`} />
-        <Text variant={TextVariants.label}>{titleText}</Text>
-        <Text
-          variant={TextVariants.label}
-          weight={TextWeights.bold}
-          className={statusColor === 'bg-green-500' ? 'text-green-500' : 'text-red-500'}
-        >
-          {statusText}
-        </Text>
-      </div>
-      {hoverContent && (
-        <div className="px-4 pb-3">
-          <motion.div
-            animate={{ height: isHovered ? 'auto' : 0, opacity: isHovered ? 1 : 0, marginTop: isHovered ? '2px' : 0 }}
-            className="overflow-hidden"
-            initial={{ height: 0, opacity: 0, marginTop: 0 }}
-            transition={{ duration: 0.2, ease: 'easeInOut' }}
-          >
-            {hoverContent}
-          </motion.div>
-        </div>
-      )}
-    </div>
-  );
-};
-
 function AiListRoot({
   children,
   onClick,
@@ -293,7 +225,12 @@ export default function AIPanel() {
   const { t } = useTranslation();
   const activePatchContainerId = useEditorStore((s) => s.activeAiPatchContainerId);
   const activeSubMaskId = useEditorStore((s) => s.activeAiSubMaskId);
-  const adjustments = useEditorStore((s) => s.adjustments);
+  const stored = useEditorStore((s) => s.adjustments);
+  // Argentum: Retouch lists the brushes; a removal is a mask (argentum/removals.ts).
+  const adjustments = useMemo(
+    () => ({ ...stored, aiPatches: (stored.aiPatches || []).filter(isBrushPatch) }),
+    [stored],
+  );
   const brushSettings = useEditorStore((s) => s.brushSettings);
   const isAIConnectorConnected = useEditorStore((s) => s.isAIConnectorConnected);
   const selectedImage = useEditorStore((s) => s.selectedImage);
@@ -304,18 +241,19 @@ export default function AIPanel() {
   const setCustomEscapeHandler = useUIStore((s) => s.setCustomEscapeHandler);
 
   const { setAdjustments } = useEditorActions();
-  const {
-    handleGenerativeReplace,
-    handleDeleteAiPatch,
-    handleGenerateAiForegroundMask,
-    handleDirectPatch,
-    handleCancelAiTask,
-  } = useAiMasking();
+  const { handleDeleteAiPatch, handleGenerateAiForegroundMask, handleDirectPatch, handleCancelAiTask } = useAiMasking();
 
   const aiProvider = useSettingsStore((s) => s.appSettings?.aiProvider || 'cpu');
   const isAiFree = aiProvider === 'ai-free';
 
   const isGenerativeAvailable = aiProvider === 'ai-connector' && isAIConnectorConnected;
+
+  // Argentum: the five brushes, Quick Eraser among them; its fill needs the AI.
+  const brushes = [
+    ...AI_GENERATIVE_CREATION_TYPES.filter((m) => !isAiFree && m.type === Mask.QuickEraser),
+    ...AI_DIRECT_PATCH_TYPES.slice().reverse(),
+    ...AI_TOUCH_UP_TYPES,
+  ];
 
   const hasAnyActiveAiTask = Object.keys(activeAiTasks).length > 0;
 
@@ -467,7 +405,7 @@ export default function AIPanel() {
       });
     });
     handleDeselect();
-    setAdjustments((prev: Adjustments) => ({ ...prev, aiPatches: [] }));
+    setAdjustments((prev: Adjustments) => ({ ...prev, aiPatches: prev.aiPatches.filter((p) => !isBrushPatch(p)) }));
   };
 
   const createMaskLogic = (type: Mask, mode: SubMaskMode = SubMaskMode.Additive) => {
@@ -627,14 +565,7 @@ export default function AIPanel() {
     let options: any[];
 
     if (!targetContainerId) {
-      options = [
-        ...buildMenu(AI_DIRECT_PATCH_TYPES, SubMaskMode.Additive),
-        { type: OPTION_SEPARATOR },
-        ...buildMenu(AI_TOUCH_UP_TYPES, SubMaskMode.Additive),
-        ...(isAiFree
-          ? []
-          : [{ type: OPTION_SEPARATOR }, ...buildMenu(AI_GENERATIVE_CREATION_TYPES, SubMaskMode.Additive)]),
-      ];
+      options = buildMenu(brushes, SubMaskMode.Additive);
     } else {
       options = buildMenu(AI_SUB_MASK_COMPONENT_TYPES, SubMaskMode.Additive);
 
@@ -841,30 +772,11 @@ export default function AIPanel() {
       return;
     }
 
-    const manualSubMenu = AI_DIRECT_PATCH_TYPES.filter((maskType) => !maskType.disabled).map((maskType) => ({
+    const newEditSubMenu = brushes.map((maskType) => ({
       label: formatMaskTypeName(maskType.type),
       icon: maskType.icon,
       onClick: () => handleAddAiPatchContainer(maskType.type),
     }));
-
-    const touchUpSubMenu = AI_TOUCH_UP_TYPES.filter((maskType) => !maskType.disabled).map((maskType) => ({
-      label: formatMaskTypeName(maskType.type),
-      icon: maskType.icon,
-      onClick: () => handleAddAiPatchContainer(maskType.type),
-    }));
-
-    const genSubMenu = AI_GENERATIVE_CREATION_TYPES.filter((maskType) => !maskType.disabled).map((maskType) => ({
-      label: formatMaskTypeName(maskType.type),
-      icon: maskType.icon,
-      onClick: () => handleAddAiPatchContainer(maskType.type),
-    }));
-
-    const newEditSubMenu = [
-      ...manualSubMenu,
-      { type: OPTION_SEPARATOR },
-      ...touchUpSubMenu,
-      ...(isAiFree ? [] : [{ type: OPTION_SEPARATOR }, ...genSubMenu]),
-    ];
 
     showContextMenu(e.clientX, e.clientY, [
       {
@@ -1059,12 +971,6 @@ export default function AIPanel() {
         </div>
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col min-h-0 p-3">
-          {!isAiFree && (
-            <div className="mb-4 shrink-0">
-              <ConnectionStatus aiProvider={aiProvider} isAIConnectorConnected={isAIConnectorConnected} />
-            </div>
-          )}
-
           {!selectedImage ? (
             <div className="flex items-center justify-center flex-1">
               <Text
@@ -1089,11 +995,8 @@ export default function AIPanel() {
                     className="z-10 shrink-0"
                     onClick={handleDeselect}
                   >
-                    <Text variant={TextVariants.heading} className="mb-2">
-                      {t('editor.ai.manualCleanupTitle')}
-                    </Text>
-                    <div className="grid grid-cols-3 gap-2 mb-6" onClick={(e) => e.stopPropagation()}>
-                      {AI_DIRECT_PATCH_TYPES.map((maskType: MaskType) => (
+                    <div className="grid grid-cols-3 gap-2" onClick={(e) => e.stopPropagation()}>
+                      {brushes.map((maskType: MaskType) => (
                         <DraggableGridItem
                           key={maskType.type}
                           maskType={maskType}
@@ -1102,38 +1005,6 @@ export default function AIPanel() {
                         />
                       ))}
                     </div>
-
-                    <Text variant={TextVariants.heading} className="mb-2">
-                      {t('editor.ai.touchUpTitle')}
-                    </Text>
-                    <div className="grid grid-cols-3 gap-2 mb-6" onClick={(e) => e.stopPropagation()}>
-                      {AI_TOUCH_UP_TYPES.map((maskType: MaskType) => (
-                        <DraggableGridItem
-                          key={maskType.type}
-                          maskType={maskType}
-                          isGenerating={hasAnyActiveAiTask}
-                          onClick={() => handleAddAiPatchContainer(maskType.type)}
-                        />
-                      ))}
-                    </div>
-
-                    {!isAiFree && (
-                      <>
-                        <Text variant={TextVariants.heading} className="mb-2">
-                          {t('editor.ai.generativeEditTitle')}
-                        </Text>
-                        <div className="grid grid-cols-3 gap-2" onClick={(e) => e.stopPropagation()}>
-                          {AI_GENERATIVE_CREATION_TYPES.map((maskType: MaskType) => (
-                            <DraggableGridItem
-                              key={maskType.type}
-                              maskType={maskType}
-                              isGenerating={hasAnyActiveAiTask}
-                              onClick={() => handleAddAiPatchContainer(maskType.type)}
-                            />
-                          ))}
-                        </div>
-                      </>
-                    )}
                   </motion.div>
                 ) : (
                   <AiListRoot
@@ -1141,10 +1012,6 @@ export default function AIPanel() {
                     activeDragItem={activeDragItem}
                     hasPatches={(adjustments.aiPatches || []).length > 0}
                   >
-                    <Text variant={TextVariants.heading} className="mb-2">
-                      {t('editor.ai.editsTitle')}
-                    </Text>
-
                     <AnimatePresence
                       initial={false}
                       mode="popLayout"
@@ -1234,12 +1101,8 @@ export default function AIPanel() {
                       setBrushSettings={setBrushSettings}
                       updateContainer={updatePatch}
                       updateSubMask={updateSubMask}
-                      activeAiTasks={activeAiTasks}
-                      onGenerativeReplace={handleGenerativeReplace}
-                      onCancelAiTask={handleCancelAiTask}
                       collapsibleState={collapsibleState}
                       setCollapsibleState={setCollapsibleState}
-                      isGenerativeAvailable={isGenerativeAvailable}
                       onManualCleanup={handleDirectPatch}
                     />
                   </motion.div>
@@ -1912,44 +1775,16 @@ function SettingsPanel({
   setBrushSettings,
   updateContainer,
   updateSubMask,
-  activeAiTasks,
-  onGenerativeReplace,
-  onCancelAiTask,
   collapsibleState,
   setCollapsibleState,
-  isGenerativeAvailable,
   onManualCleanup,
 }: any) {
   const { t } = useTranslation();
   const isActive = !!container;
   const isComponentMode = !!activeSubMask;
   const displayContainer = container || PLACEHOLDER_PATCH;
-  const [prompt, setPrompt] = useState(displayContainer.prompt || '');
-  const [useFastInpaint, setUseFastInpaint] = useState(!isGenerativeAvailable);
-  const prevContainerId = useRef<string | null>(null);
-
-  const isContainerRunning = Boolean(activeAiTasks[displayContainer.id]) || Boolean(displayContainer.isLoading);
-
-  useEffect(() => {
-    if (container) setPrompt(container.prompt || '');
-  }, [container?.id]);
-
-  const isQuickErasePatch = displayContainer.subMasks?.some((sm: SubMask) => sm.type === Mask.QuickEraser);
   const isStandalonePatch = displayContainer.subMasks?.some((sm: SubMask) => isStandaloneMask(sm.type));
   const isStandalone = isStandaloneContainer(displayContainer);
-
-  useEffect(() => {
-    if (container) {
-      if (!isGenerativeAvailable) {
-        setUseFastInpaint(true);
-      } else if (container.id !== prevContainerId.current) {
-        setUseFastInpaint(isQuickErasePatch);
-        prevContainerId.current = container.id;
-      }
-    } else {
-      prevContainerId.current = null;
-    }
-  }, [isGenerativeAvailable, container, isQuickErasePatch]);
 
   const subMaskConfig = activeSubMask ? SUB_MASK_CONFIG[activeSubMask.type] || {} : {};
   const isAiMask =
@@ -1957,12 +1792,6 @@ function SettingsPanel({
     (activeSubMask.type === Mask.AiSubject ||
       activeSubMask.type === Mask.AiForeground ||
       activeSubMask.type === Mask.AiSky);
-
-  const handleGenerateClick = () => {
-    if (!container) return;
-    updateContainer(container.id, { prompt });
-    onGenerativeReplace(container.id, prompt, useFastInpaint);
-  };
 
   const handleToggleSection = (section: string) =>
     setCollapsibleState((prev: any) => ({ ...prev, [section]: !prev[section] }));
@@ -1980,101 +1809,7 @@ function SettingsPanel({
           canToggleVisibility={false}
           isContentVisible={true}
         >
-          <div className="space-y-4 pt-2">
-            {aiModelDownloadStatus && aiModelDownloadStatus.includes('Inpainting') && (
-              <Text
-                as="div"
-                variant={TextVariants.small}
-                color={TextColors.accent}
-                weight={TextWeights.medium}
-                className="p-3 bg-card-active rounded-md border border-surface flex items-center gap-3"
-              >
-                <Loader2 size={16} className="animate-spin shrink-0" />
-                <div className="leading-relaxed">
-                  <Text variant={TextVariants.small}>{t('editor.ai.settings.downloading')}</Text>
-                  <span>{aiModelDownloadStatus}</span>
-                </div>
-              </Text>
-            )}
-
-            <Text variant={TextVariants.small}>
-              {isQuickErasePatch
-                ? t('editor.ai.settings.quickEraseDesc')
-                : useFastInpaint
-                  ? t('editor.ai.settings.fastInpaintDesc')
-                  : t('editor.ai.settings.generativeDesc')}
-            </Text>
-
-            <div>
-              <Switch
-                checked={useFastInpaint}
-                disabled={!isGenerativeAvailable || isContainerRunning}
-                label={t('editor.ai.settings.useBasicInpaint')}
-                onChange={setUseFastInpaint}
-                tooltip={
-                  !isGenerativeAvailable
-                    ? t('editor.ai.settings.basicInpaintTooltipDisabled')
-                    : t('editor.ai.settings.basicInpaintTooltipEnabled')
-                }
-              />
-
-              <AnimatePresence>
-                {!useFastInpaint && (
-                  <motion.div
-                    animate={{ opacity: 1, height: 'auto', marginTop: '0.75rem' }}
-                    className="overflow-hidden"
-                    exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                    initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Input
-                        className="grow"
-                        disabled={isContainerRunning}
-                        onChange={(e: any) => setPrompt(e.target.value)}
-                        onBlur={() => isActive && updateContainer(container.id, { prompt })}
-                        onKeyDown={(e: any) => {
-                          if (e.key === 'Enter' && !isContainerRunning) handleGenerateClick();
-                        }}
-                        placeholder={t('editor.ai.settings.placeholder')}
-                        type="text"
-                        value={prompt}
-                      />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {isContainerRunning ? (
-              <Button
-                className="group w-full bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 transition-colors"
-                onClick={() => onCancelAiTask(displayContainer.id)}
-              >
-                <span className="flex items-center justify-center group-hover:hidden">
-                  <Loader2 size={16} className="animate-spin mr-2" />
-                  {t('editor.ai.settings.generating')}
-                </span>
-                <span className="hidden items-center justify-center group-hover:flex">
-                  <X size={16} className="mr-2" />
-                  {t('editor.ai.settings.cancelGeneration')}
-                </span>
-              </Button>
-            ) : (
-              <Button
-                className="w-full"
-                disabled={displayContainer.subMasks.length === 0}
-                onClick={handleGenerateClick}
-              >
-                <Send size={16} />
-                <span className="ml-2">
-                  {useFastInpaint
-                    ? t('editor.ai.settings.inpaintSelectionButton')
-                    : t('editor.ai.settings.generateWithAiButton')}
-                </span>
-              </Button>
-            )}
-          </div>
+          {container && <RemoveControls patch={displayContainer} />}
         </CollapsibleSection>
       )}
 

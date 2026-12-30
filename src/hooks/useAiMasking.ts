@@ -12,6 +12,8 @@ import { applyToPhoto } from '../argentum/lateEdit';
 import { stillOpen } from '../argentum/stillOpen';
 import { unlessRunning } from '../argentum/singleRun';
 import { errorReason } from '../utils/errors';
+import { isBrushPatch } from '../argentum/removals';
+import { fillEnded, fillStarted } from '../argentum/fillInStep';
 
 const getTransformAdjustments = (adj: Adjustments) => ({
   transformDistortion: adj.transformDistortion,
@@ -139,7 +141,7 @@ export function useAiMasking() {
   );
 
   const runGenerativeReplace = useCallback(
-    async (patchId: string, prompt: string, useFastInpaint: boolean) => {
+    async (patchId: string, prompt: string, useFastInpaint: boolean, inStep: boolean) => {
       const { selectedImage, adjustments, patchesSentToBackend } = useEditorStore.getState();
       if (!selectedImage?.path) return;
       const path = selectedImage.path;
@@ -151,10 +153,13 @@ export function useAiMasking() {
       const patchDefinition = { ...patch, prompt };
 
       registerAiTask(patchId, 'inpaint');
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        aiPatches: prev.aiPatches.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: true, prompt } : p)),
-      }));
+      // Argentum: started by choosing Remove, the fill is part of that History step (argentum/fillInStep.ts).
+      if (inStep) fillStarted(patchId, { prompt });
+      else
+        setAdjustments((prev: Adjustments) => ({
+          ...prev,
+          aiPatches: prev.aiPatches.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: true, prompt } : p)),
+        }));
 
       try {
         const newPatchDataJson: any = await invoke(Invokes.InvokeGenerativeReplaseWithMaskDef, {
@@ -168,6 +173,11 @@ export function useAiMasking() {
         const newPatchData = JSON.parse(newPatchDataJson);
         patchesSentToBackend.delete(patchId);
 
+        if (inStep && stillOpen(path)) {
+          fillEnded(patchId, { patchData: newPatchData });
+          return;
+        }
+
         late((prev: Adjustments) => ({
           ...prev,
           aiPatches: prev.aiPatches.map((p: AiPatch) =>
@@ -176,15 +186,28 @@ export function useAiMasking() {
                   ...p,
                   patchData: newPatchData,
                   isLoading: false,
-                  name: useFastInpaint ? 'Inpaint' : prompt && prompt.trim() ? prompt.trim() : p.name,
+                  // Argentum: a mask with Remove keeps its own name under the built-in fill.
+                  name: useFastInpaint
+                    ? isBrushPatch(p)
+                      ? 'Inpaint'
+                      : p.name
+                    : prompt && prompt.trim()
+                      ? prompt.trim()
+                      : p.name,
                 }
               : p,
           ),
         }));
-        if (stillOpen(path)) setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
+        // Argentum: a removal stays selected in the Masks list.
+        if (stillOpen(path) && isBrushPatch(patch))
+          setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
       } catch (err: any) {
         if (!String(err).includes('cancelled')) {
           toast.error(`AI Replace Failed: ${errorReason(err)}`);
+        }
+        if (inStep && stillOpen(path)) {
+          fillEnded(patchId, {});
+          return;
         }
         late((prev: Adjustments) => ({
           ...prev,
@@ -199,8 +222,8 @@ export function useAiMasking() {
 
   // Argentum: a second Generate for the patch while its job runs does nothing (argentum/singleRun.ts).
   const handleGenerativeReplace = useCallback(
-    (patchId: string, prompt: string, useFastInpaint: boolean) =>
-      unlessRunning(`generate:${patchId}`, () => runGenerativeReplace(patchId, prompt, useFastInpaint)),
+    (patchId: string, prompt: string, useFastInpaint: boolean, inStep = false) =>
+      unlessRunning(`generate:${patchId}`, () => runGenerativeReplace(patchId, prompt, useFastInpaint, inStep)),
     [runGenerativeReplace],
   );
 

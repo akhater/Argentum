@@ -86,7 +86,10 @@ describe('the dot on the Crop and Masks tabs', () => {
     expect(tab('crop', { lensCorrectionMode: 'manual', lensMaker: 'Sigma' })).toBe(true);
     expect(tab('masks', { masks: [{ id: 'a' }] })).toBe(true);
     expect(tab('retouch', { aiPatches: [] })).toBe(false);
-    expect(tab('retouch', { aiPatches: [{ id: 'p' }] })).toBe(true);
+    expect(tab('retouch', { aiPatches: [{ id: 'p', subMasks: [{ type: 'heal' }] }] })).toBe(true);
+    expect(tab('masks', { aiPatches: [{ id: 'p', subMasks: [{ type: 'heal' }] }] })).toBe(false);
+    expect(tab('retouch', { aiPatches: [{ id: 'r', subMasks: [{ type: 'radial' }] }] })).toBe(false);
+    expect(tab('masks', { aiPatches: [{ id: 'r', subMasks: [{ type: 'radial' }] }] })).toBe(true);
   });
 
   it('puts the dot on the Geometry group that holds the change', () => {

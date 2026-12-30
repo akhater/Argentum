@@ -15,6 +15,7 @@ import { EDIT_SECTION_KEYS, initialValues, PROFILE_KEYS, PROFILE_SECTION, type G
 import { sameValue } from './history/historyRecord';
 import { isLensShown } from './lensEye';
 import { readSharpen, sharpenDefaults } from './sharpenSettings';
+import { isBrushPatch } from './removals';
 
 /** What of the photo itself its starting values depend on. */
 export interface PhotoStart {
@@ -113,6 +114,8 @@ export function isTabEdited(adjustments: Adjustments, tab: EditedTab, photo: Pho
   if (tab === 'crop') {
     return (['crop', 'optics'] as const).some((page) => isGeometryPageEdited(adjustments, page, photo));
   }
-  if (tab === 'retouch') return (adjustments.aiPatches?.length ?? 0) > 0;
+  const patches = adjustments.aiPatches ?? [];
+  if (tab === 'retouch') return patches.some(isBrushPatch);
+  if (patches.some((patch) => !isBrushPatch(patch))) return true;
   return ADJUSTMENT_GROUPS.masks.some((group) => group.keys.some((key) => isChanged(key, adjustments, photo)));
 }

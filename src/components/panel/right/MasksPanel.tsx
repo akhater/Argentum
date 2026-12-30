@@ -41,6 +41,7 @@ import {
   Trash2,
   SwatchBook,
   SquaresIntersect,
+  Wand2,
 } from 'lucide-react';
 
 import CollapsibleSection from '../../ui/CollapsibleSection';
@@ -100,6 +101,9 @@ import { createSubMask } from '../../../utils/maskUtils';
 import { withPartAdded } from '../../../argentum/maskPartAsShown';
 import { angleOf, snapAngle, withAngle } from '../../../argentum/linearEdges';
 import LocalGroups from '../../../argentum/LocalGroups';
+import MaskChoice from '../../../argentum/MaskChoice';
+import { isRemovableKind, type AreaItem } from '../../../argentum/removals';
+import { useAreaList } from '../../../argentum/useAreaList';
 import { usePresets } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
@@ -107,7 +111,6 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useProcessStore } from '../../../store/useProcessStore';
 import { useAiMasking } from '../../../hooks/useAiMasking';
-import { useEditorActions } from '../../../hooks/useEditorActions';
 import { useUIStore } from '../../../store/useUIStore';
 
 interface DragData {
@@ -116,6 +119,12 @@ interface DragData {
   maskType?: Mask;
   parentId?: string;
 }
+
+/** Whether a removal takes a part of this menu kind (a one-click selection is stored as another). */
+const addsToRemoval = (type: Mask) => {
+  const selection = selectionKind(type);
+  return isRemovableKind(selection ? storedType(selection) : type);
+};
 
 const SUB_MASK_CONFIG: Record<Mask, any> = {
   [Mask.Radial]: {
@@ -285,7 +294,15 @@ function MasksListRoot({ children, onClick }: { children: React.ReactNode; onCli
 
 export default function MasksPanel() {
   const { t } = useTranslation();
-  const { setAdjustments } = useEditorActions();
+  // Argentum: the masks and the removals as one list (argentum/useAreaList.ts).
+  const {
+    view: adjustments,
+    setAdjustments,
+    containerId: activeMaskContainerId,
+    subId: activeMaskId,
+    selectContainer: onSelectContainer,
+    selectSubMask: onSelectMask,
+  } = useAreaList();
   const isAiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const { handleGenerateAiDepthMask, handleGenerateAiForegroundMask, handleGenerateAiSkyMask, handleCancelAiTask } =
     useAiMasking();
@@ -307,20 +324,8 @@ export default function MasksPanel() {
     })),
   );
 
-  const {
-    activeMaskContainerId,
-    activeMaskId,
-    adjustments,
-    brushSettings,
-    copiedMask,
-    histogram,
-    selectedImage,
-    setEditor,
-  } = useEditorStore(
+  const { brushSettings, copiedMask, histogram, selectedImage, setEditor } = useEditorStore(
     useShallow((state) => ({
-      activeMaskContainerId: state.activeMaskContainerId,
-      activeMaskId: state.activeMaskId,
-      adjustments: state.adjustments,
       brushSettings: state.brushSettings,
       copiedMask: state.copiedMask,
       histogram: state.histogram,
@@ -353,11 +358,10 @@ export default function MasksPanel() {
     (isDragging: boolean) => setEditor({ isSliderDragging: isDragging }),
     [setEditor],
   );
-  const onSelectContainer = useCallback((id: string | null) => setEditor({ activeMaskContainerId: id }), [setEditor]);
-  const onSelectMask = useCallback((id: string | null) => setEditor({ activeMaskId: id }), [setEditor]);
 
   const [expandedContainers, setExpandedContainers] = useState<Set<string>>(() => {
-    const activeId = useEditorStore.getState().activeMaskContainerId;
+    const { activeMaskContainerId: maskId, activeAiPatchContainerId: patchId } = useEditorStore.getState();
+    const activeId = maskId ?? patchId;
     return new Set(activeId ? [activeId] : []);
   });
   const [activeDragItem, setActiveDragItem] = useState<DragData | null>(null);
@@ -451,6 +455,7 @@ export default function MasksPanel() {
 
   const handleResetAllMasks = () => {
     adjustments.masks?.forEach((m) => {
+      if (activeAiTasks[m.id]) handleCancelAiTask(m.id);
       m.subMasks.forEach((sm) => {
         if (activeAiTasks[sm.id]) handleCancelAiTask(sm.id);
       });
@@ -511,6 +516,9 @@ export default function MasksPanel() {
     return subMask;
   };
 
+  const isRemovalRow = (id?: string | null) =>
+    !!id && (adjustments.masks as AreaItem[] | undefined)?.some((m) => m.id === id && !!m.agRemove) === true;
+
   const handleAddMaskContainer = (type: Mask) => {
     const subMask = createMaskLogic(type);
     const count = (adjustments.masks?.length || 0) + 1;
@@ -537,6 +545,8 @@ export default function MasksPanel() {
     mode: SubMaskMode = SubMaskMode.Additive,
     insertIndex: number = -1,
   ) => {
+    // Argentum: a removal takes only the kinds the fill works from; another makes its own mask.
+    if (isRemovalRow(containerId) && !addsToRemoval(type)) return handleAddMaskContainer(type);
     const subMask = createMaskLogic(type, mode);
     setAdjustments((prev: Adjustments) => ({
       ...prev,
@@ -575,28 +585,32 @@ export default function MasksPanel() {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
 
     const buildMenu = (types: MaskType[], mode: SubMaskMode = SubMaskMode.Additive) =>
-      types.map((maskType: MaskType) => ({
-        label: getMaskTypeName(maskType),
-        icon: maskType.icon,
-        disabled: maskType.disabled,
-        onClick: () => {
-          if (targetContainerId) {
-            handleAddSubMask(targetContainerId, maskType.type, mode);
-          } else {
-            handleAddMaskContainer(maskType.type);
-          }
-        },
-      }));
+      types
+        .filter((m) => !isRemovalRow(targetContainerId) || addsToRemoval(m.type))
+        .map((maskType: MaskType) => ({
+          label: getMaskTypeName(maskType),
+          icon: maskType.icon,
+          disabled: maskType.disabled,
+          onClick: () => {
+            if (targetContainerId) {
+              handleAddSubMask(targetContainerId, maskType.type, mode);
+            } else {
+              handleAddMaskContainer(maskType.type);
+            }
+          },
+        }));
 
     const container = targetContainerId ? adjustments.masks?.find((m) => m.id === targetContainerId) : null;
     const hasComponents = container && container.subMasks.length > 0;
 
-    const buildFlatMenu = (mode: SubMaskMode) => [
-      ...(isAiFree ? [] : [...buildMenu(MASK_AI_TYPES, mode), { type: OPTION_SEPARATOR }]),
-      ...buildMenu(MASK_BASIC_TYPES, mode),
-      { type: OPTION_SEPARATOR },
-      ...buildMenu(MASK_RANGE_TYPES, mode),
-    ];
+    const buildFlatMenu = (mode: SubMaskMode) => {
+      const ranges = buildMenu(MASK_RANGE_TYPES, mode);
+      return [
+        ...(isAiFree ? [] : [...buildMenu(MASK_AI_TYPES, mode), { type: OPTION_SEPARATOR }]),
+        ...buildMenu(MASK_BASIC_TYPES, mode),
+        ...(ranges.length ? [{ type: OPTION_SEPARATOR }, ...ranges] : []),
+      ];
+    };
 
     let options: any[];
 
@@ -913,7 +927,7 @@ export default function MasksPanel() {
       if (overData?.type === 'Container') targetContainerId = overData.item!.id;
       else if (overData?.type === 'SubMask' && overData.parentId) targetContainerId = overData.parentId;
 
-      if (targetContainerId) {
+      if (targetContainerId && !(isRemovalRow(targetContainerId) && !addsToRemoval((dragData.item as SubMask).type))) {
         setAdjustments((prev: Adjustments) => {
           const newMasks = prev.masks.map((m) => ({ ...m, subMasks: [...m.subMasks] }));
           const sourceContainer = newMasks.find((m) => m.id === sourceContainerId);
@@ -1063,10 +1077,6 @@ export default function MasksPanel() {
                   </motion.div>
                 ) : (
                   <MasksListRoot onClick={handleDeselect}>
-                    <Text variant={TextVariants.heading} className="mb-2">
-                      {t('editor.masks.masksTitle')}
-                    </Text>
-
                     <AnimatePresence
                       initial={false}
                       mode="popLayout"
@@ -1143,6 +1153,9 @@ export default function MasksPanel() {
 
               <div className="h-4 shrink-0 w-full" onClick={handleDeselect} />
 
+              {/* Argentum: what the selected mask does (argentum/MaskChoice.tsx). */}
+              {activeContainer && <MaskChoice row={activeContainer} />}
+
               <AnimatePresence>
                 {isSettingsPanelEverOpened && (
                   <motion.div
@@ -1155,9 +1168,11 @@ export default function MasksPanel() {
                     // Grows with its sections; squeezed, they spilled over the panel's bottom padding.
                     className="grow shrink-0"
                   >
-                    <Text variant={TextVariants.heading} className="mb-2">
-                      {t('editor.masks.maskAdjustmentsTitle')}
-                    </Text>
+                    {!(activeContainer as AreaItem | undefined)?.agRemove && (
+                      <Text variant={TextVariants.heading} className="mb-2">
+                        {t('editor.masks.maskAdjustmentsTitle')}
+                      </Text>
+                    )}
                     <SettingsPanel
                       container={activeContainer}
                       activeSubMask={activeSubMaskData || null}
@@ -1391,7 +1406,14 @@ function ContainerRow({
         })
         .filter(Boolean);
 
-    showContextMenu(e.clientX, e.clientY, [
+    // Argentum: a removal has no adjustments to paste, preset or reset.
+    const adjustmentsOnly = new Set([
+      t('editor.masks.actions.pasteMaskAdjustments'),
+      t('editor.masks.actions.applyPreset'),
+      t('editor.masks.actions.resetMaskAdjustments'),
+    ]);
+
+    const options = [
       {
         label: t('editor.masks.actions.rename'),
         icon: FileEdit,
@@ -1444,7 +1466,12 @@ function ContainerRow({
         isDestructive: true,
         onClick: () => handleDelete(container.id),
       },
-    ]);
+    ];
+    showContextMenu(
+      e.clientX,
+      e.clientY,
+      container.agRemove ? options.filter((o: { label?: string }) => !adjustmentsOnly.has(o.label ?? '')) : options,
+    );
   };
 
   const isDraggingContainer = activeDragItem?.type === 'Container';
@@ -1513,6 +1540,7 @@ function ContainerRow({
           ) : (
             <Text color={TextColors.primary} weight={TextWeights.medium} className="truncate select-none">
               {container.name}
+              {container.agRemove && <Wand2 size={12} className="inline ml-2 opacity-60" />}
             </Text>
           )}
         </div>
@@ -1885,6 +1913,7 @@ function SettingsPanel({
   presets,
   handleGenerateAiDepthMask,
 }: any) {
+  const isRemoval = !!container?.agRemove; // Argentum: see MaskChoice.tsx
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
   const isActive = !!container;
@@ -2134,7 +2163,7 @@ function SettingsPanel({
             }
           />
 
-          {!isComponentMode && (
+          {!isComponentMode && !isRemoval && (
             <div className="flex justify-between items-center">
               <Text variant={TextVariants.label} className="select-none">
                 {t('editor.masks.settings.applyPreset')}
@@ -2150,21 +2179,24 @@ function SettingsPanel({
             </div>
           )}
 
-          <Slider
-            defaultValue={100}
-            label={t('editor.masks.settings.opacity')}
-            max={100}
-            min={0}
-            value={(isComponentMode ? activeSubMask.opacity : displayContainer.opacity) ?? 100}
-            onChange={(e: any) =>
-              isComponentMode
-                ? updateSubMask(activeSubMask.id, { opacity: Number(e.target.value) })
-                : handleMaskPropertyChange('opacity', Number(e.target.value))
-            }
-            step={1}
-            fillOrigin="min"
-            onDragStateChange={onDragStateChange}
-          />
+          {/* Argentum: the fill honours a part's opacity; a removal has none of its own. */}
+          {(isComponentMode || !isRemoval) && (
+            <Slider
+              defaultValue={100}
+              label={t('editor.masks.settings.opacity')}
+              max={100}
+              min={0}
+              value={(isComponentMode ? activeSubMask.opacity : displayContainer.opacity) ?? 100}
+              onChange={(e: any) =>
+                isComponentMode
+                  ? updateSubMask(activeSubMask.id, { opacity: Number(e.target.value) })
+                  : handleMaskPropertyChange('opacity', Number(e.target.value))
+              }
+              step={1}
+              fillOrigin="min"
+              onDragStateChange={onDragStateChange}
+            />
+          )}
 
           {isComponentMode && (
             <>
@@ -2274,7 +2306,7 @@ function SettingsPanel({
         onMouseLeave={() => setIsMaskControlHovered(false)}
         className="flex flex-col gap-2"
       >
-        {visibleSections.map((sectionName) => {
+        {(isRemoval ? [] : visibleSections).map((sectionName) => {
           const SectionComponent: any = {
             basic: BasicAdjustments,
             curves: CurveGraph,
