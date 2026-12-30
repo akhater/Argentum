@@ -24,7 +24,7 @@ export type AreaItem = MaskContainer & { agRemove?: AiPatch };
 
 /** A patch painted with a Retouch brush; any other patch is a mask with Remove. */
 export const isBrushPatch = (patch: AiPatch): boolean =>
-  patch.subMasks.some((part) => isStandaloneMask(part.type) || part.type === Mask.QuickEraser);
+  !!patch.subMasks?.some((part) => isStandaloneMask(part.type) || part.type === Mask.QuickEraser);
 
 /** The area kinds the fill can work from. */
 const REMOVABLE: ReadonlySet<Mask> = new Set([

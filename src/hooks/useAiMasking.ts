@@ -12,6 +12,7 @@ import { applyToPhoto } from '../argentum/lateEdit';
 import { stillOpen } from '../argentum/stillOpen';
 import { unlessRunning } from '../argentum/singleRun';
 import { errorReason } from '../utils/errors';
+import { agText } from '../argentum/locales';
 import { isBrushPatch } from '../argentum/removals';
 import { fillEnded, fillStarted } from '../argentum/fillInStep';
 
@@ -189,7 +190,7 @@ export function useAiMasking() {
                   // Argentum: a mask with Remove keeps its own name under the built-in fill.
                   name: useFastInpaint
                     ? isBrushPatch(p)
-                      ? 'Inpaint'
+                      ? agText('maskRemove')
                       : p.name
                     : prompt && prompt.trim()
                       ? prompt.trim()
@@ -203,7 +204,7 @@ export function useAiMasking() {
           setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
       } catch (err: any) {
         if (!String(err).includes('cancelled')) {
-          toast.error(`AI Replace Failed: ${errorReason(err)}`);
+          toast.error(`Remove failed: ${errorReason(err)}`);
         }
         if (inStep && stillOpen(path)) {
           fillEnded(patchId, {});

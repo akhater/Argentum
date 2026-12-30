@@ -12,11 +12,12 @@
  */
 
 import { useMemo } from 'react';
-import type { Adjustments } from '../../utils/adjustments';
+import type { Adjustments, AiPatch } from '../../utils/adjustments';
+import { isBrushPatch } from '../removals';
 
 export const formatKey = (k: string) => {
   const special: Record<string, string> = {
-    aiPatches: 'AI Patches',
+    aiPatches: 'Removals and Retouch',
     aspectRatio: 'Aspect Ratio',
     flipHorizontal: 'Flip Horizontal',
     flipVertical: 'Flip Vertical',
@@ -125,16 +126,20 @@ export function stepName(prev: Adjustments, curr: Adjustments): string {
       const prevPatches = prev.aiPatches || [];
       const currPatches = curr.aiPatches || [];
 
-      if (currPatches.length > prevPatches.length) changed.push('Added AI Patch');
-      else if (currPatches.length < prevPatches.length) changed.push('Deleted AI Patch');
+      // Argentum: a patch is a removal (a mask with Remove) or one of the Retouch brushes.
+      const kind = (patch?: AiPatch) => (patch && isBrushPatch(patch) ? 'Retouch' : 'Removal');
+      const only = (some: AiPatch[], others: AiPatch[]) => some.find((a) => !others.some((b) => a.id === b.id));
+
+      if (currPatches.length > prevPatches.length) changed.push(`Added ${kind(only(currPatches, prevPatches))}`);
+      else if (currPatches.length < prevPatches.length) changed.push(`Deleted ${kind(only(prevPatches, currPatches))}`);
       else {
         currPatches.forEach((cPatch: any) => {
           const pPatch = prevPatches.find((p: any) => p.id === cPatch.id);
           if (pPatch) {
-            if (pPatch.visible !== cPatch.visible) changed.push('AI Patch Visibility');
-            if (pPatch.subMasks !== cPatch.subMasks) changed.push('AI Patch Area');
+            if (pPatch.visible !== cPatch.visible) changed.push(`${kind(cPatch)} Visibility`);
+            if (pPatch.subMasks !== cPatch.subMasks) changed.push(`${kind(cPatch)} Area`);
             if (pPatch.patchData !== cPatch.patchData || pPatch.prompt !== cPatch.prompt) {
-              changed.push('AI Generation');
+              changed.push(isBrushPatch(cPatch) ? 'Retouch' : 'Remove');
             }
           }
         });
