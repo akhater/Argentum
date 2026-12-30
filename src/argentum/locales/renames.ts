@@ -28,6 +28,8 @@
 
 import i18n from 'i18next';
 
+import { applyRemoveWords } from './removeWords';
+
 /** Their key for the Subject mask's label. */
 const SUBJECT = 'masks.types.subject';
 
@@ -142,6 +144,8 @@ export function applyRenames() {
     const bundle: unknown = i18n.getResourceBundle(lng, 'translation');
     const theirs = lookup(bundle, SUBJECT);
     if (theirs === undefined) continue;
+
+    applyRemoveWords(lng);
 
     i18n.addResource(lng, 'translation', SUBJECT, word);
 

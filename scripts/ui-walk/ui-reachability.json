@@ -1,7 +1,7 @@
 {
   "startupMs": {
-    "libraryMs": 704,
-    "editorMs": 794
+    "libraryMs": 684,
+    "editorMs": 878
   },
   "reachable": [
     "Editor > Filmstrip > 0 [button]",
@@ -111,7 +111,7 @@
     "Editor > Mask > Remove > Add New Mask [button]",
     "Editor > Mask > Remove > Adjust > Mask Properties [button]",
     "Editor > Mask > Remove > Adjust [button]",
-    "Editor > Mask > Remove > Inpaint Selection [button]",
+    "Editor > Mask > Remove > Fill from the surroundings [checkbox]",
     "Editor > Mask > Remove > Mask 1 > Delete Component [button]",
     "Editor > Mask > Remove > Mask 1 > Hide Component [button]",
     "Editor > Mask > Remove > Mask 1 > Hide Mask [button]",
@@ -124,7 +124,6 @@
     "Editor > Mask > Remove > Remove [button]",
     "Editor > Mask > Remove > Reset Masking [button]",
     "Editor > Mask > Remove > Retouch [button]",
-    "Editor > Mask > Remove > Use basic inpainting [checkbox]",
     "Editor > Mask > Remove > icon folder-open [button]",
     "Editor > Photo menu > Color Label > Menu > Blue [menuitem]",
     "Editor > Photo menu > Color Label > Menu > Green [menuitem]",
@@ -443,8 +442,8 @@
     "Editor > Right panel > Local > Object [button]",
     "Editor > Right panel > Local > Quick Eraser [button]",
     "Editor > Right panel > Local > Radial [button]",
-    "Editor > Right panel > Local > Reset Inpainting [button]",
     "Editor > Right panel > Local > Reset Masking [button]",
+    "Editor > Right panel > Local > Reset Retouch [button]",
     "Editor > Right panel > Local > Retouch [button]",
     "Editor > Right panel > Local > Sky [button]",
     "Editor > Right panel > Local > Subject [button]",

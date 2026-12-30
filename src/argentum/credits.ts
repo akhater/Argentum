@@ -385,7 +385,7 @@ export const CREDITS: CreditGroup[] = [
       {
         name: 'Segment Anything (SAM)',
         href: 'https://github.com/facebookresearch/segment-anything',
-        what: 'The model that cuts out what a box is drawn around, for Quick Erase and Inpainting.',
+        what: 'The model that cuts out what a box is drawn around, for Quick Erase and Remove.',
       },
       {
         name: 'U²-Net',
@@ -395,7 +395,7 @@ export const CREDITS: CreditGroup[] = [
       {
         name: 'LaMa',
         href: 'https://github.com/advimman/lama',
-        what: 'Inpainting: content-aware fill and object removal.',
+        what: 'Remove: content-aware fill and object removal.',
       },
       {
         name: 'Depth Anything',

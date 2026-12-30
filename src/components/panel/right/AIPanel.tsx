@@ -970,7 +970,7 @@ export default function AIPanel() {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col min-h-0 p-3">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col min-h-0 p-3" data-ag-sections>
           {!selectedImage ? (
             <div className="flex items-center justify-center flex-1">
               <Text

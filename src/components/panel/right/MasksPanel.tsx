@@ -1014,7 +1014,7 @@ export default function MasksPanel() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col min-h-0 p-3">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col min-h-0 p-3" data-ag-sections>
           {selectedImage ? (
             <>
               <AnimatePresence mode="wait">
