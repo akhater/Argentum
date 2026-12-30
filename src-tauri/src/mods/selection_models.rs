@@ -8,8 +8,8 @@
 //!
 //! Fetching follows RAWmakase's installer (src/app/subject_mask/models.rs @
 //! 7c3c81a): nothing downloads unless asked, and the size is given first. Every
-//! file comes from a pinned commit: RAWmakase's mirror first, then the
-//! original repository. The download itself is `model_download`'s, shared with
+//! file comes from our two copies first (`mirror`), then from the two addresses
+//! RAWmakase's own list gives it: its mirror and the original repository. The download itself is `model_download`'s, shared with
 //! Settings > General > AI Models, where these five are the "Selection masks"
 //! entry (`model_catalog::SELECTION`): each file is written beside its final
 //! name and moved into place only once its SHA-256 matches. Not yet taken from
@@ -17,11 +17,12 @@
 //! copies of the app.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use rm_selection::manifest::all_files;
 use tauri::AppHandle;
 
+use super::mirror::{github, hugging_face};
 use super::model_catalog::{File, SELECTION};
 use super::model_download::{self, Progress, Status, fetch_missing};
 
@@ -33,18 +34,27 @@ pub fn dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(super::model_manager::models_dir(app)?.join(FOLDER))
 }
 
-/// The five, as the catalogue and the downloader describe a file.
-pub fn files() -> Vec<File> {
+/// Made once from RAWmakase's list, so a file it adds gets our addresses with it.
+static FILES: LazyLock<Vec<File>> = LazyLock::new(|| {
+    let ours = |folder: &str, name: &str| -> &'static str { format!("{folder}{name}").leak() };
     all_files()
         .into_iter()
         .map(|f| File {
             name: f.name,
-            url: f.url,
-            fallback: Some(f.fallback),
+            ours: [
+                ours(hugging_face!("selection-v1"), f.name),
+                ours(github!("selection-v1"), f.name),
+            ],
+            originals: Vec::leak(vec![f.url, f.fallback]),
             sha256: f.sha256,
             bytes: f.size_bytes,
         })
         .collect()
+});
+
+/// The five, as the catalogue and the downloader describe a file.
+pub fn files() -> Vec<File> {
+    FILES.clone()
 }
 
 /// Whether the models are there, and how much is left to fetch. By size

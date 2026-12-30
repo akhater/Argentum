@@ -1,10 +1,13 @@
 name: Download addresses
 
 # Asks every address Argentum downloads from, at build time and in the app,
-# whether it still answers (scripts/check-downloads.mjs, reading the list a
-# test keeps in src-tauri/download-addresses.tsv). Each file has two
-# addresses, so one that stops answering is a warning on the run and in its
-# summary, never a failure: hosts flake, and the other still serves the file.
+# whether it still serves its file (scripts/check-downloads.mjs, reading the
+# list a test keeps in src-tauri/download-addresses.tsv), and whether a source of
+# the AI models has something new (scripts/model-sources.mjs). An address that
+# stops answering is a warning on the run and in its summary, never a failure:
+# hosts flake, and another still serves the file. The run fails when a file has
+# no address left, a copy of ours is gone or changed, or a model source has
+# moved: look at it, then `node scripts/model-sources.mjs --update`.
 # Weekly, and by hand from the Actions tab. Not a required check.
 
 on:
@@ -29,3 +32,7 @@ jobs:
 
       - name: Ask every address
         run: npm run check:downloads
+
+      - name: Look for new models at their sources
+        if: ${{ !cancelled() }}
+        run: npm run check:models

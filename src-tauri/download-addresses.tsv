@@ -1,62 +1,98 @@
 # Every address Argentum downloads from, written by a test in src/mods/mirror.rs.
-onnxruntime-windows-x86_64.dll	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/onnxruntime-windows-x86_64.dll
-onnxruntime-windows-x86_64.dll	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/onnxruntime-windows-x86_64.dll?download=true
-onnxruntime-windows-aarch64.dll	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/onnxruntime-windows-aarch64.dll
-onnxruntime-windows-aarch64.dll	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/onnxruntime-windows-aarch64.dll?download=true
-libonnxruntime-linux-x86_64.so	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/libonnxruntime-linux-x86_64.so
-libonnxruntime-linux-x86_64.so	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/libonnxruntime-linux-x86_64.so?download=true
-libonnxruntime-linux-aarch64.so	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/libonnxruntime-linux-aarch64.so
-libonnxruntime-linux-aarch64.so	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/libonnxruntime-linux-aarch64.so?download=true
-libonnxruntime-macos-x86_64.dylib	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/libonnxruntime-macos-x86_64.dylib
-libonnxruntime-macos-x86_64.dylib	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/libonnxruntime-macos-x86_64.dylib?download=true
-libonnxruntime-macos-aarch64.dylib	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/libonnxruntime-macos-aarch64.dylib
-libonnxruntime-macos-aarch64.dylib	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/libonnxruntime-macos-aarch64.dylib?download=true
-microsoft.ml.onnxruntime.directml.1.22.0.nupkg	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/microsoft.ml.onnxruntime.directml.1.22.0.nupkg
-microsoft.ml.onnxruntime.directml.1.22.0.nupkg	https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/1.22.0/microsoft.ml.onnxruntime.directml.1.22.0.nupkg
-vision_encoder.onnx	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/sam2.1-hiera-small/vision_encoder.onnx
-vision_encoder.onnx	https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/vision_encoder.onnx
-vision_encoder.onnx_data	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/sam2.1-hiera-small/vision_encoder.onnx_data
-vision_encoder.onnx_data	https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/vision_encoder.onnx_data
-prompt_encoder_mask_decoder.onnx	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/sam2.1-hiera-small/prompt_encoder_mask_decoder.onnx
-prompt_encoder_mask_decoder.onnx	https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/prompt_encoder_mask_decoder.onnx
-prompt_encoder_mask_decoder.onnx_data	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/sam2.1-hiera-small/prompt_encoder_mask_decoder.onnx_data
-prompt_encoder_mask_decoder.onnx_data	https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/prompt_encoder_mask_decoder.onnx_data
-detr-panoptic-fp16.onnx	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/detr-resnet-50-panoptic/detr-panoptic-fp16.onnx
-detr-panoptic-fp16.onnx	https://huggingface.co/Xenova/detr-resnet-50-panoptic/resolve/ea24b2d4e0bfae31f0a1299ba3fb892a2df064de/onnx/model_fp16.onnx
-sam_vit_b_01ec64_encoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/sam_vit_b_01ec64_encoder.onnx
-sam_vit_b_01ec64_encoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/sam_vit_b_01ec64_encoder.onnx?download=true
-sam_vit_b_01ec64_decoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/sam_vit_b_01ec64_decoder.onnx
-sam_vit_b_01ec64_decoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/sam_vit_b_01ec64_decoder.onnx?download=true
-u2net.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/u2net.onnx
-u2net.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/u2net.onnx?download=true
-skyseg_u2net.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/skyseg-u2net.onnx
-skyseg_u2net.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/skyseg-u2net.onnx?download=true
-depth_anything_v2_vits.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/depth_anything_v2_vits.onnx
-depth_anything_v2_vits.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/depth_anything_v2_vits.onnx?download=true
-moge-2-vits-normal-onnx.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/moge-2-vits-normal-onnx.onnx
-moge-2-vits-normal-onnx.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/moge-2-vits-normal-onnx.onnx?download=true
-lama_fp16.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/lama_fp16.onnx
-lama_fp16.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/lama_fp16.onnx?download=true
-nind_denoise_utnet_684.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/nind_denoise_utnet_684.onnx
-nind_denoise_utnet_684.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/nind_denoise_utnet_684.onnx?download=true
-efficientsam3_ev_m_image_encoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/efficientsam3_ev_m_image_encoder.onnx
-efficientsam3_ev_m_image_encoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_ev_m_image_encoder.onnx?download=true
-efficientsam3_ev_m_decoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/efficientsam3_ev_m_decoder.onnx
-efficientsam3_ev_m_decoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_ev_m_decoder.onnx?download=true
-efficientsam3_ev_m_text_encoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/efficientsam3_ev_m_text_encoder.onnx
-efficientsam3_ev_m_text_encoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_ev_m_text_encoder.onnx?download=true
-clip_tokenizer.json	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/clip_tokenizer.json
-clip_tokenizer.json	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/clip_tokenizer.json?download=true
-efficientsam3_face_prompt.bin	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/efficientsam3_face_prompt.bin
-efficientsam3_face_prompt.bin	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_face_prompt.bin?download=true
-mediapipe_face_landmarks.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/mediapipe_face_landmarks.onnx
-mediapipe_face_landmarks.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/mediapipe_face_landmarks.onnx?download=true
-mediapipe_selfie_multiclass.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/mediapipe_selfie_multiclass.onnx
-mediapipe_selfie_multiclass.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/mediapipe_selfie_multiclass.onnx?download=true
-realesrgan_x2plus.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/RealESRGAN_x2plus.onnx
-realesrgan_x2plus.onnx	https://huggingface.co/fernandotonon/QtMeshEditor-realesrgan-onnx/resolve/main/RealESRGAN_x2plus.onnx?download=true
-realesrgan_x4plus.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/RealESRGAN_x4plus.onnx
-realesrgan_x4plus.onnx	https://huggingface.co/mhmtaufiq/realesrgan-onnx/resolve/main/RealESRGAN_x4plus.onnx?download=true
-omnilens_swinir_aodlib_256.onnx	https://github.com/akhater/argentum-models/releases/download/omnilens-v1/omnilens_swinir_aodlib_256.onnx
-fftformer_realblur_j_rapidraw_fp16.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/fftformer_realblur_j_rapidraw_fp16.onnx
-fftformer_realblur_j_rapidraw_fp16.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw_fp16.onnx?download=true
+onnxruntime-windows-x86_64.dll	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/onnxruntime-windows-x86_64.dll	579b636403983254346a5c1d80bd28f1519cd1e284cd204f8d4ff41f8d711559
+onnxruntime-windows-x86_64.dll	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/onnxruntime-1.22.0/onnxruntime-windows-x86_64.dll	579b636403983254346a5c1d80bd28f1519cd1e284cd204f8d4ff41f8d711559
+onnxruntime-windows-x86_64.dll	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/onnxruntime-windows-x86_64.dll?download=true	579b636403983254346a5c1d80bd28f1519cd1e284cd204f8d4ff41f8d711559
+onnxruntime-windows-aarch64.dll	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/onnxruntime-windows-aarch64.dll	79281671a386ed1baab9dbdbb09fe55f99577011472e9526cf9d0b468bb6bcc7
+onnxruntime-windows-aarch64.dll	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/onnxruntime-1.22.0/onnxruntime-windows-aarch64.dll	79281671a386ed1baab9dbdbb09fe55f99577011472e9526cf9d0b468bb6bcc7
+onnxruntime-windows-aarch64.dll	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/onnxruntime-windows-aarch64.dll?download=true	79281671a386ed1baab9dbdbb09fe55f99577011472e9526cf9d0b468bb6bcc7
+libonnxruntime-linux-x86_64.so	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/libonnxruntime-linux-x86_64.so	3da6146e14e7b8aaec625dde11d6114c7457c87a5f93d744897da8781e35c673
+libonnxruntime-linux-x86_64.so	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/onnxruntime-1.22.0/libonnxruntime-linux-x86_64.so	3da6146e14e7b8aaec625dde11d6114c7457c87a5f93d744897da8781e35c673
+libonnxruntime-linux-x86_64.so	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/libonnxruntime-linux-x86_64.so?download=true	3da6146e14e7b8aaec625dde11d6114c7457c87a5f93d744897da8781e35c673
+libonnxruntime-linux-aarch64.so	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/libonnxruntime-linux-aarch64.so	0afd69a0ae38c5099fd0e8604dda398ac43dee67cd9c6394b5142b19e82528de
+libonnxruntime-linux-aarch64.so	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/onnxruntime-1.22.0/libonnxruntime-linux-aarch64.so	0afd69a0ae38c5099fd0e8604dda398ac43dee67cd9c6394b5142b19e82528de
+libonnxruntime-linux-aarch64.so	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/libonnxruntime-linux-aarch64.so?download=true	0afd69a0ae38c5099fd0e8604dda398ac43dee67cd9c6394b5142b19e82528de
+libonnxruntime-macos-x86_64.dylib	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/libonnxruntime-macos-x86_64.dylib	283e595e61cf65df7a6b1d59a1616cbd35c8b6399dd90d799d99b71a3ff83160
+libonnxruntime-macos-x86_64.dylib	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/onnxruntime-1.22.0/libonnxruntime-macos-x86_64.dylib	283e595e61cf65df7a6b1d59a1616cbd35c8b6399dd90d799d99b71a3ff83160
+libonnxruntime-macos-x86_64.dylib	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/libonnxruntime-macos-x86_64.dylib?download=true	283e595e61cf65df7a6b1d59a1616cbd35c8b6399dd90d799d99b71a3ff83160
+libonnxruntime-macos-aarch64.dylib	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/libonnxruntime-macos-aarch64.dylib	2b885992d3d6fa4130d39ec84a80d7504ff52750027c547bb22c86165f19406a
+libonnxruntime-macos-aarch64.dylib	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/onnxruntime-1.22.0/libonnxruntime-macos-aarch64.dylib	2b885992d3d6fa4130d39ec84a80d7504ff52750027c547bb22c86165f19406a
+libonnxruntime-macos-aarch64.dylib	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/libonnxruntime-macos-aarch64.dylib?download=true	2b885992d3d6fa4130d39ec84a80d7504ff52750027c547bb22c86165f19406a
+microsoft.ml.onnxruntime.directml.1.22.0.nupkg	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/onnxruntime-1.22.0/microsoft.ml.onnxruntime.directml.1.22.0.nupkg	29f9872d786236b79aa83f94482f3a17c14297e4833768d6d0ed4883ee732e60
+microsoft.ml.onnxruntime.directml.1.22.0.nupkg	https://github.com/akhater/argentum-models/releases/download/onnxruntime-1.22.0/microsoft.ml.onnxruntime.directml.1.22.0.nupkg	29f9872d786236b79aa83f94482f3a17c14297e4833768d6d0ed4883ee732e60
+microsoft.ml.onnxruntime.directml.1.22.0.nupkg	https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/1.22.0/microsoft.ml.onnxruntime.directml.1.22.0.nupkg	29f9872d786236b79aa83f94482f3a17c14297e4833768d6d0ed4883ee732e60
+vision_encoder.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/selection-v1/vision_encoder.onnx	aacf1f7137bb6fffcf6bf166abcfabe28f57a76059254f3fb611c4a64a208119
+vision_encoder.onnx	https://github.com/akhater/argentum-models/releases/download/selection-v1/vision_encoder.onnx	aacf1f7137bb6fffcf6bf166abcfabe28f57a76059254f3fb611c4a64a208119
+vision_encoder.onnx	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/sam2.1-hiera-small/vision_encoder.onnx	aacf1f7137bb6fffcf6bf166abcfabe28f57a76059254f3fb611c4a64a208119
+vision_encoder.onnx	https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/vision_encoder.onnx	aacf1f7137bb6fffcf6bf166abcfabe28f57a76059254f3fb611c4a64a208119
+vision_encoder.onnx_data	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/selection-v1/vision_encoder.onnx_data	260fd1f0a34e72a3dc79a739e563b4facc0ba75504818b433a1f808e66637456
+vision_encoder.onnx_data	https://github.com/akhater/argentum-models/releases/download/selection-v1/vision_encoder.onnx_data	260fd1f0a34e72a3dc79a739e563b4facc0ba75504818b433a1f808e66637456
+vision_encoder.onnx_data	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/sam2.1-hiera-small/vision_encoder.onnx_data	260fd1f0a34e72a3dc79a739e563b4facc0ba75504818b433a1f808e66637456
+vision_encoder.onnx_data	https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/vision_encoder.onnx_data	260fd1f0a34e72a3dc79a739e563b4facc0ba75504818b433a1f808e66637456
+prompt_encoder_mask_decoder.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/selection-v1/prompt_encoder_mask_decoder.onnx	079c59b261f723ff5c6a125e69b0170a957b21c58738c28d2b0394ecd0587d7f
+prompt_encoder_mask_decoder.onnx	https://github.com/akhater/argentum-models/releases/download/selection-v1/prompt_encoder_mask_decoder.onnx	079c59b261f723ff5c6a125e69b0170a957b21c58738c28d2b0394ecd0587d7f
+prompt_encoder_mask_decoder.onnx	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/sam2.1-hiera-small/prompt_encoder_mask_decoder.onnx	079c59b261f723ff5c6a125e69b0170a957b21c58738c28d2b0394ecd0587d7f
+prompt_encoder_mask_decoder.onnx	https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/prompt_encoder_mask_decoder.onnx	079c59b261f723ff5c6a125e69b0170a957b21c58738c28d2b0394ecd0587d7f
+prompt_encoder_mask_decoder.onnx_data	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/selection-v1/prompt_encoder_mask_decoder.onnx_data	f9e59a584ab8ced21fa812c211bc01084204db1c9e92a5ef4fb3a49972b4e864
+prompt_encoder_mask_decoder.onnx_data	https://github.com/akhater/argentum-models/releases/download/selection-v1/prompt_encoder_mask_decoder.onnx_data	f9e59a584ab8ced21fa812c211bc01084204db1c9e92a5ef4fb3a49972b4e864
+prompt_encoder_mask_decoder.onnx_data	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/sam2.1-hiera-small/prompt_encoder_mask_decoder.onnx_data	f9e59a584ab8ced21fa812c211bc01084204db1c9e92a5ef4fb3a49972b4e864
+prompt_encoder_mask_decoder.onnx_data	https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/prompt_encoder_mask_decoder.onnx_data	f9e59a584ab8ced21fa812c211bc01084204db1c9e92a5ef4fb3a49972b4e864
+detr-panoptic-fp16.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/selection-v1/detr-panoptic-fp16.onnx	afd9f02d864302d690356fd4bfcb2feed2397a1190bf46a7306cb430464d734a
+detr-panoptic-fp16.onnx	https://github.com/akhater/argentum-models/releases/download/selection-v1/detr-panoptic-fp16.onnx	afd9f02d864302d690356fd4bfcb2feed2397a1190bf46a7306cb430464d734a
+detr-panoptic-fp16.onnx	https://huggingface.co/pch/rawmakase-models/resolve/5748347a4c11d29b1c747859a4c24883a01215ac/detr-resnet-50-panoptic/detr-panoptic-fp16.onnx	afd9f02d864302d690356fd4bfcb2feed2397a1190bf46a7306cb430464d734a
+detr-panoptic-fp16.onnx	https://huggingface.co/Xenova/detr-resnet-50-panoptic/resolve/ea24b2d4e0bfae31f0a1299ba3fb892a2df064de/onnx/model_fp16.onnx	afd9f02d864302d690356fd4bfcb2feed2397a1190bf46a7306cb430464d734a
+sam_vit_b_01ec64_encoder.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/sam_vit_b_01ec64_encoder.onnx	16ab73d9c824886f0de2938c19df22fb9ec3deebfd0de58e65177e479213d7d1
+sam_vit_b_01ec64_encoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/sam_vit_b_01ec64_encoder.onnx	16ab73d9c824886f0de2938c19df22fb9ec3deebfd0de58e65177e479213d7d1
+sam_vit_b_01ec64_encoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/sam_vit_b_01ec64_encoder.onnx?download=true	16ab73d9c824886f0de2938c19df22fb9ec3deebfd0de58e65177e479213d7d1
+sam_vit_b_01ec64_decoder.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/sam_vit_b_01ec64_decoder.onnx	85d0d672cf5b7fe763edcde429e5533e62f674af4b15c7d688b7673b0ef00bf7
+sam_vit_b_01ec64_decoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/sam_vit_b_01ec64_decoder.onnx	85d0d672cf5b7fe763edcde429e5533e62f674af4b15c7d688b7673b0ef00bf7
+sam_vit_b_01ec64_decoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/sam_vit_b_01ec64_decoder.onnx?download=true	85d0d672cf5b7fe763edcde429e5533e62f674af4b15c7d688b7673b0ef00bf7
+u2net.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/u2net.onnx	8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491
+u2net.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/u2net.onnx	8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491
+u2net.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/u2net.onnx?download=true	8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491
+skyseg_u2net.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/skyseg-u2net.onnx	ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39
+skyseg_u2net.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/skyseg-u2net.onnx	ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39
+skyseg_u2net.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/skyseg-u2net.onnx?download=true	ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39
+depth_anything_v2_vits.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/depth_anything_v2_vits.onnx	d2b11a11c1d4a12b47608fa65a17ee9a4c605b55ee1730c8e3b526304f2562be
+depth_anything_v2_vits.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/depth_anything_v2_vits.onnx	d2b11a11c1d4a12b47608fa65a17ee9a4c605b55ee1730c8e3b526304f2562be
+depth_anything_v2_vits.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/depth_anything_v2_vits.onnx?download=true	d2b11a11c1d4a12b47608fa65a17ee9a4c605b55ee1730c8e3b526304f2562be
+moge-2-vits-normal-onnx.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/moge-2-vits-normal-onnx.onnx	24eacb5dc7a2c54c7bc98f7de085ffbed79ad006ea5b664c2c2cdc02ff3a52f0
+moge-2-vits-normal-onnx.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/moge-2-vits-normal-onnx.onnx	24eacb5dc7a2c54c7bc98f7de085ffbed79ad006ea5b664c2c2cdc02ff3a52f0
+moge-2-vits-normal-onnx.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/moge-2-vits-normal-onnx.onnx?download=true	24eacb5dc7a2c54c7bc98f7de085ffbed79ad006ea5b664c2c2cdc02ff3a52f0
+lama_fp16.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/lama_fp16.onnx	2d6be6277c400d6f1b91819737f7c3da935e5c63d1b521d393be1196a2bfa82c
+lama_fp16.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/lama_fp16.onnx	2d6be6277c400d6f1b91819737f7c3da935e5c63d1b521d393be1196a2bfa82c
+lama_fp16.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/lama_fp16.onnx?download=true	2d6be6277c400d6f1b91819737f7c3da935e5c63d1b521d393be1196a2bfa82c
+nind_denoise_utnet_684.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/nind_denoise_utnet_684.onnx	ee3586279d514df557ff3f7dec6df37fafc51ba5d3a3435b2cc9ac2d9017e7fe
+nind_denoise_utnet_684.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/nind_denoise_utnet_684.onnx	ee3586279d514df557ff3f7dec6df37fafc51ba5d3a3435b2cc9ac2d9017e7fe
+nind_denoise_utnet_684.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/nind_denoise_utnet_684.onnx?download=true	ee3586279d514df557ff3f7dec6df37fafc51ba5d3a3435b2cc9ac2d9017e7fe
+efficientsam3_ev_m_image_encoder.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/efficientsam3_ev_m_image_encoder.onnx	2ed08306579138120dbf9f1110fd31784d1c20fe1b67fa2187a0a2a6d7c82729
+efficientsam3_ev_m_image_encoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/efficientsam3_ev_m_image_encoder.onnx	2ed08306579138120dbf9f1110fd31784d1c20fe1b67fa2187a0a2a6d7c82729
+efficientsam3_ev_m_image_encoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_ev_m_image_encoder.onnx?download=true	2ed08306579138120dbf9f1110fd31784d1c20fe1b67fa2187a0a2a6d7c82729
+efficientsam3_ev_m_decoder.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/efficientsam3_ev_m_decoder.onnx	16accc22a07ee99c73ef8a14e286ec567f94c116e0d8efa1a3a6c0bc9a2596a8
+efficientsam3_ev_m_decoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/efficientsam3_ev_m_decoder.onnx	16accc22a07ee99c73ef8a14e286ec567f94c116e0d8efa1a3a6c0bc9a2596a8
+efficientsam3_ev_m_decoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_ev_m_decoder.onnx?download=true	16accc22a07ee99c73ef8a14e286ec567f94c116e0d8efa1a3a6c0bc9a2596a8
+efficientsam3_ev_m_text_encoder.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/efficientsam3_ev_m_text_encoder.onnx	3065ea6116f21f6e22bc70a0c041e5da9ae05fdec7b48df953394f5657609590
+efficientsam3_ev_m_text_encoder.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/efficientsam3_ev_m_text_encoder.onnx	3065ea6116f21f6e22bc70a0c041e5da9ae05fdec7b48df953394f5657609590
+efficientsam3_ev_m_text_encoder.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_ev_m_text_encoder.onnx?download=true	3065ea6116f21f6e22bc70a0c041e5da9ae05fdec7b48df953394f5657609590
+clip_tokenizer.json	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/clip_tokenizer.json	b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842
+clip_tokenizer.json	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/clip_tokenizer.json	b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842
+clip_tokenizer.json	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/clip_tokenizer.json?download=true	b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842
+efficientsam3_face_prompt.bin	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/efficientsam3_face_prompt.bin	8fdbe63ef853756b1da9cdc642c277a6e422452f3feaf35f4297e6aea3a1ffb9
+efficientsam3_face_prompt.bin	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/efficientsam3_face_prompt.bin	8fdbe63ef853756b1da9cdc642c277a6e422452f3feaf35f4297e6aea3a1ffb9
+efficientsam3_face_prompt.bin	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_face_prompt.bin?download=true	8fdbe63ef853756b1da9cdc642c277a6e422452f3feaf35f4297e6aea3a1ffb9
+mediapipe_face_landmarks.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/mediapipe_face_landmarks.onnx	6524d596b4d9151b0d8d590844566261f21de5186ac38125bdcd1de6974b0bb4
+mediapipe_face_landmarks.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/mediapipe_face_landmarks.onnx	6524d596b4d9151b0d8d590844566261f21de5186ac38125bdcd1de6974b0bb4
+mediapipe_face_landmarks.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/mediapipe_face_landmarks.onnx?download=true	6524d596b4d9151b0d8d590844566261f21de5186ac38125bdcd1de6974b0bb4
+mediapipe_selfie_multiclass.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/mediapipe_selfie_multiclass.onnx	a198470a4edec350a33b8182c149e417effc5e61c0506b947f226e7a81b9a08e
+mediapipe_selfie_multiclass.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/mediapipe_selfie_multiclass.onnx	a198470a4edec350a33b8182c149e417effc5e61c0506b947f226e7a81b9a08e
+mediapipe_selfie_multiclass.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/mediapipe_selfie_multiclass.onnx?download=true	a198470a4edec350a33b8182c149e417effc5e61c0506b947f226e7a81b9a08e
+realesrgan_x2plus.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/RealESRGAN_x2plus.onnx	35d016524a6eb7e9a99f192cfa81b6cf1f80fdf8f1b51605d77f0763f5ccba7f
+realesrgan_x2plus.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/RealESRGAN_x2plus.onnx	35d016524a6eb7e9a99f192cfa81b6cf1f80fdf8f1b51605d77f0763f5ccba7f
+realesrgan_x2plus.onnx	https://huggingface.co/fernandotonon/QtMeshEditor-realesrgan-onnx/resolve/main/RealESRGAN_x2plus.onnx?download=true	35d016524a6eb7e9a99f192cfa81b6cf1f80fdf8f1b51605d77f0763f5ccba7f
+realesrgan_x4plus.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/RealESRGAN_x4plus.onnx	3767c17388381cfca3d7196a4a517737fefc22b57c9fd98d3bae78e98e2bebc9
+realesrgan_x4plus.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/RealESRGAN_x4plus.onnx	3767c17388381cfca3d7196a4a517737fefc22b57c9fd98d3bae78e98e2bebc9
+realesrgan_x4plus.onnx	https://huggingface.co/mhmtaufiq/realesrgan-onnx/resolve/main/RealESRGAN_x4plus.onnx?download=true	3767c17388381cfca3d7196a4a517737fefc22b57c9fd98d3bae78e98e2bebc9
+omnilens_swinir_aodlib_256.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/omnilens-v1/omnilens_swinir_aodlib_256.onnx	c28ec5478a6db236e9151961ad1afe29ea23b80fecc8612a436f329e9a0e9630
+omnilens_swinir_aodlib_256.onnx	https://github.com/akhater/argentum-models/releases/download/omnilens-v1/omnilens_swinir_aodlib_256.onnx	c28ec5478a6db236e9151961ad1afe29ea23b80fecc8612a436f329e9a0e9630
+fftformer_realblur_j_rapidraw_fp16.onnx	https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/models-mirror-v1/fftformer_realblur_j_rapidraw_fp16.onnx	0455d6baeb838c57f11d69941bafb5cfe1279f9effa4187a744dbf0e71d19d15
+fftformer_realblur_j_rapidraw_fp16.onnx	https://github.com/akhater/argentum-models/releases/download/models-mirror-v1/fftformer_realblur_j_rapidraw_fp16.onnx	0455d6baeb838c57f11d69941bafb5cfe1279f9effa4187a744dbf0e71d19d15
+fftformer_realblur_j_rapidraw_fp16.onnx	https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw_fp16.onnx?download=true	0455d6baeb838c57f11d69941bafb5cfe1279f9effa4187a744dbf0e71d19d15

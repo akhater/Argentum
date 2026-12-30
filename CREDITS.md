@@ -490,7 +490,7 @@ Restore's model, by Qi Jiang and colleagues at Zhejiang University: a SwinIR
 network (Jingyun Liang et al.) pretrained on a library of thousands of
 simulated lens designs, so it undoes the softness of a lens it has never seen.
 Argentum converts it to ONNX, publishes that copy in
-[argentum-models](https://github.com/akhater/argentum-models), and downloads it
+[argentum-models](https://huggingface.co/akhater77/argentum-models), and downloads it
 the first time Restore is used. Code and weights are Apache-2.0.
 
 ### [FFTformer](https://github.com/kkkls/FFTformer) and RapidRAW's Shake Reduction
@@ -504,7 +504,7 @@ fine-tuned and exported to ONNX by RapidRAW. The code around the model, which
 runs it at half size and keeps the photo's colour, grain and highlights, is
 RapidRAW 1.7.3's Shake Reduction (`ed0b35bc2`, Timon Käch). Argentum downloads
 the model the first time Reduce shake is used, from its copy in
-[argentum-models](https://github.com/akhater/argentum-models) first.
+[argentum-models](https://huggingface.co/akhater77/argentum-models) first.
 
 ### [ONNX Runtime with DirectML](https://github.com/microsoft/onnxruntime)
 
