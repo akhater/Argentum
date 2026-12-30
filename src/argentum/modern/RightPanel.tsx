@@ -4,15 +4,15 @@
  * Top to bottom: the histogram (one, for every tab), the Info line, the tab
  * strip, and the open tab. The tabs are today's panels as they are, in the
  * order a photo is worked on: Edit is the adjustments, then Crop, Looks (ours,
- * argentum/looks: presets and LUTs, the film looks among the LUTs), Masks,
- * Retouch (today's AI panel) and Export. The Info line, the photo's ISO, aperture, shutter and focal length,
+ * argentum/looks: presets and LUTs, the film looks among the LUTs), Local
+ * (Masks, and Retouch, today's AI panel, as two groups) and Export. The Info line, the photo's ISO, aperture, shutter and focal length,
  * is a tab of its own without a seventh name in the strip: a click on it, or
  * I, shows today's metadata panel at the panel's full height, and any tab goes
  * back. The keys are today's (D, P, R, M, K, E, I), which set the same active
  * panel these tabs read.
  *
  * In the grid nothing is open, so the Edit tab shows the selected photo's
- * settings read-only (gridAdjustments.ts); Crop, Masks and Retouch need the
+ * settings read-only (gridAdjustments.ts); Crop and Local need the
  * photo itself, so choosing one opens it.
  */
 
@@ -30,7 +30,8 @@ import { useUIStore } from '../../store/useUIStore';
 import HistogramSection from '../layout/HistogramSection';
 import EditedTabDot from '../EditedTabDot';
 import { useAgTranslation } from '../locales';
-import { INFO_TAB, RIGHT_TABS, type RightTab } from './panels';
+import { localPanel } from './localGroups';
+import { INFO_TAB, RIGHT_TABS, tabOf, type RightTab } from './panels';
 import LooksPanel from '../looks/LooksPanel';
 import { useGridAdjustments } from './gridAdjustments';
 import { fileNameOf } from '../paths';
@@ -75,10 +76,10 @@ export default function RightPanel({ width, renderPanel, onOpenPhoto, onResize, 
   const tab =
     activePanel === INFO_TAB.panel
       ? INFO_TAB
-      : (RIGHT_TABS.find((entry) => entry.panel === activePanel) ?? RIGHT_TABS[0]);
+      : (RIGHT_TABS.find((entry) => entry.panel === tabOf(activePanel)) ?? RIGHT_TABS[0]);
 
   const choose = (entry: RightTab) => {
-    setUI({ activePanel: entry.panel });
+    setUI({ activePanel: entry.panel === Panel.Masks ? localPanel() : entry.panel });
     if (entry.needsPhoto && !editing && libraryActivePath) onOpenPhoto(libraryActivePath);
   };
 
@@ -118,7 +119,11 @@ export default function RightPanel({ width, renderPanel, onOpenPhoto, onResize, 
       {/* The tabs whose sliders edit the photo: a changed one reads brighter there. */}
       <div className="agm-tab-body" data-ag-editing-tab={tab.panel !== Panel.Export || undefined}>
         <div className="agm-tab-scroll custom-scrollbar">
-          <TabBody tab={tab.panel} editing={editing} renderPanel={renderPanel} />
+          <TabBody
+            tab={tab.panel === Panel.Masks ? (activePanel ?? tab.panel) : tab.panel}
+            editing={editing}
+            renderPanel={renderPanel}
+          />
         </div>
       </div>
     </div>

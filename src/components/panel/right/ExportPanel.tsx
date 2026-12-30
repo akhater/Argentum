@@ -884,7 +884,7 @@ export default function ExportPanel({
 
   return (
     <div className={libraryContext ? 'h-full bg-bg-secondary rounded-lg flex flex-col' : 'flex flex-col h-full'}>
-      <div className="grow overflow-y-auto p-3 space-y-8">
+      <div className="grow overflow-y-auto p-3 space-y-8" data-ag-sections>
         {/* RapidRAW 76ab6bb2: an invalid border or padding value disables Export, not the panel. */}
         {numImages > 0 ? (
           <>

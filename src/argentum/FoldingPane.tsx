@@ -4,7 +4,7 @@
  * For today's panels whose parts are a heading over their controls rather
  * than a CollapsibleSection, such as the Crop tab's Aspect Ratio,
  * Rotation, Orientation, Transform and Lens Correction. The heading is the
- * shared Text (heading variant) with a chevron in front; what was beside it, such as
+ * shared Text (heading variant) with a chevron at its end; what was beside it, such as
  * the overlay and orientation buttons, stays beside it and does not fold the
  * pane. Which panes are folded is kept with the layout (editorLayout.ts
  * panels.folded), by an id such as "crop.rotation". A pane of a Geometry
@@ -14,8 +14,8 @@
  */
 
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import Text from '../components/ui/Text';
+import FoldChevron from './FoldChevron';
 import { TextVariants } from '../types/typography';
 import { useUIStore } from '../store/useUIStore';
 import { GEOMETRY_PAGES } from './editSections';
@@ -51,13 +51,13 @@ export default function FoldingPane({ id, title, actions, children }: FoldingPan
           onClick={toggle}
           aria-expanded={!folded}
         >
-          {folded ? <ChevronRight size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
           <span className="flex-1 min-w-0">{title}</span>
           {actions && (
             <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
               {actions}
             </span>
           )}
+          <FoldChevron open={!folded} />
         </Text>
       )}
       {!folded && children}

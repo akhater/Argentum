@@ -1,4 +1,4 @@
-/** The dot on the Crop and Masks tabs (editedSections.ts says when). Ours. */
+/** The dot on the Geometry and Local tabs (editedSections.ts says when). Ours. */
 
 import { useEffect, useState } from 'react';
 import { Panel } from '../components/ui/AppProperties';
@@ -8,7 +8,7 @@ import EditedDot from './EditedDot';
 import { isTabEdited, type EditedTab, type PhotoStart } from './editedSections';
 import { ask, type Found } from './lensBuiltin';
 
-const TABS: Partial<Record<Panel, EditedTab>> = { [Panel.Crop]: 'crop', [Panel.Masks]: 'masks' };
+const TABS: Partial<Record<Panel, EditedTab[]>> = { [Panel.Crop]: ['crop'], [Panel.Masks]: ['masks', 'retouch'] };
 
 /** The camera's chosen shape for the open photo, as the file notes it. */
 function useCameraAspect(path: string | undefined, isRaw: boolean): Found['cameraAspect'] {
@@ -35,9 +35,9 @@ export function usePhotoStart(framed: boolean): PhotoStart | null {
 }
 
 export default function EditedTabDot({ panel }: { panel: Panel }) {
-  const tab = TABS[panel];
+  const tabs = TABS[panel];
   const adjustments = useEditorStore((s) => s.adjustments);
-  const photo = usePhotoStart(tab === 'crop');
-  if (!tab || !photo) return null;
-  return isTabEdited(adjustments, tab, photo) ? <EditedDot /> : null;
+  const photo = usePhotoStart(panel === Panel.Crop);
+  if (!tabs || !photo) return null;
+  return tabs.some((tab) => isTabEdited(adjustments, tab, photo)) ? <EditedDot /> : null;
 }

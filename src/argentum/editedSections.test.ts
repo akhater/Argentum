@@ -69,7 +69,7 @@ describe('the dot on the Crop and Masks tabs', () => {
     size: { width: 6000, height: 4000 },
     cameraCrop: { unit: 'px' as const, x: 1000, y: 0, width: 4000, height: 4000 },
   };
-  const tab = (name: 'crop' | 'masks', changes: object) =>
+  const tab = (name: 'crop' | 'masks' | 'retouch', changes: object) =>
     isTabEdited({ ...initialValues([]), ...changes } as never, name, photo);
 
   it('has none on an untouched photo, whatever the app filled in', () => {
@@ -85,6 +85,8 @@ describe('the dot on the Crop and Masks tabs', () => {
     expect(tab('crop', { rotation: 1.5 })).toBe(true);
     expect(tab('crop', { lensCorrectionMode: 'manual', lensMaker: 'Sigma' })).toBe(true);
     expect(tab('masks', { masks: [{ id: 'a' }] })).toBe(true);
+    expect(tab('retouch', { aiPatches: [] })).toBe(false);
+    expect(tab('retouch', { aiPatches: [{ id: 'p' }] })).toBe(true);
   });
 
   it('puts the dot on the Geometry group that holds the change', () => {

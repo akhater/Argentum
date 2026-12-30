@@ -99,6 +99,7 @@ import { OPTION_SEPARATOR } from '../../ui/AppProperties';
 import { createSubMask } from '../../../utils/maskUtils';
 import { withPartAdded } from '../../../argentum/maskPartAsShown';
 import { angleOf, snapAngle, withAngle } from '../../../argentum/linearEdges';
+import LocalGroups from '../../../argentum/LocalGroups';
 import { usePresets } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
@@ -985,8 +986,9 @@ export default function MasksPanel() {
       collisionDetection={pointerWithin}
     >
       <div className="flex flex-col h-full select-none overflow-hidden" onContextMenu={handlePanelContextMenu}>
-        <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
-          <Text variant={TextVariants.title}>{t('editor.masks.maskingTitle')}</Text>
+        <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface" data-ag-page-head>
+          {/* Argentum: the Local tab's group names in place of a title. */}
+          <LocalGroups />
           <div className="flex items-center gap-1">
             <button
               className="p-2 rounded-full hover:bg-surface transition-colors"
