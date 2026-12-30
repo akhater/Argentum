@@ -564,9 +564,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "Сбросить кадрирование и геометрию",
+      "resetTooltip": "Сбросить геометрию",
       "rotationHeading": "Вращение",
-      "title": "Обрезка и трансформация",
+      "title": "Геометрия",
       "tooltips": {
         "compositionOverlay": "Сетка композиции",
         "flipHoriz": "Отразить горизонтально",
@@ -1594,7 +1594,7 @@
         "toggle_analytics": "Показать/скрыть панель гистограммы",
         "toggle_bottom_panel": "Показать/скрыть ленту кадров",
         "toggle_crop": "Режим обрезки / выравнивания",
-        "toggle_crop_panel": "Панель обрезки",
+        "toggle_crop_panel": "Панель геометрии",
         "toggle_export": "Панель экспорта",
         "toggle_folder_tree": "Показать/скрыть панель дерева папок",
         "toggle_fullscreen": "Полноэкранный режим",

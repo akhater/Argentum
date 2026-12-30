@@ -522,9 +522,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "Bijsnijden & transformeren herstellen",
+      "resetTooltip": "Geometrie herstellen",
       "rotationHeading": "Rotatie",
-      "title": "Bijsnijden & transformeren",
+      "title": "Geometrie",
       "tooltips": {
         "compositionOverlay": "Compositie-overlay",
         "flipHoriz": "Afbeelding horizontaal spiegelen",
@@ -1507,7 +1507,7 @@
         "toggle_analytics": "Analyseweergave aan/uit",
         "toggle_bottom_panel": "Filmstrip aan/uit",
         "toggle_crop": "Bijsnijden / rechtzetten aan/uit",
-        "toggle_crop_panel": "Bijsnijdpaneel aan/uit",
+        "toggle_crop_panel": "Geometriepaneel aan/uit",
         "toggle_export": "Exportpaneel aan/uit",
         "toggle_folder_tree": "Mappenstructuurpaneel aan/uit",
         "toggle_fullscreen": "Volledig scherm aan/uit",
