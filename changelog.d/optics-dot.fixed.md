@@ -1,0 +1,1 @@
+- The Geometry tab and its Optics group now show their edited dot for the manual fringe sliders, and for the camera’s built-in correction when it is switched away from the photo’s default.

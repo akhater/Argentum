@@ -100,4 +100,22 @@ describe('the dot on the Crop and Masks tabs', () => {
     expect(groups({ sectionVisibility: { lens: false } })).toEqual(['optics']);
     expect(tab('crop', { sectionVisibility: { lens: false } })).toBe(true);
   });
+
+  it('counts the fringe sliders, and the camera’s correction only off its default', () => {
+    const dotted = (changes: object, cameraCorrectionOn?: boolean) => {
+      const adjustments = { ...initialValues([]), ...changes } as never;
+      const start = { ...photo, cameraCorrectionOn };
+      const group = isGeometryPageEdited(adjustments, 'optics', start);
+      expect(isTabEdited(adjustments, 'crop', start)).toBe(group);
+      return group;
+    };
+    expect(dotted({ chromaticAberrationRedCyan: 0, chromaticAberrationBlueYellow: 0 })).toBe(false);
+    expect(dotted({ chromaticAberrationRedCyan: 4 })).toBe(true);
+    expect(dotted({ chromaticAberrationBlueYellow: -4 })).toBe(true);
+    expect(dotted({ lensBuiltin: true }, true)).toBe(false);
+    expect(dotted({ lensBuiltin: false }, true)).toBe(true);
+    expect(dotted({ lensBuiltin: true }, false)).toBe(true);
+    // No correction in the file, or not answered yet.
+    expect(dotted({ lensBuiltin: false })).toBe(false);
+  });
 });
