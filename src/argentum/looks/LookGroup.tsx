@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import FoldChevron from '../FoldChevron';
 import { useUIStore } from '../../store/useUIStore';
 import type { OfferedLook } from '../ag.generated';
 import { useAgTranslation } from '../locales';
@@ -63,7 +63,6 @@ export default function LookGroup({ children, count, hasOnPhoto, name, onMouseEn
   return (
     <div>
       <div className="agm-look-folder" onClick={toggle} onMouseEnter={onMouseEnter}>
-        {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         <span className="min-w-0 truncate">{name}</span>
         {folded && hasOnPhoto && (
           <span aria-label={t('looksOnPhoto')} className="agm-look-folder-on" data-tooltip={t('looksOnPhoto')}>
@@ -71,6 +70,7 @@ export default function LookGroup({ children, count, hasOnPhoto, name, onMouseEn
           </span>
         )}
         <span className="agm-count">{count}</span>
+        <FoldChevron open={!folded} />
       </div>
       {!folded && <div className="agm-look-inner">{children}</div>}
     </div>

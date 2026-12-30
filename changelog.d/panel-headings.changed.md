@@ -1,0 +1,1 @@
+- Section headings on the Geometry and Export tabs look like the Edit tab’s, the Looks group rows are the same height, and every fold arrow sits at the right.

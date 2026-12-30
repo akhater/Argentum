@@ -47,8 +47,9 @@
 import { type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
-import { ChevronDown, ChevronRight, Download, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react';
+import { Download, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react';
 import clsx from 'clsx';
+import FoldChevron from '../FoldChevron';
 import { toast } from 'react-toastify';
 import { type AutoMarker, settleAutoWhiteBalance } from '../autoWhiteBalance';
 import Slider from '../../components/ui/Slider';
@@ -1189,7 +1190,6 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
       onContextMenu={(e) => groupMenu(e, group)}
       data-tooltip={group.tip}
     >
-      {open.has(group.id) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
       <span className="min-w-0 truncate">{group.name}</span>
       {group.stacking && (
         <span className="agm-stacking" data-tooltip={t(STACKING[group.stacking].tip)}>
@@ -1197,6 +1197,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
         </span>
       )}
       <span className="agm-count">{count}</span>
+      <FoldChevron open={open.has(group.id)} />
     </div>
   );
 
@@ -1255,7 +1256,6 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
       {showSuggested && suggested && (
         <div className={clsx('agm-suggest', regularOff && 'agm-looks-off')} onMouseLeave={stopPreview}>
           <div className="agm-sec-head" onClick={() => (suggested.learning ? toggle('suggested') : undefined)}>
-            {suggested.learning && (open.has('suggested') ? <ChevronDown size={12} /> : <ChevronRight size={12} />)}
             <span className="min-w-0 truncate">{t(suggested.learning ? 'looksSuggested' : 'looksSuggestedOff')}</span>
             <span className="agm-sec-tools">
               {suggested.learning ? (
@@ -1277,6 +1277,7 @@ export default function LooksPanel({ editing }: { editing: boolean }) {
                 <MoreHorizontal size={14} />
               </button>
             </span>
+            {suggested.learning && <FoldChevron open={open.has('suggested')} />}
           </div>
           {suggested.learning &&
             open.has('suggested') &&
