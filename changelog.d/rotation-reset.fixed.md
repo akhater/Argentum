@@ -1,0 +1,1 @@
+- The "reset fine rotation" button beside the Rotation slider is no longer squeezed away on a narrow right panel.

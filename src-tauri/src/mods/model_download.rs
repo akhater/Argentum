@@ -170,17 +170,27 @@ async fn fetch_missing_with(
 
     let report = Reporter::new(id, wanted.iter().map(|f| f.bytes).sum(), progress);
     let mut done = 0u64;
+    // Hosts that did not answer: asked last for the files still to come, so a
+    // blocked one costs its wait once, not once a file.
+    let mut silent_hosts = Vec::new();
     for file in &wanted {
         let mut last_error = String::new();
         let mut fetched = false;
-        for url in std::iter::once(file.url).chain(file.fallback) {
+        let mut urls: Vec<_> = file.urls().collect();
+        urls.sort_by_key(|url| silent_hosts.contains(&host(url)));
+        for url in urls {
             match fetch(dir, file, url, done, limits, &report).await {
                 Ok(()) => {
                     fetched = true;
                     break;
                 }
-                Err(e) if e == STOPPED => return Err(e),
-                Err(e) => last_error = format!("{url}: {e}"),
+                Err(e) if e.why == STOPPED => return Err(e.why),
+                Err(e) => {
+                    if e.unreachable {
+                        silent_hosts.push(host(url));
+                    }
+                    last_error = format!("{url}: {}", e.why);
+                }
             }
         }
         if !fetched {
@@ -414,6 +424,37 @@ impl Drop for Part {
     }
 }
 
+/// The host (and port) of an http address.
+fn host(url: &str) -> &str {
+    url.split('/').nth(2).unwrap_or(url)
+}
+
+/// Why one address did not give its file.
+struct Failure {
+    why: String,
+    /// Its host did not answer, or stopped answering, as opposed to answering
+    /// with something else than the file.
+    unreachable: bool,
+}
+
+impl Failure {
+    fn unreachable(why: String) -> Self {
+        Self {
+            why,
+            unreachable: true,
+        }
+    }
+}
+
+impl From<String> for Failure {
+    fn from(why: String) -> Self {
+        Self {
+            why,
+            unreachable: false,
+        }
+    }
+}
+
 /// `wait`, a request or the next piece of a body, failing when nothing
 /// arrives for `stall`, and with `STOPPED` soon after Stop, not when the
 /// server next speaks. A failure says its cause (`error_chain::why`): a
@@ -449,7 +490,7 @@ async fn fetch<F: Fn(&Progress)>(
     before: u64,
     limits: Limits,
     report: &Reporter<F>,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     let mut part = Part {
         path: dir.join(format!("{}.part", file.name)),
         kept: false,
@@ -458,21 +499,26 @@ async fn fetch<F: Fn(&Progress)>(
         .connect_timeout(limits.connect)
         .build()
         .map_err(|e| why(&e))?;
-    let mut response = waiting(client.get(url).send(), limits.stall).await?;
+    let mut response = waiting(client.get(url).send(), limits.stall)
+        .await
+        .map_err(Failure::unreachable)?;
     if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
+        return Err(format!("HTTP {}", response.status()).into());
     }
     // Declared after `part`, so it is closed before the part file is removed.
     let mut out = std::fs::File::create(&part.path).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
     let mut got = 0u64;
-    while let Some(chunk) = waiting(response.chunk(), limits.stall).await? {
+    while let Some(chunk) = waiting(response.chunk(), limits.stall)
+        .await
+        .map_err(Failure::unreachable)?
+    {
         if STOP.load(Ordering::Relaxed) {
-            return Err(STOPPED.to_string());
+            return Err(STOPPED.to_string().into());
         }
         got += chunk.len() as u64;
         if got > file.bytes {
-            return Err("larger than expected".to_string());
+            return Err("larger than expected".to_string().into());
         }
         hasher.update(&chunk);
         out.write_all(&chunk).map_err(|e| e.to_string())?;
@@ -481,7 +527,7 @@ async fn fetch<F: Fn(&Progress)>(
     out.sync_all().map_err(|e| e.to_string())?;
     drop(out);
     if got != file.bytes || hex::encode(hasher.finalize()) != file.sha256 {
-        return Err("checksum does not match".to_string());
+        return Err("checksum does not match".to_string().into());
     }
     std::fs::rename(&part.path, dir.join(file.name)).map_err(|e| e.to_string())?;
     part.kept = true;
@@ -545,11 +591,12 @@ mod tests {
         Box::leak(s.into_boxed_str())
     }
 
+    /// A file with `url` for both of our copies and no original address.
     fn file(name: &'static str, url: String, body: &[u8]) -> File {
         File {
             name,
-            url: leak(url),
-            fallback: None,
+            ours: [leak(url); 2],
+            originals: &[],
             sha256: leak(hex::encode(Sha256::digest(body))),
             bytes: body.len() as u64,
         }
@@ -757,7 +804,7 @@ mod tests {
         let (base, _) = serve(vec![("original", body.clone())]);
         let tmp = tempfile::tempdir().unwrap();
         let mut files = [file("m.onnx", format!("{base}/mirror"), &body)];
-        files[0].fallback = Some(leak(format!("{base}/original")));
+        files[0].originals = Box::leak(Box::new([leak(format!("{base}/original"))]));
 
         fetch_missing(tmp.path(), "test", &files, |_| {})
             .await
@@ -822,7 +869,7 @@ mod tests {
         let silent = quiet_server(b"");
         let tmp = tempfile::tempdir().unwrap();
         let mut files = [file("m.onnx", format!("{silent}/m"), &body)];
-        files[0].fallback = Some(leak(format!("{good}/m")));
+        files[0].originals = Box::leak(Box::new([leak(format!("{good}/m"))]));
 
         let fetched = tokio::time::timeout(
             std::time::Duration::from_secs(20),
@@ -843,7 +890,7 @@ mod tests {
         let stalling = quiet_server(HALF_BODY);
         let tmp = tempfile::tempdir().unwrap();
         let mut files = [file("m.onnx", format!("{stalling}/m"), &body)];
-        files[0].fallback = Some(leak(format!("{good}/m")));
+        files[0].originals = Box::leak(Box::new([leak(format!("{good}/m"))]));
 
         let fetched = tokio::time::timeout(
             std::time::Duration::from_secs(20),
@@ -854,6 +901,81 @@ mod tests {
         assert_eq!(fetched, Ok(body.len() as u64));
         assert_eq!(std::fs::read(tmp.path().join("m.onnx")).unwrap(), body);
         assert_eq!(names_in(tmp.path()), ["m.onnx"]);
+    }
+
+    /// Our first copy is missing, the second goes quiet and the third address
+    /// serves something else: the fourth is still reached, and only its bytes
+    /// are kept.
+    #[tokio::test]
+    async fn every_address_is_tried_in_turn() {
+        let body = b"the model, all of it".to_vec();
+        let (base, _) = serve(vec![
+            ("wrong", b"another model, whole".to_vec()),
+            ("m", body.clone()),
+        ]);
+        let stalling = quiet_server(HALF_BODY);
+        let tmp = tempfile::tempdir().unwrap();
+        let mut files = [file("m.onnx", String::new(), &body)];
+        files[0].ours = [leak(format!("{base}/gone")), leak(format!("{stalling}/m"))];
+        files[0].originals = Box::leak(Box::new([
+            leak(format!("{base}/wrong")),
+            leak(format!("{base}/m")),
+        ]));
+
+        let fetched = fetch_missing_with(tmp.path(), "in-turn", &files, quick(), |_| {}).await;
+        assert_eq!(fetched, Ok(body.len() as u64));
+        assert_eq!(std::fs::read(tmp.path().join("m.onnx")).unwrap(), body);
+        assert_eq!(names_in(tmp.path()), ["m.onnx"]);
+    }
+
+    /// A host that is blocked or silent costs its wait once, not once per file:
+    /// the files after it start with the other hosts.
+    #[tokio::test]
+    async fn a_silent_host_is_waited_for_once() {
+        let body = b"the model".to_vec();
+        let (good, _) = serve(vec![("m", body.clone())]);
+        let silent = quiet_server(b"");
+        let tmp = tempfile::tempdir().unwrap();
+        let files = ["a", "b", "c", "d"].map(|name| {
+            let mut f = file(name, String::new(), &body);
+            f.ours = [leak(format!("{silent}/m")), leak(format!("{good}/m"))];
+            f
+        });
+        let limits = Limits {
+            connect: std::time::Duration::from_secs(1),
+            stall: std::time::Duration::from_secs(1),
+        };
+
+        let begun = std::time::Instant::now();
+        fetch_missing_with(tmp.path(), "one-wait", &files, limits, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(names_in(tmp.path()), ["a", "b", "c", "d"]);
+        let took = begun.elapsed();
+        assert!(took < std::time::Duration::from_secs(3), "{took:?}");
+    }
+
+    /// A file one host does not have says nothing about its other files.
+    #[tokio::test]
+    async fn a_missing_file_does_not_put_its_host_last() {
+        let body = b"the model".to_vec();
+        let (first, asked_first) = serve(vec![("b", body.clone())]);
+        let (second, asked_second) = serve(vec![("a", body.clone()), ("b", body.clone())]);
+        let tmp = tempfile::tempdir().unwrap();
+        let files = ["a", "b"].map(|name| {
+            let mut f = file(name, String::new(), &body);
+            f.ours = [
+                leak(format!("{first}/{name}")),
+                leak(format!("{second}/{name}")),
+            ];
+            f
+        });
+
+        fetch_missing(tmp.path(), "missing", &files, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(asked_first.load(Ordering::SeqCst), 2);
+        assert_eq!(asked_second.load(Ordering::SeqCst), 1);
     }
 
     /// With no address left the download fails, and leaves nothing behind.
@@ -972,7 +1094,7 @@ mod tests {
             format!("{base}/ours"),
             body,
         );
-        shake.fallback = Some(leak(format!("{base}/theirs")));
+        shake.originals = Box::leak(Box::new([leak(format!("{base}/theirs"))]));
         shake
     }
 

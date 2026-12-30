@@ -35,8 +35,8 @@ use anyhow::{Context, Result};
 use ort::session::Session;
 use ort::session::builder::SessionBuilder;
 
-use super::mirror::mirror;
-use super::model_catalog::File;
+use super::mirror::{github, hugging_face};
+use super::model_catalog::{File, our_copies};
 
 /// The runtime's folder inside the models folder, named for its version
 /// (`model_catalog::GPU_RUNTIME` finds it, and older ones, by its prefix).
@@ -49,13 +49,13 @@ pub const FOLDER: &str = "onnxruntime-directml-1.22.0";
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const PACKAGE: File = File {
     name: "microsoft.ml.onnxruntime.directml.1.22.0.nupkg",
-    url: mirror!(
+    ours: our_copies!(
         "onnxruntime-1.22.0",
         "microsoft.ml.onnxruntime.directml.1.22.0.nupkg"
     ),
-    fallback: Some(
+    originals: &[
         "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/1.22.0/microsoft.ml.onnxruntime.directml.1.22.0.nupkg",
-    ),
+    ],
     sha256: "29f9872d786236b79aa83f94482f3a17c14297e4833768d6d0ed4883ee732e60",
     bytes: 17_898_472,
 };

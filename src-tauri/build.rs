@@ -120,7 +120,7 @@ fn main() {
             "cargo:warning=Downloading ONNX Runtime library for {}-{}...",
             target_os, target_arch
         );
-        // Argentum: our copy first, then RapidRAW's (`build_ort::Runtime::urls`).
+        // Argentum: our copies first, then RapidRAW's (`build_ort::Runtime::urls`).
         let mut failures = Vec::new();
         let fetched = runtime.urls().iter().any(|download_url| {
             println!("cargo:warning=URL: {}", download_url);

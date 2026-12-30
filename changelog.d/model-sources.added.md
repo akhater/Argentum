@@ -1,0 +1,1 @@
+- A weekly check says when the source of an AI model changes, adds or removes a file, when its makers publish a newer model, and when one of our own copies is lost (`scripts/model-sources.mjs`, `scripts/check-downloads.mjs`).
