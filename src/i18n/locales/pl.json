@@ -564,9 +564,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "Resetuj Kadrowanie i Przekształcanie",
+      "resetTooltip": "Resetuj Geometrię",
       "rotationHeading": "Obrót",
-      "title": "Kadrowanie i Przekształcanie",
+      "title": "Geometria",
       "tooltips": {
         "compositionOverlay": "Nakładka kompozycji",
         "flipHoriz": "Przerzuć obraz w poziomie",
@@ -1594,7 +1594,7 @@
         "toggle_analytics": "Przełącz wyświetlanie analityki",
         "toggle_bottom_panel": "Przełącz pasek z klatkami",
         "toggle_crop": "Przełącz Kadrowanie / Prostowanie",
-        "toggle_crop_panel": "Przełącz panel Kadrowanie",
+        "toggle_crop_panel": "Przełącz panel Geometria",
         "toggle_export": "Przełącz panel Eksport",
         "toggle_folder_tree": "Przełącz panel drzewa folderów",
         "toggle_fullscreen": "Przełącz tryb pełnoekranowy",

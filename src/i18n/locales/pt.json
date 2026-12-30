@@ -546,9 +546,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "Redefinir Corte e Transformação",
+      "resetTooltip": "Redefinir Geometria",
       "rotationHeading": "Rotação",
-      "title": "Cortar e Transformar",
+      "title": "Geometria",
       "tooltips": {
         "compositionOverlay": "Sobreposição de Composição",
         "flipHoriz": "Inverter imagem horizontalmente",
@@ -1562,7 +1562,7 @@
         "toggle_analytics": "Alternar exibição de Análises",
         "toggle_bottom_panel": "Alternar tira de filme",
         "toggle_crop": "Alternar Cortar / Endireitar",
-        "toggle_crop_panel": "Alternar painel de Corte",
+        "toggle_crop_panel": "Alternar painel de Geometria",
         "toggle_export": "Alternar painel de Exportação",
         "toggle_folder_tree": "Alternar painel da árvore de pastas",
         "toggle_fullscreen": "Alternar tela cheia",

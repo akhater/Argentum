@@ -528,9 +528,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "Zuschnitt & Transformation zurücksetzen",
+      "resetTooltip": "Geometrie zurücksetzen",
       "rotationHeading": "Drehung",
-      "title": "Zuschnitt & Form",
+      "title": "Geometrie",
       "tooltips": {
         "compositionOverlay": "Kompositions-Überlagerung",
         "flipHoriz": "Bild horizontal spiegeln",
@@ -1530,7 +1530,7 @@
         "toggle_analytics": "Analyseanzeige ein-/ausblenden",
         "toggle_bottom_panel": "Filmstreifen ein-/ausblenden",
         "toggle_crop": "Zuschnitt / Gerade ausrichten umschalten",
-        "toggle_crop_panel": "Zuschneiden-Panel ein-/ausblenden",
+        "toggle_crop_panel": "Geometrie-Panel ein-/ausblenden",
         "toggle_export": "Exportieren-Panel ein-/ausblenden",
         "toggle_folder_tree": "Ordnerstruktur-Panel ein-/ausblenden",
         "toggle_fullscreen": "Vollbild umschalten",

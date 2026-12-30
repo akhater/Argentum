@@ -529,9 +529,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "Reset Crop & Transform",
+      "resetTooltip": "Reset Geometry",
       "rotationHeading": "Rotation",
-      "title": "Crop & Transform",
+      "title": "Geometry",
       "tooltips": {
         "compositionOverlay": "Composition Overlay",
         "flipHoriz": "Flip image horizontally",
@@ -1532,7 +1532,7 @@
         "toggle_analytics": "Toggle Analytics display",
         "toggle_bottom_panel": "Toggle Filmstrip",
         "toggle_crop": "Toggle Crop / Straighten",
-        "toggle_crop_panel": "Toggle Crop panel",
+        "toggle_crop_panel": "Toggle Geometry panel",
         "toggle_export": "Toggle Export panel",
         "toggle_folder_tree": "Toggle Folder Tree panel",
         "toggle_fullscreen": "Toggle fullscreen",

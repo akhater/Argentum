@@ -546,9 +546,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "Réinitialiser Recadrage & Transformation",
+      "resetTooltip": "Réinitialiser Géométrie",
       "rotationHeading": "Rotation",
-      "title": "Recadrage & Transformation",
+      "title": "Géométrie",
       "tooltips": {
         "compositionOverlay": "Superposition de composition",
         "flipHoriz": "Retourner l'image horizontalement",
@@ -1561,7 +1561,7 @@
         "toggle_analytics": "Basculer l'affichage des analyses",
         "toggle_bottom_panel": "Afficher/Masquer la bande de film",
         "toggle_crop": "Basculer Recadrer / Redresser",
-        "toggle_crop_panel": "Basculer le panneau de recadrage",
+        "toggle_crop_panel": "Basculer le panneau de géométrie",
         "toggle_export": "Basculer le panneau d'exportation",
         "toggle_folder_tree": "Afficher/Masquer le panneau d'arborescence des dossiers",
         "toggle_fullscreen": "Basculer en plein écran",
