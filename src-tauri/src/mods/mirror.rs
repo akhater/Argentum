@@ -1,31 +1,55 @@
-//! Our own copy of every file Argentum downloads. Ours.
+//! Our own copies of every file Argentum downloads. Ours.
 //!
-//! Each file Argentum fetches, at build time or in the app, has one address on
+//! Each file Argentum fetches, at build time or in the app, was published on
 //! someone else's server: when that server goes, the build or the feature goes
-//! with it. So each is also kept, byte for byte and under its
-//! published name, as an asset of a GitHub release of `akhater/argentum-models`
-//! (its release notes name every file's source and licence). That copy is
-//! fetched first and the original address is the fallback; both are checked
-//! against the same pinned SHA-256, so neither can hand over anything else.
+//! with it. So each is also kept, byte for byte and under its published name,
+//! in two places of our own: the Hugging Face repository
+//! `akhater77/argentum-models`, and a release of the GitHub repository
+//! `akhater/argentum-models`. Both have the same folders, and both say where
+//! every file came from and its licence.
 //!
-//! `build.rs` includes this file with `#[path]` too, so the address is written
-//! here once for the build and the app.
+//! The app tries Hugging Face, then GitHub, then the original address
+//! (`model_catalog::File::urls`). The build tries GitHub first
+//! (`build_ort::Runtime::urls`): every CI job downloads there, and Hugging Face
+//! limits downloads per address, which CI machines share. All are checked
+//! against the same pinned SHA-256, so none can hand over anything else.
+//!
+//! ADDING A FILE
+//!
+//! Upload it to both, then set the commit in `hugging_face!` to the upload's:
+//! a pinned commit goes on serving the files an older Argentum asks for,
+//! whatever is changed there later. Never rename or remove an asset of a
+//! GitHub release, for the same reason.
+//!
+//! `build.rs` includes this file with `#[path]` too, so the addresses are
+//! written here once for the build and the app.
 //!
 //! Its test keeps `download-addresses.tsv` (beside `Cargo.toml`): every address
-//! the build and the app download from, which `npm run check:downloads` asks
-//! each week whether it still answers.
+//! the build and the app download from, with the file's checksum, which `npm
+//! run check:downloads` asks each week whether it still serves that file.
 
-/// Where our copies are kept: `mirror!()` is every release's parent,
-/// `mirror!(release)` one release's folder, `mirror!(release, file)` one file.
-macro_rules! mirror {
+/// Our Hugging Face copies: `hugging_face!()` is every folder's parent,
+/// `hugging_face!(folder)` one folder, `hugging_face!(folder, file)` one file.
+macro_rules! hugging_face {
+    () => {
+        "https://huggingface.co/akhater77/argentum-models/resolve/99f055960493048dadbbd3d83a082e8cfb88d3b8/"
+    };
+    ($folder:literal $(, $file:literal)?) => {
+        concat!(hugging_face!(), $folder, "/" $(, $file)?)
+    };
+}
+pub(crate) use hugging_face;
+
+/// Our GitHub copies, a release for each folder: the same three forms.
+macro_rules! github {
     () => {
         "https://github.com/akhater/argentum-models/releases/download/"
     };
-    ($release:literal $(, $file:literal)?) => {
-        concat!(mirror!(), $release, "/" $(, $file)?)
+    ($folder:literal $(, $file:literal)?) => {
+        concat!(github!(), $folder, "/" $(, $file)?)
     };
 }
-pub(crate) use mirror;
+pub(crate) use github;
 
 #[cfg(test)]
 mod tests {
@@ -37,13 +61,13 @@ mod tests {
     /// (scripts/check-downloads.mjs), beside `Cargo.toml`.
     const LIST: &str = "download-addresses.tsv";
 
-    /// `name<TAB>address` for every address, each file's in the order tried:
+    /// `name<TAB>address<TAB>SHA-256` for every address, each file's in the order tried:
     /// the build's ONNX Runtime, the DirectML package, every catalogued model.
     fn every_address() -> Vec<String> {
         let mut lines = Vec::new();
         for runtime in build_ort::RUNTIMES {
             for url in runtime.urls() {
-                lines.push(format!("{}\t{url}", runtime.file));
+                lines.push(format!("{}\t{url}\t{}", runtime.file, runtime.sha256));
             }
         }
         let files = std::iter::once(gpu_runtime::PACKAGE).chain(
@@ -52,8 +76,8 @@ mod tests {
                 .flat_map(|m| m.stored.files()),
         );
         for file in files {
-            for url in std::iter::once(file.url).chain(file.fallback) {
-                let line = format!("{}\t{url}", file.name);
+            for url in file.urls() {
+                let line = format!("{}\t{url}\t{}", file.name, file.sha256);
                 if !lines.contains(&line) {
                     lines.push(line);
                 }

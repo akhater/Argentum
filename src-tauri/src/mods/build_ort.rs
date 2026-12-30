@@ -11,7 +11,7 @@
 //! - a linked worktree with no copy takes the main checkout's, which is then
 //!   verified like any other.
 //!
-//! Anything else returns false and their code downloads it: from our copy
+//! Anything else returns false and their code downloads it: from our copies
 //! first (`mirror`), then from RapidRAW's, where it was first published.
 //!
 //! `mods/mod.rs` declares this file for tests only, which hold every address
@@ -24,7 +24,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use super::mirror::mirror;
+use super::mirror::{github, hugging_face};
 
 /// One target's ONNX Runtime 1.22.0 library: published as `file`, saved in
 /// `resources/` as `lib`.
@@ -37,10 +37,12 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    /// Where it is downloaded from, in the order tried: our copy, then RapidRAW's.
-    pub fn urls(&self) -> [String; 2] {
+    /// Where it is downloaded from, in the order tried: our GitHub copy (why it
+    /// is first here: `mirror`), our Hugging Face one, then RapidRAW's.
+    pub fn urls(&self) -> [String; 3] {
         [
-            format!("{}{}", mirror!("onnxruntime-1.22.0"), self.file),
+            format!("{}{}", github!("onnxruntime-1.22.0"), self.file),
+            format!("{}{}", hugging_face!("onnxruntime-1.22.0"), self.file),
             format!(
                 "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/onnxruntimes-v1.22.0/{}?download=true",
                 self.file
@@ -183,15 +185,14 @@ mod tests {
     use super::*;
 
     /// A build never depends on one server: each target's library comes from
-    /// our copy, and from RapidRAW's when ours cannot be reached.
+    /// our GitHub copy, then our Hugging Face one, then RapidRAW's.
     #[test]
-    fn every_runtime_comes_from_our_copy_then_rapidraws() {
+    fn every_runtime_comes_from_our_copies_then_rapidraws() {
         for runtime in RUNTIMES {
-            let [ours, original] = runtime.urls();
-            assert!(
-                ours.starts_with(mirror!()) && ours.ends_with(runtime.file),
-                "{ours}"
-            );
+            let [first, second, original] = runtime.urls();
+            let kept = first.strip_prefix(github!());
+            assert!(kept.is_some_and(|k| k.ends_with(runtime.file)), "{first}");
+            assert_eq!(kept, second.strip_prefix(hugging_face!()));
             assert!(
                 original.starts_with("https://huggingface.co/CyberTimon/RapidRAW-Models/")
                     && original.contains(runtime.file),

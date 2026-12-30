@@ -17,9 +17,8 @@
 //! huggingface.co/datasets/Strange97/OmniLens-PretrainedModel
 //! `SwinIR_AODLib_EAOD.pth` @ fb0ded25e63fc2c18f8f59e5519e3a659ea796a7, both
 //! Apache-2.0. Converted to ONNX at a fixed
-//! 256 px tile (its window attention fixes the shape) and published in
-//! github.com/akhater/argentum-models, so Argentum's own download stays
-//! small. Measured against the PyTorch original on random tiles: identical.
+//! 256 px tile (its window attention fixes the shape) and published in our two
+//! copies (`mirror`), so Argentum's own download stays small. Measured against the PyTorch original on random tiles: identical.
 //!
 //! WHY A MASK
 //!
