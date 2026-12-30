@@ -529,9 +529,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "Restablir retall i transformació",
+      "resetTooltip": "Restablir geometria",
       "rotationHeading": "Rotació",
-      "title": "Retallar i transformar",
+      "title": "Geometria",
       "tooltips": {
         "compositionOverlay": "Superposició de composició",
         "flipHoriz": "Capgirar la imatge horitzontalment",
@@ -1535,7 +1535,7 @@
         "toggle_analytics": "Alternar visualització d'anàlisi",
         "toggle_bottom_panel": "Commutar la tira d'imatges",
         "toggle_crop": "Alternar Retallar / Redreçar",
-        "toggle_crop_panel": "Alternar tauler de Retall",
+        "toggle_crop_panel": "Alternar tauler de Geometria",
         "toggle_export": "Alternar tauler d'Exportació",
         "toggle_folder_tree": "Alternar tauler d'arbre de carpetes",
         "toggle_fullscreen": "Alternar pantalla completa",

@@ -529,9 +529,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "Resetovat oříznutí a transformaci",
+      "resetTooltip": "Resetovat geometrii",
       "rotationHeading": "Otáčení",
-      "title": "Oříznout a transformovat",
+      "title": "Geometrie",
       "tooltips": {
         "compositionOverlay": "Překryvná kompozice",
         "flipHoriz": "Překlopit snímek vodorovně",
@@ -1535,7 +1535,7 @@
         "toggle_analytics": "Přepnout zobrazení analýzy",
         "toggle_bottom_panel": "Přepnout filmový pás",
         "toggle_crop": "Přepnout oříznutí / narovnání",
-        "toggle_crop_panel": "Přepnout panel oříznutí",
+        "toggle_crop_panel": "Přepnout panel geometrie",
         "toggle_export": "Přepnout panel export",
         "toggle_folder_tree": "Přepnout panel stromu složek",
         "toggle_fullscreen": "Přepnout na celou obrazovku",

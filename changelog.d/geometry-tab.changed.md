@@ -1,0 +1,1 @@
+- The Crop tab and its panel are now named Geometry.

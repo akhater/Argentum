@@ -526,9 +526,9 @@
           "name": "1:1"
         }
       },
-      "resetTooltip": "重置裁剪和变换",
+      "resetTooltip": "重置几何",
       "rotationHeading": "旋转",
-      "title": "裁剪与变换",
+      "title": "几何",
       "tooltips": {
         "compositionOverlay": "构图叠加",
         "flipHoriz": "水平翻转图像",
@@ -1526,7 +1526,7 @@
         "toggle_analytics": "切换分析显示",
         "toggle_bottom_panel": "切换胶片条",
         "toggle_crop": "切换裁剪/拉直",
-        "toggle_crop_panel": "切换裁剪面板",
+        "toggle_crop_panel": "切换几何面板",
         "toggle_export": "切换导出面板",
         "toggle_folder_tree": "切换文件夹树面板",
         "toggle_fullscreen": "切换全屏",
