@@ -887,7 +887,7 @@ export default function ExportPanel({
       <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
         <Text variant={TextVariants.title}>{t('export.title')}</Text>
       </div>
-      <div className="grow overflow-y-auto p-3 space-y-8">
+      <div className="grow overflow-y-auto p-3 space-y-8" data-ag-sections>
         {/* RapidRAW 76ab6bb2: an invalid border or padding value disables Export, not the panel. */}
         {numImages > 0 ? (
           <>

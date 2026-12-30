@@ -317,7 +317,8 @@ describe('folding the section', () => {
     offered({ offer: WITH_FILES });
     folded(true);
     const html = section();
-    expect(html).toContain('lucide-chevron-right');
+    expect(html).toContain('lucide-chevron-down');
+    expect(html).not.toContain('rotate-180');
     expect(html).toContain('Provider looks');
     expect(html).toContain('role="switch"');
     for (const gone of ['Invented Stock', 'Preview all', 'Delete all previews', 'Camera One', 'Presets and LUTs']) {

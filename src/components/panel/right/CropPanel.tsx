@@ -884,7 +884,7 @@ export default function CropPanel() {
         </div>
       </div>
 
-      <div className="grow overflow-y-auto p-3 space-y-6 custom-scrollbar">
+      <div className="grow overflow-y-auto p-3 space-y-6 custom-scrollbar" data-ag-sections>
         {selectedImage ? (
           <>
             <FoldingPane
