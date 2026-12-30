@@ -49,7 +49,8 @@ use crate::mods::file_ops::{self, Destinations};
 use crate::mods::folder_walk::{self, Look, System, THIS_SYSTEM};
 use crate::mods::recycle::{self, DeleteOutcome};
 use crate::mods::safe_fs;
-use crate::mods::thumbnail_files::{Source, ThumbnailKeys};
+use crate::mods::thumbnail_files::{EarlierKeys, Source, ThumbnailKeys, photo_id, state_id};
+use crate::mods::thumbnail_upkeep;
 use crate::mods::worker_thread::on_worker_thread;
 use crate::preset_converter;
 use crate::tagging::COLOR_TAG_PREFIX;
@@ -61,34 +62,61 @@ fn emit_thumbnail_cache_setup_error(app_handle: &AppHandle, path: &str, reason: 
     );
 }
 
-fn compute_thumbnail_cache_keys(
+pub(crate) fn compute_thumbnail_cache_keys(
     path_str: &str,
     adjustments_bytes: &[u8],
     settings: &AppSettings,
 ) -> Option<ThumbnailKeys> {
     let (source_path, _) = parse_virtual_path(path_str);
+    let (_, copy_id) = split_virtual_path(path_str);
     // RapidRAW 49beb4314: src-tauri/src/file_management.rs (render settings in the key)
     let render_key =
         crate::mods::thumbnail_render_key::thumbnail_render_key(settings, path_str);
+    // Argentum: the rule of a photo whose sidecar holds no edit (mods/highlight_rule.rs).
+    let rule_key = crate::mods::highlight_rule::thumbnail_key(path_str).ok()?;
+    let rule_state = crate::mods::highlight_rule::thumbnail_state(path_str).ok()?;
 
-    let img_mod_time = fs::metadata(&source_path)
-        .ok()?
+    let file = fs::metadata(&source_path).ok()?;
+    let photo = photo_id(source_path.file_name()?.to_str()?, &file)?;
+    // A sidecar with no edit (a rating, a tag) shows what no sidecar does.
+    let edit: &[u8] = if adjustments_bytes == b"null" {
+        &[]
+    } else {
+        adjustments_bytes
+    };
+    let render = render_key.as_bytes();
+
+    Some(ThumbnailKeys::new(
+        &photo,
+        copy_id,
+        &state_id(&[edit, render]),
+        &state_id(&[edit, render, rule_state.as_bytes()]),
+        earlier_thumbnail_keys(path_str, &file, adjustments_bytes, render, rule_key.as_bytes())?,
+    ))
+}
+
+/// The keys of 26.53.1 and before, which held the photo's whole path.
+fn earlier_thumbnail_keys(
+    path_str: &str,
+    file: &fs::Metadata,
+    adjustments_bytes: &[u8],
+    render_key: &[u8],
+    rule_key: &[u8],
+) -> Option<EarlierKeys> {
+    let modified = file
         .modified()
         .ok()?
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
-
     let mut hasher = blake3::Hasher::new();
     hasher.update(path_str.as_bytes());
-    hasher.update(&img_mod_time.to_le_bytes());
+    hasher.update(&modified.to_le_bytes());
     hasher.update(adjustments_bytes);
-    hasher.update(render_key.as_bytes());
-    // Argentum: the rule of a photo whose sidecar holds no edit (mods/highlight_rule.rs).
-    let rule_key = crate::mods::highlight_rule::thumbnail_key(path_str).ok()?;
+    hasher.update(render_key);
     let camera = hasher.finalize().to_hex().to_string();
-    hasher.update(rule_key.as_bytes());
-    Some(ThumbnailKeys {
+    hasher.update(rule_key);
+    Some(EarlierKeys {
         camera,
         rendered: hasher.finalize().to_hex().to_string(),
     })
@@ -1561,7 +1589,7 @@ fn generate_single_thumbnail_and_cache(
 
     let keys = compute_thumbnail_cache_keys(path_str, &adjustments_bytes, settings)?;
 
-    if !force_regenerate && let Some(files) = keys.cached(thumb_cache_dir) {
+    if !force_regenerate && let Some(files) = keys.find_and_mark_used(thumb_cache_dir) {
         return Some((
             files.small.to_string_lossy().into_owned(),
             files.medium.to_string_lossy().into_owned(),
@@ -1966,19 +1994,30 @@ pub fn rename_folder(path: String, new_name: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn delete_folder(path: String) -> Result<DeleteOutcome, String> {
+pub async fn delete_folder(path: String, app_handle: AppHandle) -> Result<DeleteOutcome, String> {
     // A folder the bin refuses is left alone: the interface asks, then calls
     // `delete_permanently` (mods/recycle.rs).
-    on_worker_thread(move || Ok(recycle::recycle_with_system_bin(&[PathBuf::from(&path)]))).await
+    on_worker_thread(move || Ok(recycle_photos(&[PathBuf::from(&path)], &app_handle))).await
+}
+
+/// Moves `paths` to the bin, and drops the thumbnails of the photos it took.
+fn recycle_photos(paths: &[PathBuf], app_handle: &AppHandle) -> DeleteOutcome {
+    let thumbnails = get_thumb_cache_dir(app_handle).ok();
+    thumbnail_upkeep::with_thumbnails_dropped(thumbnails.as_deref(), paths, || {
+        recycle::recycle_with_system_bin(paths)
+    })
 }
 
 /// Deletes `files` for good, which the interface asks for only after the Recycle
 /// Bin refused them and the person said yes.
 #[tauri::command]
-pub async fn delete_permanently(files: Vec<String>) -> Result<(), String> {
+pub async fn delete_permanently(files: Vec<String>, app_handle: AppHandle) -> Result<(), String> {
     on_worker_thread(move || {
         let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
-        recycle::remove_permanently(&files)
+        let thumbnails = get_thumb_cache_dir(&app_handle).ok();
+        thumbnail_upkeep::with_thumbnails_dropped(thumbnails.as_deref(), &files, || {
+            recycle::remove_permanently(&files)
+        })
     })
     .await
 }
@@ -2412,6 +2451,7 @@ fn save_edit_and_redraw_thumbnail(
                 rating,
                 edit,
             );
+            thumbnail_upkeep::drop_older_states(&thumb_cache_dir, Path::new(&small_path));
         }
 
         increment_thumbnail_progress(&state, &app_handle_clone);
@@ -2601,6 +2641,7 @@ pub(crate) fn regenerate_thumbnails(
                 rating,
                 edit,
             );
+            thumbnail_upkeep::drop_older_states(&thumb_cache_dir, Path::new(&small_path));
         }
 
         increment_thumbnail_progress(&state, app_handle);
@@ -2794,6 +2835,7 @@ async fn update_sidecars_from_images(
                     rating,
                     edit,
                 );
+                thumbnail_upkeep::drop_older_states(&thumb_cache_dir, Path::new(&small_path));
             }
 
             increment_thumbnail_progress(&state, &app_handle);
@@ -3338,7 +3380,10 @@ pub(crate) fn files_to_delete_from_disk(paths: &[String]) -> Vec<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn delete_files_from_disk(paths: Vec<String>) -> Result<DeleteOutcome, String> {
+pub async fn delete_files_from_disk(
+    paths: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<DeleteOutcome, String> {
     on_worker_thread(move || {
         let final_paths_to_delete = files_to_delete_from_disk(&paths);
 
@@ -3346,13 +3391,16 @@ pub async fn delete_files_from_disk(paths: Vec<String>) -> Result<DeleteOutcome,
             return Ok(DeleteOutcome::Done);
         }
 
-        Ok(recycle::recycle_with_system_bin(&final_paths_to_delete))
+        Ok(recycle_photos(&final_paths_to_delete, &app_handle))
     })
     .await
 }
 
 #[tauri::command]
-pub async fn delete_files_with_associated(paths: Vec<String>) -> Result<DeleteOutcome, String> {
+pub async fn delete_files_with_associated(
+    paths: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<DeleteOutcome, String> {
     on_worker_thread(move || {
         if paths.is_empty() {
             return Ok(DeleteOutcome::Done);
@@ -3365,7 +3413,7 @@ pub async fn delete_files_with_associated(paths: Vec<String>) -> Result<DeleteOu
             return Ok(DeleteOutcome::Done);
         }
 
-        Ok(recycle::recycle_with_system_bin(&final_paths_to_delete))
+        Ok(recycle_photos(&final_paths_to_delete, &app_handle))
     })
     .await
 }
@@ -3426,8 +3474,16 @@ pub fn generate_filename_from_template(
 pub async fn rename_files(
     paths: Vec<String>,
     name_template: String,
+    app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
-    on_worker_thread(move || Ok(rename_files_on_disk(&paths, &name_template)?.0)).await
+    on_worker_thread(move || {
+        let (new_paths, renames) = rename_files_on_disk(&paths, &name_template)?;
+        if let Ok(thumbnails) = get_thumb_cache_dir(&app_handle) {
+            thumbnail_upkeep::carry_renamed(&thumbnails, &renames);
+        }
+        Ok(new_paths)
+    })
+    .await
 }
 
 /// Argentum: `rename_files`' work, which tests run: the new paths, and each
