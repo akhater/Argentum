@@ -158,13 +158,19 @@ html[data-ag-look='modern'] .text-shadow-shiny {
 /* One header scale: their 20 px bold panel titles and section names become small capitals. */
 html[data-ag-look='modern'] .p-3.flex.items-center.shrink-0.border-b.border-surface > h2,
 html[data-ag-look='modern'] .bg-surface.rounded-lg.overflow-hidden.shrink-0 > .w-full.px-4.py-3 h2,
-html[data-ag-look='modern'] .p-1.rounded-md > .flex.cursor-pointer > h3 {
+html[data-ag-look='modern'] .p-1.rounded-md > .flex.cursor-pointer > h3,
+html[data-ag-look='modern'] [data-ag-sections] h3 {
   font-size: calc(10.5px * var(--agm-text-scale, 1));
   line-height: 14px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--agm-dim);
+}
+
+/* A fold heading is a section header's height (30 px). */
+html[data-ag-look='modern'] [data-ag-sections] h3[aria-expanded] {
+  min-height: 30px;
 }
 
 /* A panel's own title bar (Presets, Crop, Masks, Export...): a slim header, not a 56 px one. */
@@ -1541,6 +1547,11 @@ html[data-ag-look='modern'] .agm-left .lucide-star {
   white-space: nowrap;
 }
 
+/* The Looks groups' heads at the Edit tab's section height. */
+.agm-looks .agm-sec-head {
+  height: 30px;
+}
+
 .agm-stacking + .agm-count {
   margin-left: 6px;
 }
@@ -1563,7 +1574,7 @@ html[data-ag-look='modern'] .agm-left .lucide-star {
 }
 
 .agm-provider-head {
-  height: 28px;
+  height: 30px;
   display: flex;
   align-items: center;
   gap: 6px;

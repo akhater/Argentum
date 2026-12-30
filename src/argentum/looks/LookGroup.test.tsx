@@ -103,7 +103,8 @@ describe('a group', () => {
   it('a click folds it, and another opens it', () => {
     clickHead();
     let html = renderToStaticMarkup(group());
-    expect(html).toContain('lucide-chevron-right');
+    expect(html).toContain('lucide-chevron-down');
+    expect(html).not.toContain('rotate-180');
     expect(html).not.toContain('A look');
     expect(html).toContain('<span class="agm-count">2</span>');
     clickHead();

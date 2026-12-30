@@ -21,7 +21,8 @@
 
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronDown, ChevronRight, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import FoldChevron from '../FoldChevron';
 import clsx from 'clsx';
 import Slider from '../../components/ui/Slider';
 import { useEditorStore } from '../../store/useEditorStore';
@@ -264,7 +265,6 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
   return (
     <div className="agm-provider" onMouseLeave={stopPreview}>
       <div className="agm-provider-head" onClick={() => setFolded(!folded)}>
-        {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         <span className="min-w-0 truncate">{t('looksProvider')}</span>
         {folded && previewCount && <span className="agm-provider-running">{previewCount}</span>}
         <button
@@ -281,6 +281,7 @@ export default function ProviderLooks({ photo, ready, onTakeOff }: Props) {
           <span>{t(on ? 'looksProviderOn' : 'looksProviderOff')}</span>
           <i />
         </button>
+        <FoldChevron open={!folded} />
       </div>
       {!folded && (
         <>
