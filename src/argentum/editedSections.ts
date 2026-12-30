@@ -27,6 +27,8 @@ export interface PhotoStart {
   size?: { width: number; height: number };
   /** The crop a new photo opens with when the camera was set to another shape (cameraAspect.ts). */
   cameraCrop?: Adjustments['crop'];
+  /** Where the camera's own lens correction starts, when the file carries one (lensBuiltin.ts). */
+  cameraCorrectionOn?: boolean;
 }
 
 /** Whether two crops show the same frame, to the pixel. */
@@ -61,6 +63,11 @@ const CHANGED_FOR_THIS_PHOTO: Record<string, (adjustments: Adjustments, photo: P
   lensCorrectionMode: foundByTheApp('lensCorrectionMode'),
   lensMaker: foundByTheApp('lensMaker'),
   lensModel: foundByTheApp('lensModel'),
+  // Filled in at the photo's own default when it opens; unknown until the file has answered.
+  lensBuiltin: (adjustments, { cameraCorrectionOn }) => {
+    const on = (adjustments as { lensBuiltin?: boolean }).lensBuiltin;
+    return on !== undefined && cameraCorrectionOn !== undefined && on !== cameraCorrectionOn;
+  },
   // Stored settings only fill over the photo's own sharpening defaults.
   agSharpen: (adjustments, { isRaw }) =>
     !sameValue(readSharpen(adjustments, isRaw), sharpenDefaults(adjustments as { rawToneRendering?: string }, isRaw)),
@@ -84,8 +91,14 @@ const LENS_GROUP = 'modals.copyPaste.groups.lensCorrection';
 const geometryKeys = (lens: boolean) =>
   ADJUSTMENT_GROUPS.geometry.filter((group) => (group.label === LENS_GROUP) === lens).flatMap((group) => group.keys);
 
+/** Lens settings on the Optics group that copy and paste do not list there. */
+const OPTICS_ONLY_KEYS = ['chromaticAberrationRedCyan', 'chromaticAberrationBlueYellow', 'lensBuiltin'];
+
 /** The Geometry tab's groups, by the groups copy and paste list them in. */
-const GEOMETRY_KEYS: Record<GeometryPage, string[]> = { crop: geometryKeys(false), optics: geometryKeys(true) };
+const GEOMETRY_KEYS: Record<GeometryPage, string[]> = {
+  crop: geometryKeys(false),
+  optics: [...geometryKeys(true), ...OPTICS_ONLY_KEYS],
+};
 
 export function isGeometryPageEdited(adjustments: Adjustments, page: GeometryPage, photo: PhotoStart): boolean {
   // Optics also has the Lens Correction eye, which counts as a section's does.
