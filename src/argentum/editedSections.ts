@@ -94,11 +94,12 @@ export function isGeometryPageEdited(adjustments: Adjustments, page: GeometryPag
 }
 
 /** The tabs that hold their own part of the edit. */
-export type EditedTab = 'crop' | 'masks';
+export type EditedTab = 'crop' | 'masks' | 'retouch';
 
 export function isTabEdited(adjustments: Adjustments, tab: EditedTab, photo: PhotoStart): boolean {
   if (tab === 'crop') {
     return (['crop', 'optics'] as const).some((page) => isGeometryPageEdited(adjustments, page, photo));
   }
+  if (tab === 'retouch') return (adjustments.aiPatches?.length ?? 0) > 0;
   return ADJUSTMENT_GROUPS.masks.some((group) => group.keys.some((key) => isChanged(key, adjustments, photo)));
 }

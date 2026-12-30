@@ -98,8 +98,8 @@ const MODERN_WINDOW_EN: Record<string, string> = {
   'settings.keybinds.actions.toggle_adjustments': 'Edit tab',
   'settings.keybinds.actions.toggle_crop_panel': 'Geometry tab',
   'settings.keybinds.actions.toggle_presets': 'Looks tab',
-  'settings.keybinds.actions.toggle_masks': 'Masks tab',
-  'settings.keybinds.actions.toggle_ai': 'Retouch tab',
+  'settings.keybinds.actions.toggle_masks': 'Local tab: Masks',
+  'settings.keybinds.actions.toggle_ai': 'Local tab: Retouch',
   'settings.keybinds.actions.toggle_export': 'Export tab',
   'settings.keybinds.actions.toggle_metadata': 'Photo info',
   'settings.data.resetLayoutDesc':
