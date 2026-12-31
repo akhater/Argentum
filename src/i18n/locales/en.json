@@ -356,13 +356,9 @@
       "comingSoon": "Coming Soon",
       "connection": {
         "backendLabel": "AI Backend:",
-        "builtinDesc": "Using basic local CPU. Select Cloud or AI Connector in settings for generative replace.",
-        "builtinLabel": "Built-in AI:",
-        "connectorConnectedDesc": "Connected to local generative backend.",
         "connectorDisconnectedDesc": "Only simple inpainting available. Start your local backend.",
         "connectorLabel": "AI Connector:",
-        "notDetected": "Not Detected",
-        "ready": "Ready"
+        "notDetected": "Not Detected"
       },
       "createNewTitle": "Create New Generative Edit",
       "createNewTooltip": "Create New {{name}} Edit",
@@ -411,15 +407,12 @@
       "resetInpaintingTooltip": "Reset Inpainting",
       "settings": {
         "aiModelDownloading": "AI Model Downloading: ",
-        "basicInpaintTooltipDisabled": "Generative backend not available or not configured. Basic inpainting is required.",
         "basicInpaintTooltipEnabled": "Basic inpainting is quicker but not generative. Uncheck to use Generative AI with a text prompt.",
         "cancelGeneration": "Cancel Generation",
         "componentPropertiesTitle": "{{name}} Properties",
         "downloading": "Downloading: ",
-        "fastInpaintDesc": "Fill selection based on surrounding pixels.",
         "generateWithAiButton": "Generate with AI",
         "generating": "Generating...",
-        "generativeDesc": "Describe what you want to generate in the selected area.",
         "generativeReplaceTitle": "Generative Replace",
         "inpaintSelectionButton": "Inpaint Selection",
         "invertComponent": "Invert Component",

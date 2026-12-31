@@ -17,6 +17,7 @@
   "selectiveRunAgain": "다시 실행",
   "selectiveUsedInRetouch": "삭제. 여기에서 제거한 것도 함께 사라집니다(리터치에서 사용 중)",
   "selectiveDescribe": "그 자리에 들어갈 것을 설명하세요",
+  "selectiveNoDescribe": "그 자리에 들어갈 것을 설명하려면 설정에서 AI 서비스를 연결하세요.",
   "selectiveOwnSelection": "별도의 선택 영역으로 만들기",
   "selectivePainted": "칠한 항목",
   "selectiveNoRemoveSky": "하늘은 조정만 할 수 있습니다. 제거하려면 칠하거나 그리거나 감지한 영역이 필요합니다.",

@@ -355,13 +355,9 @@
       "comingSoon": "即將推出",
       "connection": {
         "backendLabel": "AI 後端：",
-        "builtinDesc": "使用基礎本地 CPU。在設定中選擇雲端或 AI 聯結器以使用生成式替換。",
-        "builtinLabel": "內建 AI：",
-        "connectorConnectedDesc": "已連線到本地生成式後端。",
         "connectorDisconnectedDesc": "僅可使用簡單修復。請啟動您的本地後端。",
         "connectorLabel": "AI 聯結器：",
-        "notDetected": "未檢測到",
-        "ready": "就緒"
+        "notDetected": "未檢測到"
       },
       "createNewTitle": "建立新的生成式編輯",
       "createNewTooltip": "建立新的 {{name}} 編輯",
@@ -408,15 +404,12 @@
       "resetInpaintingTooltip": "重置影像修復",
       "settings": {
         "aiModelDownloading": "AI 模型下載中：",
-        "basicInpaintTooltipDisabled": "生成式後端不可用或未配置。需要基礎影像修復。",
         "basicInpaintTooltipEnabled": "基礎影像修復更快但不具備生成式能力。取消勾選以使用生成式 AI 並輸入文字提示。",
         "cancelGeneration": "取消生成",
         "componentPropertiesTitle": "{{name}} 屬性",
         "downloading": "下載中：",
-        "fastInpaintDesc": "基於周圍畫素填充選區。",
         "generateWithAiButton": "使用 AI 生成",
         "generating": "生成中...",
-        "generativeDesc": "描述您想要在選定區域生成的內容。",
         "generativeReplaceTitle": "生成式替換",
         "inpaintSelectionButton": "修復選區",
         "invertComponent": "反轉元件",

@@ -17,6 +17,7 @@
   "selectiveRunAgain": "Relancer",
   "selectiveUsedInRetouch": "Supprimer. Retire aussi ce qui est supprimé ici (utilisé dans Retouche)",
   "selectiveDescribe": "Décrivez ce qui va là",
+  "selectiveNoDescribe": "Connectez un service d’IA dans les Réglages pour décrire ce qui va là.",
   "selectiveOwnSelection": "En faire une sélection à part",
   "selectivePainted": "Peint",
   "selectiveNoRemoveSky": "Le ciel peut seulement être réglé. Supprimer exige une zone peinte, dessinée ou détectée.",

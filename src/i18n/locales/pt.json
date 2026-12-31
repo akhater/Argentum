@@ -369,13 +369,9 @@
       "comingSoon": "Em Breve",
       "connection": {
         "backendLabel": "Backend de IA:",
-        "builtinDesc": "Usando CPU local básica. Selecione Nuvem ou AI Connector nas configurações para substituição generativa.",
-        "builtinLabel": "IA Integrada:",
-        "connectorConnectedDesc": "Conectado ao backend generativo local.",
         "connectorDisconnectedDesc": "Apenas preenchimento simples disponível. Inicie seu backend local.",
         "connectorLabel": "AI Connector:",
-        "notDetected": "Não Detectado",
-        "ready": "Pronto"
+        "notDetected": "Não Detectado"
       },
       "createNewTitle": "Criar Nova Edição Generativa",
       "createNewTooltip": "Criar Nova Edição de {{name}}",
@@ -428,15 +424,12 @@
       "resetInpaintingTooltip": "Redefinir Preenchimento",
       "settings": {
         "aiModelDownloading": "Baixando Modelo de IA: ",
-        "basicInpaintTooltipDisabled": "Backend generativo não disponível ou não configurado. O preenchimento básico é necessário.",
         "basicInpaintTooltipEnabled": "O preenchimento básico é mais rápido, mas não é generativo. Desmarque para usar IA Generativa com um prompt de texto.",
         "cancelGeneration": "Cancelar geração",
         "componentPropertiesTitle": "Propriedades de {{name}}",
         "downloading": "Baixando: ",
-        "fastInpaintDesc": "Preencher seleção com base nos pixels ao redor.",
         "generateWithAiButton": "Gerar com IA",
         "generating": "Gerando...",
-        "generativeDesc": "Descreva o que você deseja gerar na área selecionada.",
         "generativeReplaceTitle": "Substituição Generativa",
         "inpaintSelectionButton": "Preencher Seleção",
         "invertComponent": "Inverter Componente",

@@ -17,6 +17,7 @@
   "selectiveRunAgain": "Ejecutar de nuevo",
   "selectiveUsedInRetouch": "Eliminar. También quita lo eliminado aquí (se usa en Retoque)",
   "selectiveDescribe": "Describe qué va ahí",
+  "selectiveNoDescribe": "Conecta un servicio de IA en Ajustes para describir qué va ahí.",
   "selectiveOwnSelection": "Convertir en selección propia",
   "selectivePainted": "Pintado",
   "selectiveNoRemoveSky": "El cielo solo se puede ajustar. Para eliminar hace falta un área pintada, dibujada o detectada.",

@@ -288,6 +288,7 @@
   "selectiveRunAgain": "Run again",
   "selectiveUsedInRetouch": "Delete. Also removes what is removed here (used in Retouch)",
   "selectiveDescribe": "Describe what goes there",
+  "selectiveNoDescribe": "Connect an AI service in Settings to describe what goes there.",
   "selectiveOwnSelection": "Make it its own selection",
   "selectivePainted": "Painted",
   "selectiveNoRemoveSky": "The sky can only be adjusted. Remove needs a painted, drawn or detected area.",

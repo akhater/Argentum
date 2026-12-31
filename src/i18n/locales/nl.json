@@ -349,13 +349,9 @@
       "comingSoon": "Binnenkort beschikbaar",
       "connection": {
         "backendLabel": "AI-backend:",
-        "builtinDesc": "Gebruikt basis lokale CPU. Selecteer Cloud of AI-verbinding in instellingen voor generatieve vervanging.",
-        "builtinLabel": "Ingebouwde AI:",
-        "connectorConnectedDesc": "Verbonden met lokale generatieve backend.",
         "connectorDisconnectedDesc": "Alleen eenvoudig inpainting beschikbaar. Start uw lokale backend.",
         "connectorLabel": "AI-verbinding:",
-        "notDetected": "Niet gedetecteerd",
-        "ready": "Gereed"
+        "notDetected": "Niet gedetecteerd"
       },
       "createNewTitle": "Nieuwe generatieve bewerking maken",
       "createNewTooltip": "Nieuwe {{name}} bewerking maken",
@@ -404,15 +400,12 @@
       "resetInpaintingTooltip": "Inpainting herstellen",
       "settings": {
         "aiModelDownloading": "AI-model downloaden: ",
-        "basicInpaintTooltipDisabled": "Generatieve backend niet beschikbaar of niet geconfigureerd. Basis inpainting is vereist.",
         "basicInpaintTooltipEnabled": "Basis inpainting is sneller maar niet generatief. Uitvinken om generatieve AI met tekstprompt te gebruiken.",
         "cancelGeneration": "Genereren annuleren",
         "componentPropertiesTitle": "{{name}} eigenschappen",
         "downloading": "Downloaden: ",
-        "fastInpaintDesc": "Selectie opvullen op basis van omliggende pixels.",
         "generateWithAiButton": "Genereren met AI",
         "generating": "Genereren...",
-        "generativeDesc": "Beschrijf wat u wilt genereren in het geselecteerde gebied.",
         "generativeReplaceTitle": "Generatieve vervanging",
         "inpaintSelectionButton": "Selectie inpainten",
         "invertComponent": "Component omkeren",

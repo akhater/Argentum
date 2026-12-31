@@ -23,6 +23,11 @@ export function fillStarted(id: string, change: Partial<AiPatch> = {}) {
   showInItsStep(changed(useEditorStore.getState().adjustments, id, running));
 }
 
+/** The words of a described fill not run yet, kept on the patch in the step that made it. */
+export function promptInStep(id: string, prompt: string) {
+  showInItsStep(changed(useEditorStore.getState().adjustments, id, { prompt }));
+}
+
 /** The patch shows as running, in no step: a change still waiting is recorded first. */
 export function fillRunning(id: string, change: Partial<AiPatch> = {}) {
   debouncedSetHistory.flush();

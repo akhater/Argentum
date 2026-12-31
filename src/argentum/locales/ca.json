@@ -17,6 +17,7 @@
   "selectiveRunAgain": "Tornar a executar",
   "selectiveUsedInRetouch": "Eliminar. També elimina el que s'ha tret aquí (s'usa a Retoc)",
   "selectiveDescribe": "Descriu què hi va",
+  "selectiveNoDescribe": "Connecteu un servei d'IA a la Configuració per descriure què hi va.",
   "selectiveOwnSelection": "Convertir en selecció pròpia",
   "selectivePainted": "Pintat",
   "selectiveNoRemoveSky": "El cel només es pot ajustar. Per eliminar cal una àrea pintada, dibuixada o detectada.",

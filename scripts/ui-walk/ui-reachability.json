@@ -1,7 +1,7 @@
 {
   "startupMs": {
-    "libraryMs": 731,
-    "editorMs": 734
+    "libraryMs": 747,
+    "editorMs": 748
   },
   "reachable": [
     "Editor > Filmstrip > 0 [button]",
@@ -118,9 +118,9 @@
     "Editor > Mask > Masks > Retouch [button]",
     "Editor > Mask > Masks > icon folder-open [button]",
     "Editor > Mask > Remove > Adjust [button]",
-    "Editor > Mask > Remove > Built-in AI: [button]",
     "Editor > Mask > Remove > Clone [button]",
     "Editor > Mask > Remove > Describe what goes there [checkbox]",
+    "Editor > Mask > Remove > Fill from the surroundings [button]",
     "Editor > Mask > Remove > Fill from the surroundings [checkbox]",
     "Editor > Mask > Remove > Heal [button]",
     "Editor > Mask > Remove > Liquify [button]",

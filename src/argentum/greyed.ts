@@ -19,6 +19,10 @@ export function whyNoRemove(parts: ReadonlyArray<SubMask>): AgKey | undefined {
   return part && NO_REMOVE[part.type];
 }
 
+/** The reason a fill cannot be described: no connected AI service; nothing when one is. */
+export const whyNoDescribe = (connector: boolean, connected: boolean): AgKey | undefined =>
+  connector && connected ? undefined : 'selectiveNoDescribe';
+
 /** The edge sliders a kind of part lacks, each with the reason shown on it. */
 export const MISSING_EDGES: Partial<Record<Mask, Partial<Record<'grow' | 'feather', AgKey>>>> = {
   [Mask.Radial]: { grow: 'selectiveNoGrowShape' },
