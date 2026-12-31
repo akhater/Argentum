@@ -15,6 +15,7 @@ import { errorReason } from '../utils/errors';
 import { agText } from '../argentum/locales';
 import { isBrushPatch } from '../argentum/removals';
 import { fillEnded, fillStarted } from '../argentum/fillInStep';
+import { coveringEdge } from '../argentum/removalEdge';
 
 const getTransformAdjustments = (adj: Adjustments) => ({
   transformDistortion: adj.transformDistortion,
@@ -151,16 +152,18 @@ export function useAiMasking() {
       const patch: AiPatch | undefined = adjustments.aiPatches?.find((p: AiPatch) => p.id === patchId);
       if (!patch) return;
 
-      const patchDefinition = { ...patch, prompt };
+      // Argentum: a removal saved without its covering edge gets it from this fill on (argentum/removalEdge.ts).
+      const covered = patch.agMask ? { subMasks: coveringEdge(patch.subMasks, patch.invert) } : {};
+      const patchDefinition = { ...patch, ...covered, prompt };
 
       registerAiTask(patchId, 'inpaint');
       // Argentum: started by choosing Remove, the fill is part of that History step (argentum/fillInStep.ts).
-      if (inStep) fillStarted(patchId, { prompt });
+      if (inStep) fillStarted(patchId, { ...covered, prompt });
       else
         setAdjustments((prev: Adjustments) => ({
           ...prev,
           aiPatches: prev.aiPatches.map((p: AiPatch) =>
-            p.id === patchId ? { ...p, isLoading: true, prompt, agStale: undefined } : p,
+            p.id === patchId ? { ...p, ...covered, isLoading: true, prompt, agStale: undefined } : p,
           ),
         }));
 
