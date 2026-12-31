@@ -1,6 +1,6 @@
 import { Mask, SubMaskMode, formatMaskTypeName } from '../components/panel/right/Masks';
 import { ImageDimensions } from '../hooks/useImageRenderSize';
-import { REMOVAL_EDGE } from '../argentum/removalEdge';
+import { QUICK_ERASER_EDGE } from '../argentum/removalEdge';
 
 export const createSubMask = (
   type: Mask,
@@ -46,7 +46,7 @@ export const createSubMask = (
       return { ...common, parameters: { maskDataBase64: null, grow: 0, feather: 0 } };
     case Mask.QuickEraser:
       // RapidRAW b407d348: src/utils/maskUtils.ts. Saved erasers keep their own values.
-      return { ...common, parameters: { maskDataBase64: null, ...REMOVAL_EDGE } };
+      return { ...common, parameters: { maskDataBase64: null, ...QUICK_ERASER_EDGE } };
     default:
       return { ...common, parameters: {} };
   }

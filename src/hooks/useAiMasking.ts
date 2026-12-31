@@ -13,9 +13,8 @@ import { stillOpen } from '../argentum/stillOpen';
 import { unlessRunning } from '../argentum/singleRun';
 import { errorReason } from '../utils/errors';
 import { agText } from '../argentum/locales';
-import { isBrushPatch } from '../argentum/removals';
+import { filledParts, isBrushPatch } from '../argentum/removals';
 import { fillEnded, fillRunning, fillStarted, settleFill } from '../argentum/fillInStep';
-import { coveringEdge } from '../argentum/removalEdge';
 
 const getTransformAdjustments = (adj: Adjustments) => ({
   transformDistortion: adj.transformDistortion,
@@ -138,8 +137,8 @@ export function useAiMasking() {
       const patch: AiPatch | undefined = adjustments.aiPatches?.find((p: AiPatch) => p.id === patchId);
       if (!patch) return;
 
-      // Argentum: a removal saved without its covering edge gets it from this fill on (argentum/removalEdge.ts).
-      const covered = patch.agMask ? { subMasks: coveringEdge(patch.subMasks, patch.invert) } : {};
+      // Argentum: a removal on a selection gets today's covering edge from this fill on (argentum/removalEdge.ts).
+      const covered = patch.agMask ? { subMasks: filledParts(patch, adjustments.masks) } : {};
       const patchDefinition = { ...patch, ...covered, prompt };
 
       registerAiTask(patchId, 'inpaint');

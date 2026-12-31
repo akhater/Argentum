@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "Nakreslený tvar nemá Rozšíření. Velikost změníte tažením na fotce.",
   "selectiveNoGrowDepth": "Výběr podle hloubky nemá Rozšíření.",
   "selectiveNoFeatherLinear": "Lineární přechod nemá Prolnutí. Zjemníte ho tažením jeho čar na fotce.",
+  "selectiveNoEdge": "Rozšíření a prolnutí posouvají okraj rozpoznané oblasti.",
   "brushRemove": "Odstraňovací štětec",
   "brushRemoveName": "Odstraňovací štětec {{count}}"
 }

@@ -387,6 +387,8 @@ export interface AiPatch {
   agMask?: string;
   /** Argentum: the selection changed since this fill was made. */
   agStale?: boolean;
+  /** Argentum: the Grow and Feather chosen for this removal's edge (argentum/removalEdge.ts). */
+  agEdge?: { grow: number; feather: number };
 }
 
 export interface Color {

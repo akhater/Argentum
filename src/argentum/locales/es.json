@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "Una forma dibujada no tiene Expandir. Arrástrala sobre la foto para cambiar su tamaño.",
   "selectiveNoGrowDepth": "Una selección de profundidad no tiene Expandir.",
   "selectiveNoFeatherLinear": "Un degradado lineal no tiene Desvanecimiento. Arrastra sus líneas sobre la foto para suavizarlo.",
+  "selectiveNoEdge": "Expandir y Desvanecimiento mueven el borde de un área detectada.",
   "brushRemove": "Pincel de eliminar",
   "brushRemoveName": "Pincel de eliminar {{count}}"
 }
