@@ -17,6 +17,7 @@
   "selectiveRunAgain": "Opnieuw uitvoeren",
   "selectiveUsedInRetouch": "Verwijderen. Haalt ook weg wat hier is verwijderd (gebruikt in Retoucheren)",
   "selectiveDescribe": "Beschrijf wat daar komt",
+  "selectiveNoDescribe": "Verbind in Instellingen een AI-dienst om te beschrijven wat daar komt.",
   "selectiveOwnSelection": "Er een eigen selectie van maken",
   "selectivePainted": "Geschilderd",
   "selectiveNoRemoveSky": "De lucht kun je alleen aanpassen. Verwijderen vraagt een geschilderd, getekend of herkend gebied.",

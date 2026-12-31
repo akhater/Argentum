@@ -17,6 +17,7 @@
   "selectiveRunAgain": "Erneut ausführen",
   "selectiveUsedInRetouch": "Löschen. Entfernt auch, was hier entfernt wurde (in Retusche verwendet)",
   "selectiveDescribe": "Beschreibe, was dort hin soll",
+  "selectiveNoDescribe": "Verbinde in den Einstellungen einen KI-Dienst, um zu beschreiben, was dort hin soll.",
   "selectiveOwnSelection": "Zu eigener Auswahl machen",
   "selectivePainted": "Gemalt",
   "selectiveNoRemoveSky": "Der Himmel lässt sich nur anpassen. Entfernen braucht einen gemalten, gezeichneten oder erkannten Bereich.",

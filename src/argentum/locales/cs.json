@@ -17,6 +17,7 @@
   "selectiveRunAgain": "Spustit znovu",
   "selectiveUsedInRetouch": "Smazat. Odstraní i to, co je zde odstraněno (používá se v Retuši)",
   "selectiveDescribe": "Popište, co tam má být",
+  "selectiveNoDescribe": "Chcete-li popsat, co tam má být, připojte v Nastavení službu AI.",
   "selectiveOwnSelection": "Udělat z toho samostatný výběr",
   "selectivePainted": "Namalované",
   "selectiveNoRemoveSky": "Oblohu lze jen upravit. Odstranění potřebuje namalovanou, nakreslenou nebo rozpoznanou oblast.",

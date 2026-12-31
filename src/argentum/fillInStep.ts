@@ -20,6 +20,11 @@ export function fillStarted(id: string, change: Partial<AiPatch> = {}) {
   showInItsStep(changed(useEditorStore.getState().adjustments, id, running));
 }
 
+/** The words of a described fill not run yet, kept on the patch in the step that made it. */
+export function promptInStep(id: string, prompt: string) {
+  showInItsStep(changed(useEditorStore.getState().adjustments, id, { prompt }));
+}
+
 /** The result, or nothing when it failed: into the edit shown and every step taken while it ran. */
 export function fillEnded(id: string, result: Partial<AiPatch>) {
   const { adjustments, history } = useEditorStore.getState();

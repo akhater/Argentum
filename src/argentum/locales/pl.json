@@ -17,6 +17,7 @@
   "selectiveRunAgain": "Uruchom ponownie",
   "selectiveUsedInRetouch": "Usuń. Cofa też to, co tu usunięto (używane w Retuszu)",
   "selectiveDescribe": "Opisz, co ma się tam znaleźć",
+  "selectiveNoDescribe": "Aby opisać, co ma się tam znaleźć, podłącz usługę AI w Ustawieniach.",
   "selectiveOwnSelection": "Zrób z tego osobne zaznaczenie",
   "selectivePainted": "Namalowane",
   "selectiveNoRemoveSky": "Niebo można tylko dostosować. Usuwanie wymaga obszaru namalowanego, narysowanego lub wykrytego.",

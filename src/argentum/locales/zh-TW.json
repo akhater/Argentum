@@ -17,6 +17,7 @@
   "selectiveRunAgain": "重新執行",
   "selectiveUsedInRetouch": "刪除。此處移除的內容也會一併取消（「修飾」中正在使用）",
   "selectiveDescribe": "描述那裡應該是什麼",
+  "selectiveNoDescribe": "請在設定中連接 AI 服務，才能描述那裡應該是什麼。",
   "selectiveOwnSelection": "設為獨立選取範圍",
   "selectivePainted": "已塗抹",
   "selectiveNoRemoveSky": "天空只能調整。移除需要塗抹、繪製或偵測出的區域。",

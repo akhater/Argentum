@@ -17,6 +17,7 @@
   "selectiveRunAgain": "再実行",
   "selectiveUsedInRetouch": "削除。ここで削除した内容も取り消されます（レタッチで使用中）",
   "selectiveDescribe": "そこに入れるものを説明",
+  "selectiveNoDescribe": "そこに入れるものを説明するには、設定でAIサービスを接続してください。",
   "selectiveOwnSelection": "独立した選択範囲にする",
   "selectivePainted": "ペイント済み",
   "selectiveNoRemoveSky": "空は調整のみできます。削除には、塗った範囲、描いた範囲、または検出した範囲が必要です。",
