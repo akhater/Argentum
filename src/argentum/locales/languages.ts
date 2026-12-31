@@ -15,12 +15,16 @@
 
 import i18n from 'i18next';
 
+import { AG_NS } from '.';
 import { applyRenames } from './renames';
 
 const LOCALES = import.meta.glob<{ default: Record<string, unknown> }>([
   '../../i18n/locales/*.json',
   '!../../i18n/locales/en.json',
 ]);
+
+/** Argentum's own words for them, as far as they go (index.ts). */
+const AG_LOCALES = import.meta.glob<{ default: Record<string, string> }>(['./*.json', '!./en.json']);
 
 /** Every language the interface has a file for, English included. */
 export const LANGUAGES: readonly string[] = [
@@ -37,8 +41,9 @@ function loadLanguage(lng: string): Promise<void> {
   if (!load || i18n.hasResourceBundle(lng, 'translation')) return Promise.resolve();
   let loaded = loading.get(lng);
   if (!loaded) {
-    loaded = load().then(({ default: words }) => {
+    loaded = Promise.all([load(), AG_LOCALES[`./${lng}.json`]?.()]).then(([{ default: words }, ours]) => {
       i18n.addResourceBundle(lng, 'translation', words);
+      if (ours) i18n.addResourceBundle(lng, AG_NS, ours.default, true, true);
       applyRenames();
     });
     loaded.catch(() => loading.delete(lng));

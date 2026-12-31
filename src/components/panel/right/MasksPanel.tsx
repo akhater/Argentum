@@ -42,6 +42,7 @@ import {
   Trash2,
   SwatchBook,
   SquaresIntersect,
+  SquareArrowOutUpRight,
 } from 'lucide-react';
 
 import CollapsibleSection from '../../ui/CollapsibleSection';
@@ -103,6 +104,8 @@ import { angleOf, snapAngle, withAngle } from '../../../argentum/linearEdges';
 import LocalGroups from '../../../argentum/LocalGroups';
 import SelectionList from '../../../argentum/SelectionList';
 import { useChooseForMask } from '../../../argentum/chooseForMask';
+import { ownSelection } from '../../../argentum/ownSelection';
+import { MISSING_EDGES } from '../../../argentum/greyed';
 import { useSelectiveGroup } from '../../../argentum/modern/localGroups';
 import { isRemovableKind, isUntouched, linkedRemoval, type AreaItem } from '../../../argentum/removals';
 import { useAreaList } from '../../../argentum/useAreaList';
@@ -823,6 +826,16 @@ export default function MasksPanel() {
     insertMaskContainer(newContainer, parentIndex >= 0 ? parentIndex + 1 : undefined);
   };
 
+  // Argentum: the part moves out into its own selection, in one step (argentum/ownSelection.ts).
+  const handleOwnSelection = (containerId: string, subMask: SubMask) => {
+    const made = ownSelection(adjustments.masks, containerId, subMask.id, getSubMaskName(subMask));
+    if (!made) return;
+    setAdjustments((prev: Adjustments) => ({ ...prev, masks: made.masks }));
+    onSelectContainer(made.id);
+    onSelectMask(null);
+    setExpandedContainers((prev) => new Set(prev).add(made.id));
+  };
+
   const handlePasteSubMask = (containerId: string, insertIndex?: number) => {
     if (!copiedSubMask) {
       return;
@@ -1109,6 +1122,7 @@ export default function MasksPanel() {
                           handleDeleteSubMask={handleDeleteSubMask}
                           handleDuplicateSubMask={handleDuplicateSubMask}
                           handleDuplicateAndInvertSubMask={handleDuplicateAndInvertSubMask}
+                          handleOwnSelection={handleOwnSelection}
                           handlePasteSubMask={handlePasteSubMask}
                           copySubMaskToClipboard={copySubMaskToClipboard}
                           copiedSubMask={copiedSubMask}
@@ -1402,6 +1416,7 @@ function ContainerRow({
   handleDeleteSubMask,
   handleDuplicateSubMask,
   handleDuplicateAndInvertSubMask,
+  handleOwnSelection,
   handlePasteSubMask,
   copySubMaskToClipboard,
   copiedSubMask,
@@ -1676,6 +1691,7 @@ function ContainerRow({
                   handleDelete={() => handleDeleteSubMask(container.id, subMask.id)}
                   handleDuplicate={() => handleDuplicateSubMask(container.id, subMask, index + 1)}
                   handleDuplicateAndInvert={() => handleDuplicateAndInvertSubMask(container.id, subMask)}
+                  handleOwnSelection={() => handleOwnSelection(container.id, subMask)}
                   handlePaste={() => handlePasteSubMask(container.id, index + 1)}
                   handleCopy={() => copySubMaskToClipboard(subMask)}
                   hasCopiedSubMask={!!copiedSubMask}
@@ -1736,6 +1752,7 @@ function SubMaskRow({
   handleDelete,
   handleDuplicate,
   handleDuplicateAndInvert,
+  handleOwnSelection,
   handlePaste,
   handleCopy,
   hasCopiedSubMask,
@@ -1812,6 +1829,12 @@ function SubMaskRow({
         label: t('editor.masks.actions.duplicateAndInvertComponent'),
         icon: RotateCcw,
         onClick: handleDuplicateAndInvert,
+      },
+      {
+        label: agText('selectiveOwnSelection'),
+        icon: SquareArrowOutUpRight,
+        disabled: totalCount < 2,
+        onClick: handleOwnSelection,
       },
       { label: t('editor.masks.actions.copyComponent'), icon: Copy, onClick: handleCopy },
       {
@@ -2360,6 +2383,27 @@ function SettingsPanel({
                     {...(param.key !== 'grow' && !param.read && { fillOrigin: 'min' })}
                     onDragStateChange={onDragStateChange}
                   />
+                );
+              })}
+
+              {/* Argentum: an edge slider this kind lacks stays, greyed, and says why (argentum/greyed.ts). */}
+              {(['grow', 'feather'] as const).map((key) => {
+                const why = MISSING_EDGES[activeSubMask.type as Mask]?.[key];
+                return (
+                  why && (
+                    <div key={key} data-tooltip={agText(why)}>
+                      <Slider
+                        disabled
+                        label={key === 'grow' ? t('editor.masks.params.grow') : t('editor.masks.params.feather')}
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={0}
+                        onChange={() => {}}
+                        fillOrigin="min"
+                      />
+                    </div>
+                  )
                 );
               })}
 

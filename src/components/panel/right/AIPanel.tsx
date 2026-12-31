@@ -69,10 +69,11 @@ import { isStandaloneMask } from '../../../argentum/brushTools';
 import LocalGroups from '../../../argentum/LocalGroups';
 import SelectionList from '../../../argentum/SelectionList';
 import RemoveSelection from '../../../argentum/RemoveSelection';
+import { whyNoRemove } from '../../../argentum/greyed';
 import { useAreaList } from '../../../argentum/useAreaList';
 import { pickByHand } from '../../../argentum/modern/localGroups';
 import { agText, useAgTranslation } from '../../../argentum/locales';
-import { canRemove, isBrushPatch, putBack, type AreaItem } from '../../../argentum/removals';
+import { isBrushPatch, putBack, type AreaItem } from '../../../argentum/removals';
 import RemoveControls from '../../../argentum/RemoveControls';
 
 export const isStandaloneContainer = (container?: AiPatch | null): boolean =>
@@ -1019,7 +1020,10 @@ export default function AIPanel() {
                     selectContainer(id);
                     selectSubMask(null);
                   }}
-                  whyNot={(row) => (row.agRemove || canRemove(row.subMasks) ? undefined : ag('maskRemoveUnavailable'))}
+                  whyNot={(row) => {
+                    const why = row.agRemove ? undefined : whyNoRemove(row.subMasks);
+                    return why && ag(why);
+                  }}
                 />
                 {picked && <RemoveSelection row={picked} />}
               </div>
@@ -1042,6 +1046,12 @@ export default function AIPanel() {
                   ))}
                 </div>
               </div>
+
+              {(adjustments.aiPatches || []).length > 0 && (
+                <Text variant={TextVariants.heading} className="shrink-0">
+                  {ag('selectivePainted')}
+                </Text>
+              )}
 
               <AnimatePresence mode="wait">
                 {(adjustments.aiPatches || []).length > 0 && (
