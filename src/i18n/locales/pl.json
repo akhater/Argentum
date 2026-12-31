@@ -383,13 +383,9 @@
       "comingSoon": "Wkrótce",
       "connection": {
         "backendLabel": "Backend AI:",
-        "builtinDesc": "Używanie podstawowego lokalnego procesora. Wybierz Chmurę lub Złącze AI w ustawieniach do zastępowania generatywnego.",
-        "builtinLabel": "Wbudowane AI:",
-        "connectorConnectedDesc": "Połączono z lokalnym backendem generatywnym.",
         "connectorDisconnectedDesc": "Dostępny tylko prosty inpainting. Uruchom swój lokalny backend.",
         "connectorLabel": "Złącze AI:",
-        "notDetected": "Nie wykryto",
-        "ready": "Gotowe"
+        "notDetected": "Nie wykryto"
       },
       "createNewTitle": "Utwórz nową edycję generatywną",
       "createNewTooltip": "Utwórz nową edycję {{name}}",
@@ -446,15 +442,12 @@
       "resetInpaintingTooltip": "Resetuj Inpainting",
       "settings": {
         "aiModelDownloading": "Pobieranie modelu AI: ",
-        "basicInpaintTooltipDisabled": "Generatywny backend jest niedostępny lub nieskonfigurowany. Wymagany jest podstawowy inpainting.",
         "basicInpaintTooltipEnabled": "Podstawowy inpainting jest szybszy, ale nie generatywny. Odznacz, aby użyć Generatywnej AI za pomocą monitu tekstowego.",
         "cancelGeneration": "Anuluj generowanie",
         "componentPropertiesTitle": "Właściwości dla {{name}}",
         "downloading": "Pobieranie: ",
-        "fastInpaintDesc": "Wypełnij zaznaczenie na podstawie otaczających pikseli.",
         "generateWithAiButton": "Generuj za pomocą AI",
         "generating": "Generowanie...",
-        "generativeDesc": "Opisz, co chcesz wygenerować w wybranym obszarze.",
         "generativeReplaceTitle": "Zastępowanie generatywne",
         "inpaintSelectionButton": "Wypełnij (Inpaint) zaznaczenie",
         "invertComponent": "Odwróć komponent",

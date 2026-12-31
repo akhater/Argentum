@@ -355,13 +355,9 @@
       "comingSoon": "Demnächst",
       "connection": {
         "backendLabel": "KI-Backend:",
-        "builtinDesc": "Nutzt lokale CPU. Für generatives Ersetzen wählen Sie Cloud oder AI Connector.",
-        "builtinLabel": "Integrierte KI:",
-        "connectorConnectedDesc": "Verbunden mit lokalem generativen Backend.",
         "connectorDisconnectedDesc": "Nur einfaches Reparieren verfügbar. Starten Sie Ihr lokales Backend.",
         "connectorLabel": "AI Connector:",
-        "notDetected": "Nicht erkannt",
-        "ready": "Bereit"
+        "notDetected": "Nicht erkannt"
       },
       "createNewTitle": "Neue generative Bearbeitung erstellen",
       "createNewTooltip": "Neue {{name}}-Bearbeitung erstellen",
@@ -410,15 +406,12 @@
       "resetInpaintingTooltip": "Reparieren zurücksetzen",
       "settings": {
         "aiModelDownloading": "KI-Modell wird heruntergeladen: ",
-        "basicInpaintTooltipDisabled": "Generatives Backend nicht verfügbar. Einfaches Reparieren ist erforderlich.",
         "basicInpaintTooltipEnabled": "Einfaches Reparieren ist schneller, aber nicht generativ. Deaktivieren für Text-Prompt-KI.",
         "cancelGeneration": "Generierung abbrechen",
         "componentPropertiesTitle": "{{name}}-Eigenschaften",
         "downloading": "Wird heruntergeladen: ",
-        "fastInpaintDesc": "Auswahl basierend auf umliegenden Pixeln füllen.",
         "generateWithAiButton": "Mit KI generieren",
         "generating": "Wird generiert...",
-        "generativeDesc": "Beschreiben Sie, was im ausgewählten Bereich generiert werden soll.",
         "generativeReplaceTitle": "Generatives Ersetzen",
         "inpaintSelectionButton": "Auswahl füllen (Inpaint)",
         "invertComponent": "Komponente umkehren",

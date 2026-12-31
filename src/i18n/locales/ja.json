@@ -355,13 +355,9 @@
       "comingSoon": "近日公開",
       "connection": {
         "backendLabel": "AI バックエンド:",
-        "builtinDesc": "ローカルCPUを使用しています。生成塗りつぶしを使用するには、設定でクラウドまたはAI Connectorを選択してください。",
-        "builtinLabel": "内蔵AI:",
-        "connectorConnectedDesc": "ローカルの生成バックエンドに接続されました。",
         "connectorDisconnectedDesc": "簡易スポット修正のみ利用可能です。ローカルバックエンドを起動してください。",
         "connectorLabel": "AI Connector:",
-        "notDetected": "検出されませんでした",
-        "ready": "準備完了"
+        "notDetected": "検出されませんでした"
       },
       "createNewTitle": "新しい生成編集を作成",
       "createNewTooltip": "新しい {{name}} 編集を作成",
@@ -408,15 +404,12 @@
       "resetInpaintingTooltip": "インペインティングをリセット",
       "settings": {
         "aiModelDownloading": "AIモデルをダウンロード中: ",
-        "basicInpaintTooltipDisabled": "生成バックエンドが利用できないか、設定されていません。簡易インペインティングが必要です。",
         "basicInpaintTooltipEnabled": "簡易インペインティングは高速ですが、非生成式です。テキストプロンプトによるAIを使用する場合はチェックを外してください。",
         "cancelGeneration": "生成をキャンセル",
         "componentPropertiesTitle": "{{name}} のプロパティ",
         "downloading": "ダウンロード中: ",
-        "fastInpaintDesc": "周囲のピクセルに基づいて選択範囲を塗りつぶします。",
         "generateWithAiButton": "AIで生成",
         "generating": "生成中...",
-        "generativeDesc": "選択範囲に生成したい内容を入力してください。",
         "generativeReplaceTitle": "生成塗りつぶし",
         "inpaintSelectionButton": "選択範囲を塗りつぶし",
         "invertComponent": "コンポーネントを反転",

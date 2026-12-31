@@ -26,7 +26,7 @@ describe('one word for removing something', () => {
       expect(read('editor.ai.settings.inpaintSelectionButton'), lng).toBe(word);
       expect(read('editor.ai.settings.generativeReplaceTitle'), lng).toBe(word);
       for (const count of [1, 2, 5]) expect(read('editor.ai.patches.aiEdit', { count }), lng).toBe(`${word} ${count}`);
-      for (const key of ['useBasicInpaint', 'basicInpaintTooltipEnabled', 'basicInpaintTooltipDisabled'])
+      for (const key of ['useBasicInpaint', 'basicInpaintTooltipEnabled'])
         expect(read(`editor.ai.settings.${key}`), `${lng} ${key}`).not.toMatch(old);
       if (lng !== 'en') expect(word, lng).not.toBe('Remove');
     }

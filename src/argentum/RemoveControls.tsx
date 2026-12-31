@@ -23,25 +23,14 @@ import type { Adjustments, AiPatch } from '../utils/adjustments';
 import { whyNoDescribe } from './greyed';
 import { useAgTranslation, type AgKey } from './locales';
 
-/** Whether the fill is ready, as a dot; the rest on hover. */
-function FillStatus({ connector, connected }: { connector: boolean; connected: boolean }) {
+/** Said only when the chosen AI service is not there; ready needs no line. */
+function ServiceMissing() {
   const { t } = useTranslation();
-  const ready = !connector || connected;
   return (
-    <div
-      className="flex items-center gap-2"
-      data-tooltip={t(
-        !connector
-          ? 'editor.ai.connection.builtinDesc'
-          : connected
-            ? 'editor.ai.connection.connectorConnectedDesc'
-            : 'editor.ai.connection.connectorDisconnectedDesc',
-      )}
-    >
-      <div className={`w-2 h-2 rounded-full ${ready ? 'bg-green-500' : 'bg-red-500'}`} />
+    <div className="flex items-center gap-2" data-tooltip={t('editor.ai.connection.connectorDisconnectedDesc')}>
+      <div className="w-2 h-2 rounded-full bg-red-500" />
       <Text variant={TextVariants.small}>
-        {t(connector ? 'editor.ai.connection.connectorLabel' : 'editor.ai.connection.builtinLabel')}{' '}
-        {t(ready ? 'editor.ai.connection.ready' : 'editor.ai.connection.notDetected')}
+        {t('editor.ai.connection.connectorLabel')} {t('editor.ai.connection.notDetected')}
       </Text>
     </div>
   );
@@ -172,7 +161,7 @@ export default function RemoveControls({ patch, remove }: { patch?: AiPatch; rem
 
   return (
     <div className="space-y-4 pt-2">
-      <FillStatus connector={connector} connected={connected} />
+      {connector && !connected && <ServiceMissing />}
       {aiModelDownloadStatus && aiModelDownloadStatus.includes('Inpainting') && (
         <Text
           as="div"
@@ -189,13 +178,7 @@ export default function RemoveControls({ patch, remove }: { patch?: AiPatch; rem
         </Text>
       )}
 
-      <Text variant={TextVariants.small}>
-        {isQuickErasePatch
-          ? t('editor.ai.settings.quickEraseDesc')
-          : useFastInpaint
-            ? t('editor.ai.settings.fastInpaintDesc')
-            : t('editor.ai.settings.generativeDesc')}
-      </Text>
+      {isQuickErasePatch && <Text variant={TextVariants.small}>{t('editor.ai.settings.quickEraseDesc')}</Text>}
 
       <FillChoice
         name={`fill-${patch?.id ?? 'new'}`}

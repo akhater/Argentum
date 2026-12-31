@@ -356,13 +356,9 @@
       "comingSoon": "Již brzy",
       "connection": {
         "backendLabel": "AI Backend:",
-        "builtinDesc": "Použití základního místního CPU. Výběr cloudového, nebo AI konektoru v nastavení pro generativní náhradu.",
-        "builtinLabel": "Vestavěná AI:",
-        "connectorConnectedDesc": "Připojeno k místnímu generativnímu backendu.",
         "connectorDisconnectedDesc": "K dispozici pouze jednoduché úpravy. Spusťte lokální backend.",
         "connectorLabel": "AI konektor:",
-        "notDetected": "Nezjištěno",
-        "ready": "Připraven"
+        "notDetected": "Nezjištěno"
       },
       "createNewTitle": "Vytvořit novou generativní úpravu",
       "createNewTooltip": "Vytvořit novou {{name}} úpravu",
@@ -411,15 +407,12 @@
       "resetInpaintingTooltip": "Obnovit AI retuš",
       "settings": {
         "aiModelDownloading": "Stažení modelu AI: ",
-        "basicInpaintTooltipDisabled": "Generativní backend není k dispozici nebo není nakonfigurován. Je vyžadována základní retuš.",
         "basicInpaintTooltipEnabled": "Základní retuš je rychlejší, ale není generativní. Zrušením zaškrtnutí použijete generativní AI s textovým pokynem.",
         "cancelGeneration": "Zrušit generování",
         "componentPropertiesTitle": "{{name}} Vlastnosti",
         "downloading": "Stahování: ",
-        "fastInpaintDesc": "Vyplňte výběr na základě okolních pixelů.",
         "generateWithAiButton": "Generujte pomocí AI",
         "generating": "Generování...",
-        "generativeDesc": "Popište, co chcete ve vybrané oblasti vygenerovat.",
         "generativeReplaceTitle": "Generativní náhrada",
         "inpaintSelectionButton": "Výběr pro retuš",
         "invertComponent": "Invertovat komponentu",

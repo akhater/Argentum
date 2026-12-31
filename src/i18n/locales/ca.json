@@ -356,13 +356,9 @@
       "comingSoon": "Aviat disponible",
       "connection": {
         "backendLabel": "Rerefons d'IA:",
-        "builtinDesc": "Ús de CPU local bàsica. Seleccioneu Cloud o AI Connector a Configuració per a la substitució generativa.",
-        "builtinLabel": "IA integrada:",
-        "connectorConnectedDesc": "Connectat al rerefons generatiu local.",
         "connectorDisconnectedDesc": "Només està disponible l'inpainting simple. Inicieu el vostre rerefons local.",
         "connectorLabel": "AI Connector:",
-        "notDetected": "No detectat",
-        "ready": "A punt"
+        "notDetected": "No detectat"
       },
       "createNewTitle": "Crear nova edició generativa",
       "createNewTooltip": "Crear nova edició {{name}}",
@@ -411,15 +407,12 @@
       "resetInpaintingTooltip": "Restablir Inpainting",
       "settings": {
         "aiModelDownloading": "S'està baixant el model d'IA: ",
-        "basicInpaintTooltipDisabled": "Rerefons generatiu no disponible o no configurat. Es requereix l'inpainting bàsic.",
         "basicInpaintTooltipEnabled": "L'inpainting bàsic és més ràpid però no és generatiu. Desmarqueu per utilitzar l'IA generativa amb una indicació de text.",
         "cancelGeneration": "Cancel·lar generació",
         "componentPropertiesTitle": "Propietats de {{name}}",
         "downloading": "S'està baixant: ",
-        "fastInpaintDesc": "Omplir la selecció basant-se en els píxels del voltant.",
         "generateWithAiButton": "Generar amb IA",
         "generating": "S'està generant...",
-        "generativeDesc": "Descriviu el que voleu generar a l'àrea seleccionada.",
         "generativeReplaceTitle": "Substitució generativa",
         "inpaintSelectionButton": "Omplir selecció (Inpaint)",
         "invertComponent": "Invertir component",

@@ -107,6 +107,20 @@ describe('the fill picked before Remove', () => {
     expect(html()).toContain('selectiveNoDescribe');
   });
 
+  it('has no status line or sentence while the service is ready', () => {
+    for (const connected of [true, false]) {
+      service(connected);
+      if (!connected) set(useSettingsStore, { appSettings: { aiProvider: 'cpu' } as never });
+      expect(html()).not.toContain('editor.ai.connection');
+      expect(html()).not.toContain('InpaintDesc');
+    }
+  });
+
+  it('says so when the chosen AI service is missing', () => {
+    set(useEditorStore, { isAIConnectorConnected: false });
+    expect(html()).toContain('editor.ai.connection.notDetected');
+  });
+
   it('runs the built-in fill on one press, in one History step', async () => {
     pressRemove();
     await vi.waitFor(() => expect(useEditorStore.getState().adjustments.aiPatches[0]?.patchData).toEqual({}));

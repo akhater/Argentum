@@ -370,13 +370,9 @@
       "comingSoon": "Prossimamente",
       "connection": {
         "backendLabel": "Backend AI:",
-        "builtinDesc": "Utilizza la CPU locale di base. Seleziona Cloud o Connettore AI nelle impostazioni per la sostituzione generativa.",
-        "builtinLabel": "AI Integrata:",
-        "connectorConnectedDesc": "Connesso al backend generativo locale.",
         "connectorDisconnectedDesc": "Solo inpainting semplice disponibile. Avvia il tuo backend locale.",
         "connectorLabel": "Connettore AI:",
-        "notDetected": "Non Rilevato",
-        "ready": "Pronto"
+        "notDetected": "Non Rilevato"
       },
       "createNewTitle": "Crea Nuova Modifica Generativa",
       "createNewTooltip": "Crea Nuova Modifica {{name}}",
@@ -430,15 +426,12 @@
       "resetInpaintingTooltip": "Ripristina Inpainting",
       "settings": {
         "aiModelDownloading": "Download Modello AI: ",
-        "basicInpaintTooltipDisabled": "Backend generativo non disponibile o non configurato. È richiesto l'inpainting semplice.",
         "basicInpaintTooltipEnabled": "L'inpainting semplice è più veloce ma non generativo. Deseleziona per usare l'AI generativa con un prompt di testo.",
         "cancelGeneration": "Annulla generazione",
         "componentPropertiesTitle": "Proprietà {{name}}",
         "downloading": "Download in corso: ",
-        "fastInpaintDesc": "Riempi la selezione in base ai pixel circostanti.",
         "generateWithAiButton": "Genera con AI",
         "generating": "Generazione in corso...",
-        "generativeDesc": "Descrivi cosa desideri generare nell'area selezionata.",
         "generativeReplaceTitle": "Sostituzione Generativa",
         "inpaintSelectionButton": "Inpainting Selezione",
         "invertComponent": "Inverti Componente",
