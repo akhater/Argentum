@@ -102,7 +102,7 @@ import { withPartAdded } from '../../../argentum/maskPartAsShown';
 import { angleOf, snapAngle, withAngle } from '../../../argentum/linearEdges';
 import LocalGroups from '../../../argentum/LocalGroups';
 import SelectionList from '../../../argentum/SelectionList';
-import { chooseForMask } from '../../../argentum/chooseForMask';
+import { useChooseForMask } from '../../../argentum/chooseForMask';
 import { useSelectiveGroup } from '../../../argentum/modern/localGroups';
 import { isRemovableKind, isUntouched, linkedRemoval, type AreaItem } from '../../../argentum/removals';
 import { useAreaList } from '../../../argentum/useAreaList';
@@ -300,6 +300,7 @@ export default function MasksPanel() {
   // Argentum: Masks makes the selections, Adjust changes the photo inside one (argentum/LocalGroups.tsx).
   const adjust = useSelectiveGroup((s) => s.group) === 'adjust';
   // Argentum: where the add tiles are open, and how the part they add combines.
+  const choose = useChooseForMask();
   const [picker, setPicker] = useState<{ at: string; mode: SubMaskMode } | null>(null);
   // Argentum: the masks and the removals as one list (argentum/useAreaList.ts).
   const {
@@ -1150,7 +1151,7 @@ export default function MasksPanel() {
                 <button
                   type="button"
                   className="w-full shrink-0 rounded-md bg-surface py-1.5 text-sm hover:bg-card-active"
-                  onClick={() => chooseForMask(activeContainer!.id, 'adjust', setAdjustments)}
+                  onClick={() => choose(activeContainer!.id!, 'adjust')}
                 >
                   {ag('maskAdjust')}
                 </button>

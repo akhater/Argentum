@@ -2,17 +2,16 @@
 
 import { Eraser } from 'lucide-react';
 import { useAiMasking } from '../hooks/useAiMasking';
-import { useEditorActions } from '../hooks/useEditorActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useAgTranslation } from './locales';
-import { chooseForMask } from './chooseForMask';
+import { useChooseForMask } from './chooseForMask';
 import { canRemove, linkedRemoval, type AreaItem } from './removals';
 import RemoveControls from './RemoveControls';
 
 export default function RemoveSelection({ row }: { row: AreaItem }) {
   const ag = useAgTranslation();
-  const { setAdjustments } = useEditorActions();
+  const choose = useChooseForMask();
   const { handleGenerativeReplace } = useAiMasking();
   const aiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const connected = useEditorStore((s) => s.isAIConnectorConnected);
@@ -24,11 +23,7 @@ export default function RemoveSelection({ row }: { row: AreaItem }) {
     return (
       <div className="space-y-2" onClick={(e) => e.stopPropagation()}>
         <RemoveControls patch={patch} />
-        <button
-          type="button"
-          className="text-sm text-accent underline"
-          onClick={() => chooseForMask(patch.id, 'putBack', setAdjustments)}
-        >
+        <button type="button" className="text-sm text-accent underline" onClick={() => choose(patch.id, 'putBack')}>
           {ag('selectivePutBack')}
         </button>
       </div>
@@ -38,7 +33,7 @@ export default function RemoveSelection({ row }: { row: AreaItem }) {
   const offered = canRemove(row.subMasks);
 
   const remove = () => {
-    const made = chooseForMask(row.id!, 'remove', setAdjustments);
+    const made = choose(row.id!, 'remove');
     if (!made?.removal) return;
     // The built-in fill runs when chosen; a connected AI service waits for the button.
     if (made.drawn && !(connector && connected)) handleGenerativeReplace(made.removal, '', true, true);

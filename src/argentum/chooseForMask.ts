@@ -1,14 +1,27 @@
 /** Adjust, Remove or Put it back on a selection: the edit changes in one step and the result is selected. Ours. */
 
+import { useCallback } from 'react';
 import { Panel } from '../components/ui/AppProperties';
+import { useEditorActions } from '../hooks/useEditorActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import type { Adjustments } from '../utils/adjustments';
 import { isDrawn, linkedRemoval, putBack, switchToAdjust, switchToRemove, type Switched } from './removals';
 
-export function chooseForMask(
+type Choice = 'adjust' | 'remove' | 'putBack';
+
+/**
+ * The writer is taken here: what is chosen is the saved edit's two lists, and the Masks list's own
+ * writer (useAreaList.ts) would read them as its rows and drop every removal.
+ */
+export function useChooseForMask() {
+  const { setAdjustments } = useEditorActions();
+  return useCallback((id: string, to: Choice) => chooseForMask(id, to, setAdjustments), [setAdjustments]);
+}
+
+function chooseForMask(
   id: string,
-  to: 'adjust' | 'remove' | 'putBack',
+  to: Choice,
   setAdjustments: (update: (prev: Adjustments) => Adjustments, ownStep?: boolean) => void,
 ): { id: string; removal?: string; drawn: boolean } | null {
   const { adjustments, setEditor } = useEditorStore.getState();
