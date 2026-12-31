@@ -6,7 +6,7 @@ import {
   type AiPatch,
   type MaskContainer,
 } from '../utils/adjustments';
-import { canRemove, isBrushPatch, splitView, switchToAdjust, switchToRemove, viewOf } from './removals';
+import { canRemove, isBrushPatch, putBack, splitView, switchToAdjust, switchToRemove, viewOf } from './removals';
 
 const part = (type: Mask, id: string = type): SubMask =>
   ({ id, type, invert: false, mode: SubMaskMode.Additive, opacity: 100, visible: true, parameters: {} }) as SubMask;
@@ -148,5 +148,30 @@ describe('saved edits from earlier releases', () => {
     const { adjustments } = JSON.parse(text);
     const saved = { masks: adjustments.masks ?? [], aiPatches: adjustments.aiPatches ?? [] };
     expect(splitView(viewOf(saved), saved)).toEqual(saved);
+  });
+});
+
+describe('Put it back', () => {
+  const removal = patch('r', [Mask.Radial], { patchData: { color: 'c', mask: 'm' } });
+
+  it('takes the fill away and keeps the area as a selection', () => {
+    const back = putBack({ masks: [], aiPatches: [removal] }, 'r')!;
+    expect(back.aiPatches).toEqual([]);
+    expect(back.masks).toHaveLength(1);
+    expect(back.masks[0].subMasks.map((p) => p.type)).toEqual([Mask.Radial]);
+    expect(back.id).toBe(back.masks[0].id);
+  });
+
+  it('does not add a second selection where the area is still listed', () => {
+    const kept = mask('m', [Mask.Radial]);
+    const lists = { masks: [{ ...kept, subMasks: [{ ...removal.subMasks[0], id: 'other' }] }], aiPatches: [removal] };
+    const back = putBack(lists, 'r')!;
+    expect(back.aiPatches).toEqual([]);
+    expect(back.masks).toBe(lists.masks);
+    expect(back.id).toBe('m');
+  });
+
+  it('leaves a brush edit alone', () => {
+    expect(putBack({ masks: [], aiPatches: [patch('b', [Mask.Heal])] }, 'b')).toBeNull();
   });
 });

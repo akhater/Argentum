@@ -1,0 +1,4 @@
+- Selective, a tab next to Edit and Geometry, holds the work on part of a photo in three groups: Masks, Adjust and Retouch. A dot marks each group that holds something.
+- Masks makes and shapes selections: a tree with each selection's parts, tiles to start one or add to it, subtract from it or intersect with it, and rename by double-click. Adjust picks a selection and changes the photo inside it.
+- Retouch removes what is in a selection, and below that paints by hand with the Remove brush (formerly Quick Erase), Heal, Clone, Liquify and Retouch. "Put it back" undoes a removal and keeps the selection.
+- M opens Masks and K opens Retouch. Earlier edits are unchanged.

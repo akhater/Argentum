@@ -99,7 +99,7 @@ export function formatMaskTypeName(type: string) {
   if (type === Mask.AiForeground) return i18n.t('masks.types.foreground');
   if (type === Mask.AiSky) return i18n.t('masks.types.sky');
   if (type === Mask.All) return i18n.t('masks.types.all');
-  if (type === Mask.QuickEraser) return i18n.t('masks.types.quickEraser');
+  if (type === Mask.QuickEraser) return agText('brushRemove'); // Argentum
   if (type === Mask.Brush) return i18n.t('masks.types.brush');
   if (type === Mask.Flow) return i18n.t('masks.types.flow');
   if (type === Mask.Color) return i18n.t('masks.types.color');
@@ -115,9 +115,6 @@ export function formatMaskTypeName(type: string) {
 
 export function getMaskTypeName(mask: MaskType) {
   if (mask.id === 'others') return i18n.t('masks.types.others');
-  if (mask.type === Mask.QuickEraser && mask.name === 'Quick Erase') {
-    return i18n.t('masks.types.quickErase');
-  }
   return formatMaskTypeName(mask.type);
 }
 
@@ -290,12 +287,6 @@ export const OTHERS_MASK_TYPES: Array<MaskType> = [
     name: 'Whole Image',
     type: Mask.All,
   },
-];
-
-export const AI_SUB_MASK_COMPONENT_TYPES: Array<MaskType> = [
-  ...AI_DIRECT_PATCH_TYPES,
-  ...AI_TOUCH_UP_TYPES,
-  ...AI_GENERATIVE_CREATION_TYPES,
 ];
 
 export function NewMaskDropZone({ isOver, textKey }: { isOver: boolean; textKey: string }) {

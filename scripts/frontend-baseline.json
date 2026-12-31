@@ -219,8 +219,8 @@
       "@typescript-eslint/no-explicit-any": 3
     },
     "src/components/panel/right/MasksPanel.tsx": {
-      "@typescript-eslint/no-explicit-any": 45,
-      "@typescript-eslint/no-unused-vars": 3
+      "@typescript-eslint/no-explicit-any": 44,
+      "@typescript-eslint/no-unused-vars": 2
     },
     "src/components/panel/right/MetadataPanel.tsx": {
       "@typescript-eslint/no-explicit-any": 2
@@ -277,7 +277,7 @@
       "react-hooks/exhaustive-deps": 2
     },
     "src/hooks/useKeyboardShortcuts.ts": {
-      "@typescript-eslint/no-explicit-any": 113
+      "@typescript-eslint/no-explicit-any": 112
     },
     "src/hooks/useLibraryActions.ts": {
       "@typescript-eslint/no-explicit-any": 4,
