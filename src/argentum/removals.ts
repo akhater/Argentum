@@ -13,6 +13,7 @@ import {
 } from '../utils/adjustments';
 import { isStandaloneMask } from './brushTools';
 import { MASK_BITMAP_KEYS } from './maskBitmaps';
+import { coveringEdge } from './removalEdge';
 
 export interface Lists {
   masks: MaskContainer[];
@@ -116,7 +117,12 @@ export const linkedRemoval = (aiPatches: ReadonlyArray<AiPatch>, maskId: string 
   maskId ? aiPatches.find((patch) => patch.agMask === maskId) : undefined;
 
 /** A removal's copy of its selection; the app's Rust side and older releases read the shape from the patch. */
-const copyOf = ({ invert, name, subMasks, visible }: MaskContainer) => ({ invert: !!invert, name, subMasks, visible });
+const copyOf = ({ invert, name, subMasks, visible }: MaskContainer) => ({
+  invert: !!invert,
+  name,
+  subMasks: coveringEdge(subMasks, !!invert),
+  visible,
+});
 
 const unlinked = ({ agMask: _link, agStale: _stale, ...patch }: AiPatch): AiPatch => patch;
 
@@ -168,6 +174,12 @@ export const shapeOf = ({ invert, subMasks }: { invert: boolean; subMasks: Reado
     ]),
   ]);
 
+/** Whether a removal is still of its selection's shape, with or without the edge it covers. */
+const sameArea = (mask: MaskContainer, patch: AiPatch): boolean => {
+  const shape = shapeOf(patch);
+  return shapeOf(mask) === shape || shapeOf(copyOf(mask)) === shape;
+};
+
 /**
  * Every change to the masks goes through here (useEditorActions.ts), so a removal's copy is never
  * behind its selection: written in the same step, marked stale when a fill no longer fits, deleted
@@ -189,11 +201,13 @@ export function followSelections<T extends Lists>(prev: Lists, next: T): T {
       return onlyDeleted && before.has(patch.agMask) ? [] : [unlinked(patch)];
     }
     if (mask === before.get(patch.agMask) && linkedBefore.has(`${patch.id} ${patch.agMask}`)) return [patch];
-    const reshaped =
-      (mask.subMasks !== patch.subMasks || !!mask.invert !== patch.invert) && shapeOf(mask) !== shapeOf(patch);
+    const reshaped = (mask.subMasks !== patch.subMasks || !!mask.invert !== patch.invert) && !sameArea(mask, patch);
     if (!reshaped && mask.name === patch.name && mask.visible === patch.visible) return [patch];
     changed = true;
-    return [{ ...patch, ...copyOf(mask), ...(reshaped && patch.patchData && { agStale: true }) }];
+    const copy = copyOf(mask);
+    // A removal saved without the covering edge keeps its parts until its selection changes shape.
+    const parts = reshaped || shapeOf(copy) === shapeOf(patch) ? copy.subMasks : patch.subMasks;
+    return [{ ...patch, ...copy, subMasks: parts, ...(reshaped && patch.patchData && { agStale: true }) }];
   });
   return changed ? { ...next, aiPatches } : next;
 }
@@ -206,7 +220,7 @@ export function unlinkChanged<T extends Lists>(lists: T): T {
   const broken = (patch: AiPatch) => {
     if (!patch.agMask) return false;
     const mask = (lists.masks ?? []).find((candidate) => candidate.id === patch.agMask);
-    return !mask || shapeOf(mask) !== shapeOf(patch);
+    return !mask || !sameArea(mask, patch);
   };
   if (!lists.aiPatches?.some(broken)) return lists;
   return { ...lists, aiPatches: lists.aiPatches.map((patch) => (broken(patch) ? unlinked(patch) : patch)) };
@@ -219,7 +233,7 @@ export const putBack = (lists: Lists, id: string): Switched | null => {
   const aiPatches = lists.aiPatches.filter((candidate) => candidate !== patch);
   if (patch.agMask) return { masks: lists.masks, aiPatches, id: patch.agMask };
   // A removal saved before the link existed says nothing of its selection: the same shape is taken to be it.
-  const listed = lists.masks.find((mask) => shapeOf(mask) === shapeOf(patch));
+  const listed = lists.masks.find((mask) => sameArea(mask, patch));
   if (listed) return { masks: lists.masks, aiPatches, id: listed.id! };
   const emptied = { ...patch, patchData: null, prompt: '' };
   const made = switchToAdjust({ masks: lists.masks, aiPatches: [...aiPatches, emptied] }, id)!;

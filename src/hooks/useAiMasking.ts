@@ -14,7 +14,8 @@ import { unlessRunning } from '../argentum/singleRun';
 import { errorReason } from '../utils/errors';
 import { agText } from '../argentum/locales';
 import { isBrushPatch } from '../argentum/removals';
-import { fillEnded, fillStarted } from '../argentum/fillInStep';
+import { fillEnded, fillRunning, fillStarted, settleFill } from '../argentum/fillInStep';
+import { coveringEdge } from '../argentum/removalEdge';
 
 const getTransformAdjustments = (adj: Adjustments) => ({
   transformDistortion: adj.transformDistortion,
@@ -72,15 +73,14 @@ export function useAiMasking() {
         console.error('Failed to cancel AI task:', e);
       } finally {
         unregisterAiTask(taskId);
-        setAdjustments((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: (prev.aiPatches || []).map((p: AiPatch) =>
-            p.id === taskId || p.subMasks.some((sm) => sm.id === taskId) ? { ...p, isLoading: false } : p,
-          ),
-        }));
+        // Argentum: stopping a fill is no History step (argentum/fillInStep.ts).
+        useEditorStore
+          .getState()
+          .adjustments.aiPatches?.filter((p) => p.id === taskId || p.subMasks.some((sm) => sm.id === taskId))
+          .forEach((p) => fillEnded(p.id, {}));
       }
     },
-    [unregisterAiTask, setAdjustments],
+    [unregisterAiTask],
   );
 
   const handleDirectPatch = useCallback(
@@ -88,7 +88,6 @@ export function useAiMasking() {
       const { selectedImage, adjustments, patchesSentToBackend } = useEditorStore.getState();
       if (!selectedImage?.path) return;
       const path = selectedImage.path;
-      const late = (update: (prev: Adjustments) => Adjustments) => applyToPhoto(path, update, setAdjustments);
 
       const patchId = adjustments.aiPatches?.find((p: AiPatch) =>
         p.subMasks.some((sm: SubMask) => sm.id === subMaskId),
@@ -96,10 +95,7 @@ export function useAiMasking() {
       if (!patchId) return;
 
       patchesSentToBackend.add(patchId);
-      setAdjustments((prev: Partial<Adjustments>) => ({
-        ...prev,
-        aiPatches: prev.aiPatches?.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: true } : p)),
-      }));
+      fillRunning(patchId);
 
       try {
         const patchDefinitionForBackend = adjustments.aiPatches?.find((p: AiPatch) => p.id === patchId);
@@ -120,22 +116,14 @@ export function useAiMasking() {
         const newPatchData = JSON.parse(newPatchDataJson);
         patchesSentToBackend.delete(patchId);
 
-        late((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: prev.aiPatches?.map((p: AiPatch) =>
-            p.id === patchId ? { ...p, patchData: newPatchData, isLoading: false } : p,
-          ),
-        }));
+        settleFill(path, patchId, () => ({ patchData: newPatchData }), setAdjustments, true);
       } catch (err: any) {
         patchesSentToBackend.delete(patchId);
 
         if (!String(err).includes('cancelled')) {
           toast.error(`Patch Generation Failed: ${errorReason(err)}`);
         }
-        late((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: prev.aiPatches?.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: false } : p)),
-        }));
+        settleFill(path, patchId, () => ({}), setAdjustments);
       }
     },
     [setAdjustments],
@@ -146,23 +134,18 @@ export function useAiMasking() {
       const { selectedImage, adjustments, patchesSentToBackend } = useEditorStore.getState();
       if (!selectedImage?.path) return;
       const path = selectedImage.path;
-      const late = (update: (prev: Adjustments) => Adjustments) => applyToPhoto(path, update, setAdjustments);
 
       const patch: AiPatch | undefined = adjustments.aiPatches?.find((p: AiPatch) => p.id === patchId);
       if (!patch) return;
 
-      const patchDefinition = { ...patch, prompt };
+      // Argentum: a removal saved without its covering edge gets it from this fill on (argentum/removalEdge.ts).
+      const covered = patch.agMask ? { subMasks: coveringEdge(patch.subMasks, patch.invert) } : {};
+      const patchDefinition = { ...patch, ...covered, prompt };
 
       registerAiTask(patchId, 'inpaint');
       // Argentum: started by choosing Remove, the fill is part of that History step (argentum/fillInStep.ts).
-      if (inStep) fillStarted(patchId, { prompt });
-      else
-        setAdjustments((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: prev.aiPatches.map((p: AiPatch) =>
-            p.id === patchId ? { ...p, isLoading: true, prompt, agStale: undefined } : p,
-          ),
-        }));
+      if (inStep) fillStarted(patchId, { ...covered, prompt });
+      else fillRunning(patchId, { ...covered, prompt });
 
       try {
         const newPatchDataJson: any = await invoke(Invokes.InvokeGenerativeReplaseWithMaskDef, {
@@ -176,31 +159,18 @@ export function useAiMasking() {
         const newPatchData = JSON.parse(newPatchDataJson);
         patchesSentToBackend.delete(patchId);
 
-        if (inStep && stillOpen(path)) {
-          fillEnded(patchId, { patchData: newPatchData });
-          return;
-        }
-
-        late((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: prev.aiPatches.map((p: AiPatch) =>
-            p.id === patchId
-              ? {
-                  ...p,
-                  patchData: newPatchData,
-                  isLoading: false,
-                  // Argentum: a mask with Remove keeps its own name under the built-in fill.
-                  name: useFastInpaint
-                    ? isBrushPatch(p)
-                      ? agText('maskRemove')
-                      : p.name
-                    : !p.agMask && prompt && prompt.trim()
-                      ? prompt.trim()
-                      : p.name,
-                }
-              : p,
-          ),
-        }));
+        // Argentum: a mask with Remove keeps its own name under the built-in fill.
+        const filled = (p: AiPatch): Partial<AiPatch> => ({
+          patchData: newPatchData,
+          name: useFastInpaint
+            ? isBrushPatch(p)
+              ? agText('maskRemove')
+              : p.name
+            : !p.agMask && prompt && prompt.trim()
+              ? prompt.trim()
+              : p.name,
+        });
+        settleFill(path, patchId, filled, setAdjustments, !inStep);
         // Argentum: a removal stays selected in the Masks list.
         if (stillOpen(path) && isBrushPatch(patch))
           setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
@@ -208,14 +178,7 @@ export function useAiMasking() {
         if (!String(err).includes('cancelled')) {
           toast.error(`Remove failed: ${errorReason(err)}`);
         }
-        if (inStep && stillOpen(path)) {
-          fillEnded(patchId, {});
-          return;
-        }
-        late((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: prev.aiPatches.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: false } : p)),
-        }));
+        settleFill(path, patchId, () => ({}), setAdjustments);
       } finally {
         unregisterAiTask(patchId);
       }
@@ -235,7 +198,6 @@ export function useAiMasking() {
       const { selectedImage, adjustments, patchesSentToBackend } = useEditorStore.getState();
       if (!selectedImage?.path) return;
       const path = selectedImage.path;
-      const late = (update: (prev: Adjustments) => Adjustments) => applyToPhoto(path, update, setAdjustments);
 
       const patchId = adjustments.aiPatches?.find((p: AiPatch) =>
         p.subMasks.some((sm: SubMask) => sm.id === subMaskId),
@@ -243,10 +205,7 @@ export function useAiMasking() {
       if (!patchId) return;
 
       registerAiTask(patchId, 'inpaint');
-      setAdjustments((prev: Partial<Adjustments>) => ({
-        ...prev,
-        aiPatches: prev.aiPatches?.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: true } : p)),
-      }));
+      fillRunning(patchId);
 
       try {
         const transformAdjustments = getTransformAdjustments(adjustments);
@@ -293,30 +252,19 @@ export function useAiMasking() {
         const newPatchData = JSON.parse(newPatchDataJson);
         patchesSentToBackend.delete(patchId);
 
-        late((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: prev.aiPatches?.map((p: AiPatch) =>
-            p.id === patchId
-              ? {
-                  ...p,
-                  patchData: newPatchData,
-                  isLoading: false,
-                  subMasks: p.subMasks.map((sm: SubMask) =>
-                    sm.id === subMaskId ? { ...sm, parameters: finalSubMaskParams } : sm,
-                  ),
-                }
-              : p,
+        const filled = (p: AiPatch): Partial<AiPatch> => ({
+          patchData: newPatchData,
+          subMasks: p.subMasks.map((sm: SubMask) =>
+            sm.id === subMaskId ? { ...sm, parameters: finalSubMaskParams } : sm,
           ),
-        }));
+        });
+        settleFill(path, patchId, filled, setAdjustments, true);
         if (stillOpen(path)) setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
       } catch (err: any) {
         if (!String(err).includes('cancelled')) {
           toast.error(`Quick Erase Failed: ${errorReason(err)}`);
         }
-        late((prev: Adjustments) => ({
-          ...prev,
-          aiPatches: prev.aiPatches?.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: false } : p)),
-        }));
+        settleFill(path, patchId, () => ({}), setAdjustments);
       } finally {
         unregisterAiTask(patchId);
       }
