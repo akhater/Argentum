@@ -1,7 +1,7 @@
 {
   "startupMs": {
-    "libraryMs": 747,
-    "editorMs": 748
+    "libraryMs": 689,
+    "editorMs": 732
   },
   "reachable": [
     "Editor > Filmstrip > 0 [button]",
@@ -120,8 +120,10 @@
     "Editor > Mask > Remove > Adjust [button]",
     "Editor > Mask > Remove > Clone [button]",
     "Editor > Mask > Remove > Describe what goes there [checkbox]",
+    "Editor > Mask > Remove > Feather [slider]",
     "Editor > Mask > Remove > Fill from the surroundings [button]",
     "Editor > Mask > Remove > Fill from the surroundings [checkbox]",
+    "Editor > Mask > Remove > Grow [slider]",
     "Editor > Mask > Remove > Heal [button]",
     "Editor > Mask > Remove > Liquify [button]",
     "Editor > Mask > Remove > Mask 1 [button]",
