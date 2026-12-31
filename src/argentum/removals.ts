@@ -13,7 +13,7 @@ import {
 } from '../utils/adjustments';
 import { isStandaloneMask } from './brushTools';
 import { MASK_BITMAP_KEYS } from './maskBitmaps';
-import { coveringEdge } from './removalEdge';
+import { coveringEdge, QUICK_ERASER_EDGE } from './removalEdge';
 
 export interface Lists {
   masks: MaskContainer[];
@@ -174,10 +174,20 @@ export const shapeOf = ({ invert, subMasks }: { invert: boolean; subMasks: Reado
     ]),
   ]);
 
-/** Whether a removal is still of its selection's shape, with or without the edge it covers. */
+/**
+ * Whether a removal is still of its selection's shape: with the edge it covers, without one, or
+ * with the Quick Eraser's, which removals were saved with before.
+ */
 const sameArea = (mask: MaskContainer, patch: AiPatch): boolean => {
   const shape = shapeOf(patch);
-  return shapeOf(mask) === shape || shapeOf(copyOf(mask)) === shape;
+  const wider = { invert: !!mask.invert, subMasks: coveringEdge(mask.subMasks, !!mask.invert, QUICK_ERASER_EDGE) };
+  return [mask, copyOf(mask), wider].some((candidate) => shapeOf(candidate) === shape);
+};
+
+/** The parts a fill works from: a removal on a selection takes today's edge, whatever it was saved with. */
+export const filledParts = (patch: AiPatch, masks: ReadonlyArray<MaskContainer>): SubMask[] => {
+  const mask = masks.find((candidate) => candidate.id === patch.agMask);
+  return mask ? copyOf(mask).subMasks : patch.subMasks;
 };
 
 /**
@@ -205,7 +215,7 @@ export function followSelections<T extends Lists>(prev: Lists, next: T): T {
     if (!reshaped && mask.name === patch.name && mask.visible === patch.visible) return [patch];
     changed = true;
     const copy = copyOf(mask);
-    // A removal saved without the covering edge keeps its parts until its selection changes shape.
+    // A removal saved with another edge, or none, keeps its parts until its selection changes shape.
     const parts = reshaped || shapeOf(copy) === shapeOf(patch) ? copy.subMasks : patch.subMasks;
     return [{ ...patch, ...copy, subMasks: parts, ...(reshaped && patch.patchData && { agStale: true }) }];
   });

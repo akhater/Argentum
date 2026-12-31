@@ -5,7 +5,7 @@ import { Mask, SubMaskMode, type SubMask } from '../components/panel/right/Masks
 import { INITIAL_ADJUSTMENTS, INITIAL_MASK_CONTAINER, type Adjustments } from '../utils/adjustments';
 import { createSubMask } from '../utils/maskUtils';
 import { followSelections, putBack, switchToRemove, unlinkChanged, type Lists } from './removals';
-import { REMOVAL_EDGE } from './removalEdge';
+import { QUICK_ERASER_EDGE, REMOVAL_EDGE } from './removalEdge';
 
 const sent: SubMask[][] = [];
 vi.mock('@tauri-apps/api/core', () => ({
@@ -46,9 +46,20 @@ const unpadded = (): Lists => {
   return { ...lists, aiPatches: [{ ...lists.aiPatches[0], subMasks: lists.masks[0].subMasks }] };
 };
 
+/** A removal saved while its edge was the Quick Eraser's. */
+const wide = (): Lists => {
+  const lists = removed([part(Mask.AiForeground)]);
+  const subMasks = lists.masks[0].subMasks.map((sm) => ({
+    ...sm,
+    parameters: { ...sm.parameters, ...QUICK_ERASER_EDGE },
+  }));
+  return { ...lists, aiPatches: [{ ...lists.aiPatches[0], subMasks, patchData: { color: 'x' } }] };
+};
+
 describe('the edge a removal covers', () => {
-  it('is the Quick Eraser’s, on the removal and not on the selection', () => {
-    expect(createSubMask(Mask.QuickEraser, { width: 100, height: 100 }).parameters).toMatchObject(REMOVAL_EDGE);
+  it('is the old Inpainting’s, on the removal and not on the selection', () => {
+    expect(REMOVAL_EDGE).toEqual({ grow: 50, feather: 25 });
+    expect(createSubMask(Mask.QuickEraser, { width: 100, height: 100 }).parameters).toMatchObject(QUICK_ERASER_EDGE);
     for (const type of [Mask.AiSubject, Mask.AiForeground]) {
       const lists = removed([part(type)]);
       expect(sizes(lists)).toEqual(REMOVAL_EDGE);
@@ -57,7 +68,7 @@ describe('the edge a removal covers', () => {
   });
 
   it('keeps the larger of its own and the selection’s', () => {
-    expect(sizes(removed([part(Mask.AiForeground, { grow: 180, feather: 10 })]))).toEqual({ grow: 180, feather: 75 });
+    expect(sizes(removed([part(Mask.AiForeground, { grow: 80, feather: 10 })]))).toEqual({ grow: 80, feather: 25 });
   });
 
   it.each([
@@ -83,6 +94,18 @@ describe('the edge a removal covers', () => {
     ).toMatchObject({ id: 'm', masks: filled.masks });
   });
 
+  it('keeps a removal saved with the wider edge linked, filled and as it is', () => {
+    const saved = wide();
+    expect(unlinkChanged(saved)).toBe(saved);
+    const renamed = followSelections(saved, { ...saved, masks: [{ ...saved.masks[0], name: 'bench' }] });
+    expect(renamed.aiPatches[0]).toMatchObject({ name: 'bench', agMask: 'm', patchData: { color: 'x' } });
+    expect(renamed.aiPatches[0].agStale).toBeUndefined();
+    expect(sizes(renamed)).toEqual(QUICK_ERASER_EDGE);
+    expect(
+      putBack({ ...saved, aiPatches: [{ ...saved.aiPatches[0], agMask: undefined }] }, saved.aiPatches[0].id),
+    ).toMatchObject({ id: 'm', masks: saved.masks });
+  });
+
   it('leaves a removal saved without it alone until the selection changes', () => {
     const saved = unpadded();
     expect(unlinkChanged(saved)).toBe(saved);
@@ -97,13 +120,16 @@ describe('the edge a removal covers', () => {
   });
 });
 
-describe('filling a removal saved without the edge', () => {
+describe('filling a removal saved before', () => {
   beforeEach(() => {
     sent.length = 0;
   });
 
-  it('covers it from that fill on', async () => {
-    const edit = { ...INITIAL_ADJUSTMENTS, ...unpadded() } as Adjustments;
+  it.each([
+    ['without the edge', unpadded],
+    ['with the wider edge', wide],
+  ])('%s: takes the edge from that fill on', async (_, saved) => {
+    const edit = { ...INITIAL_ADJUSTMENTS, ...saved() } as Adjustments;
     useEditorStore.setState({ adjustments: edit, selectedImage: { path: '/photos/a.CR3', isReady: true } as never });
     let fill!: ReturnType<typeof useAiMasking>['handleGenerativeReplace'];
     renderToStaticMarkup(
