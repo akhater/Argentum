@@ -75,4 +75,5 @@ export function useAgTranslation() {
 }
 
 /** The same lookup outside a component, for code that runs on an event. */
-export const agText = (key: AgKey): string => i18n.t(key as never, { ns: AG_NS }) as string;
+export const agText = (key: AgKey, values?: { count: number }): string =>
+  i18n.t(key as never, { ns: AG_NS, ...values }) as string;

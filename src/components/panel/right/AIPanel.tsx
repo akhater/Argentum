@@ -48,7 +48,6 @@ import {
   AI_DIRECT_PATCH_TYPES,
   AI_TOUCH_UP_TYPES,
   AI_GENERATIVE_CREATION_TYPES,
-  AI_SUB_MASK_COMPONENT_TYPES,
   formatMaskTypeName,
   getSubMaskName,
   NewMaskDropZone,
@@ -68,7 +67,12 @@ import { useAiMasking } from '../../../hooks/useAiMasking';
 import { aiPanelEscapeStep } from '../../../argentum/aiPanelEscape';
 import { isStandaloneMask } from '../../../argentum/brushTools';
 import LocalGroups from '../../../argentum/LocalGroups';
-import { isBrushPatch } from '../../../argentum/removals';
+import SelectionList from '../../../argentum/SelectionList';
+import RemoveSelection from '../../../argentum/RemoveSelection';
+import { useAreaList } from '../../../argentum/useAreaList';
+import { pickByHand } from '../../../argentum/modern/localGroups';
+import { agText, useAgTranslation } from '../../../argentum/locales';
+import { canRemove, isBrushPatch, putBack, type AreaItem } from '../../../argentum/removals';
 import RemoveControls from '../../../argentum/RemoveControls';
 
 export const isStandaloneContainer = (container?: AiPatch | null): boolean =>
@@ -223,6 +227,11 @@ function AiListRoot({
 
 export default function AIPanel() {
   const { t } = useTranslation();
+  const ag = useAgTranslation();
+  // Argentum: the selections, to Remove what is in one.
+  const { view, containerId, selectContainer, selectSubMask } = useAreaList();
+  const rows = (view.masks ?? []) as AreaItem[];
+  const picked = rows.find((row) => row.id === containerId);
   const activePatchContainerId = useEditorStore((s) => s.activeAiPatchContainerId);
   const activeSubMaskId = useEditorStore((s) => s.activeAiSubMaskId);
   const stored = useEditorStore((s) => s.adjustments);
@@ -277,7 +286,7 @@ export default function AIPanel() {
   );
 
   const onSelectPatchContainer = useCallback(
-    (id: string | null) => setEditor({ activeAiPatchContainerId: id }),
+    (id: string | null) => (id ? pickByHand(id) : setEditor({ activeAiPatchContainerId: null })),
     [setEditor],
   );
   const onSelectSubMask = useCallback((id: string | null) => setEditor({ activeAiSubMaskId: id }), [setEditor]);
@@ -313,7 +322,7 @@ export default function AIPanel() {
 
   useEffect(() => {
     if (activePatchContainerId) {
-      const patchExists = adjustments.aiPatches?.some((p) => p.id === activePatchContainerId);
+      const patchExists = stored.aiPatches?.some((p) => p.id === activePatchContainerId);
       if (!patchExists) {
         onSelectPatchContainer(null);
         onSelectSubMask(null);
@@ -324,7 +333,14 @@ export default function AIPanel() {
         }
       }
     }
-  }, [adjustments.aiPatches, activePatchContainerId, activeSubMaskId, onSelectPatchContainer, onSelectSubMask]);
+  }, [
+    adjustments.aiPatches,
+    stored.aiPatches,
+    activePatchContainerId,
+    activeSubMaskId,
+    onSelectPatchContainer,
+    onSelectSubMask,
+  ]);
 
   useEffect(() => {
     const hasPatches = (adjustments.aiPatches || []).length > 0;
@@ -405,7 +421,14 @@ export default function AIPanel() {
       });
     });
     handleDeselect();
-    setAdjustments((prev: Adjustments) => ({ ...prev, aiPatches: prev.aiPatches.filter((p) => !isBrushPatch(p)) }));
+    // Argentum: the whole group in one step; the removals leave and their selections stay.
+    setAdjustments((prev: Adjustments) => {
+      const byHandGone = { ...prev, aiPatches: prev.aiPatches.filter((p) => !isBrushPatch(p)) };
+      return byHandGone.aiPatches.reduce<Adjustments>((lists, patch) => {
+        const back = putBack(lists, patch.id);
+        return back ? { ...lists, masks: back.masks, aiPatches: back.aiPatches } : lists;
+      }, byHandGone);
+    }, true);
   };
 
   const createMaskLogic = (type: Mask, mode: SubMaskMode = SubMaskMode.Additive) => {
@@ -454,7 +477,7 @@ export default function AIPanel() {
         (adjustments.aiPatches || []).filter((p: AiPatch) =>
           p.subMasks.some((sm: SubMask) => sm.type === Mask.QuickEraser),
         ).length + 1;
-      name = t('editor.ai.patches.quickErase', { count });
+      name = agText('brushRemoveName', { count });
     } else if (type === Mask.Clone) {
       const count =
         (adjustments.aiPatches || []).filter((p: AiPatch) => p.subMasks.some((sm: SubMask) => sm.type === Mask.Clone))
@@ -567,7 +590,7 @@ export default function AIPanel() {
     if (!targetContainerId) {
       options = buildMenu(brushes, SubMaskMode.Additive);
     } else {
-      options = buildMenu(AI_SUB_MASK_COMPONENT_TYPES, SubMaskMode.Additive);
+      options = buildMenu(brushes, SubMaskMode.Additive);
 
       if (hasComponents) {
         options.push(
@@ -575,12 +598,12 @@ export default function AIPanel() {
           {
             label: t('editor.ai.actions.subtractFromEdit'),
             icon: Minus,
-            submenu: buildMenu(AI_SUB_MASK_COMPONENT_TYPES, SubMaskMode.Subtractive),
+            submenu: buildMenu(brushes, SubMaskMode.Subtractive),
           },
           {
             label: t('editor.ai.actions.intersectEditWith'),
             icon: SquaresIntersect,
-            submenu: buildMenu(AI_SUB_MASK_COMPONENT_TYPES, SubMaskMode.Intersect),
+            submenu: buildMenu(brushes, SubMaskMode.Intersect),
           },
         );
       }
@@ -984,29 +1007,44 @@ export default function AIPanel() {
             </div>
           ) : (
             <>
+              {/* Argentum: Remove on a selection, then the brushes (argentum/LocalGroups.tsx). */}
+              <div className="shrink-0">
+                <Text variant={TextVariants.heading} className="mb-2">
+                  {ag('selectiveOnSelection')}
+                </Text>
+                <SelectionList
+                  rows={rows}
+                  pickedId={containerId}
+                  onPick={(id) => {
+                    selectContainer(id);
+                    selectSubMask(null);
+                  }}
+                  whyNot={(row) => (row.agRemove || canRemove(row.subMasks) ? undefined : ag('maskRemoveUnavailable'))}
+                />
+                {picked && <RemoveSelection row={picked} />}
+              </div>
+
+              <div className="my-4 h-1 shrink-0 rounded-full bg-surface" />
+
+              <div className="shrink-0 mb-2">
+                <Text variant={TextVariants.heading}>{ag('selectiveByHand')}</Text>
+                <Text variant={TextVariants.small} className="mb-2">
+                  {ag('selectiveByHandHint')}
+                </Text>
+                <div className="grid grid-cols-3 gap-2" onClick={(e) => e.stopPropagation()}>
+                  {brushes.map((maskType: MaskType) => (
+                    <DraggableGridItem
+                      key={maskType.type}
+                      maskType={maskType}
+                      isGenerating={hasAnyActiveAiTask}
+                      onClick={() => handleAddAiPatchContainer(maskType.type)}
+                    />
+                  ))}
+                </div>
+              </div>
+
               <AnimatePresence mode="wait">
-                {(adjustments.aiPatches || []).length === 0 ? (
-                  <motion.div
-                    key="ai-grid"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="z-10 shrink-0"
-                    onClick={handleDeselect}
-                  >
-                    <div className="grid grid-cols-3 gap-2" onClick={(e) => e.stopPropagation()}>
-                      {brushes.map((maskType: MaskType) => (
-                        <DraggableGridItem
-                          key={maskType.type}
-                          maskType={maskType}
-                          isGenerating={hasAnyActiveAiTask}
-                          onClick={() => handleAddAiPatchContainer(maskType.type)}
-                        />
-                      ))}
-                    </div>
-                  </motion.div>
-                ) : (
+                {(adjustments.aiPatches || []).length > 0 && (
                   <AiListRoot
                     onClick={handleDeselect}
                     activeDragItem={activeDragItem}
@@ -1059,22 +1097,12 @@ export default function AIPanel() {
                           handlePasteSubMask={handlePasteSubMask}
                           copySubMaskToClipboard={copySubMaskToClipboard}
                           copiedSubMask={copiedSubMask}
-                          onAddComponent={(e: React.MouseEvent) => handleAddAiContextMenu(e, container.id)}
+                          onAddComponent={
+                            isAiFree ? undefined : (e: React.MouseEvent) => handleAddAiContextMenu(e, container.id)
+                          }
                         />
                       ))}
                     </AnimatePresence>
-
-                    <Text
-                      as="div"
-                      weight={TextWeights.medium}
-                      className="flex items-center gap-2 p-2 rounded-md transition-colors transition-opacity opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary"
-                      onClick={(e) => handleAddAiContextMenu(e, null)}
-                    >
-                      <div className="p-0.5">
-                        <Plus size={18} />
-                      </div>
-                      <span>{t('editor.ai.addNewEdit')}</span>
-                    </Text>
                   </AiListRoot>
                 )}
               </AnimatePresence>
@@ -1082,7 +1110,7 @@ export default function AIPanel() {
               <div className="h-4 shrink-0 w-full" onClick={handleDeselect} />
 
               <AnimatePresence>
-                {isSettingsPanelEverOpened && (
+                {isSettingsPanelEverOpened && activeContainer && (
                   <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
@@ -1155,7 +1183,7 @@ export default function AIPanel() {
                 className="bg-surface rounded-lg gap-2 p-2 flex flex-col items-center justify-center aspect-square w-20 shadow-xl opacity-90"
               >
                 {(() => {
-                  const maskType = AI_SUB_MASK_COMPONENT_TYPES.find((m) => m.type === activeDragItem.maskType);
+                  const maskType = brushes.find((m) => m.type === activeDragItem.maskType);
                   const Icon = maskType?.icon || Circle;
                   return (
                     <>
@@ -1509,7 +1537,7 @@ function ContainerRow({
             </AnimatePresence>
 
             <AnimatePresence initial={false}>
-              {(isSelected || hasActiveChild || container.subMasks.length === 0) && (
+              {onAddComponent && (isSelected || hasActiveChild || container.subMasks.length === 0) && (
                 <motion.div
                   key="add-component-btn"
                   layout="position"

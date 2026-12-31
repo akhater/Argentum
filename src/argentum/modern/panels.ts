@@ -22,12 +22,12 @@ export const RIGHT_TABS: readonly RightTab[] = [
   { panel: Panel.Adjustments, label: 'mwTabEdit', key: 'D' },
   { panel: Panel.Crop, label: 'mwTabCrop', key: 'R', needsPhoto: true },
   { panel: Panel.Presets, label: 'mwTabLooks', key: 'P' },
-  // Masks and Retouch, as two groups (LocalGroups.tsx); K opens it on Retouch.
+  // Selective: Masks, Adjust and Retouch (LocalGroups.tsx); M opens Masks, K Retouch.
   { panel: Panel.Masks, label: 'mwTabLocal', key: 'M', needsPhoto: true },
   { panel: Panel.Export, label: 'mwTabExport', key: 'E' },
 ];
 
-/** The tab `panel` shows on: Retouch is a group of the Local tab. */
+/** The tab `panel` shows on: a patch is edited on the Selective tab too. */
 export const tabOf = (panel: Panel | null): Panel | null => (panel === Panel.Ai ? Panel.Masks : panel);
 
 /** The Info line's tab: today's metadata panel, shown at the right panel's full height. */

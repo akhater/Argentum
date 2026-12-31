@@ -313,7 +313,7 @@ export const CHAPTERS = [
     },
   },
   {
-    // One mask under each of its two choices: its parts and "Add New Component" stay with both.
+    // One selection in each of the Selective tab's three groups.
     name: 'Editor mask',
     query: '?open',
     ready: EDITOR_READY,
@@ -321,9 +321,12 @@ export const CHAPTERS = [
       const path = 'Editor > Mask';
       const pick = async (scope, label, kind) =>
         w.click(byLabel(await w.look(scope), label, kind), `${path} > ${label}`);
-      await pick(TAB_STRIP, 'Local', 'tab');
+      await pick(TAB_STRIP, 'Selective', 'tab');
       await pick(TAB_BODY, 'Radial');
+      await w.record(`${path} > Masks`, { scope: TAB_BODY });
+      await pick(TAB_BODY, 'Adjust');
       await w.record(`${path} > Adjust`, { scope: TAB_BODY });
+      await pick(TAB_BODY, 'Retouch');
       await pick(TAB_BODY, 'Remove');
       await w.record(`${path} > Remove`, { scope: TAB_BODY });
     },

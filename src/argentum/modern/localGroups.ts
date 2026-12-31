@@ -1,53 +1,55 @@
 /**
- * The Local tab's two groups: Masks (areas) and Retouch (brushes). Each is its
- * own panel as before, so the keys and the canvas do not change; the tab goes
- * back to the one last shown, for the session. Ours.
+ * The Selective tab's three groups: Masks makes and edits selections, Adjust
+ * moves a selection's sliders, Retouch fills it in or paints by hand. The canvas
+ * still works off the panel (Panel.Masks on a mask, Panel.Ai on a patch), so the
+ * group is kept here and the panel follows what is picked. Ours.
  */
 
+import { create } from 'zustand';
 import { Panel } from '../../components/ui/AppProperties';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
-import type { AiPatch } from '../../utils/adjustments';
 import { isBrushPatch } from '../removals';
 
-/**
- * The group a panel is: a removal is picked from the Masks list but edited the
- * way patches are, so Panel.Ai with one selected is still Masks.
- */
-export const groupOf = (panel: Panel | null, patchId: string | null, patches: ReadonlyArray<AiPatch> = []) => {
-  const patch = panel === Panel.Ai ? patches.find((candidate) => candidate.id === patchId) : undefined;
-  return panel === Panel.Ai && !(patch && !isBrushPatch(patch)) ? Panel.Ai : Panel.Masks;
-};
+export type Group = 'masks' | 'adjust' | 'retouch';
 
-/** The shown group of the Local tab, as the panel that lists it. */
-export const useLocalGroup = (): Panel => {
-  const panel = useUIStore((s) => s.activePanel);
-  const patchId = useEditorStore((s) => s.activeAiPatchContainerId);
-  const patches = useEditorStore((s) => s.adjustments.aiPatches);
-  return groupOf(panel, patchId, patches);
-};
+/** The group shown, for the session. */
+export const useSelectiveGroup = create<{ group: Group }>(() => ({ group: 'masks' }));
 
-/** Shows a group: Retouch lets go of a selected removal, which Masks lists. */
-export const openGroup = (panel: Panel.Masks | Panel.Ai) => {
-  const { activeAiPatchContainerId: id, adjustments, setEditor } = useEditorStore.getState();
-  const patch = adjustments.aiPatches?.find((candidate) => candidate.id === id);
-  if (panel === Panel.Ai && patch && !isBrushPatch(patch)) {
-    setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
-  }
+const patchIn = (id: string | null) =>
+  id ? useEditorStore.getState().adjustments.aiPatches?.find((candidate) => candidate.id === id) : undefined;
+
+/** Shows a group. A picked selection stays picked; a by-hand edit is Retouch's alone. */
+export const openGroup = (group: Group) => {
+  const { activeAiPatchContainerId: patchId, activeMaskContainerId: maskId, setEditor } = useEditorStore.getState();
+  const patch = patchIn(patchId);
+  const byHand = !!patch && isBrushPatch(patch);
+  if (byHand && group !== 'retouch') setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
+  // Adjust works on the whole selection, not one of its parts.
+  if (group === 'adjust') setEditor({ activeMaskId: null, activeAiSubMaskId: null });
+  useSelectiveGroup.setState({ group });
+  const removal = !!patch && !byHand;
+  const panel = removal || (group === 'retouch' && (byHand || !maskId)) ? Panel.Ai : Panel.Masks;
   useUIStore.getState().setPanel(panel);
 };
 
-let last: Panel = Panel.Masks;
+/** The tab itself: back on the group last shown. */
+export const openSelective = () => openGroup(useSelectiveGroup.getState().group);
 
-useUIStore.subscribe((state) => {
-  if (state.activePanel === Panel.Masks || state.activePanel === Panel.Ai) last = state.activePanel;
-});
-
-export const localPanel = (): Panel => last;
+/** Picks a by-hand edit, on the panel that paints it. */
+export const pickByHand = (id: string) => {
+  useEditorStore.getState().setEditor({
+    activeAiPatchContainerId: id,
+    activeAiSubMaskId: null,
+    activeMaskContainerId: null,
+    activeMaskId: null,
+  });
+  useUIStore.getState().setPanel(Panel.Ai);
+};
 
 /**
  * Undo, Redo or a delete can move the selected row between `masks` and
- * `aiPatches`; the selection goes with it, so the Masks list stays shown.
+ * `aiPatches`; the selection goes with it.
  */
 useEditorStore.subscribe((state, prev) => {
   if (state.adjustments === prev.adjustments) return;

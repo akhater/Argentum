@@ -333,16 +333,16 @@ export const useKeyboardShortcuts = ({
       },
       toggle_masks: {
         shouldFire: () => true,
-        execute: (e: any, s: any) => {
+        execute: (e: any) => {
           e.preventDefault();
-          s.ui.setPanel(Panel.Masks);
+          openGroup('masks'); // Argentum: the Selective tab's Masks group
         },
       },
       toggle_ai: {
         shouldFire: () => true,
         execute: (e: any) => {
           e.preventDefault();
-          openGroup(Panel.Ai); // Argentum: the Local tab's Retouch group
+          openGroup('retouch'); // Argentum: the Selective tab's Retouch group
         },
       },
       toggle_presets: {

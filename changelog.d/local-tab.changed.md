@@ -1,1 +1,0 @@
-- Masks and Retouch are now two groups of one tab, Local, next to Edit and Geometry. M opens it on Masks, K on Retouch; a dot marks each group that holds something.

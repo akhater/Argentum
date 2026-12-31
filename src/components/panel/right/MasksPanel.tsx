@@ -35,6 +35,7 @@ import {
   LayoutList,
   Loader2,
   Minus,
+  Pencil,
   Plus,
   PlusSquare,
   RotateCcw,
@@ -93,7 +94,7 @@ import {
   storedType,
   useSelectionMasks,
 } from '../../../argentum/selection/selection';
-import { agText } from '../../../argentum/locales';
+import { agText, useAgTranslation } from '../../../argentum/locales';
 import { withMaskAdjustments, type MaskAdjustmentsUpdate } from '../../../argentum/maskAdjustments';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR } from '../../ui/AppProperties';
@@ -101,7 +102,9 @@ import { createSubMask } from '../../../utils/maskUtils';
 import { withPartAdded } from '../../../argentum/maskPartAsShown';
 import { angleOf, snapAngle, withAngle } from '../../../argentum/linearEdges';
 import LocalGroups from '../../../argentum/LocalGroups';
-import MaskChoice from '../../../argentum/MaskChoice';
+import SelectionList from '../../../argentum/SelectionList';
+import { chooseForMask } from '../../../argentum/chooseForMask';
+import { useSelectiveGroup } from '../../../argentum/modern/localGroups';
 import { isRemovableKind, type AreaItem } from '../../../argentum/removals';
 import { useAreaList } from '../../../argentum/useAreaList';
 import { usePresets } from '../../../hooks/usePresets';
@@ -294,6 +297,11 @@ function MasksListRoot({ children, onClick }: { children: React.ReactNode; onCli
 
 export default function MasksPanel() {
   const { t } = useTranslation();
+  const ag = useAgTranslation();
+  // Argentum: Masks makes the selections, Adjust changes the photo inside one (argentum/LocalGroups.tsx).
+  const adjust = useSelectiveGroup((s) => s.group) === 'adjust';
+  // Argentum: where the add tiles are open, and how the part they add combines.
+  const [picker, setPicker] = useState<{ at: string; mode: SubMaskMode } | null>(null);
   // Argentum: the masks and the removals as one list (argentum/useAreaList.ts).
   const {
     view: adjustments,
@@ -464,6 +472,14 @@ export default function MasksPanel() {
     setAdjustments((prev: any) => ({ ...prev, masks: [] }));
   };
 
+  const handleResetAllAdjustments = () =>
+    setAdjustments((prev: Adjustments) => ({
+      ...prev,
+      masks: (prev.masks as AreaItem[]).map((m) =>
+        m.agRemove ? m : { ...m, opacity: 100, adjustments: JSON.parse(JSON.stringify(INITIAL_MASK_ADJUSTMENTS)) },
+      ),
+    }));
+
   const createMaskLogic = (type: Mask, mode: SubMaskMode = SubMaskMode.Additive) => {
     // Argentum: a one-click selection is stored as their Foreground or Sky (argentum/selection).
     const selection = selectionKind(type);
@@ -579,64 +595,55 @@ export default function MasksPanel() {
     handleGridClick(type, true);
   };
 
-  const handleAddMaskContextMenu = (event: React.MouseEvent, targetContainerId?: string | null) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const togglePicker = (at: string) =>
+    setPicker((open) => (open?.at === at ? null : { at, mode: SubMaskMode.Additive }));
 
-    const buildMenu = (types: MaskType[], mode: SubMaskMode = SubMaskMode.Additive) =>
-      types
-        .filter((m) => !isRemovalRow(targetContainerId) || addsToRemoval(m.type))
-        .map((maskType: MaskType) => ({
-          label: getMaskTypeName(maskType),
-          icon: maskType.icon,
-          disabled: maskType.disabled,
-          onClick: () => {
-            if (targetContainerId) {
-              handleAddSubMask(targetContainerId, maskType.type, mode);
-            } else {
-              handleAddMaskContainer(maskType.type);
-            }
-          },
-        }));
-
-    const container = targetContainerId ? adjustments.masks?.find((m) => m.id === targetContainerId) : null;
-    const hasComponents = container && container.subMasks.length > 0;
-
-    const buildFlatMenu = (mode: SubMaskMode) => {
-      const ranges = buildMenu(MASK_RANGE_TYPES, mode);
-      return [
-        ...(isAiFree ? [] : [...buildMenu(MASK_AI_TYPES, mode), { type: OPTION_SEPARATOR }]),
-        ...buildMenu(MASK_BASIC_TYPES, mode),
-        ...(ranges.length ? [{ type: OPTION_SEPARATOR }, ...ranges] : []),
-      ];
+  // Argentum: the tiles that make a new selection ('new') or add a part to one.
+  const addTiles = (at: string) => {
+    if (picker?.at !== at) return null;
+    const container = adjustments.masks?.find((m) => m.id === at);
+    const add = (type: Mask) => {
+      if (container) handleAddSubMask(at, type, picker.mode);
+      else handleAddMaskContainer(type);
+      setPicker(null);
     };
-
-    let options: any[];
-
-    if (!targetContainerId) {
-      options = buildFlatMenu(SubMaskMode.Additive);
-    } else {
-      options = buildFlatMenu(SubMaskMode.Additive);
-
-      if (hasComponents) {
-        options.push(
-          { type: OPTION_SEPARATOR },
-          {
-            label: t('editor.masks.actions.subtractFromMask'),
-            icon: Minus,
-            submenu: buildFlatMenu(SubMaskMode.Subtractive),
-          },
-          {
-            label: t('editor.masks.actions.intersectMaskWith'),
-            icon: SquaresIntersect,
-            submenu: buildFlatMenu(SubMaskMode.Intersect),
-          },
-        );
-      }
-    }
-
-    showContextMenu(rect.left, rect.bottom + 5, options);
+    const modes = [
+      [SubMaskMode.Additive, 'selectiveModeAdd'],
+      [SubMaskMode.Subtractive, 'selectiveModeSubtract'],
+      [SubMaskMode.Intersect, 'selectiveModeIntersect'],
+    ] as const;
+    return (
+      <div className="py-2" onClick={(e) => e.stopPropagation()}>
+        {!!container?.subMasks.length && (
+          <div className="flex gap-1 mb-2">
+            {modes.map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={picker.mode === mode}
+                className={clsx(
+                  'flex-1 rounded-md py-1 text-xs',
+                  picker.mode === mode ? 'bg-accent text-button-text' : 'bg-surface hover:bg-card-active',
+                )}
+                onClick={() => setPicker({ at, mode })}
+              >
+                {ag(label)}
+              </button>
+            ))}
+          </div>
+        )}
+        <MaskTiles
+          isAiFree={isAiFree}
+          accepts={(type) => !isRemovalRow(at) || addsToRemoval(type)}
+          activeMaskContainerId={container ? at : null}
+          onPick={add}
+          onRightClick={(e, type) => {
+            handleGridRightClick(e, type);
+            if (e.button === 2) setPicker(null);
+          }}
+        />
+      </div>
+    );
   };
 
   const updateContainer = (id: string, data: any) =>
@@ -1006,8 +1013,10 @@ export default function MasksPanel() {
           <div className="flex items-center gap-1">
             <button
               className="p-2 rounded-full hover:bg-surface transition-colors"
-              onClick={handleResetAllMasks}
-              data-tooltip={t('editor.masks.resetMaskingTooltip')}
+              onClick={adjust ? handleResetAllAdjustments : handleResetAllMasks}
+              data-tooltip={
+                adjust ? t('editor.masks.actions.resetMaskAdjustments') : t('editor.masks.resetMaskingTooltip')
+              }
             >
               <RotateCcw size={18} />
             </button>
@@ -1018,7 +1027,17 @@ export default function MasksPanel() {
           {selectedImage ? (
             <>
               <AnimatePresence mode="wait">
-                {!adjustments.masks || adjustments.masks.length === 0 ? (
+                {adjust ? (
+                  <SelectionList
+                    key="selections"
+                    rows={(adjustments.masks ?? []) as AreaItem[]}
+                    pickedId={activeMaskContainerId}
+                    onPick={(id) => {
+                      onSelectContainer(id);
+                      onSelectMask(null);
+                    }}
+                  />
+                ) : !adjustments.masks || adjustments.masks.length === 0 ? (
                   <motion.div
                     key="empty-masks-grid"
                     initial={{ opacity: 0 }}
@@ -1028,51 +1047,13 @@ export default function MasksPanel() {
                     className="z-10 shrink-0"
                     onClick={handleDeselect}
                   >
-                    {!isAiFree && (
-                      <>
-                        <Text variant={TextVariants.heading} className="mb-2">
-                          {t('editor.masks.aiTitle', 'AI Selections')}
-                        </Text>
-                        <div className="grid grid-cols-3 gap-2 mb-6" onClick={(e) => e.stopPropagation()}>
-                          {MASK_AI_TYPES.map((maskType) => (
-                            <DraggableGridItem
-                              key={maskType.type}
-                              maskType={maskType}
-                              onClick={() => handleGridClick(maskType.type)}
-                              onRightClick={(e: React.MouseEvent) => handleGridRightClick(e, maskType.type)}
-                              activeMaskContainerId={activeMaskContainerId}
-                            />
-                          ))}
-                        </div>
-                      </>
-                    )}
-                    <Text variant={TextVariants.heading} className="mb-2">
-                      {t('editor.masks.basicTitle', 'Basic Tools')}
-                    </Text>
-                    <div className="grid grid-cols-3 gap-2 mb-6" onClick={(e) => e.stopPropagation()}>
-                      {MASK_BASIC_TYPES.map((maskType) => (
-                        <DraggableGridItem
-                          key={maskType.type}
-                          maskType={maskType}
-                          onClick={() => handleGridClick(maskType.type)}
-                          onRightClick={(e: React.MouseEvent) => handleGridRightClick(e, maskType.type)}
-                          activeMaskContainerId={activeMaskContainerId}
-                        />
-                      ))}
-                    </div>
-                    <Text variant={TextVariants.heading} className="mb-2">
-                      {t('editor.masks.rangeTitle', 'Ranges & Global')}
-                    </Text>
-                    <div className="grid grid-cols-3 gap-2" onClick={(e) => e.stopPropagation()}>
-                      {MASK_RANGE_TYPES.map((maskType) => (
-                        <DraggableGridItem
-                          key={maskType.type}
-                          maskType={maskType}
-                          onClick={() => handleGridClick(maskType.type)}
-                          onRightClick={(e: React.MouseEvent) => handleGridRightClick(e, maskType.type)}
-                          activeMaskContainerId={activeMaskContainerId}
-                        />
-                      ))}
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <MaskTiles
+                        isAiFree={isAiFree}
+                        activeMaskContainerId={activeMaskContainerId}
+                        onPick={handleGridClick}
+                        onRightClick={handleGridRightClick}
+                      />
                     </div>
                   </motion.div>
                 ) : (
@@ -1125,7 +1106,8 @@ export default function MasksPanel() {
                           copySubMaskToClipboard={copySubMaskToClipboard}
                           copiedSubMask={copiedSubMask}
                           setIsMaskControlHovered={setIsMaskControlHovered}
-                          onAddComponent={(e: React.MouseEvent) => handleAddMaskContextMenu(e, container.id)}
+                          onAddComponent={() => togglePicker(container.id)}
+                          addTiles={addTiles(container.id)}
                         />
                       ))}
                     </AnimatePresence>
@@ -1140,63 +1122,79 @@ export default function MasksPanel() {
                       as="div"
                       weight={TextWeights.medium}
                       className="flex items-center gap-2 p-2 rounded-md transition-colors transition-opacity opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary"
-                      onClick={(e) => handleAddMaskContextMenu(e, null)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        togglePicker('new');
+                      }}
                     >
                       <div className="p-0.5">
                         <Plus size={18} />
                       </div>
-                      <span>{t('editor.masks.addNewMask')}</span>
+                      <span>{ag('selectiveNew')}</span>
                     </Text>
+                    {addTiles('new')}
                   </MasksListRoot>
                 )}
               </AnimatePresence>
 
               <div className="h-4 shrink-0 w-full" onClick={handleDeselect} />
 
-              {/* Argentum: what the selected mask does (argentum/MaskChoice.tsx). */}
-              {activeContainer && <MaskChoice row={activeContainer} />}
+              {/* Argentum: a removal has no sliders until Adjust is asked for. */}
+              {adjust && (activeContainer as AreaItem | undefined)?.agRemove && (
+                <button
+                  type="button"
+                  className="w-full shrink-0 rounded-md bg-surface py-1.5 text-sm hover:bg-card-active"
+                  onClick={() => chooseForMask(activeContainer!.id, 'adjust', setAdjustments)}
+                >
+                  {ag('maskAdjust')}
+                </button>
+              )}
 
               <AnimatePresence>
-                {isSettingsPanelEverOpened && (
-                  <motion.div
-                    layout
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.2, ease: 'easeOut' }}
-                    // RapidRAW b6365892b: src/components/panel/right/MasksPanel.tsx
-                    // Grows with its sections; squeezed, they spilled over the panel's bottom padding.
-                    className="grow shrink-0"
-                  >
-                    {!(activeContainer as AreaItem | undefined)?.agRemove && (
-                      <Text variant={TextVariants.heading} className="mb-2">
-                        {t('editor.masks.maskAdjustmentsTitle')}
-                      </Text>
-                    )}
-                    <SettingsPanel
-                      container={activeContainer}
-                      activeSubMask={activeSubMaskData || null}
-                      aiModelDownloadStatus={aiModelDownloadStatus}
-                      brushSettings={brushSettings}
-                      setBrushSettings={setBrushSettings}
-                      updateContainer={updateContainer}
-                      updateSubMask={updateSubMask}
-                      setAdjustments={setAdjustments}
-                      histogram={histogram}
-                      appSettings={appSettings}
-                      setIsMaskControlHovered={setIsMaskControlHovered}
-                      collapsibleState={collapsibleState}
-                      setCollapsibleState={setCollapsibleState}
-                      copiedSectionAdjustments={copiedSectionAdjustments}
-                      setCopiedSectionAdjustments={setCopiedSectionAdjustments}
-                      onDragStateChange={onDragStateChange}
-                      isSettingsSectionOpen={isSettingsSectionOpen}
-                      setSettingsSectionOpen={setSettingsSectionOpen}
-                      presets={presets}
-                      handleGenerateAiDepthMask={handleGenerateAiDepthMask}
-                    />
-                  </motion.div>
-                )}
+                {isSettingsPanelEverOpened &&
+                  (adjust
+                    ? !!adjustments.masks?.length && !(activeContainer as AreaItem | undefined)?.agRemove
+                    : !!activeContainer) && (
+                    <motion.div
+                      layout
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.2, ease: 'easeOut' }}
+                      // RapidRAW b6365892b: src/components/panel/right/MasksPanel.tsx
+                      // Grows with its sections; squeezed, they spilled over the panel's bottom padding.
+                      className="grow shrink-0"
+                    >
+                      {adjust && (
+                        <Text variant={TextVariants.heading} className="mb-2">
+                          {t('editor.masks.maskAdjustmentsTitle')}
+                        </Text>
+                      )}
+                      <SettingsPanel
+                        view={adjust ? 'adjust' : 'masks'}
+                        container={activeContainer}
+                        activeSubMask={(!adjust && activeSubMaskData) || null}
+                        aiModelDownloadStatus={aiModelDownloadStatus}
+                        brushSettings={brushSettings}
+                        setBrushSettings={setBrushSettings}
+                        updateContainer={updateContainer}
+                        updateSubMask={updateSubMask}
+                        setAdjustments={setAdjustments}
+                        histogram={histogram}
+                        appSettings={appSettings}
+                        setIsMaskControlHovered={setIsMaskControlHovered}
+                        collapsibleState={collapsibleState}
+                        setCollapsibleState={setCollapsibleState}
+                        copiedSectionAdjustments={copiedSectionAdjustments}
+                        setCopiedSectionAdjustments={setCopiedSectionAdjustments}
+                        onDragStateChange={onDragStateChange}
+                        isSettingsSectionOpen={isSettingsSectionOpen}
+                        setSettingsSectionOpen={setSettingsSectionOpen}
+                        presets={presets}
+                        handleGenerateAiDepthMask={handleGenerateAiDepthMask}
+                      />
+                    </motion.div>
+                  )}
               </AnimatePresence>
             </>
           ) : (
@@ -1321,6 +1319,52 @@ function DraggableGridItem({ maskType, onClick, onRightClick, activeMaskContaine
   );
 }
 
+/** The kinds a selection can be made of, as tiles. Argentum: also where they were menus. */
+function MaskTiles({
+  isAiFree,
+  accepts = () => true,
+  activeMaskContainerId,
+  onPick,
+  onRightClick,
+}: {
+  isAiFree: boolean;
+  accepts?(type: Mask): boolean;
+  activeMaskContainerId: string | null;
+  onPick(type: Mask): void;
+  onRightClick(event: React.MouseEvent, type: Mask | null): void;
+}) {
+  const { t } = useTranslation();
+  const groups = [
+    { title: t('editor.masks.aiTitle', 'AI Selections'), types: isAiFree ? [] : MASK_AI_TYPES },
+    { title: t('editor.masks.basicTitle', 'Basic Tools'), types: MASK_BASIC_TYPES },
+    { title: t('editor.masks.rangeTitle', 'Ranges & Global'), types: MASK_RANGE_TYPES },
+  ]
+    .map((g) => ({ ...g, types: g.types.filter((m) => accepts(m.type as Mask)) }))
+    .filter((g) => g.types.length > 0);
+  return (
+    <div className="space-y-6">
+      {groups.map((group) => (
+        <div key={group.title}>
+          <Text variant={TextVariants.heading} className="mb-2">
+            {group.title}
+          </Text>
+          <div className="grid grid-cols-3 gap-2">
+            {group.types.map((maskType) => (
+              <DraggableGridItem
+                key={maskType.type}
+                maskType={maskType}
+                onClick={() => onPick(maskType.type as Mask)}
+                onRightClick={(e: React.MouseEvent) => onRightClick(e, maskType.type)}
+                activeMaskContainerId={activeMaskContainerId}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ContainerRow({
   container,
   isSelected,
@@ -1355,8 +1399,10 @@ function ContainerRow({
   copiedSubMask,
   setIsMaskControlHovered,
   onAddComponent,
+  addTiles,
 }: any) {
   const { t } = useTranslation();
+  const ag = useAgTranslation();
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({
     id: container.id,
     data: { type: 'Container', item: container },
@@ -1524,7 +1570,8 @@ function ContainerRow({
           className="flex-1 min-w-0 cursor-pointer"
           onDoubleClick={(e) => {
             e.stopPropagation();
-            onToggle();
+            setRenamingId(container.id);
+            setTempName(container.name);
           }}
         >
           {renamingId === container.id ? (
@@ -1545,6 +1592,17 @@ function ContainerRow({
           )}
         </div>
         <div className="flex opacity-0 group-hover:opacity-100 transition-opacity">
+          <button
+            className="p-1 hover:text-text-primary text-text-secondary"
+            data-tooltip={t('editor.masks.actions.rename')}
+            onClick={(e) => {
+              e.stopPropagation();
+              setRenamingId(container.id);
+              setTempName(container.name);
+            }}
+          >
+            <Pencil size={16} />
+          </button>
           <button
             className="p-1 hover:text-text-primary text-text-secondary"
             onMouseEnter={() => setIsMaskControlHovered(true)}
@@ -1626,14 +1684,15 @@ function ContainerRow({
                     className="flex items-center gap-2 p-2 rounded-md transition-colors transition-opacity opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onAddComponent(e);
+                      onAddComponent();
                     }}
                   >
                     <div className="relative w-4 h-4 ml-1 shrink-0 flex items-center justify-center">
                       <Plus size={16} />
                     </div>
-                    <span className="select-none">{t('editor.masks.actions.addNewComponent')}</span>
+                    <span className="select-none">{ag('selectiveAdd')}</span>
                   </Text>
+                  {addTiles}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1892,6 +1951,7 @@ function SubMaskRow({
 }
 
 function SettingsPanel({
+  view,
   container,
   activeSubMask,
   aiModelDownloadStatus,
@@ -1913,7 +1973,7 @@ function SettingsPanel({
   presets,
   handleGenerateAiDepthMask,
 }: any) {
-  const isRemoval = !!container?.agRemove; // Argentum: see MaskChoice.tsx
+  const isAdjust = view === 'adjust'; // Argentum: shape in Masks, the photo in Adjust.
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
   const isActive = !!container;
@@ -2155,15 +2215,19 @@ function SettingsPanel({
             <FaceParts subMask={activeSubMask} update={updateSubMask} />
           )}
 
-          <Switch
-            checked={!!(isComponentMode ? activeSubMask.invert : displayContainer.invert)}
-            label={isComponentMode ? t('editor.masks.settings.invertComponent') : t('editor.masks.settings.invertMask')}
-            onChange={(v) =>
-              isComponentMode ? updateSubMask(activeSubMask.id, { invert: v }) : handleMaskPropertyChange('invert', v)
-            }
-          />
+          {!isAdjust && (
+            <Switch
+              checked={!!(isComponentMode ? activeSubMask.invert : displayContainer.invert)}
+              label={
+                isComponentMode ? t('editor.masks.settings.invertComponent') : t('editor.masks.settings.invertMask')
+              }
+              onChange={(v) =>
+                isComponentMode ? updateSubMask(activeSubMask.id, { invert: v }) : handleMaskPropertyChange('invert', v)
+              }
+            />
+          )}
 
-          {!isComponentMode && !isRemoval && (
+          {isAdjust && (
             <div className="flex justify-between items-center">
               <Text variant={TextVariants.label} className="select-none">
                 {t('editor.masks.settings.applyPreset')}
@@ -2179,8 +2243,8 @@ function SettingsPanel({
             </div>
           )}
 
-          {/* Argentum: the fill honours a part's opacity; a removal has none of its own. */}
-          {(isComponentMode || !isRemoval) && (
+          {/* Argentum: a part's opacity shapes the selection; the whole one's is how strong the adjustment is. */}
+          {(isComponentMode || isAdjust) && (
             <Slider
               defaultValue={100}
               label={t('editor.masks.settings.opacity')}
@@ -2306,7 +2370,7 @@ function SettingsPanel({
         onMouseLeave={() => setIsMaskControlHovered(false)}
         className="flex flex-col gap-2"
       >
-        {(isRemoval ? [] : visibleSections).map((sectionName) => {
+        {(isAdjust ? visibleSections : []).map((sectionName) => {
           const SectionComponent: any = {
             basic: BasicAdjustments,
             curves: CurveGraph,

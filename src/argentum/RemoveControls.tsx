@@ -10,7 +10,6 @@ import { Loader2, Send, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
-import Switch from '../components/ui/Switch';
 import Text from '../components/ui/Text';
 import { Mask, type SubMask } from '../components/panel/right/Masks';
 import { useAiMasking } from '../hooks/useAiMasking';
@@ -20,6 +19,7 @@ import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { TextColors, TextVariants, TextWeights } from '../types/typography';
 import type { Adjustments, AiPatch } from '../utils/adjustments';
+import { useAgTranslation } from './locales';
 
 /** Whether the fill is ready, as a dot; the rest on hover. */
 function FillStatus({ connector, connected }: { connector: boolean; connected: boolean }) {
@@ -47,6 +47,7 @@ function FillStatus({ connector, connected }: { connector: boolean; connected: b
 
 export default function RemoveControls({ patch }: { patch: AiPatch }) {
   const { t } = useTranslation();
+  const ag = useAgTranslation();
   const { setAdjustments } = useEditorActions();
   const { handleGenerativeReplace, handleCancelAiTask } = useAiMasking();
   const connector = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-connector');
@@ -104,17 +105,31 @@ export default function RemoveControls({ patch }: { patch: AiPatch }) {
       </Text>
 
       <div>
-        <Switch
-          checked={useFastInpaint}
-          disabled={!isGenerativeAvailable || running}
-          label={t('editor.ai.settings.useBasicInpaint')}
-          onChange={setWantsBasic}
-          tooltip={
-            !isGenerativeAvailable
-              ? t('editor.ai.settings.basicInpaintTooltipDisabled')
-              : t('editor.ai.settings.basicInpaintTooltipEnabled')
-          }
-        />
+        {/* Argentum: the two fills side by side, the built-in one first. */}
+        <div
+          className="space-y-1"
+          role="radiogroup"
+          data-tooltip={isGenerativeAvailable ? undefined : t('editor.ai.settings.basicInpaintTooltipDisabled')}
+        >
+          {(
+            [
+              [true, t('editor.ai.settings.useBasicInpaint')],
+              [false, ag('selectiveDescribe')],
+            ] as const
+          ).map(([basic, label]) => (
+            <label key={label} className="flex items-center gap-2 text-sm cursor-pointer">
+              <input
+                type="radio"
+                className="accent-accent"
+                name={`fill-${patch.id}`}
+                checked={useFastInpaint === basic}
+                disabled={running || (!basic && !isGenerativeAvailable)}
+                onChange={() => setWantsBasic(basic)}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
 
         <AnimatePresence>
           {!useFastInpaint && (

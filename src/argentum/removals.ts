@@ -149,3 +149,29 @@ export const switchToAdjust = ({ masks, aiPatches }: Lists, id: string): Switche
     id: mask.id,
   };
 };
+
+/** A shape, whatever ids its parts have. */
+const shapeOf = ({ invert, subMasks }: { invert: boolean; subMasks: ReadonlyArray<SubMask> }) =>
+  JSON.stringify([
+    invert,
+    subMasks.map(({ invert, mode, opacity, parameters, type, visible }) => [
+      type,
+      mode,
+      invert,
+      opacity,
+      visible,
+      parameters,
+    ]),
+  ]);
+
+/** A removal taken off: its area stays a selection, listed once. */
+export const putBack = (lists: Lists, id: string): Switched | null => {
+  const patch = lists.aiPatches.find((candidate) => candidate.id === id);
+  if (!patch || isBrushPatch(patch)) return null;
+  const aiPatches = lists.aiPatches.filter((candidate) => candidate !== patch);
+  const listed = lists.masks.find((mask) => shapeOf(mask) === shapeOf(patch));
+  if (listed) return { masks: lists.masks, aiPatches, id: listed.id! };
+  const emptied = { ...patch, patchData: null, prompt: '' };
+  // With no fill left on it, the patch becomes the mask itself.
+  return switchToAdjust({ masks: lists.masks, aiPatches: [...aiPatches, emptied] }, id);
+};
