@@ -1,7 +1,7 @@
 {
   "startupMs": {
-    "libraryMs": 1541,
-    "editorMs": 1960
+    "libraryMs": 1799,
+    "editorMs": 2041
   },
   "reachable": [
     "Editor > Filmstrip > 0 [button]",
@@ -100,11 +100,11 @@
     "Editor > Mask > Adjust > Sharpening > Show the mask: white is sharpened, black is left alone. Ctr… [button]",
     "Editor > Mask > Masks > Adjust [button]",
     "Editor > Mask > Masks > Mask 1 > Delete Component [button]",
+    "Editor > Mask > Masks > Mask 1 > Delete Mask [button]",
     "Editor > Mask > Masks > Mask 1 > Hide Component [button]",
     "Editor > Mask > Masks > Mask 1 > Hide Mask [button]",
     "Editor > Mask > Masks > Mask 1 > Radial [button]",
     "Editor > Mask > Masks > Mask 1 > Rename [button]",
-    "Editor > Mask > Masks > Mask 1 > icon trash2 [button]",
     "Editor > Mask > Masks > Mask 1 [button]",
     "Editor > Mask > Masks > Masks [button]",
     "Editor > Mask > Masks > New selection [button]",

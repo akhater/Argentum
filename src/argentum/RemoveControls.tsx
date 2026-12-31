@@ -59,12 +59,13 @@ export default function RemoveControls({ patch }: { patch: AiPatch }) {
   const running = Boolean(activeAiTasks[patch.id]) || Boolean(patch.isLoading);
 
   const [prompt, setPrompt] = useState(patch.prompt || '');
-  const [wantsBasic, setWantsBasic] = useState(isQuickErasePatch);
+  // Argentum: the built-in fill unless this one was described.
+  const [wantsBasic, setWantsBasic] = useState(isQuickErasePatch || !patch.prompt);
   const useFastInpaint = !isGenerativeAvailable || wantsBasic;
 
   useEffect(() => {
     setPrompt(patch.prompt || '');
-    setWantsBasic(isQuickErasePatch);
+    setWantsBasic(isQuickErasePatch || !patch.prompt);
   }, [patch.id, patch.prompt, isQuickErasePatch]);
 
   const savePrompt = () =>
@@ -73,8 +74,8 @@ export default function RemoveControls({ patch }: { patch: AiPatch }) {
       aiPatches: prev.aiPatches.map((p) => (p.id === patch.id ? { ...p, prompt } : p)),
     }));
   const run = () => {
-    savePrompt();
-    handleGenerativeReplace(patch.id, prompt, useFastInpaint);
+    // Argentum: a saved prompt says the fill was described, which only its button repeats (useRefill.ts).
+    handleGenerativeReplace(patch.id, useFastInpaint ? '' : prompt, useFastInpaint);
   };
 
   return (
@@ -177,9 +178,11 @@ export default function RemoveControls({ patch }: { patch: AiPatch }) {
         <Button className="w-full" disabled={patch.subMasks.length === 0} onClick={run}>
           <Send size={16} />
           <span className="ml-2">
-            {useFastInpaint
-              ? t('editor.ai.settings.inpaintSelectionButton')
-              : t('editor.ai.settings.generateWithAiButton')}
+            {patch.agStale
+              ? ag('selectiveRunAgain')
+              : useFastInpaint
+                ? t('editor.ai.settings.inpaintSelectionButton')
+                : t('editor.ai.settings.generateWithAiButton')}
           </span>
         </Button>
       )}

@@ -159,7 +159,9 @@ export function useAiMasking() {
       else
         setAdjustments((prev: Adjustments) => ({
           ...prev,
-          aiPatches: prev.aiPatches.map((p: AiPatch) => (p.id === patchId ? { ...p, isLoading: true, prompt } : p)),
+          aiPatches: prev.aiPatches.map((p: AiPatch) =>
+            p.id === patchId ? { ...p, isLoading: true, prompt, agStale: undefined } : p,
+          ),
         }));
 
       try {
@@ -192,7 +194,7 @@ export function useAiMasking() {
                     ? isBrushPatch(p)
                       ? agText('maskRemove')
                       : p.name
-                    : prompt && prompt.trim()
+                    : !p.agMask && prompt && prompt.trim()
                       ? prompt.trim()
                       : p.name,
                 }

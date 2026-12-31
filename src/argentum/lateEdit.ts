@@ -1,3 +1,4 @@
+import { followSelections } from './removals';
 import { invoke } from '@tauri-apps/api/core';
 import { debouncedSave } from '../hooks/useEditorActions';
 import { Invokes } from '../components/ui/AppProperties';
@@ -24,7 +25,8 @@ export async function applyToPhoto(
     // The user came back while that was read: the edit is open again, and the open one is the truth.
     if (stillOpen(path)) return setAdjustments(update);
     if (!meta?.adjustments) return;
-    const adjustments = update(normalizeLoadedAdjustments(meta.adjustments));
+    const saved = normalizeLoadedAdjustments(meta.adjustments);
+    const adjustments = followSelections(saved, update(saved));
     await inSaveOrder([path], () => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments }));
   } catch (error) {
     console.error('Could not save the late result for', path, error);

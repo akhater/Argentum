@@ -1,0 +1,3 @@
+- A selection is shared by Adjust and Retouch: shape it once in Masks and both follow, and Masks marks which of the two use it. Removing something no longer copies an adjusted selection.
+- A removal is filled again by itself when its selection changes. A described fill waits for "Run again".
+- Deleting a selection also takes back what was removed with it, in one Undo. "Put it back" keeps the selection.
