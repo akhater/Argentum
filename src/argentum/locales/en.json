@@ -300,6 +300,7 @@
   "selectiveNoGrowShape": "A drawn shape has no Grow. Drag it on the photo to change its size.",
   "selectiveNoGrowDepth": "A depth selection has no Grow.",
   "selectiveNoFeatherLinear": "A linear gradient has no Feather. Drag its lines on the photo to soften it.",
+  "selectiveNoEdge": "Grow and Feather move the edge of a detected area.",
   "brushRemove": "Remove brush",
   "brushRemoveName": "Remove brush {{count}}",
   "mwTabExport": "Export",

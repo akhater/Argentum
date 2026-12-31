@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "Eine gezeichnete Form hat kein Erweitern. Ziehe sie auf dem Foto, um die Größe zu ändern.",
   "selectiveNoGrowDepth": "Eine Tiefenauswahl hat kein Erweitern.",
   "selectiveNoFeatherLinear": "Ein linearer Verlauf hat keine weiche Kante. Ziehe seine Linien auf dem Foto, um ihn weicher zu machen.",
+  "selectiveNoEdge": "Erweitern und Weiche Kante verschieben den Rand eines erkannten Bereichs.",
   "brushRemove": "Entfernen-Pinsel",
   "brushRemoveName": "Entfernen-Pinsel {{count}}"
 }

@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "Uma forma desenhada não tem Expandir. Arraste-a na foto para mudar o tamanho.",
   "selectiveNoGrowDepth": "Uma seleção de profundidade não tem Expandir.",
   "selectiveNoFeatherLinear": "Um gradiente linear não tem Difusão. Arraste as linhas dele na foto para suavizar.",
+  "selectiveNoEdge": "Expandir e Difusão movem a borda de uma área detectada.",
   "brushRemove": "Pincel de remoção",
   "brushRemoveName": "Pincel de remoção {{count}}"
 }

@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "绘制的形状没有“扩展”。在照片上拖动即可改变大小。",
   "selectiveNoGrowDepth": "深度选区没有“扩展”。",
   "selectiveNoFeatherLinear": "线性渐变没有“羽化”。在照片上拖动它的线条可使其更柔和。",
+  "selectiveNoEdge": "扩展和羽化用于调整检测到的区域边缘。",
   "brushRemove": "移除画笔",
   "brushRemoveName": "移除画笔 {{count}}"
 }

@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "Una forma disegnata non ha Espandi. Trascinala sulla foto per cambiarne le dimensioni.",
   "selectiveNoGrowDepth": "Una selezione di profondità non ha Espandi.",
   "selectiveNoFeatherLinear": "Una sfumatura lineare non ha il cursore Sfumatura. Trascina le sue linee sulla foto per ammorbidirla.",
+  "selectiveNoEdge": "Espandi e Sfumatura spostano il bordo di un'area rilevata.",
   "brushRemove": "Pennello di rimozione",
   "brushRemoveName": "Pennello di rimozione {{count}}"
 }

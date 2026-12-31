@@ -1025,7 +1025,7 @@ export default function AIPanel() {
                     return why && ag(why);
                   }}
                 />
-                {picked && <RemoveSelection row={picked} />}
+                {picked && <RemoveSelection key={picked.id} row={picked} />}
               </div>
 
               <div className="my-4 h-1 shrink-0 rounded-full bg-surface" />

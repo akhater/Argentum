@@ -5,7 +5,7 @@
  * The controls are RapidRAW's, moved here from its AI panel.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eraser, Loader2, Send, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -123,7 +123,16 @@ function FillChoice({
   );
 }
 
-export default function RemoveControls({ patch, remove }: { patch?: AiPatch; remove?: Remove }) {
+export default function RemoveControls({
+  patch,
+  remove,
+  children,
+}: {
+  patch?: AiPatch;
+  remove?: Remove;
+  /** What else sets the fill, above its button. */
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const ag = useAgTranslation();
   const { setAdjustments } = useEditorActions();
@@ -191,6 +200,8 @@ export default function RemoveControls({ patch, remove }: { patch?: AiPatch; rem
         onSave={savePrompt}
         onEnter={run}
       />
+
+      {children}
 
       {!patch ? (
         <button

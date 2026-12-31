@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "Una forma dibuixada no té Expandir. Arrossega-la sobre la foto per canviar-ne la mida.",
   "selectiveNoGrowDepth": "Una selecció de profunditat no té Expandir.",
   "selectiveNoFeatherLinear": "Un degradat lineal no té Esvaïment. Arrossega les seves línies sobre la foto per suavitzar-lo.",
+  "selectiveNoEdge": "Expandir i Esvaïment mouen la vora d'una àrea detectada.",
   "brushRemove": "Pinzell d'eliminar",
   "brushRemoveName": "Pinzell d'eliminar {{count}}"
 }

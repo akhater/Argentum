@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "Narysowany kształt nie ma Rozszerzania. Przeciągnij go na zdjęciu, aby zmienić rozmiar.",
   "selectiveNoGrowDepth": "Zaznaczenie głębi nie ma Rozszerzania.",
   "selectiveNoFeatherLinear": "Gradient liniowy nie ma Wtapiania. Przeciągnij jego linie na zdjęciu, aby go zmiękczyć.",
+  "selectiveNoEdge": "Rozszerzanie i Wtapianie przesuwają krawędź wykrytego obszaru.",
   "brushRemove": "Pędzel usuwający",
   "brushRemoveName": "Pędzel usuwający {{count}}"
 }

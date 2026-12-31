@@ -17,26 +17,49 @@ export const QUICK_ERASER_EDGE = { grow: 150, feather: 75 };
  */
 export const REMOVAL_EDGE = { grow: 50, feather: 25 };
 
-/** The kinds whose Grow and Feather move the edge of a found bitmap; drawn shapes and brushes have their own. */
-const HAS_EDGE: ReadonlySet<Mask> = new Set([Mask.AiSubject, Mask.AiForeground]);
-
-/** Growing a part that takes away would leave more behind, so those stay as they are. */
-export function coveringEdge(parts: SubMask[], invert: boolean, edge = REMOVAL_EDGE): SubMask[] {
-  if (invert) return parts;
-  let changed = false;
-  const covered = parts.map((part) => {
-    if (!HAS_EDGE.has(part.type) || part.invert || part.mode === SubMaskMode.Subtractive) return part;
-    const { grow = 0, feather = 0 } = part.parameters ?? {};
-    if (grow >= edge.grow && feather >= edge.feather) return part;
-    changed = true;
-    return {
-      ...part,
-      parameters: {
-        ...part.parameters,
-        grow: Math.max(grow, edge.grow),
-        feather: Math.max(feather, edge.feather),
-      },
-    };
-  });
-  return changed ? covered : parts;
+export interface Edge {
+  grow: number;
+  feather: number;
 }
+
+/** The kinds whose Grow and Feather move the edge of a found bitmap; drawn shapes and brushes have their own. */
+export const HAS_EDGE: ReadonlySet<Mask> = new Set([Mask.AiSubject, Mask.AiForeground]);
+
+/** A part a removal's edge applies to: growing one that takes away would leave more behind. */
+const takesEdge = (part: SubMask): boolean =>
+  HAS_EDGE.has(part.type) && !part.invert && part.mode !== SubMaskMode.Subtractive;
+
+export const hasEdge = (parts: ReadonlyArray<SubMask>, invert: boolean): boolean => !invert && parts.some(takesEdge);
+
+/** A part's own value wins when it was set and is the larger. */
+const covering = (own: number | undefined, edge: number): number => (own ? Math.max(own, edge) : edge);
+
+const withSizes = (part: SubMask, { grow, feather }: Edge): SubMask =>
+  part.parameters?.grow === grow && part.parameters?.feather === feather
+    ? part
+    : { ...part, parameters: { ...part.parameters, grow, feather } };
+
+const mapEdged = (parts: SubMask[], invert: boolean, change: (part: SubMask) => SubMask): SubMask[] => {
+  if (invert) return parts;
+  const next = parts.map((part) => (takesEdge(part) ? change(part) : part));
+  return next.some((part, i) => part !== parts[i]) ? next : parts;
+};
+
+/** A selection's parts as its removal holds them. */
+export const coveringEdge = (parts: SubMask[], invert: boolean, edge: Edge = REMOVAL_EDGE): SubMask[] =>
+  mapEdged(parts, invert, (part) =>
+    withSizes(part, {
+      grow: covering(part.parameters?.grow, edge.grow),
+      feather: covering(part.parameters?.feather, edge.feather),
+    }),
+  );
+
+/** The parts of a removal with no selection of its own, set to the edge as it is. */
+export const settingEdge = (parts: SubMask[], invert: boolean, edge: Edge): SubMask[] =>
+  mapEdged(parts, invert, (part) => withSizes(part, edge));
+
+/** The edge the parts of a removal carry. */
+export const edgeOf = (parts: ReadonlyArray<SubMask>): Edge => {
+  const { grow = 0, feather = 0 } = parts.find(takesEdge)?.parameters ?? {};
+  return { grow, feather };
+};

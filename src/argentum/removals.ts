@@ -13,7 +13,7 @@ import {
 } from '../utils/adjustments';
 import { isStandaloneMask } from './brushTools';
 import { MASK_BITMAP_KEYS } from './maskBitmaps';
-import { coveringEdge, QUICK_ERASER_EDGE } from './removalEdge';
+import { coveringEdge, HAS_EDGE, settingEdge, REMOVAL_EDGE, type Edge } from './removalEdge';
 
 export interface Lists {
   masks: MaskContainer[];
@@ -117,20 +117,23 @@ export const linkedRemoval = (aiPatches: ReadonlyArray<AiPatch>, maskId: string 
   maskId ? aiPatches.find((patch) => patch.agMask === maskId) : undefined;
 
 /** A removal's copy of its selection; the app's Rust side and older releases read the shape from the patch. */
-const copyOf = ({ invert, name, subMasks, visible }: MaskContainer) => ({
+const copyOf = ({ invert, name, subMasks, visible }: MaskContainer, edge?: Edge) => ({
   invert: !!invert,
   name,
-  subMasks: coveringEdge(subMasks, !!invert),
+  subMasks: coveringEdge(subMasks, !!invert, edge),
   visible,
 });
 
-const unlinked = ({ agMask: _link, agStale: _stale, ...patch }: AiPatch): AiPatch => patch;
+const unlinked = ({ agMask: _link, agStale: _stale, agEdge: _edge, ...patch }: AiPatch): AiPatch => patch;
 
-export const switchToRemove = ({ masks, aiPatches }: Lists, id: string): Switched | null => {
+const sameEdge = (a: Edge = REMOVAL_EDGE, b: Edge = REMOVAL_EDGE) => a.grow === b.grow && a.feather === b.feather;
+
+export const switchToRemove = ({ masks, aiPatches }: Lists, id: string, edge?: Edge): Switched | null => {
   const mask = masks.find((candidate) => candidate.id === id);
   if (!mask || !canRemove(mask.subMasks) || linkedRemoval(aiPatches, id)) return null;
   const patch: AiPatch = {
-    ...copyOf(mask),
+    ...copyOf(mask, edge),
+    ...(edge && !sameEdge(edge) && { agEdge: edge }),
     agMask: id,
     id: crypto.randomUUID(),
     isLoading: false,
@@ -174,21 +177,42 @@ export const shapeOf = ({ invert, subMasks }: { invert: boolean; subMasks: Reado
     ]),
   ]);
 
-/**
- * Whether a removal is still of its selection's shape: with the edge it covers, without one, or
- * with the Quick Eraser's, which removals were saved with before.
- */
-const sameArea = (mask: MaskContainer, patch: AiPatch): boolean => {
-  const shape = shapeOf(patch);
-  const wider = { invert: !!mask.invert, subMasks: coveringEdge(mask.subMasks, !!mask.invert, QUICK_ERASER_EDGE) };
-  return [mask, copyOf(mask), wider].some((candidate) => shapeOf(candidate) === shape);
-};
+/** A shape without the Grow and Feather of its found parts. */
+const outlineOf = ({ invert, subMasks }: { invert: boolean; subMasks: ReadonlyArray<SubMask> }) =>
+  shapeOf({
+    invert: !!invert,
+    subMasks: subMasks.map((part) => {
+      if (!HAS_EDGE.has(part.type)) return part;
+      const { grow: _grow, feather: _feather, ...parameters } = part.parameters ?? {};
+      return { ...part, parameters };
+    }),
+  });
+
+/** Whether a removal is still of its selection's shape, whatever edge either has. */
+const sameArea = (mask: MaskContainer, patch: AiPatch): boolean => outlineOf(mask) === outlineOf(patch);
 
 /** The parts a fill works from: a removal on a selection takes today's edge, whatever it was saved with. */
 export const filledParts = (patch: AiPatch, masks: ReadonlyArray<MaskContainer>): SubMask[] => {
   const mask = masks.find((candidate) => candidate.id === patch.agMask);
-  return mask ? copyOf(mask).subMasks : patch.subMasks;
+  return mask ? copyOf(mask, patch.agEdge).subMasks : patch.subMasks;
 };
+
+/** A removal's Grow and Feather chosen: its copy takes them, and a fill that no longer fits is out of date. */
+export function setRemovalEdge<T extends Lists>(lists: T, id: string, edge: Edge): T {
+  const patch = lists.aiPatches.find((candidate) => candidate.id === id);
+  if (!patch) return lists;
+  const mask = lists.masks.find((candidate) => candidate.id === patch.agMask);
+  const subMasks = mask ? copyOf(mask, edge).subMasks : settingEdge(patch.subMasks, patch.invert, edge);
+  const reshaped = shapeOf({ invert: patch.invert, subMasks }) !== shapeOf(patch);
+  if (!reshaped && (!mask || sameEdge(edge, patch.agEdge))) return lists;
+  const next: AiPatch = {
+    ...patch,
+    subMasks,
+    ...(mask && { agEdge: edge }),
+    ...(reshaped && patch.patchData && { agStale: true }),
+  };
+  return { ...lists, aiPatches: lists.aiPatches.map((candidate) => (candidate === patch ? next : candidate)) };
+}
 
 /**
  * Every change to the masks goes through here (useEditorActions.ts), so a removal's copy is never
@@ -211,10 +235,15 @@ export function followSelections<T extends Lists>(prev: Lists, next: T): T {
       return onlyDeleted && before.has(patch.agMask) ? [] : [unlinked(patch)];
     }
     if (mask === before.get(patch.agMask) && linkedBefore.has(`${patch.id} ${patch.agMask}`)) return [patch];
-    const reshaped = (mask.subMasks !== patch.subMasks || !!mask.invert !== patch.invert) && !sameArea(mask, patch);
+    const prior = before.get(patch.agMask);
+    // Another outline, or the selection's own Grow or Feather now reaching past the removal's.
+    const reshaped =
+      (mask.subMasks !== patch.subMasks || !!mask.invert !== patch.invert) &&
+      (!sameArea(mask, patch) ||
+        (!!prior && prior !== mask && shapeOf(copyOf(prior, patch.agEdge)) !== shapeOf(copyOf(mask, patch.agEdge))));
     if (!reshaped && mask.name === patch.name && mask.visible === patch.visible) return [patch];
     changed = true;
-    const copy = copyOf(mask);
+    const copy = copyOf(mask, patch.agEdge);
     // A removal saved with another edge, or none, keeps its parts until its selection changes shape.
     const parts = reshaped || shapeOf(copy) === shapeOf(patch) ? copy.subMasks : patch.subMasks;
     return [{ ...patch, ...copy, subMasks: parts, ...(reshaped && patch.patchData && { agStale: true }) }];

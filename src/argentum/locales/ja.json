@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "描いた図形には「拡張」がありません。大きさは写真上でドラッグして変えます。",
   "selectiveNoGrowDepth": "深度の選択範囲には「拡張」がありません。",
   "selectiveNoFeatherLinear": "線形グラデーションには「ぼかし」がありません。写真上の線をドラッグすると柔らかくなります。",
+  "selectiveNoEdge": "拡張とぼかしは、検出された範囲の境界を調整します。",
   "brushRemove": "削除ブラシ",
   "brushRemoveName": "削除ブラシ {{count}}"
 }

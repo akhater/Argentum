@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "Een getekende vorm heeft geen Groeien. Sleep hem op de foto om de grootte te wijzigen.",
   "selectiveNoGrowDepth": "Een diepteselectie heeft geen Groeien.",
   "selectiveNoFeatherLinear": "Een lineair verloop heeft geen Randvervaging. Sleep zijn lijnen op de foto om het te verzachten.",
+  "selectiveNoEdge": "Groeien en Randvervaging verschuiven de rand van een gedetecteerd gebied.",
   "brushRemove": "Verwijderpenseel",
   "brushRemoveName": "Verwijderpenseel {{count}}"
 }

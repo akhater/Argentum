@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "繪製的形狀沒有「擴張」。在照片上拖曳即可改變大小。",
   "selectiveNoGrowDepth": "深度選取範圍沒有「擴張」。",
   "selectiveNoFeatherLinear": "線性漸層沒有「羽化」。在照片上拖曳它的線條可使其更柔和。",
+  "selectiveNoEdge": "擴張和羽化用於調整偵測到的區域邊緣。",
   "brushRemove": "移除筆刷",
   "brushRemoveName": "移除筆刷 {{count}}"
 }

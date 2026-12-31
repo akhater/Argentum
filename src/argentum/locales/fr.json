@@ -29,6 +29,7 @@
   "selectiveNoGrowShape": "Une forme dessinée n'a pas d'option Agrandir. Faites-la glisser sur la photo pour changer sa taille.",
   "selectiveNoGrowDepth": "Une sélection de profondeur n'a pas d'option Agrandir.",
   "selectiveNoFeatherLinear": "Un dégradé linéaire n'a pas de Contour progressif. Faites glisser ses lignes sur la photo pour l'adoucir.",
+  "selectiveNoEdge": "Agrandir et Contour progressif déplacent le bord d'une zone détectée.",
   "brushRemove": "Pinceau de suppression",
   "brushRemoveName": "Pinceau de suppression {{count}}"
 }
