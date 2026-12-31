@@ -4,6 +4,7 @@ import type { AdjustmentLayout, AppSettings } from '../components/ui/AppProperti
 import type { WhiteBalance } from './whiteBalance';
 import defaultAdjustments from './defaultAdjustments.json';
 import { SATURATION_CURVE_KEYS } from '../argentum/saturationCurve';
+import { unlinkChanged } from '../argentum/removals';
 
 export enum ActiveChannel {
   Blue = 'blue',
@@ -382,6 +383,10 @@ export interface AiPatch {
   prompt: string;
   subMasks: Array<SubMask>;
   visible: boolean;
+  /** Argentum: the mask this removal is on (argentum/removals.ts). */
+  agMask?: string;
+  /** Argentum: the selection changed since this fill was made. */
+  agStale?: boolean;
 }
 
 export interface Color {
@@ -631,7 +636,9 @@ export const normalizeLoadedAdjustments = (stored: Adjustments): any => {
     return INITIAL_ADJUSTMENTS;
   }
   // Argentum: the camera colour mark 26.44.1 to 26.45.x stored; every photo takes that colour now (mods/dng_colour.rs).
-  const { agDngColour: _retired, ...loadedAdjustments } = stored;
+  const { agDngColour: _retired, ...saved } = stored;
+  // Argentum: a removal an older release parted from its selection loses the link (argentum/removals.ts).
+  const loadedAdjustments = unlinkChanged(saved);
 
   const normalizeSubMasks = (subMasks: any[]) => {
     return (subMasks || []).map((subMask: Partial<SubMask>) => ({

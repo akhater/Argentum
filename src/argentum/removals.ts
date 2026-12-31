@@ -19,7 +19,7 @@ export interface Lists {
   aiPatches: AiPatch[];
 }
 
-/** A row of the Masks list: a mask, or a removal carrying the patch it is. */
+/** A row of the Masks list: a selection, or a removal saved without one, carrying the patch it is. */
 export type AreaItem = MaskContainer & { agRemove?: AiPatch };
 
 /** A patch painted with a Retouch brush; any other patch is a mask with Remove. */
@@ -59,9 +59,12 @@ export const isDrawn = (parts: ReadonlyArray<SubMask>): boolean =>
     return MASK_BITMAP_KEYS.some((key) => !!p[key]);
   });
 
+/** A patch with its own row: a removal not linked to a selection. */
+const listedRemoval = (patch: AiPatch) => !isBrushPatch(patch) && !patch.agMask;
+
 /** Removals first, as they are applied first. */
 export const viewOf = ({ masks, aiPatches }: Lists): AreaItem[] => [
-  ...aiPatches.filter((patch) => !isBrushPatch(patch)).map(removalRow),
+  ...aiPatches.filter(listedRemoval).map(removalRow),
   ...masks,
 ];
 
@@ -80,12 +83,14 @@ export const splitView = (view: ReadonlyArray<AreaItem>, { aiPatches }: Lists): 
   const byId = new Map(removals.map((patch) => [patch.id, patch]));
   const had = new Set(aiPatches.map((patch) => patch.id));
   const kept = aiPatches.filter((patch) => byId.has(patch.id)).map((patch) => patch.id);
+  // Brush patches and linked removals are not in the list: they stay as they are.
+  const hidden = (patch: AiPatch) => !listedRemoval(patch) && !byId.has(patch.id);
   const now = removals.filter((patch) => had.has(patch.id)).map((patch) => patch.id);
-  // Reordered removals take each other's places; brush patches never move.
+  // Reordered removals take each other's places; hidden patches never move.
   const reordered = kept.join() !== now.join();
   let next = 0;
   const patches = aiPatches.flatMap((patch) => {
-    if (isBrushPatch(patch)) return [patch];
+    if (hidden(patch)) return [patch];
     if (!byId.has(patch.id)) return [];
     return [byId.get(reordered ? now[next++] : patch.id)!];
   });
@@ -103,55 +108,54 @@ export const isUntouched = (mask: MaskContainer): boolean =>
     return set === undefined || JSON.stringify(set) === JSON.stringify(value);
   });
 
-const withNewIds = (parts: ReadonlyArray<SubMask>): SubMask[] =>
-  parts.map((part) => ({ ...structuredClone(part), id: crypto.randomUUID() }));
-
 /** A choice made: the two lists, and the id of the row that now has it. */
 export type Switched = Lists & { id: string };
 
+/** The removal on a selection, if it has one. */
+export const linkedRemoval = (aiPatches: ReadonlyArray<AiPatch>, maskId: string | null | undefined) =>
+  maskId ? aiPatches.find((patch) => patch.agMask === maskId) : undefined;
+
+/** A removal's copy of its selection; the app's Rust side and older releases read the shape from the patch. */
+const copyOf = ({ invert, name, subMasks, visible }: MaskContainer) => ({ invert: !!invert, name, subMasks, visible });
+
+const unlinked = ({ agMask: _link, agStale: _stale, ...patch }: AiPatch): AiPatch => patch;
+
 export const switchToRemove = ({ masks, aiPatches }: Lists, id: string): Switched | null => {
   const mask = masks.find((candidate) => candidate.id === id);
-  if (!mask || !canRemove(mask.subMasks)) return null;
-  const inPlace = isUntouched(mask);
+  if (!mask || !canRemove(mask.subMasks) || linkedRemoval(aiPatches, id)) return null;
   const patch: AiPatch = {
-    id: inPlace ? mask.id : crypto.randomUUID(),
-    invert: mask.invert,
+    ...copyOf(mask),
+    agMask: id,
+    id: crypto.randomUUID(),
     isLoading: false,
-    name: mask.name,
     patchData: null,
     prompt: '',
-    subMasks: inPlace ? mask.subMasks : withNewIds(mask.subMasks),
-    visible: mask.visible,
   };
-  return {
-    masks: inPlace ? masks.filter((candidate) => candidate !== mask) : masks,
-    aiPatches: [...aiPatches, patch],
-    id: patch.id,
-  };
+  return { masks, aiPatches: [...aiPatches, patch], id };
 };
 
+/** A removal saved on its own gets a selection to adjust, and the link to it. */
 export const switchToAdjust = ({ masks, aiPatches }: Lists, id: string): Switched | null => {
   const patch = aiPatches.find((candidate) => candidate.id === id);
-  if (!patch || isBrushPatch(patch)) return null;
-  const inPlace = !patch.patchData && !patch.prompt;
+  if (!patch || isBrushPatch(patch) || patch.agMask) return null;
   const mask: MaskContainer = {
     ...INITIAL_MASK_CONTAINER,
     adjustments: structuredClone(INITIAL_MASK_ADJUSTMENTS),
-    id: inPlace ? patch.id : crypto.randomUUID(),
+    id: crypto.randomUUID(),
     invert: patch.invert,
     name: patch.name,
-    subMasks: inPlace ? patch.subMasks : withNewIds(patch.subMasks),
+    subMasks: patch.subMasks,
     visible: patch.visible,
   };
   return {
     masks: [...masks, mask],
-    aiPatches: inPlace ? aiPatches.filter((candidate) => candidate !== patch) : aiPatches,
-    id: mask.id,
+    aiPatches: aiPatches.map((candidate) => (candidate === patch ? { ...patch, agMask: mask.id } : candidate)),
+    id: mask.id!,
   };
 };
 
 /** A shape, whatever ids its parts have. */
-const shapeOf = ({ invert, subMasks }: { invert: boolean; subMasks: ReadonlyArray<SubMask> }) =>
+export const shapeOf = ({ invert, subMasks }: { invert: boolean; subMasks: ReadonlyArray<SubMask> }) =>
   JSON.stringify([
     invert,
     subMasks.map(({ invert, mode, opacity, parameters, type, visible }) => [
@@ -164,14 +168,60 @@ const shapeOf = ({ invert, subMasks }: { invert: boolean; subMasks: ReadonlyArra
     ]),
   ]);
 
+/**
+ * Every change to the masks goes through here (useEditorActions.ts), so a removal's copy is never
+ * behind its selection: written in the same step, marked stale when a fill no longer fits, deleted
+ * with its selection. Masks replaced rather than deleted (a paste) leave the removal on its own.
+ */
+export function followSelections<T extends Lists>(prev: Lists, next: T): T {
+  if (prev.masks === next.masks && prev.aiPatches === next.aiPatches) return next;
+  if (!next.aiPatches?.some((patch) => patch.agMask)) return next;
+  const now = new Map(next.masks.map((mask) => [mask.id, mask]));
+  const before = new Map((prev.masks ?? []).map((mask) => [mask.id, mask]));
+  const onlyDeleted = next.masks.every((mask) => before.has(mask.id));
+  const linkedBefore = new Set((prev.aiPatches ?? []).map((patch) => `${patch.id} ${patch.agMask}`));
+  let changed = false;
+  const aiPatches = next.aiPatches.flatMap((patch) => {
+    if (!patch.agMask) return [patch];
+    const mask = now.get(patch.agMask);
+    if (!mask) {
+      changed = true;
+      return onlyDeleted && before.has(patch.agMask) ? [] : [unlinked(patch)];
+    }
+    if (mask === before.get(patch.agMask) && linkedBefore.has(`${patch.id} ${patch.agMask}`)) return [patch];
+    const reshaped =
+      (mask.subMasks !== patch.subMasks || !!mask.invert !== patch.invert) && shapeOf(mask) !== shapeOf(patch);
+    if (!reshaped && mask.name === patch.name && mask.visible === patch.visible) return [patch];
+    changed = true;
+    return [{ ...patch, ...copyOf(mask), ...(reshaped && patch.patchData && { agStale: true }) }];
+  });
+  return changed ? { ...next, aiPatches } : next;
+}
+
+/**
+ * On opening an edit: an older release knows nothing of the link and may have changed one side's
+ * shape, or deleted the selection. The link is dropped; nothing is lost or rendered again.
+ */
+export function unlinkChanged<T extends Lists>(lists: T): T {
+  const broken = (patch: AiPatch) => {
+    if (!patch.agMask) return false;
+    const mask = (lists.masks ?? []).find((candidate) => candidate.id === patch.agMask);
+    return !mask || shapeOf(mask) !== shapeOf(patch);
+  };
+  if (!lists.aiPatches?.some(broken)) return lists;
+  return { ...lists, aiPatches: lists.aiPatches.map((patch) => (broken(patch) ? unlinked(patch) : patch)) };
+}
+
 /** A removal taken off: its area stays a selection, listed once. */
 export const putBack = (lists: Lists, id: string): Switched | null => {
   const patch = lists.aiPatches.find((candidate) => candidate.id === id);
   if (!patch || isBrushPatch(patch)) return null;
   const aiPatches = lists.aiPatches.filter((candidate) => candidate !== patch);
+  if (patch.agMask) return { masks: lists.masks, aiPatches, id: patch.agMask };
+  // A removal saved before the link existed says nothing of its selection: the same shape is taken to be it.
   const listed = lists.masks.find((mask) => shapeOf(mask) === shapeOf(patch));
   if (listed) return { masks: lists.masks, aiPatches, id: listed.id! };
   const emptied = { ...patch, patchData: null, prompt: '' };
-  // With no fill left on it, the patch becomes the mask itself.
-  return switchToAdjust({ masks: lists.masks, aiPatches: [...aiPatches, emptied] }, id);
+  const made = switchToAdjust({ masks: lists.masks, aiPatches: [...aiPatches, emptied] }, id)!;
+  return { ...made, aiPatches };
 };

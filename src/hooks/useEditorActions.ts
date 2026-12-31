@@ -23,6 +23,7 @@ import { calculateAutoCropForRotation, calculateCenteredCrop } from '../utils/cr
 import { Invokes, SelectedImage } from '../components/ui/AppProperties';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { asOwnStep, debouncedSetHistory } from '../argentum/historyOnRelease';
+import { followSelections } from '../argentum/removals';
 import { EDIT_SAVE_AFTER_MS } from '../argentum/editTimings';
 import { inSaveOrder, savedFirst } from '../argentum/savesInFlight';
 import { builtinKeys } from '../argentum/lensBuiltin';
@@ -164,7 +165,9 @@ export function useEditorActions() {
           const changed = typeof value === 'function' ? value(prev) : { ...prev, ...value };
           // Argentum: a mask drawn or changed keeps the geometry it was drawn under (argentum/maskAnchor.ts).
           const image = state.selectedImage;
-          const newAdjustments = withAnchors(prev, changed, image ? [image.width, image.height] : null);
+          const anchored = withAnchors(prev, changed, image ? [image.width, image.height] : null);
+          // Argentum: a removal's copy follows its selection in the same step (argentum/removals.ts).
+          const newAdjustments = followSelections(prev, anchored);
           if (newAdjustments === prev) return state;
           debouncedSetHistory(newAdjustments);
           return {

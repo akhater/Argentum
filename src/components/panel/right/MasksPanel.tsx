@@ -42,7 +42,6 @@ import {
   Trash2,
   SwatchBook,
   SquaresIntersect,
-  Wand2,
 } from 'lucide-react';
 
 import CollapsibleSection from '../../ui/CollapsibleSection';
@@ -105,7 +104,7 @@ import LocalGroups from '../../../argentum/LocalGroups';
 import SelectionList from '../../../argentum/SelectionList';
 import { chooseForMask } from '../../../argentum/chooseForMask';
 import { useSelectiveGroup } from '../../../argentum/modern/localGroups';
-import { isRemovableKind, type AreaItem } from '../../../argentum/removals';
+import { isRemovableKind, isUntouched, linkedRemoval, type AreaItem } from '../../../argentum/removals';
 import { useAreaList } from '../../../argentum/useAreaList';
 import { usePresets } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
@@ -532,8 +531,11 @@ export default function MasksPanel() {
     return subMask;
   };
 
+  // Argentum: which selections something is removed in.
+  const patches = useEditorStore((s) => s.adjustments.aiPatches);
   const isRemovalRow = (id?: string | null) =>
-    !!id && (adjustments.masks as AreaItem[] | undefined)?.some((m) => m.id === id && !!m.agRemove) === true;
+    !!linkedRemoval(patches ?? [], id) ||
+    (!!id && (adjustments.masks as AreaItem[] | undefined)?.some((m) => m.id === id && !!m.agRemove) === true);
 
   const handleAddMaskContainer = (type: Mask) => {
     const subMask = createMaskLogic(type);
@@ -1072,6 +1074,10 @@ export default function MasksPanel() {
                         <ContainerRow
                           key={container.id}
                           container={container}
+                          usedIn={{
+                            adjust: !(container as AreaItem).agRemove && !isUntouched(container),
+                            retouch: isRemovalRow(container.id),
+                          }}
                           isSelected={activeMaskContainerId === container.id && activeMaskId === null}
                           hasActiveChild={activeMaskContainerId === container.id && activeMaskId !== null}
                           isExpanded={expandedContainers.has(container.id)}
@@ -1367,6 +1373,7 @@ function MaskTiles({
 
 function ContainerRow({
   container,
+  usedIn,
   isSelected,
   hasActiveChild,
   isExpanded,
@@ -1587,7 +1594,14 @@ function ContainerRow({
           ) : (
             <Text color={TextColors.primary} weight={TextWeights.medium} className="truncate select-none">
               {container.name}
-              {container.agRemove && <Wand2 size={12} className="inline ml-2 opacity-60" />}
+              {/* Argentum: the groups that use this selection. */}
+              {[usedIn.adjust && ag('maskAdjust'), usedIn.retouch && ag('mwTabRetouch')]
+                .filter(Boolean)
+                .map((group) => (
+                  <span key={group as string} className="ml-1.5 rounded bg-card-active px-1 text-[10px] opacity-70">
+                    {group}
+                  </span>
+                ))}
             </Text>
           )}
         </div>
@@ -1617,6 +1631,11 @@ function ContainerRow({
           </button>
           <button
             className="p-1 hover:text-red-500 text-text-secondary"
+            data-tooltip={
+              usedIn.retouch && !container.agRemove
+                ? ag('selectiveUsedInRetouch')
+                : t('editor.masks.actions.deleteMask')
+            }
             onClick={(e) => {
               e.stopPropagation();
               handleDelete(container.id);

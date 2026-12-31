@@ -18,6 +18,7 @@
  * is passed through here comes back as it was.
  */
 
+import { followSelections } from '../removals';
 import { createElement } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -231,7 +232,7 @@ function changeOpenPhoto(change: (now: Adjustments) => Adjustments) {
   // RapidRAW caeb9940: src/hooks/useEditorActions.ts (a whole action is its own step)
   asOwnStep(() => {
     const { adjustments, pushHistory, setEditor } = useEditorStore.getState();
-    const next = change(adjustments);
+    const next = followSelections(adjustments, change(adjustments));
     setEditor({ adjustments: next });
     pushHistory(next);
   });

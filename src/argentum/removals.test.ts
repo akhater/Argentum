@@ -6,7 +6,19 @@ import {
   type AiPatch,
   type MaskContainer,
 } from '../utils/adjustments';
-import { canRemove, isBrushPatch, putBack, splitView, switchToAdjust, switchToRemove, viewOf } from './removals';
+import {
+  canRemove,
+  followSelections,
+  isBrushPatch,
+  putBack,
+  shapeOf,
+  splitView,
+  switchToAdjust,
+  switchToRemove,
+  unlinkChanged,
+  viewOf,
+  type Lists,
+} from './removals';
 
 const part = (type: Mask, id: string = type): SubMask =>
   ({ id, type, invert: false, mode: SubMaskMode.Additive, opacity: 100, visible: true, parameters: {} }) as SubMask;
@@ -86,23 +98,21 @@ describe('the Masks list', () => {
 });
 
 describe('choosing Remove', () => {
-  it('switches an untouched mask in place', () => {
-    const out = switchToRemove({ masks: [mask('m', [Mask.Radial])], aiPatches: [] }, 'm')!;
-    expect(out.masks).toEqual([]);
-    expect(out.id).toBe('m');
-    expect(out.aiPatches[0].subMasks.map((s) => s.id)).toEqual(['m-0']);
-  });
-
   it.each([
-    ['a moved slider', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 1 } }],
-    ['a lower opacity', { opacity: 40 }],
-  ])('copies a mask with %s and leaves it as it was', (_, extra) => {
+    ['untouched', {}],
+    ['adjusted', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 1 } }],
+  ])('keeps a mask that is %s and gives it a linked removal with the same parts', (_, extra) => {
     const source = mask('m', [Mask.Radial], extra);
     const out = switchToRemove({ masks: [source], aiPatches: [] }, 'm')!;
     expect(out.masks).toEqual([source]);
-    expect(out.id).not.toBe('m');
-    expect(out.aiPatches[0].id).toBe(out.id);
-    expect(out.aiPatches[0].subMasks[0].id).not.toBe('m-0');
+    expect(out.id).toBe('m');
+    expect(out.aiPatches[0]).toMatchObject({ agMask: 'm', patchData: null, subMasks: source.subMasks });
+    expect(out.aiPatches[0].id).not.toBe('m');
+  });
+
+  it('does not remove the same selection twice', () => {
+    const once = switchToRemove({ masks: [mask('m', [Mask.Radial])], aiPatches: [] }, 'm')!;
+    expect(switchToRemove(once, 'm')).toBeNull();
   });
 
   it.each([Mask.AiSky, Mask.AiDepth, Mask.Color, Mask.Luminance, Mask.Flow, Mask.All])(
@@ -119,19 +129,109 @@ describe('choosing Remove', () => {
 });
 
 describe('choosing Adjust', () => {
-  it('switches a removal with no result in place', () => {
-    const out = switchToAdjust({ masks: [], aiPatches: [patch('r', [Mask.Radial])] }, 'r')!;
-    expect(out.aiPatches).toEqual([]);
-    expect(out.masks[0].id).toBe('r');
+  it.each([
+    ['no result', {}],
+    ['a result', { patchData: { color: 'x' } }],
+  ])('gives a removal with %s a selection and links the two', (_, extra) => {
+    const source = patch('r', [Mask.Radial], extra);
+    const out = switchToAdjust({ masks: [], aiPatches: [source] }, 'r')!;
+    expect(out.aiPatches).toEqual([{ ...source, agMask: out.id }]);
+    expect(out.masks[0].subMasks).toEqual(source.subMasks);
     expect(out.masks[0].adjustments).toEqual(INITIAL_MASK_ADJUSTMENTS);
   });
+});
 
-  it('keeps a removal with a result and copies its parts', () => {
-    const source = patch('r', [Mask.Radial], { patchData: { color: 'x' } });
-    const out = switchToAdjust({ masks: [], aiPatches: [source] }, 'r')!;
-    expect(out.aiPatches).toEqual([source]);
-    expect(out.masks[0].id).toBe(out.id);
-    expect(out.id).not.toBe('r');
+/** One selection with a filled removal on it, and another without. */
+const shared = () => {
+  const made = switchToRemove(
+    { masks: [mask('m', [Mask.Radial, Mask.Brush]), mask('n', [Mask.Linear])], aiPatches: [] },
+    'm',
+  )!;
+  return { masks: made.masks, aiPatches: made.aiPatches.map((p) => ({ ...p, patchData: { color: 'x' } })) };
+};
+
+const inM = (lists: Lists, change: (m: MaskContainer) => MaskContainer): Lists => ({
+  ...lists,
+  masks: lists.masks.map((m) => (m.id === 'm' ? change(m) : m)),
+});
+const parts = (change: (p: SubMask[]) => SubMask[]) => (lists: Lists) =>
+  inM(lists, (m) => ({ ...m, subMasks: change(m.subMasks) }));
+const firstPart = (change: Partial<SubMask>) => parts(([first, ...rest]) => [{ ...first, ...change }, ...rest]);
+
+/** Every way the app changes a mask. */
+const MASK_ACTIONS: Array<[string, (lists: Lists) => Lists, boolean]> = [
+  ['edit a part', firstPart({ parameters: { radiusX: 9 } }), true],
+  ['feather or opacity of a part', firstPart({ opacity: 40 }), true],
+  ['add a part', parts((p) => [...p, part(Mask.Brush, 'more')]), true],
+  ['subtract a part', parts((p) => [...p, { ...part(Mask.Brush, 'less'), mode: SubMaskMode.Subtractive }]), true],
+  ['intersect a part', parts((p) => [...p, { ...part(Mask.Linear, 'both'), mode: SubMaskMode.Intersect }]), true],
+  ['delete a part', parts((p) => p.slice(1)), true],
+  ['reorder parts', parts((p) => [...p].reverse()), true],
+  ['invert a part', firstPart({ invert: true }), true],
+  ['invert the selection', (l) => inM(l, (m) => ({ ...m, invert: !m.invert })), true],
+  ['hide a part', firstPart({ visible: false }), true],
+  ['hide the selection', (l) => inM(l, (m) => ({ ...m, visible: false })), false],
+  ['rename', (l) => inM(l, (m) => ({ ...m, name: 'Bird' })), false],
+  ['move a slider', (l) => inM(l, (m) => ({ ...m, adjustments: { ...m.adjustments, exposure: 1 } })), false],
+  ['paste a part', parts((p) => [...p, { ...part(Mask.Radial, 'pasted') }]), true],
+];
+
+const expectCopy = (lists: Lists) => {
+  const [removal] = lists.aiPatches;
+  const source = lists.masks.find((m) => m.id === removal.agMask)!;
+  expect(shapeOf(removal)).toBe(shapeOf(source));
+  expect([removal.name, removal.visible]).toEqual([source.name, source.visible]);
+};
+
+describe('one selection shared by Adjust and Remove', () => {
+  it.each(MASK_ACTIONS)('%s: the removal keeps a copy of the selection', (_, act, reshapes) => {
+    const before = shared();
+    const after = followSelections(before, act(before));
+    expectCopy(after);
+    expect(!!after.aiPatches[0].agStale).toBe(reshapes);
+  });
+
+  it('leaves the removal alone when only another selection changed', () => {
+    const before = shared();
+    const next = { ...before, masks: [before.masks[0], { ...before.masks[1], name: 'x' }] };
+    expect(followSelections(before, next)).toBe(next);
+  });
+
+  it('takes the removal with the selection when it is deleted', () => {
+    const before = shared();
+    expect(followSelections(before, { ...before, masks: [before.masks[1]] }).aiPatches).toEqual([]);
+    expect(followSelections(before, { ...before, masks: [] }).aiPatches).toEqual([]);
+  });
+
+  it('keeps the removal, unlinked, when the selections are replaced rather than deleted', () => {
+    const before = shared();
+    const out = followSelections(before, { ...before, masks: [mask('other', [Mask.Radial])] });
+    expect(out.aiPatches).toHaveLength(1);
+    expect(out.aiPatches[0]).not.toHaveProperty('agMask');
+    expect(out.aiPatches[0].subMasks).toEqual(before.aiPatches[0].subMasks);
+  });
+
+  it('lists the selection once, and writing the list back keeps the removal', () => {
+    const lists = shared();
+    expect(viewOf(lists).map((row) => row.id)).toEqual(['m', 'n']);
+    expect(splitView(viewOf(lists), lists)).toEqual(lists);
+  });
+
+  it('drops a link an older release broke, changing nothing that renders', () => {
+    const lists = shared();
+    const reshaped = firstPart({ parameters: { radiusX: 3 } })(lists);
+    for (const broken of [reshaped, { ...lists, masks: [lists.masks[1]] }]) {
+      const out = unlinkChanged(broken);
+      expect(out.masks).toBe(broken.masks);
+      expect(out.aiPatches[0]).toEqual({ ...lists.aiPatches[0], agMask: undefined });
+    }
+    expect(unlinkChanged(lists).aiPatches).toEqual(lists.aiPatches);
+  });
+
+  it('Put it back removes only the removal', () => {
+    const lists = shared();
+    const back = putBack(lists, lists.aiPatches[0].id)!;
+    expect(back).toEqual({ masks: lists.masks, aiPatches: [], id: 'm' });
   });
 });
 

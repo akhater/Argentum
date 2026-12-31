@@ -16,7 +16,8 @@ const changed = (edit: Adjustments, id: string, change: Partial<AiPatch>): Adjus
 
 /** The patch shows as running, in the step that holds it. */
 export function fillStarted(id: string, change: Partial<AiPatch> = {}) {
-  showInItsStep(changed(useEditorStore.getState().adjustments, id, { ...change, isLoading: true }));
+  const running = { ...change, isLoading: true, agStale: undefined };
+  showInItsStep(changed(useEditorStore.getState().adjustments, id, running));
 }
 
 /** The result, or nothing when it failed: into the edit shown and every step taken while it ran. */

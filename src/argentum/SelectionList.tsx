@@ -1,9 +1,10 @@
 /** The selections as Adjust and Retouch pick them: whole ones, edited only in Masks. Ours. */
 
 import { Folder as FolderIcon, Wand2 } from 'lucide-react';
+import { useEditorStore } from '../store/useEditorStore';
 import { openGroup } from './modern/localGroups';
 import { useAgTranslation } from './locales';
-import type { AreaItem } from './removals';
+import { linkedRemoval, type AreaItem } from './removals';
 
 interface SelectionListProps {
   rows: ReadonlyArray<AreaItem>;
@@ -15,6 +16,7 @@ interface SelectionListProps {
 
 export default function SelectionList({ rows, pickedId, onPick, whyNot }: SelectionListProps) {
   const ag = useAgTranslation();
+  const patches = useEditorStore((s) => s.adjustments.aiPatches);
   if (rows.length === 0) {
     return (
       <div className="space-y-1">
@@ -43,7 +45,7 @@ export default function SelectionList({ rows, pickedId, onPick, whyNot }: Select
           >
             <FolderIcon size={18} className="shrink-0 text-text-secondary" />
             <span className="flex-1 truncate text-sm font-medium">{row.name}</span>
-            {row.agRemove && <Wand2 size={12} className="opacity-60" />}
+            {(row.agRemove || linkedRemoval(patches ?? [], row.id)) && <Wand2 size={12} className="opacity-60" />}
           </button>
         );
       })}
