@@ -16,9 +16,9 @@
  *
  * TRANSLATIONS
  *
- * English only for now. i18next falls back to English for any language without
- * a file, so a missing translation shows English rather than a blank label or a
- * raw key. Add `<lang>.json` beside this file and list it below.
+ * `<lang>.json` beside this file is read when its language is picked
+ * (languages.ts). It holds what has been translated so far; i18next shows
+ * English for the rest rather than a blank label or a raw key.
  */
 
 import i18n from 'i18next';

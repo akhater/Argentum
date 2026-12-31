@@ -1,7 +1,7 @@
 {
   "startupMs": {
-    "libraryMs": 1799,
-    "editorMs": 2041
+    "libraryMs": 731,
+    "editorMs": 734
   },
   "reachable": [
     "Editor > Filmstrip > 0 [button]",
@@ -110,6 +110,7 @@
     "Editor > Mask > Masks > New selection [button]",
     "Editor > Mask > Masks > Radial > Add [button]",
     "Editor > Mask > Masks > Radial Properties > Feather [slider]",
+    "Editor > Mask > Masks > Radial Properties > Grow [slider]",
     "Editor > Mask > Masks > Radial Properties > Invert Component [checkbox]",
     "Editor > Mask > Masks > Radial Properties > Opacity [slider]",
     "Editor > Mask > Masks > Radial Properties [button]",

@@ -6,7 +6,8 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useAgTranslation } from './locales';
 import { useChooseForMask } from './chooseForMask';
-import { canRemove, linkedRemoval, type AreaItem } from './removals';
+import { linkedRemoval, type AreaItem } from './removals';
+import { whyNoRemove } from './greyed';
 import RemoveControls from './RemoveControls';
 
 export default function RemoveSelection({ row }: { row: AreaItem }) {
@@ -30,7 +31,8 @@ export default function RemoveSelection({ row }: { row: AreaItem }) {
     );
   }
   if (aiFree) return null;
-  const offered = canRemove(row.subMasks);
+  const why = whyNoRemove(row.subMasks);
+  const offered = !why;
 
   const remove = () => {
     const made = choose(row.id!, 'remove');
@@ -47,7 +49,7 @@ export default function RemoveSelection({ row }: { row: AreaItem }) {
           offered ? 'bg-accent text-button-text' : 'bg-surface opacity-40 cursor-default'
         }`}
         aria-disabled={!offered}
-        data-tooltip={offered ? undefined : ag('maskRemoveUnavailable')}
+        data-tooltip={why && ag(why)}
         onClick={() => offered && remove()}
       >
         <Eraser size={16} />
